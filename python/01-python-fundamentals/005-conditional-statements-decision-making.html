@@ -1,0 +1,218 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 005 — Conditional Statements and Decision Making · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 005 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 005 — Conditional Statements and Decision Making</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="choose-a-ticket">Choose a ticket</h2>
+<pre tabindex="0"><code class="language-python">age = 12
+if age &lt; 12:
+    print("child")
+else:
+    print("standard")
+</code></pre>
+<p>Expected output is <code>standard</code>.</p>
+<p>At the boundary, 12 is excluded from the first branch. Which operator would include it?</p>
+<h2 id="decide-what-to-display">Decide what to display</h2>
+<p>Indent each branch by four spaces. Python tests the conditions in order and runs the first matching branch. The final <code>else</code> handles the remaining valid counts.</p>
+<pre tabindex="0"><code class="language-python">length = 53
+read = 53
+if read &lt; 0 or read &gt; length:
+    print("Check the count")
+elif read == length:
+    print("Finished")
+elif read == 0:
+    print("Ready to start")
+else:
+    print("In progress")
+</code></pre>
+<p>Assume the book has a positive length. The program prints <code>Finished</code>. The double equals sign compares values. A single equals sign assigns a value.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Try this count</th>
+<th>Expected message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>-1 or 54</td>
+<td>Check the count</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Ready to start</td>
+</tr>
+<tr>
+<td>1 or 52</td>
+<td>In progress</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Finished</td>
+</tr>
+</tbody>
+</table>
+</div><p>Replace the first <code>or</code> with <code>and</code> and try 54. Explain why the invalid count now reaches the last branch, then restore the rule.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/controlflow.html">Python reference</a> · <a href="006-loops-iteration-control-flow.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | 60–90 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Use <code>if</code>, <code>elif</code>, and <code>else</code> correctly; understand Boolean expressions, short-circuiting, nested decisions, guard clauses, conditional expressions and <code>match</code>; design a classification rule with tested thresholds and missing-data handling.</p>
+<h2 id="1-how-python-chooses-a-branch">1. How Python chooses a branch</h2>
+<p>An <code>if</code> statement evaluates its condition and runs an indented block only when that condition is truthy. <code>elif</code> checks another condition if earlier branches failed; <code>else</code> is the fallback.</p>
+<pre tabindex="0"><code class="language-python">cpu_pct = 87
+if cpu_pct &gt;= 95:
+    print("critical")
+elif cpu_pct &gt;= 80:
+    print("warning")
+else:
+    print("healthy")
+# warning
+</code></pre>
+<p>Indent with four spaces, avoid mixing tabs and spaces, and test boundary values. <strong>Branch order matters</strong>: check the most severe threshold first.</p>
+<h2 id="2-comparisons-and-boolean-logic">2. Comparisons and Boolean logic</h2>
+<pre tabindex="0"><code class="language-python">latency_ms = 1200
+error_rate_pct = 2.5
+if latency_ms &gt; 1000 or error_rate_pct &gt;= 5:
+    print("investigate")
+if latency_ms &gt; 1000 and error_rate_pct &gt;= 5:
+    print("multiple symptoms")
+</code></pre>
+<p><code>and</code> and <code>or</code> short-circuit. <code>and</code> evaluates the right operand only if the left is truthy; <code>or</code> evaluates it only if the left is falsy.</p>
+<pre tabindex="0"><code class="language-python">total = 0
+if total &gt; 0 and 10 / total &gt; 1:
+    print("never reached")
+</code></pre>
+<p>Truthiness is not the same as parsing: <code>bool("False")</code> is <code>True</code>. An absent metric must not be silently interpreted as zero.</p>
+<h2 id="3-nested-conditions-versus-guard-clauses">3. Nested conditions versus guard clauses</h2>
+<p>Nested logic can become difficult to maintain:</p>
+<pre tabindex="0"><code class="language-python">def status_nested(value: float | None) -&gt; str:
+    if value is not None:
+        if 0 &lt;= value &lt;= 100:
+            if value &gt;= 90:
+                return "critical"
+            return "warning" if value &gt;= 80 else "healthy"
+        return "invalid"
+    return "unknown"
+</code></pre>
+<p>The same rule with early returns is below. Test both functions at 79, 80, 89 and 90. Both should return healthy, warning, warning and critical, respectively.</p>
+<pre tabindex="0"><code class="language-python">
+def status_guarded(value: float | None) -&gt; str:
+    if value is None:
+        return "unknown"
+    if not 0 &lt;= value &lt;= 100:
+        return "invalid"
+    if value &gt;= 90:
+        return "critical"
+    if value &gt;= 80:
+        return "warning"
+    return "healthy"
+</code></pre>
+<h2 id="4-conditional-expressions">4. Conditional expressions</h2>
+<pre tabindex="0"><code class="language-python">replicas = 2
+message = "insufficient" if replicas &lt; 3 else "sufficient"
+</code></pre>
+<p>Use for simple expressions, not multi-step incident decision trees.</p>
+<h2 id="5-structural-pattern-matching-python-3-10">5. Structural pattern matching (Python 3.10+)</h2>
+<pre tabindex="0"><code class="language-python">def action_for(severity: str) -&gt; str:
+    match severity:
+        case "critical":
+            return "page-on-call"
+        case "warning":
+            return "create-ticket"
+        case "healthy":
+            return "none"
+        case _:
+            return "manual-review"
+</code></pre>
+<p><code>match</code> dispatches based on patterns; it does not replace threshold comparison. Avoid routing production actions directly from untrusted labels without authorization.</p>
+<h2 id="6-alert-policy-precedence-and-unknown-states">6. Alert policy: precedence and unknown states</h2>
+<p>Apply this illustrative policy in order. First check every required value. A missing or invalid value makes the result unknown even if another metric is critical.</p>
+<ul>
+<li>Critical if CPU &gt;= 95%, memory &gt;= 95%, or error rate &gt;= 10%.</li>
+<li>Warning if CPU &gt;= 80%, memory &gt;= 85%, or error rate &gt;= 5%.</li>
+<li>Healthy otherwise.</li>
+<li>Never substitute zero for missing telemetry. The lab CLI rejects invalid supplied arguments before classification. Omitted values reach the classifier.</li>
+</ul>
+<pre tabindex="0"><code class="language-python">
+def classify(cpu: float | None, memory: float | None, errors: float | None) -&gt; str:
+    metrics = (cpu, memory, errors)
+    if any(v is None for v in metrics):
+        return "unknown"
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 &lt;= v &lt;= 100 for v in metrics):
+        return "unknown"
+    if cpu &gt;= 95 or memory &gt;= 95 or errors &gt;= 10:
+        return "critical"
+    if cpu &gt;= 80 or memory &gt;= 85 or errors &gt;= 5:
+        return "warning"
+    return "healthy"
+</code></pre>
+<p>For production alerting, use monitoring-system alert rules, evaluation windows, rate-of-change, deduplication, inhibition, ownership, and runbooks. A single sample is not enough to establish an incident.</p>
+<h2 id="7-troubleshooting">7. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IndentationError</code></td>
+<td>Incorrect whitespace</td>
+<td>Four spaces per block</td>
+</tr>
+<tr>
+<td>Wrong severity</td>
+<td>Warning branch before critical</td>
+<td>Evaluate critical first</td>
+</tr>
+<tr>
+<td>Missing metric shows healthy</td>
+<td>Defaulted <code>None</code> to zero</td>
+<td>Return unknown</td>
+</tr>
+<tr>
+<td><code>nan</code> bypasses thresholds</td>
+<td>Non-finite input</td>
+<td>Validate <code>math.isfinite</code></td>
+</tr>
+<tr>
+<td><code>bool("False")</code> is True</td>
+<td>Nonempty strings are truthy</td>
+<td>Parse explicitly</td>
+</tr>
+<tr>
+<td>Complex nested branches</td>
+<td>Excessive indentation</td>
+<td>Extract functions and use guards</td>
+</tr>
+<tr>
+<td><code>SyntaxError</code> on <code>match</code></td>
+<td>Python &lt; 3.10</td>
+<td>Use supported Python version</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-hands-on-lab">8. Hands-on lab</h2>
+<p><a href="labs/005-alert-classification-engine-lab.html">Chapter 005 — Alert Classification Engine</a> builds a read-only CLI with JSON output, deterministic severity rules, explicit unknown states, tests and failure injection.</p>
+<h2 id="9-exercises">9. Exercises</h2>
+<ol>
+<li>Explain why critical rules run before warning rules.</li>
+<li>Add an optional latency metric without changing existing semantics.</li>
+<li>Compare <code>if/elif</code> with <code>match</code>.</li>
+<li>Test values exactly at 80%, 85%, 95%, 5% and 10%.</li>
+<li>Explain how missing telemetry affects alert reliability.</li>
+</ol>
+<h2 id="extension-checklist">Extension checklist</h2>
+<ul>
+<li>Python 3.10+.</li>
+<li>Healthy, warning, critical, and unknown paths covered.</li>
+<li>Boundary and invalid-input tests pass.</li>
+<li>CLI emits machine-readable JSON.</li>
+<li>No external system is modified.</li>
+</ul>
+<hr>
+<p><a href="004-operators-expressions-type-conversion.html">Previous · 004</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="006-loops-iteration-control-flow.html">Next · 006</a></p>
+</article></main><aside aria-label="Page navigation"><a href="005-conditional-statements-decision-making.html">Chapter overview</a><a href="labs/005-alert-classification-engine-lab.html">Open the lab</a><a href="004-operators-expressions-type-conversion.html">← Chapter 004</a><a href="006-loops-iteration-control-flow.html">Chapter 006 →</a><details open><summary>On this page</summary><a href="#choose-a-ticket">Choose a ticket</a><a href="#decide-what-to-display">Decide what to display</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-how-python-chooses-a-branch">1. How Python chooses a branch</a><a href="#2-comparisons-and-boolean-logic">2. Comparisons and Boolean logic</a><a href="#3-nested-conditions-versus-guard-clauses">3. Nested conditions versus guard clauses</a><a href="#4-conditional-expressions">4. Conditional expressions</a><a href="#5-structural-pattern-matching-python-3-10">5. Structural pattern matching (Python 3.10+)</a><a href="#6-alert-policy-precedence-and-unknown-states">6. Alert policy: precedence and unknown states</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-hands-on-lab">8. Hands-on lab</a><a href="#9-exercises">9. Exercises</a><a href="#extension-checklist">Extension checklist</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/005-conditional-statements-decision-making.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

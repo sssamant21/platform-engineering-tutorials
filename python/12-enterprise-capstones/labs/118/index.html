@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 118 — Multi-Region HA, Failover and Recovery Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 118 — Multi-Region HA, Failover and Recovery Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="failover_lab.py" download="">Offline simulator</a> · <a href="test_failover_lab.py" download="">Automated tests</a> · <a href="../118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library only. No cloud accounts, database clients, actual leader election, network calls, region failover, traffic changes or production mutations.</p>
+<p>The tally needs exactly one candidate at the supplied threshold. A conflicting tally returns no winner. The caller must establish voter membership and majority independently. The healthy demo compares equal records. Run <code>--failure</code> to see a mismatch block recovery. The comparison and lag checks are a rehearsal. Verify the last recoverable commit and elapsed outage in a real drill.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/118
+python -m compileall -q failover_lab.py test_failover_lab.py
+python -m unittest -v test_failover_lab.py
+python failover_lab.py --dry-run
+python failover_lab.py --failure
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_failover_lab.py</code>.</p>
+<h2 id="components">Components</h2>
+<ul>
+<li><code>region</code>: synthetic health, replication lag, backup age and restore estimate.</li>
+<li><code>lease</code> / <code>write_allowed</code>: illustrative epoch/lease checks; <strong>not authoritative fencing</strong>.</li>
+<li><code>elect</code>: simple deterministic vote tally; <strong>not consensus or leader election for real deployments</strong>.</li>
+<li><code>recovery</code>: advisory gate for target health, RPO/RTO, old-writer fencing, quorum, approval and data verification.</li>
+<li><code>dependencies</code>: recovery DAG with cycle/missing-dependency rejection.</li>
+<li><code>reconcile</code>: missing/extra/mismatched source-target keys.</li>
+<li><code>chaos</code>: labels synthetic faults only, zero real fault injection.</li>
+<li><code>demo</code>: deterministic normal/failure scenarios, zero network/production changes.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Compare active-passive and active-active topologies.</li>
+<li>Model region health, replication lag and RPO/RTO.</li>
+<li>Reject expired leases and stale writer epochs.</li>
+<li>Hold promotion when quorum or fencing is missing.</li>
+<li>Reject promotion to unhealthy/lagging standby.</li>
+<li>Construct dependency-ordered recovery plans.</li>
+<li>Reconcile divergent source/target records.</li>
+<li>Simulate region outage and network partition safely.</li>
+<li>Design PostgreSQL and MongoDB failover with vendor tooling.</li>
+<li>Define Kafka offset translation and Elasticsearch snapshot/CCR strategy.</li>
+<li>Design Redis cache warmup and Snowflake failover validation.</li>
+<li>Draft staging chaos test, runbooks and post-incident repatriation.</li>
+</ol>
+<h2 id="illustrative-ci-not-enabled">Illustrative CI (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-118-multiregion-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/118
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q failover_lab.py test_failover_lab.py
+      - run: python -m unittest -v test_failover_lab.py
+</code></pre>
+<p>Pin reviewed action SHAs before enabling. This is a template, not an installed CI workflow.</p>
+<p><strong>Safety:</strong> Real quorum, leader election and fencing must be implemented with proven consensus and authoritative storage controls; this offline simulator does not guarantee split-brain prevention.</p>
+<p><strong>Local checks</strong> · 43 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#execute">Execute</a><a href="#components">Components</a><a href="#exercises">Exercises</a><a href="#illustrative-ci-not-enabled">Illustrative CI (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/118/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

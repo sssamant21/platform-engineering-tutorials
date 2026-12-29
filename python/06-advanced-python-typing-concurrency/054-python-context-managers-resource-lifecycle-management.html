@@ -1,0 +1,205 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 054 — Python Context Managers and Resource Lifecycle Management · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 054 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 054 — Python Context Managers and Resource Lifecycle Management</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="guarantee-cleanup">Guarantee cleanup</h2>
+<pre tabindex="0"><code class="language-python">from contextlib import contextmanager
+
+@contextmanager
+def session(events):
+    try:
+        yield
+    finally:
+        events.append("closed")
+
+events = []
+with session(events):
+    events.append("opened")
+print(events)
+</code></pre>
+<p>Expected output is <code>['opened', 'closed']</code>.</p>
+<p>Raise and catch a ValueError around the block. Verify cleanup still runs.</p>
+<h2 id="close-a-reading-list-after-a-mistake">Close a reading list after a mistake</h2>
+<p>Use a string as a practice file. Predict whether the second print runs when converting the page count fails.</p>
+<pre tabindex="0"><code class="language-python">from io import StringIO
+
+source = StringIO("Atlas,many")
+try:
+    with source:
+        title, pages = source.read().split(",")
+        print(int(pages))
+except ValueError:
+    print("Check the page count")
+print(source.closed)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Check the page count
+True
+</code></pre>
+<p>The context manager closes the stream before the error handler runs. Replace <code>many</code> with <code>24</code>. Both paths leave the stream closed. This tiny example assumes no quoted commas.</p>
+<p><a href="https://docs.python.org/3.12/library/contextlib.html">Python reference · contextlib</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="055-python-threading-locks-concurrent-io.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p>For the examples below, copy <code>events.json</code> from the linked lab into the directory where you run the scripts.</p>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Understand deterministic cleanup with <code>with</code>, implement <code>__enter__</code> and <code>__exit__</code>, use <code>contextlib.contextmanager</code>, <code>closing</code> and <code>ExitStack</code>, manage files and database connections safely, preserve exceptions, and implement an offline SRE/DBRE reporting workflow.</p>
+<h2 id="1-why-resource-ownership-matters">1. Why resource ownership matters</h2>
+<p>Operational tools open file descriptors, sockets, temporary files, database sessions, locks and telemetry exporters. Failure to release them can cause connection exhaustion, file descriptor leaks, blocked deployments and incomplete backups. Python's <code>with</code> statement defines a scoped lifecycle with cleanup even when the body raises.</p>
+<pre tabindex="0"><code class="language-python">with open("events.json", encoding="utf-8") as handle:
+    text = handle.read()
+# file is closed here even if the body raised
+</code></pre>
+<p>Garbage collection is not a reliable substitute for explicit resource management.</p>
+<h2 id="2-the-context-manager-protocol">2. The context manager protocol</h2>
+<p><code>__enter__</code> acquires or exposes a resource and returns the value bound by <code>as</code>. <code>__exit__(exc_type, exc, tb)</code> runs when leaving the body. Returning a truthy value suppresses an exception; return <code>False</code> or <code>None</code> to propagate it.</p>
+<pre tabindex="0"><code class="language-python">class Managed:
+    def __enter__(self):
+        self.open = True
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        self.open = False
+        return False
+</code></pre>
+<p>Important nuance: if <code>__enter__</code> itself raises, that manager's <code>__exit__</code> is <strong>not</strong> called. Implement acquisition cleanup inside <code>__enter__</code> or use an <code>ExitStack</code> to register partial resources as they are acquired.</p>
+<h2 id="3-generator-based-context-managers">3. Generator-based context managers</h2>
+<p><code>@contextlib.contextmanager</code> converts a generator that yields exactly once into a context manager. Put cleanup in <code>finally</code> and avoid accidentally swallowing exceptions.</p>
+<pre tabindex="0"><code class="language-python">from contextlib import contextmanager
+
+@contextmanager
+def lease():
+    resource = open("events.json", encoding="utf-8")
+    try:
+        yield resource
+    finally:
+        resource.close()
+
+with lease() as file:
+    print(file.read())
+assert file.closed
+</code></pre>
+<p>Exceptions from the body are thrown back into the generator at the <code>yield</code> expression. If the generator catches and does not re-raise them, they can be suppressed.</p>
+<h2 id="4-exitstack-and-dynamic-ownership">4. ExitStack and dynamic ownership</h2>
+<p><code>contextlib.ExitStack</code> owns an arbitrary number of context managers and invokes cleanup in last-in-first-out order.</p>
+<pre tabindex="0"><code class="language-python">from contextlib import ExitStack
+paths = ["events.json"]
+with ExitStack() as stack:
+    handles = [stack.enter_context(open(path, "rb")) for path in paths]
+    # all successfully entered handles are closed on exit
+</code></pre>
+<p>Use <code>stack.callback</code> for cleanup functions and <code>stack.pop_all()</code> only when intentionally transferring ownership.</p>
+<h2 id="5-closing-and-suppress">5. Closing and suppress</h2>
+<p><code>contextlib.closing(obj)</code> calls <code>obj.close()</code> at exit for objects without context-manager support. <code>contextlib.suppress</code> should be used narrowly, such as ignoring <code>FileNotFoundError</code> during best-effort temporary cleanup. Never suppress database transaction failures, authorization failures or unexpected exceptions merely to keep a pipeline green.</p>
+<h2 id="6-database-connection-versus-transaction-semantics">6. Database connection versus transaction semantics</h2>
+<p><code>sqlite3.Connection</code> supports <code>with connection:</code> as a <strong>transaction</strong> manager, but that context does <strong>not</strong> close the connection. The lab explicitly calls <code>connection.close()</code> in <code>finally</code>. The lab uses only an ephemeral <code>:memory:</code> SQLite database and parameterized SQL, not production PostgreSQL or other live systems.</p>
+<p>For a real database, use a driver-specific connection/pool manager, explicitly scoped transactions, bounded timeouts, read-only credentials and tested rollback behavior. Never assume all drivers share sqlite3's context-manager semantics.</p>
+<p>The fixture commits its initial rows before it yields the connection. To test rollback, open a transaction with <code>with connection:</code>, insert a row and raise an exception. Check the row count while the connection is still open. After leaving the outer fixture, a new query should raise <code>sqlite3.ProgrammingError</code> because the connection is closed.</p>
+<h2 id="7-safe-filesystem-reporting">7. Safe filesystem reporting</h2>
+<p>The lab bounds input to 64 KiB, validates strict JSON with duplicate-key and nonfinite-number rejection, validates metric units and values, and writes a sanitized JSON report through a temporary file and <code>os.replace</code>.</p>
+<p>Atomic replacement depends on filesystem semantics and does not guarantee cross-filesystem durability. The lab is intended for a trusted private output directory: path checks can race with hostile filesystem modifications. Hardened multiuser environments require platform-specific safe-open and directory ownership controls.</p>
+<p>Choose a separate input path and output directory. The lab refuses to replace an input that already occupies the report path. If setting the POSIX file mode or replacing the report fails, the error propagates and the temporary file is removed under normal filesystem conditions.</p>
+<h2 id="8-sre-dbre-architecture">8. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic events.json
+    -&gt; bounded_json_file context manager
+    -&gt; strict schema + metric validation
+    -&gt; ManagedReader (__enter__/__exit__)
+    -&gt; sqlite_snapshot context manager (:memory: only)
+    -&gt; parameterized aggregate query
+    -&gt; sanitized report
+    -&gt; atomic JSON file replacement
+</code></pre>
+<p>Synthetic thresholds (not production SLOs):</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File descriptor exhaustion</td>
+<td>Missing <code>with</code> or leaked generator</td>
+<td>Scope and close resources</td>
+</tr>
+<tr>
+<td>Connection leak</td>
+<td>Transaction manager mistaken for connection manager</td>
+<td>Explicitly close connection</td>
+</tr>
+<tr>
+<td>Hidden exception</td>
+<td>Truthy <code>__exit__</code></td>
+<td>Return <code>False</code></td>
+</tr>
+<tr>
+<td>Partial acquisition leak</td>
+<td><code>__enter__</code> raises</td>
+<td>Clean up within acquisition</td>
+</tr>
+<tr>
+<td>Incomplete report</td>
+<td>Write interrupted</td>
+<td>Temporary file + atomic replacement</td>
+</tr>
+<tr>
+<td>Path escape</td>
+<td>Unvalidated filename</td>
+<td>Restrict filenames and trusted directory</td>
+</tr>
+<tr>
+<td>Corrupt input</td>
+<td>Invalid JSON or schema</td>
+<td>Reject and re-export</td>
+</tr>
+<tr>
+<td>Lock contention</td>
+<td>Transaction not finalized</td>
+<td>Commit/rollback and close</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Connection exhaustion:</strong> stop new work, inspect active sessions and connection-pool metrics, release leaked sessions, restore bounded pool settings, and run regression tests.</p>
+<p><strong>File descriptor leak:</strong> inspect process descriptors, close suspended generators, verify all context manager paths and redeploy.</p>
+<p><strong>Partial output or disk full:</strong> retain previous known-good report, validate free space and permissions, retry only safe idempotent report generation, verify report checksum.</p>
+<p><strong>Database failure:</strong> roll back active transactions, close connections, investigate query/timeout behavior and replay against a read-only test environment.</p>
+<p><strong>Rollback:</strong> restore the prior implementation, run cleanup/exception tests, verify no resource leaks and resume scheduled execution.</p>
+<h2 id="11-lab-and-assessment">11. Lab and assessment</h2>
+<p><a href="labs/054-context-managers-resource-lifecycle-sre-dbre-lab.html">Chapter 054 — Resource Lifecycle SRE/DBRE Lab</a> includes complete source code, synthetic fixtures, automated tests, failure injection, troubleshooting, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="053-python-decorators-closures-operational-instrumentation.html">Previous · 053</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="055-python-threading-locks-concurrent-io.html">Next · 055</a></p>
+</article></main><aside aria-label="Page navigation"><a href="054-python-context-managers-resource-lifecycle-management.html">Chapter overview</a><a href="labs/054-context-managers-resource-lifecycle-sre-dbre-lab.html">Open the lab</a><a href="053-python-decorators-closures-operational-instrumentation.html">← Chapter 053</a><a href="055-python-threading-locks-concurrent-io.html">Chapter 055 →</a><details open><summary>On this page</summary><a href="#guarantee-cleanup">Guarantee cleanup</a><a href="#close-a-reading-list-after-a-mistake">Close a reading list after a mistake</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-resource-ownership-matters">1. Why resource ownership matters</a><a href="#2-the-context-manager-protocol">2. The context manager protocol</a><a href="#3-generator-based-context-managers">3. Generator-based context managers</a><a href="#4-exitstack-and-dynamic-ownership">4. ExitStack and dynamic ownership</a><a href="#5-closing-and-suppress">5. Closing and suppress</a><a href="#6-database-connection-versus-transaction-semantics">6. Database connection versus transaction semantics</a><a href="#7-safe-filesystem-reporting">7. Safe filesystem reporting</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab-and-assessment">11. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/054-python-context-managers-resource-lifecycle-management.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

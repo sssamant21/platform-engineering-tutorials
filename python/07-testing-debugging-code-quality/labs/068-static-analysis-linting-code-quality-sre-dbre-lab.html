@@ -1,0 +1,401 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 068 — Static Analysis, Linting and Code Quality SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-7">Part 7</a> / Lab 068 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 068 — Static Analysis, Linting and Code Quality SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../068-python-static-analysis-linting-code-quality-automation.html">Return to Chapter 068</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Ruff, mypy, unittest | No external service calls</strong></p>
+<h2 id="file-layout">File layout</h2>
+<pre tabindex="0"><code class="language-text">ch068/
+  telemetry_quality.py
+  test_telemetry_quality.py
+  pyproject.toml
+  .pre-commit-config.yaml
+</code></pre>
+<h2 id="1-telemetry-quality-py">1. telemetry_quality.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import json
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final, TypedDict
+
+MAX_BATCH: Final = 100
+SERVICE_PATTERN: Final = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+
+class Engine(StrEnum):
+    POSTGRESQL = "postgresql"
+    ELASTICSEARCH = "elasticsearch"
+    KAFKA = "kafka"
+
+
+class Severity(StrEnum):
+    HEALTHY = "healthy"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class InputRow(TypedDict):
+    service: str
+    engine: str
+    metric: str
+    unit: str
+    value: float
+
+
+class ResultRow(TypedDict):
+    service: str
+    engine: str
+    value: float
+    severity: str
+
+
+class Summary(TypedDict):
+    dry_run: bool
+    total: int
+    counts: dict[str, int]
+    results: list[ResultRow]
+
+
+POLICY: Final[Mapping[Engine, tuple[str, str, float, float]]] = {
+    Engine.POSTGRESQL: ("replication_lag", "seconds", 30.0, 120.0),
+    Engine.ELASTICSEARCH: ("search_latency", "milliseconds", 200.0, 500.0),
+    Engine.KAFKA: ("consumer_lag", "messages", 1000.0, 10000.0),
+}
+
+
+class ValidationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    service: str
+    engine: Engine
+    value: float
+
+
+def parse(raw: object) -&gt; Reading:
+    if not isinstance(raw, dict) or set(raw) != {"service", "engine", "metric", "unit", "value"}:
+        raise ValidationError("invalid schema")
+    service = raw["service"]
+    if not isinstance(service, str) or SERVICE_PATTERN.fullmatch(service) is None:
+        raise ValidationError("invalid service")
+    engine_raw = raw["engine"]
+    if not isinstance(engine_raw, str):
+        raise ValidationError("invalid engine")
+    try:
+        engine = Engine(engine_raw)
+    except ValueError as exc:
+        raise ValidationError("invalid engine") from exc
+    metric, unit, _, _ = POLICY[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise ValidationError("invalid metric or unit")
+    value = raw["value"]
+    if type(value) not in (int, float):
+        raise ValidationError("invalid value type")
+    try:
+        number = float(value)
+    except (ValueError, OverflowError) as exc:
+        raise ValidationError("invalid numeric value") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise ValidationError("invalid numeric value")
+    return Reading(service, engine, number)
+
+
+def classify(reading: Reading) -&gt; Severity:
+    if reading.engine not in POLICY or not math.isfinite(reading.value) or reading.value &lt; 0:
+        raise ValidationError("invalid reading")
+    _, _, warning, critical = POLICY[reading.engine]
+    if reading.value &gt;= critical:
+        return Severity.CRITICAL
+    if reading.value &gt;= warning:
+        return Severity.WARNING
+    return Severity.HEALTHY
+
+
+def summarize(raw: object) -&gt; Summary:
+    if not isinstance(raw, list) or len(raw) &gt; MAX_BATCH:
+        raise ValidationError("invalid batch")
+    readings = [parse(row) for row in raw]
+    if len({(r.engine, r.service) for r in readings}) != len(readings):
+        raise ValidationError("duplicate source")
+    counts: dict[str, int] = {s.value: 0 for s in Severity}
+    results: list[ResultRow] = []
+    for reading in sorted(readings, key=lambda r: (r.engine.value, r.service)):
+        level = classify(reading)
+        counts[level.value] += 1
+        results.append(
+            {
+                "service": reading.service,
+                "engine": reading.engine.value,
+                "value": reading.value,
+                "severity": level.value,
+            }
+        )
+    return {"dry_run": True, "total": len(results), "counts": counts, "results": results}
+
+
+def fixtures() -&gt; list[InputRow]:
+    return [
+        {
+            "service": "pg-replica",
+            "engine": "postgresql",
+            "metric": "replication_lag",
+            "unit": "seconds",
+            "value": 45.0,
+        },
+        {
+            "service": "es-search",
+            "engine": "elasticsearch",
+            "metric": "search_latency",
+            "unit": "milliseconds",
+            "value": 650.0,
+        },
+        {"service": "kafka-worker", "engine": "kafka", "metric": "consumer_lag", "unit": "messages", "value": 10000.0},
+    ]
+
+
+def main() -&gt; int:
+    print(json.dumps(summarize(fixtures()), sort_keys=True, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="2-test-telemetry-quality-py">2. test_telemetry_quality.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import json
+import math
+import unittest
+
+from telemetry_quality import (
+    Engine,
+    Reading,
+    Severity,
+    ValidationError,
+    classify,
+    fixtures,
+    parse,
+    summarize,
+)
+
+
+class QualityTests(unittest.TestCase):
+    def test_fixtures(self) -&gt; None:
+        report = summarize(fixtures())
+        self.assertEqual(report["total"], 3)
+        self.assertEqual(report["counts"], {"healthy": 0, "warning": 1, "critical": 2})
+
+    def test_empty(self) -&gt; None:
+        self.assertEqual(summarize([])["total"], 0)
+
+    def test_permutation(self) -&gt; None:
+        self.assertEqual(summarize(fixtures()), summarize(list(reversed(fixtures()))))
+
+    def test_conservation(self) -&gt; None:
+        report = summarize(fixtures())
+        self.assertEqual(sum(report["counts"].values()), report["total"])
+
+    def test_json(self) -&gt; None:
+        json.dumps(summarize(fixtures()), allow_nan=False)
+
+    def test_parse(self) -&gt; None:
+        self.assertEqual(parse(fixtures()[0]).engine, Engine.POSTGRESQL)
+
+    def test_invalid_values(self) -&gt; None:
+        for value in (True, -1, math.nan, math.inf, "secret"):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                parse({**fixtures()[0], "value": value})
+
+    def test_unknown_engine(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            parse({**fixtures()[0], "engine": "mysql"})
+
+    def test_bad_unit(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            parse({**fixtures()[0], "unit": "milliseconds"})
+
+    def test_bad_metric(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            parse({**fixtures()[0], "metric": "wrong"})
+
+    def test_bad_service(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            parse({**fixtures()[0], "service": "=cmd"})
+
+    def test_duplicate(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            summarize([fixtures()[0], fixtures()[0]])
+
+    def test_oversized(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            summarize([fixtures()[0]] * 101)
+
+    def test_invalid_batch(self) -&gt; None:
+        with self.assertRaises(ValidationError):
+            summarize({})
+
+    def test_boundaries(self) -&gt; None:
+        for engine, warning, critical in (
+            (Engine.POSTGRESQL, 30.0, 120.0),
+            (Engine.ELASTICSEARCH, 200.0, 500.0),
+            (Engine.KAFKA, 1000.0, 10000.0),
+        ):
+            self.assertEqual(classify(Reading("node", engine, math.nextafter(warning, -math.inf))), Severity.HEALTHY)
+            self.assertEqual(classify(Reading("node", engine, warning)), Severity.WARNING)
+            self.assertEqual(classify(Reading("node", engine, math.nextafter(critical, -math.inf))), Severity.WARNING)
+            self.assertEqual(classify(Reading("node", engine, critical)), Severity.CRITICAL)
+
+    def test_no_secrets(self) -&gt; None:
+        self.assertNotIn("password", json.dumps(summarize(fixtures())))
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="3-pyproject-toml">3. pyproject.toml</h2>
+<pre tabindex="0"><code class="language-toml">[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"test_*.py" = ["S101"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_configs = true
+files = ["telemetry_quality.py", "test_telemetry_quality.py"]
+</code></pre>
+<h2 id="4-pre-commit-config-yaml">4. .pre-commit-config.yaml</h2>
+<pre tabindex="0"><code class="language-yaml">repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Ruff format check
+        entry: ruff format --check
+        language: system
+        types: [python]
+      - id: mypy-strict
+        name: mypy strict
+        entry: python -m mypy --strict telemetry_quality.py test_telemetry_quality.py
+        language: system
+        pass_filenames: false
+</code></pre>
+<h2 id="5-execute">5. Execute</h2>
+<p>For the optional hook step, use a separate Git repository rooted at this lab. Stage the two Python files, <code>pyproject.toml</code> and <code>.pre-commit-config.yaml</code> explicitly. Leave the virtual environment untracked. All three local hooks use tools from your active environment. Run the commands below after activating it. Inspect any formatter edits, stage the intended changes and rerun. The manual hook run does not install a Git hook.</p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'ruff&gt;=0.13,&lt;0.15' 'mypy&gt;=1.15,&lt;2' 'pre-commit&gt;=4,&lt;5'
+ruff check .
+ruff format telemetry_quality.py test_telemetry_quality.py
+ruff format --check .
+python -m mypy --strict telemetry_quality.py test_telemetry_quality.py
+python -m unittest -v test_telemetry_quality.py
+python telemetry_quality.py
+pre-commit run --all-files
+</code></pre>
+<p>Windows: use <code>py -3 -m venv .venv</code> and <code>.\.venv\Scripts\Activate.ps1</code>. Run Ruff formatting locally before enforcing its check in CI; review changes. Dependency versions are examples, not a verified lockfile.</p>
+<h2 id="6-ci-quality-gate-example">6. CI quality gate example</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-068-quality
+on: workflow_dispatch
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Require materialized lab sources
+        run: |
+          test -f telemetry_quality.py
+          test -f test_telemetry_quality.py
+          test -f pyproject.toml
+      - name: Install
+        run: python -m pip install 'ruff&gt;=0.13,&lt;0.15' 'mypy&gt;=1.15,&lt;2'
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff formatting
+        run: ruff format --check .
+      - name: mypy strict
+        run: python -m mypy --strict telemetry_quality.py test_telemetry_quality.py
+      - name: Unit tests
+        run: python -m unittest -v test_telemetry_quality.py
+</code></pre>
+<p><strong>Template only:</strong> Extract the code blocks to real files and pin approved action SHAs/dependencies before enabling. The job intentionally fails if source files are absent.</p>
+<h2 id="7-failure-injection">7. Failure injection</h2>
+<ol>
+<li>Add an unused import and detect F401.</li>
+<li>Shuffle imports and detect import-order failure.</li>
+<li>Introduce inconsistent formatting and verify format gate failure.</li>
+<li>Pass a string to a typed function and verify mypy rejection.</li>
+<li>Remove a function return annotation and verify strict checking.</li>
+<li>Add a disposable <code>shell=True</code> example and review security lint.</li>
+<li>Insert a fake hardcoded token and compare lint versus dedicated secrets scanning.</li>
+<li>Bypass pre-commit and verify protected CI still enforces gates.</li>
+<li>Change PostgreSQL units and verify runtime rejection.</li>
+<li>Inject NaN/Infinity/boolean and verify runtime validation.</li>
+<li>Inject duplicate sources and oversized batches.</li>
+<li>Restore clean code, rerun gates and record evidence.</li>
+</ol>
+<h2 id="8-runbooks">8. Runbooks</h2>
+<p><strong>Lint/type failure:</strong> reproduce with pinned tools, repair source, review diff and rerun all gates.</p>
+<p><strong>Security finding:</strong> block release, review exploitability, remediate and add regression.</p>
+<p><strong>CI drift:</strong> compare interpreter, dependencies and tool versions; rebuild on trusted runner.</p>
+<p><strong>Rollback:</strong> revert to known-good revision, rerun gates and document change approval.</p>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ruff lint/format/import hygiene</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>mypy strict typing</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automated tests and runtime validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Security lint and supply chain</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Pre-commit and CI quality gates</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident simulations and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90/100 with all mandatory security checks passing. See <a href="../../STATUS.html">the validation record</a> for local checks. Run CI separately.</p>
+</article><div class="pager"><a href="../068-python-static-analysis-linting-code-quality-automation.html">← Chapter 068</a><a href="069-security-testing-dependency-auditing-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../068-python-static-analysis-linting-code-quality-automation.html">Return to chapter</a><a href="068-static-analysis-linting-code-quality-sre-dbre-lab.html">Lab instructions</a><a href="../067-python-logging-structured-diagnostics-observability-testing.html">← Chapter 067</a><a href="../069-python-security-testing-dependency-auditing.html">Chapter 069 →</a><details open><summary>On this page</summary><a href="#file-layout">File layout</a><a href="#1-telemetry-quality-py">1. telemetry_quality.py</a><a href="#2-test-telemetry-quality-py">2. test_telemetry_quality.py</a><a href="#3-pyproject-toml">3. pyproject.toml</a><a href="#4-pre-commit-config-yaml">4. .pre-commit-config.yaml</a><a href="#5-execute">5. Execute</a><a href="#6-ci-quality-gate-example">6. CI quality gate example</a><a href="#7-failure-injection">7. Failure injection</a><a href="#8-runbooks">8. Runbooks</a><a href="#9-100-point-assessment">9. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/labs/068-static-analysis-linting-code-quality-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

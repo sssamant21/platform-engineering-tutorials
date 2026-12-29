@@ -1,0 +1,169 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 045 — Python Configuration Management and Environment Variables · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 045 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 045 — Python Configuration Management and Environment Variables</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="layer-preferences">Layer preferences</h2>
+<pre tabindex="0"><code class="language-python">from collections import ChainMap
+options = ChainMap({"font": 14}, {"font": 10, "theme": "dark"})
+print(options["font"], options["theme"])
+</code></pre>
+<p>Expected output is <code>14 dark</code>.</p>
+<p>The first matching setting wins. Reverse the mappings.</p>
+<h2 id="choose-a-default">Choose a default</h2>
+<p>Environment variables arrive as strings. Pass a dictionary into the function so you can test each setting without changing your computer.</p>
+<pre tabindex="0"><code class="language-python">import os
+
+def verbose(settings):
+    return settings.get("LOAN_VERBOSE", "0") == "1"
+
+print(verbose({}), verbose({"LOAN_VERBOSE": "1"}))
+print(verbose({"LOAN_VERBOSE": "0"}))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">False True
+False
+</code></pre>
+<p>The program can call <code>verbose(os.environ)</code>. Try <code>bool("0")</code>. It returns True because the string contains a character, which is why we compare the text explicitly.</p>
+<p><a href="https://docs.python.org/3.12/library/os.html">Python reference · os</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="046-python-command-line-arguments-argparse-operations.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Build an immutable validated configuration model, merge default/file/environment/CLI layers predictably, validate types and operational bounds, avoid leaking secrets, detect configuration drift, test precedence and failures, and prepare safe deployment/rollback runbooks.</p>
+<h2 id="1-configuration-as-an-operational-contract">1. Configuration as an operational contract</h2>
+<p>Configuration is part of the production system, not an unvalidated dictionary. A single incorrect timeout, retry budget or datastore endpoint can cause a reliability incident. Explicit schemas and allowlisted values reduce accidental behavior.</p>
+<h2 id="2-precedence">2. Precedence</h2>
+<p>The lab applies <strong>defaults → JSON file → environment variables → explicit CLI overrides</strong>. Each later layer replaces an earlier value for the same key. Record the <em>source</em> of each setting without recording secret values.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Example</th>
+<th style="text-align:right">Priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Defaults</td>
+<td><code>timeout_seconds=5</code></td>
+<td style="text-align:right">Lowest</td>
+</tr>
+<tr>
+<td>File</td>
+<td><code>timeout_seconds=10</code></td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Environment</td>
+<td><code>SRE_TIMEOUT_SECONDS=15</code></td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td>CLI override</td>
+<td><code>timeout_seconds=20</code></td>
+<td style="text-align:right">Highest</td>
+</tr>
+</tbody>
+</table>
+</div><p>This order is an intentional application contract, not a universal rule. Document precedence and make it consistent across deployments.</p>
+<h2 id="3-environment-variables">3. Environment variables</h2>
+<p>Use <code>os.environ</code> with a specific allowlist, not a dump of all environment variables. Variables arrive as strings; convert explicitly. Reject <code>True</code> as an integer, negative values, out-of-range timeouts, invalid service names, and unexpected keys. Environment variables can be visible to processes and diagnostics; avoid using them as a general-purpose secret store.</p>
+<p>Only <code>None</code> means a file or override layer was omitted. An empty dictionary is a valid layer, while an empty list is an input error. The example checks each layer for unknown keys, then validates the winning values. A CLI override can therefore replace an invalid file value. The baseline is resolved with defaults and the baseline file alone.</p>
+<h2 id="4-immutable-configuration">4. Immutable configuration</h2>
+<p>Use <code>@dataclass(frozen=True, slots=True)</code> to represent validated effective settings. Immutable objects prevent accidental in-process mutation but do not prevent external configuration changes or eliminate the need for rollout coordination.</p>
+<h2 id="5-secrets">5. Secrets</h2>
+<p>The lab stores <strong>secret references</strong>, not credentials. Supported synthetic reference schemes are <code>vault:</code>, <code>aws-sm:</code>, and <code>azure-kv:</code>. It never resolves those references or contacts a secret manager. In production, use managed identity, least-privilege secret retrieval, rotation, audited access, short-lived credentials and redacted diagnostics. A reference string may itself reveal sensitive resource naming; keep it out of reports.</p>
+<h2 id="6-configuration-drift">6. Configuration drift</h2>
+<p>Compare a desired baseline to the effective configuration. Emit a sorted list of changed <em>public</em> fields. The lab reports only whether a secret reference is configured, never its value; it intentionally cannot detect changes between two nonempty secret references. Production secret-version drift requires a separate authorized check.</p>
+<p>A SHA-256 fingerprint of sanitized public settings supports change detection; it is <strong>not a security signature</strong>, and it does not prove integrity of secret values.</p>
+<h2 id="7-architecture">7. Architecture</h2>
+<pre tabindex="0"><code class="language-text">defaults -----+
+JSON file ----+--&gt; merge --&gt; schema validation --&gt; immutable Config
+environment --+                                   |
+CLI overrides -+                            safe report + provenance
+                                                  |
+                                          baseline drift analysis
+</code></pre>
+<h2 id="8-sre-dbre-use-cases">8. SRE/DBRE use cases</h2>
+<ul>
+<li>PostgreSQL: validate synthetic replication-check timeout and retry budget.</li>
+<li>Elasticsearch: validate query probe configuration before rollout.</li>
+<li>Kafka: compare consumer-monitoring settings between staging and production.</li>
+<li>Redis: review logging and probe settings without exposing credentials.</li>
+<li>Kubernetes: map approved ConfigMap settings and secret references to an application schema.</li>
+</ul>
+<p>All labs are offline; there are no real cloud or database connections.</p>
+<h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong effective value</td>
+<td>Unexpected precedence</td>
+<td>Inspect safe source provenance</td>
+</tr>
+<tr>
+<td>Startup validation failure</td>
+<td>Missing/unknown field</td>
+<td>Fix schema or source</td>
+</tr>
+<tr>
+<td>Invalid timeout</td>
+<td>String conversion or bounds</td>
+<td>Reject and correct</td>
+</tr>
+<tr>
+<td>Secret in logs</td>
+<td>Unsafe serialization</td>
+<td>Contain, rotate, use safe report</td>
+</tr>
+<tr>
+<td>Unexpected drift</td>
+<td>File/env/CLI mismatch</td>
+<td>Compare approved baseline</td>
+</tr>
+<tr>
+<td>Configuration differs across pods</td>
+<td>Partial rollout</td>
+<td>Check rollout state and revision</td>
+</tr>
+<tr>
+<td>Drift fingerprint mismatch</td>
+<td>Public setting changed</td>
+<td>Review diff; don't assume compromise</td>
+</tr>
+<tr>
+<td>Configuration file rejected</td>
+<td>Oversized or malformed JSON</td>
+<td>Validate file and encoding</td>
+</tr>
+<tr>
+<td>Duplicate JSON keys</td>
+<td>Silent last-value-wins risk</td>
+<td>Reject duplicate keys</td>
+</tr>
+<tr>
+<td>Unknown env variable</td>
+<td>Typo or unsupported name</td>
+<td>Confirm documented prefix/allowlist</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Misconfiguration incident:</strong> freeze rollout, inspect sanitized effective values and source provenance, restore approved baseline, validate and redeploy incrementally.</p>
+<p><strong>Secret exposure:</strong> restrict log/config artifact access, rotate affected credentials, audit retrieval, and remove unsafe serialization paths.</p>
+<p><strong>Drift alert:</strong> compare desired and effective public settings, identify owner and deployment revision, confirm whether change is approved; do not automatically overwrite production configuration.</p>
+<p><strong>Configuration rollback:</strong> retain last known-good version, validate in staging, roll back through GitOps or deployment controls, verify metrics and error budgets.</p>
+<p><strong>Schema migration:</strong> introduce new keys compatibly, test old and new configuration formats, enforce deprecation windows and coordinate with service owners.</p>
+<h2 id="11-hands-on-lab-and-acceptance">11. Hands-on lab and acceptance</h2>
+<p><a href="labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.html">Chapter 045 — Configuration Precedence, Secrets and Drift SRE/DBRE Lab</a> includes a complete executable project, CLI, synthetic fixtures, <strong>50 automated tests</strong>, failure injection and operational runbooks. The 50 tests passed in the Linux authoring sandbox.</p>
+<hr>
+<p><a href="044-python-logging-structured-logs-operational-observability.html">Previous · 044</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="046-python-command-line-arguments-argparse-operations.html">Next · 046</a></p>
+</article></main><aside aria-label="Page navigation"><a href="045-python-configuration-management-environment-variables.html">Chapter overview</a><a href="labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.html">Open the lab</a><a href="044-python-logging-structured-logs-operational-observability.html">← Chapter 044</a><a href="046-python-command-line-arguments-argparse-operations.html">Chapter 046 →</a><details open><summary>On this page</summary><a href="#layer-preferences">Layer preferences</a><a href="#choose-a-default">Choose a default</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-configuration-as-an-operational-contract">1. Configuration as an operational contract</a><a href="#2-precedence">2. Precedence</a><a href="#3-environment-variables">3. Environment variables</a><a href="#4-immutable-configuration">4. Immutable configuration</a><a href="#5-secrets">5. Secrets</a><a href="#6-configuration-drift">6. Configuration drift</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab-and-acceptance">11. Hands-on lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

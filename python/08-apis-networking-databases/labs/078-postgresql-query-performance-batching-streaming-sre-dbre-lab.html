@@ -1,0 +1,406 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 078 — PostgreSQL Query Performance, Batching and Streaming SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 078 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 078 — PostgreSQL Query Performance, Batching and Streaming SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../078-python-database-query-performance-batching-streaming-results.html">Return to Chapter 078</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | psycopg 3 | PostgreSQL 15+ | Explicitly approved disposable database</strong></p>
+<h2 id="1-safety-and-topology">1. Safety and topology</h2>
+<pre tabindex="0"><code class="language-text">unittest -&gt; psycopg 3 -&gt; isolated disposable PostgreSQL
+ -&gt; ch078_lab.events table -&gt; batch INSERT / COPY / named cursor
+ -&gt; EXPLAIN ANALYZE BUFFERS -&gt; rollback and timeout validation
+</code></pre>
+<p>The integration tests create and <strong>drop</strong> schema <code>ch078_lab</code>. They run only if both <code>CH078_ALLOW_DESTRUCTIVE_TESTS=YES</code> and <code>CH078_TEST_DSN</code> are present. The default test run performs offline guard/unit tests only. Do not use production or shared staging. Verify database, host, role, schema ownership and TLS before opting in. Use a dedicated test role/database.</p>
+<h2 id="2-requirements-txt">2. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">psycopg[binary]&gt;=3.2,&lt;4
+</code></pre>
+<p>Use reviewed hash-pinned dependencies for production.</p>
+<h2 id="3-complete-source-pg-performance-py">3. Complete source — pg_performance.py</h2>
+<pre tabindex="0"><code class="language-python">"""Safe PostgreSQL query performance and bounded streaming lab."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import Iterable, Iterator
+
+import psycopg
+from psycopg.rows import dict_row
+
+class LabError(RuntimeError): pass
+
+@dataclass(frozen=True)
+class Event:
+    event_id: int
+    source: str
+    value: int
+
+def test_dsn() -&gt; str:
+    if os.environ.get("CH078_ALLOW_DESTRUCTIVE_TESTS") != "YES":
+        raise LabError("destructive-test guard not enabled")
+    dsn = os.environ.get("CH078_TEST_DSN", "")
+    if not dsn:
+        raise LabError("disposable PostgreSQL DSN required")
+    return dsn
+
+def connect():
+    return psycopg.connect(test_dsn(), connect_timeout=3, row_factory=dict_row)
+
+def validate(event: Event) -&gt; None:
+    if not isinstance(event, Event):
+        raise ValueError("Event required")
+    if type(event.event_id) is not int or not 1 &lt;= event.event_id &lt; 2**63:
+        raise ValueError("invalid event id")
+    if not isinstance(event.source, str) or not event.source or len(event.source) &gt; 32 or "\x00" in event.source:
+        raise ValueError("invalid source")
+    if type(event.value) is not int or not 0 &lt;= event.value &lt; 2**63:
+        raise ValueError("invalid value")
+
+def setup() -&gt; None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS ch078_lab")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS ch078_lab.events (
+                    event_id BIGINT PRIMARY KEY,
+                    source TEXT NOT NULL,
+                    value BIGINT NOT NULL CHECK(value &gt;= 0)
+                )
+            """)
+            cur.execute("TRUNCATE ch078_lab.events")
+            cur.execute("CREATE INDEX IF NOT EXISTS events_source_idx ON ch078_lab.events(source)")
+
+def teardown() -&gt; None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DROP SCHEMA IF EXISTS ch078_lab CASCADE")
+
+def batch_insert(events: Iterable[Event], *, batch_size: int = 100) -&gt; int:
+    if type(batch_size) is not int or not 1 &lt;= batch_size &lt;= 1000:
+        raise ValueError("invalid batch size")
+    count = 0
+    batch: list[tuple[int, str, int]] = []
+    with connect() as conn:
+        with conn.cursor() as cur:
+            for event in events:
+                validate(event)
+                batch.append((event.event_id, event.source, event.value))
+                if len(batch) == batch_size:
+                    cur.executemany(
+                        "INSERT INTO ch078_lab.events(event_id,source,value) VALUES (%s,%s,%s)",
+                        batch,
+                    )
+                    count += len(batch)
+                    batch.clear()
+            if batch:
+                cur.executemany(
+                    "INSERT INTO ch078_lab.events(event_id,source,value) VALUES (%s,%s,%s)",
+                    batch,
+                )
+                count += len(batch)
+    return count
+
+def copy_insert(events: Iterable[Event]) -&gt; int:
+    """COPY with typed rows; commits only when entire stream succeeds."""
+    count = 0
+    with connect() as conn:
+        with conn.cursor() as cur:
+            with cur.copy(
+                "COPY ch078_lab.events (event_id, source, value) FROM STDIN"
+            ) as copy:
+                for event in events:
+                    validate(event)
+                    copy.write_row((event.event_id, event.source, event.value))
+                    count += 1
+    return count
+
+def stream_events(*, batch_size: int = 64) -&gt; Iterator[Event]:
+    """Named server-side cursor: keeps client batch bounded but holds snapshot."""
+    if type(batch_size) is not int or not 1 &lt;= batch_size &lt;= 1000:
+        raise ValueError("invalid batch size")
+    with connect() as conn:
+        with conn.cursor(name="ch078_stream") as cur:
+            cur.execute("SELECT event_id,source,value FROM ch078_lab.events ORDER BY event_id")
+            while True:
+                rows = cur.fetchmany(batch_size)
+                if not rows:
+                    break
+                for row in rows:
+                    yield Event(int(row["event_id"]), row["source"], int(row["value"]))
+
+def explain_source(source: str) -&gt; list[str]:
+    """EXPLAIN ANALYZE executes SELECT against isolated lab table."""
+    if not isinstance(source, str) or not source or len(source) &gt; 32 or "\x00" in source:
+        raise ValueError("invalid source")
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '3s'")
+            cur.execute(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "
+                "SELECT event_id FROM ch078_lab.events WHERE source = %s",
+                (source,),
+            )
+            return [row["QUERY PLAN"] for row in cur.fetchall()]
+
+def count_rows() -&gt; int:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) AS n FROM ch078_lab.events")
+            return int(cur.fetchone()["n"])
+
+def timeout_demo() -&gt; None:
+    """Demonstrate statement timeout; PostgreSQL raises QueryCanceled (57014)."""
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '50ms'")
+            cur.execute("SELECT pg_sleep(0.2)")
+
+def rollback_demo() -&gt; None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO ch078_lab.events(event_id,source,value) VALUES (%s,%s,%s)",
+                (999999, "rollback", 1),
+            )
+            raise LabError("simulate error before COMMIT")
+
+if __name__ == "__main__":
+    print("Run unittest against an approved disposable PostgreSQL database")
+</code></pre>
+<h2 id="4-complete-tests-test-pg-performance-py">4. Complete tests — test_pg_performance.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import os
+import unittest
+from unittest.mock import patch
+
+from psycopg import errors
+
+from pg_performance import (
+    Event, LabError, batch_insert, copy_insert, count_rows,
+    explain_source, rollback_demo, setup, stream_events,
+    teardown, test_dsn, timeout_demo, validate,
+)
+
+class OfflineTests(unittest.TestCase):
+    def test_guard(self):
+        with patch.dict(os.environ, {"CH078_ALLOW_DESTRUCTIVE_TESTS": "NO"}, clear=True):
+            with self.assertRaises(LabError):
+                test_dsn()
+    def test_invalid_event_id(self):
+        with self.assertRaises(ValueError):
+            validate(Event(0,"pg",1))
+        with self.assertRaises(ValueError):
+            validate(Event(2**63,"pg",1))
+    def test_invalid_value(self):
+        with self.assertRaises(ValueError):
+            validate(Event(1,"pg",-1))
+        with self.assertRaises(ValueError):
+            validate(Event(1,"pg",2**63))
+    def test_boolean_value_rejected(self):
+        with self.assertRaises(ValueError):
+            validate(Event(1,"pg",True))
+    def test_invalid_source(self):
+        with self.assertRaises(ValueError):
+            validate(Event(1,"",1))
+    def test_invalid_batch_size(self):
+        with self.assertRaises(ValueError):
+            list(stream_events(batch_size=0))
+            # stream_events is a generator: validation happens at iteration.
+    def test_explain_source_invalid(self):
+        with self.assertRaises(ValueError):
+            explain_source("x"*33)
+
+@unittest.skipUnless(
+    os.environ.get("CH078_ALLOW_DESTRUCTIVE_TESTS") == "YES"
+    and bool(os.environ.get("CH078_TEST_DSN")),
+    "requires approved disposable PostgreSQL DSN and destructive-test guard",
+)
+class PostgreSQLIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        setup()
+    @classmethod
+    def tearDownClass(cls):
+        teardown()
+    def setUp(self):
+        from pg_performance import connect
+        with connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("TRUNCATE ch078_lab.events")
+
+    def test_batch_insert(self):
+        self.assertEqual(batch_insert((Event(i,"postgresql",i) for i in range(1,8)),batch_size=3),7)
+        self.assertEqual(count_rows(),7)
+
+    def test_copy_insert(self):
+        self.assertEqual(copy_insert((Event(i,"kafka",i) for i in range(1,11))),10)
+        self.assertEqual(count_rows(),10)
+
+    def test_streaming_batches(self):
+        batch_insert((Event(i,"es",i) for i in range(1,251)),batch_size=50)
+        result=list(stream_events(batch_size=17))
+        self.assertEqual(len(result),250)
+        self.assertEqual(result[0].event_id,1)
+        self.assertEqual(result[-1].event_id,250)
+
+    def test_copy_rollback_on_invalid_row(self):
+        def rows():
+            yield Event(1,"pg",1)
+            yield Event(2,"pg",-1)
+        with self.assertRaises(ValueError):
+            copy_insert(rows())
+        self.assertEqual(count_rows(),0)
+
+    def test_batch_rollback_on_duplicate(self):
+        with self.assertRaises(errors.UniqueViolation):
+            batch_insert([Event(1,"pg",1),Event(1,"pg",2)],batch_size=1)
+        self.assertEqual(count_rows(),0)
+
+    def test_explain_analyze_buffers(self):
+        batch_insert([Event(1,"pg",1)])
+        lines=explain_source("pg")
+        plan="\\n".join(lines)
+        self.assertIn("Execution Time",plan)
+        self.assertIn("Buffers",plan)
+
+    def test_statement_timeout(self):
+        with self.assertRaises(errors.QueryCanceled) as caught:
+            timeout_demo()
+        self.assertEqual(caught.exception.sqlstate,"57014")
+
+    def test_rollback(self):
+        with self.assertRaises(LabError):
+            rollback_demo()
+        self.assertEqual(count_rows(),0)
+
+    def test_parameterized_filter(self):
+        batch_insert([Event(1,"pg",1)])
+        self.assertTrue(explain_source("' OR 1=1 --"))
+        self.assertEqual(count_rows(),1)
+
+if __name__=="__main__":
+    unittest.main()
+</code></pre>
+<h2 id="5-run-locally">5. Run locally</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q pg_performance.py test_pg_performance.py
+# Default offline guard/unit tests; PostgreSQL integration tests skipped.
+python -m unittest -v test_pg_performance.py
+</code></pre>
+<p>For an approved disposable database only:</p>
+<pre tabindex="0"><code class="language-bash"># Provision dedicated PostgreSQL test role/database and verify endpoint first.
+export CH078_TEST_DSN='postgresql://test_user:REPLACE_ME@127.0.0.1:5432/ch078_disposable'
+export CH078_ALLOW_DESTRUCTIVE_TESTS=YES
+python -m unittest -v test_pg_performance.py
+</code></pre>
+<p>Avoid storing real passwords in shell history; use a secret provider or restricted local environment file. For remote PostgreSQL enforce <code>sslmode=verify-full</code> and trusted root certificates. Windows PowerShell uses <code>$env:CH078_TEST_DSN=...</code> and <code>$env:CH078_ALLOW_DESTRUCTIVE_TESTS="YES"</code>.</p>
+<p>The test suite removes the schema on exit. For manual exercises in the same guarded disposable environment, run <code>python -c "import pg_performance as lab; lab.setup()"</code>. Load a finite set of unique event IDs before comparing plans. Use <code>python -c "import pg_performance as lab; lab.teardown()"</code> after closing readers, then clear both test variables.</p>
+<h2 id="6-incident-drills">6. Incident drills</h2>
+<ol>
+<li>Compare <code>executemany</code> versus COPY throughput with equal row counts.</li>
+<li>Stream 250 rows in batches of 17; inspect bounded client batches.</li>
+<li>Return invalid row mid-COPY; verify full rollback.</li>
+<li>Trigger duplicate primary key during batched insert; verify rollback.</li>
+<li>Run EXPLAIN ANALYZE BUFFERS and compare actual/estimated rows.</li>
+<li>Inject statement timeout and classify SQLSTATE 57014.</li>
+<li>Simulate failure before COMMIT and verify rollback.</li>
+<li>Attempt SQL injection as bound source value.</li>
+<li>Compare eager and streaming reads on the same small dataset under a memory limit. Process and discard each streamed row. The unit test uses <code>list</code> to verify ordering and retains every row.</li>
+<li>Keep a named cursor open and observe <code>xact_start</code>.</li>
+<li>Compare plans with and without the index on disposable data. A small table may use a sequential scan in both cases.</li>
+<li>Compare keyset versus OFFSET pagination.</li>
+<li>Measure COPY-induced WAL and replica lag in a disposable replica lab.</li>
+<li>Examine temp-file spill in a controlled workload.</li>
+<li>Simulate pool saturation under parallel exports.</li>
+<li>Simulate network loss during COMMIT; reconcile batch IDs.</li>
+<li>Observe stale planner stats after large inserts.</li>
+<li>Test lock timeout against a deliberately blocked row.</li>
+<li>Tune batch size for p95 latency and memory.</li>
+<li>Roll back unsafe query/ingest settings and validate SLO.</li>
+</ol>
+<p>Exercises 9–20 are guided extensions; the automated suite covers 1–8.</p>
+<h2 id="7-diagnostic-sql-approved-read-only-use">7. Diagnostic SQL (approved read-only use)</h2>
+<pre tabindex="0"><code class="language-sql">SELECT pid, state, wait_event_type, wait_event,
+       now()-xact_start AS transaction_age
+FROM pg_stat_activity
+WHERE xact_start IS NOT NULL
+ORDER BY xact_start;
+
+SELECT datname, temp_files, temp_bytes, deadlocks
+FROM pg_stat_database
+ORDER BY temp_bytes DESC;
+
+SELECT relname, n_live_tup, n_dead_tup, last_autoanalyze
+FROM pg_stat_user_tables
+ORDER BY n_dead_tup DESC;
+</code></pre>
+<h2 id="8-ci-template">8. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-078-postgresql
+on: workflow_dispatch
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted files
+        run: |
+          test -f pg_performance.py
+          test -f test_pg_performance.py
+          test -f requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Guard tests
+        run: python -m unittest -v test_pg_performance.OfflineTests
+</code></pre>
+<p>Template only. Extract Markdown code blocks into source files, pin reviewed action SHAs and dependencies. Enable a separate disposable PostgreSQL CI service only after security review.</p>
+<h2 id="9-runbooks">9. Runbooks</h2>
+<p><strong>Query regression:</strong> capture sanitized EXPLAIN/BUFFERS, compare statistics and plans, validate indexes on isolated data before change.</p>
+<p><strong>Memory pressure:</strong> replace eager result materialization with named cursors, cap batch size and monitor transaction age.</p>
+<p><strong>COPY lag:</strong> throttle ingest, inspect WAL/checkpoints/replica lag and ensure downstream freshness.</p>
+<p><strong>Timeouts:</strong> distinguish connect, lock, statement and overall job deadlines; reconcile ambiguous writes.</p>
+<p><strong>Rollback:</strong> restore approved batch/query settings, rerun integration tests and verify memory, latency and replication SLOs.</p>
+<h2 id="10-100-point-assessment">10. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query plans and EXPLAIN ANALYZE BUFFERS</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>psycopg batch inserts and COPY</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Named cursors and memory efficiency</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Timeout/rollback safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Integration tests and incident drills</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security, CI and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 and independently executed PostgreSQL integration tests against a verified disposable database. Publishing the lab does not prove execution.</p>
+</article><div class="pager"><a href="../078-python-database-query-performance-batching-streaming-results.html">← Chapter 078</a><a href="079-alembic-schema-migrations-expand-contract-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../078-python-database-query-performance-batching-streaming-results.html">Return to chapter</a><a href="078-postgresql-query-performance-batching-streaming-sre-dbre-lab.html">Lab instructions</a><a href="../077-python-postgresql-transactions-isolation-reliable-database-operations.html">← Chapter 077</a><a href="../079-python-database-migrations-schema-evolution-operational-automation.html">Chapter 079 →</a><details open><summary>On this page</summary><a href="#1-safety-and-topology">1. Safety and topology</a><a href="#2-requirements-txt">2. requirements.txt</a><a href="#3-complete-source-pg-performance-py">3. Complete source — pg_performance.py</a><a href="#4-complete-tests-test-pg-performance-py">4. Complete tests — test_pg_performance.py</a><a href="#5-run-locally">5. Run locally</a><a href="#6-incident-drills">6. Incident drills</a><a href="#7-diagnostic-sql-approved-read-only-use">7. Diagnostic SQL (approved read-only use)</a><a href="#8-ci-template">8. CI template</a><a href="#9-runbooks">9. Runbooks</a><a href="#10-100-point-assessment">10. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/078-postgresql-query-performance-batching-streaming-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

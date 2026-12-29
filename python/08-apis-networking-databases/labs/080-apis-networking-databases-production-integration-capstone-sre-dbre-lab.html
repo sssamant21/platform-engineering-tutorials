@@ -1,0 +1,736 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 080 — APIs, Networking and Databases Production Integration Capstone SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 080 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 080 — APIs, Networking and Databases Production Integration Capstone SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../080-python-apis-networking-databases-production-integration-capstone.html">Return to Chapter 080</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | httpx | asyncio | SQLAlchemy 2 | Alembic | psycopg 3 optional</strong></p>
+<h2 id="project-and-execution-contract">Project and execution contract</h2>
+<p>Build a loopback-only asynchronous collector that ingests service metrics from a synthetic HTTP endpoint into an Alembic-managed SQL database. SQLite runs by default; PostgreSQL is an opt-in disposable integration profile. All source files below are complete code blocks: extract each into the named file before executing. No GitHub Actions workflow is installed or enabled by this Markdown publication.</p>
+<pre tabindex="0"><code class="language-text">ch080/
+  requirements.txt
+  alembic.ini
+  env.py
+  versions/0001_observations.py
+  collector.py
+  test_capstone.py
+</code></pre>
+<h2 id="1-requirements-txt">1. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">httpx&gt;=0.27,&lt;1
+SQLAlchemy&gt;=2.0,&lt;3
+alembic&gt;=1.13,&lt;2
+psycopg[binary]&gt;=3.2,&lt;4
+</code></pre>
+<p>Pin exact reviewed dependency versions and hashes before deployment.</p>
+<h2 id="2-alembic-ini">2. alembic.ini</h2>
+<pre tabindex="0"><code class="language-ini">[alembic]
+script_location = .
+prepend_sys_path = .
+path_separator = os
+sqlalchemy.url = sqlite:///placeholder.db
+[loggers]
+keys = root
+[handlers]
+keys = console
+[formatters]
+keys = generic
+[logger_root]
+level = WARN
+handlers = console
+[handler_console]
+class = StreamHandler
+args = (sys.stderr,)
+level = WARN
+formatter = generic
+[formatter_generic]
+format = %(levelname)s %(message)s
+</code></pre>
+<h2 id="3-env-py">3. env.py</h2>
+<pre tabindex="0"><code class="language-python">from alembic import context
+from sqlalchemy import engine_from_config, pool
+
+config = context.config
+target_metadata = None
+
+def run_migrations_offline():
+    context.configure(
+        url=config.get_main_option("sqlalchemy.url"),
+        target_metadata=target_metadata,
+        literal_binds=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+def run_migrations_online():
+    with engine_from_config(
+        config.get_section(config.config_ini_section),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    ).connect() as conn:
+        context.configure(connection=conn, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
+</code></pre>
+<h2 id="4-versions-0001-observations-py">4. versions/0001_observations.py</h2>
+<pre tabindex="0"><code class="language-python">"""Create operational observations.
+
+Revision ID: 0001
+Revises:
+"""
+from alembic import op
+import sqlalchemy as sa
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+def upgrade():
+    op.create_table(
+        "observations",
+        sa.Column("event_id", sa.String(length=80), primary_key=True),
+        sa.Column("service", sa.String(length=64), nullable=False),
+        sa.Column("value", sa.Integer(), nullable=False),
+        sa.CheckConstraint("value &gt;= 0", name="ck_observation_nonnegative"),
+    )
+    op.create_index("ix_observations_service", "observations", ["service"])
+
+def downgrade():
+    op.drop_index("ix_observations_service", table_name="observations")
+    op.drop_table("observations")
+</code></pre>
+<p><strong>Downgrade drops all observation data.</strong> Only exercise on disposable databases. In production use an approved compatible forward-fix or backup/restore plan.</p>
+<p>The fixture serves uncompressed JSON. The client counts bytes during the read and stops at the configured limit. Values must fit a nonnegative PostgreSQL INTEGER, even in SQLite tests.</p>
+<h2 id="5-collector-py">5. collector.py</h2>
+<pre tabindex="0"><code class="language-python">"""Bounded, idempotent loopback API-to-database ingestion capstone."""
+from __future__ import annotations
+
+import asyncio
+import re
+from dataclasses import dataclass
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.pool import QueuePool
+
+MAX_BODY = 4096
+
+class ValidationError(ValueError):
+    pass
+
+class UpstreamError(RuntimeError):
+    pass
+
+@dataclass(frozen=True)
+class Observation:
+    event_id: str
+    service: str
+    value: int
+
+@dataclass(frozen=True)
+class Summary:
+    attempted: int
+    succeeded: int
+    duplicates: int
+    failed: int
+
+def validate_payload(raw: bytes) -&gt; Observation:
+    if not isinstance(raw, bytes) or len(raw) &gt; MAX_BODY:
+        raise ValidationError("invalid response size")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise ValidationError("invalid JSON") from exc
+    if not isinstance(data, dict) or set(data) != {"event_id", "service", "value"}:
+        raise ValidationError("unexpected JSON schema")
+    event_id, service, value = data["event_id"], data["service"], data["value"]
+    if not isinstance(event_id, str) or not 1 &lt;= len(event_id) &lt;= 80:
+        raise ValidationError("invalid event_id")
+    if not isinstance(service, str) or not 1 &lt;= len(service) &lt;= 64:
+        raise ValidationError("invalid service")
+    for field in (event_id, service):
+        if not field.strip() or "\x00" in field:
+            raise ValidationError("invalid text")
+        try:
+            field.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValidationError("invalid Unicode") from exc
+    if type(value) is not int or not 0 &lt;= value &lt;= 2_147_483_647:
+        raise ValidationError("invalid value")
+    return Observation(event_id, service, value)
+
+def sqlite_engine(path: Path) -&gt; Engine:
+    return create_engine(
+        "sqlite+pysqlite:///" + str(path.resolve()),
+        poolclass=QueuePool, pool_size=2, max_overflow=0,
+        pool_timeout=0.2, pool_pre_ping=True,
+    )
+
+def store(engine: Engine, item: Observation) -&gt; bool:
+    """Atomic insert, unique-key duplicate check, payload-conflict rejection."""
+    if not isinstance(item, Observation):
+        raise TypeError("Observation required")
+    # Validate even for directly constructed Observation objects.
+    validate_payload(json.dumps({
+        "event_id": item.event_id, "service": item.service, "value": item.value
+    }).encode())
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO observations(event_id,service,value)
+                VALUES (:id,:service,:value)
+            """), {"id":item.event_id, "service":item.service, "value":item.value})
+        return True
+    except IntegrityError:
+        with engine.connect() as conn:
+            row = conn.execute(text("""
+                SELECT service,value FROM observations WHERE event_id=:id
+            """), {"id":item.event_id}).mappings().first()
+        if row is None or row["service"] != item.service or row["value"] != item.value:
+            raise ValidationError("idempotency key conflict")
+        return False
+
+def export_batches(engine: Engine, *, size: int = 20):
+    """Keyset pagination with bounded fetch size and short transactions."""
+    if type(size) is not int or not 1 &lt;= size &lt;= 1000:
+        raise ValueError("invalid batch size")
+    last_id = ""
+    while True:
+        with engine.connect() as conn:
+            rows = conn.execute(text("""
+                SELECT event_id,service,value FROM observations
+                WHERE event_id &gt; :last ORDER BY event_id LIMIT :size
+            """), {"last":last_id,"size":size}).mappings().all()
+        if not rows:
+            break
+        for row in rows:
+            yield Observation(row["event_id"], row["service"], int(row["value"]))
+        last_id = rows[-1]["event_id"]
+
+def _loopback_url(url: str) -&gt; None:
+    parsed = urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname != "127.0.0.1":
+        raise ValueError("capstone fixture allows loopback HTTP only")
+    if parsed.username is not None or parsed.password is not None or not parsed.port or parsed.fragment:
+        raise ValueError("invalid fixture URL")
+
+def check_token(token: str) -&gt; None:
+    if (not isinstance(token, str) or len(token) &gt; 4096
+            or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token)):
+        raise ValueError("invalid synthetic bearer token")
+
+async def fetch_one(client: httpx.AsyncClient, url: str, token: str, *,
+                    attempts: int = 3) -&gt; Observation:
+    _loopback_url(url)
+    check_token(token)
+    if type(attempts) is not int or attempts not in range(1, 6):
+        raise ValueError("invalid token or retry budget")
+    for index in range(attempts):
+        try:
+            async with client.stream(
+                "GET", url, headers={"Authorization": "Bearer " + token,
+                                     "Accept-Encoding": "identity"},
+            ) as response:
+                if response.status_code == 200:
+                    if response.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+                        raise ValidationError("expected JSON")
+                    if response.headers.get("content-encoding", "identity").lower() != "identity":
+                        raise ValidationError("expected uncompressed content")
+                    body = bytearray()
+                    async for chunk in response.aiter_raw(chunk_size=1024):
+                        if len(body) + len(chunk) &gt; MAX_BODY:
+                            raise ValidationError("response too large")
+                        body.extend(chunk)
+                    return validate_payload(bytes(body))
+                if response.status_code not in (429, 502, 503, 504):
+                    raise UpstreamError("nonretryable HTTP response")
+            if index + 1 == attempts:
+                raise UpstreamError("transient HTTP error exhausted")
+            await asyncio.sleep(min(0.1, 0.01 * (2 ** index)))
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            if index + 1 == attempts:
+                raise UpstreamError("transport retries exhausted") from exc
+            await asyncio.sleep(min(0.1, 0.01 * (2 ** index)))
+    raise AssertionError("unreachable")
+
+async def collect(urls: list[str], engine: Engine, token: str, *,
+                  concurrency: int = 3) -&gt; Summary:
+    if type(concurrency) is not int or not 1 &lt;= concurrency &lt;= 20:
+        raise ValueError("invalid concurrency")
+    check_token(token)
+    if not isinstance(urls, list) or len(urls) &gt; 100:
+        raise ValueError("too many fixture URLs")
+    for url in urls:
+        _loopback_url(url)
+    sem = asyncio.Semaphore(concurrency)
+    limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(1.0, connect=0.5), limits=limits, trust_env=False,
+    ) as client:
+        async def worker(url):
+            async with sem:
+                try:
+                    item = await fetch_one(client, url, token)
+                    # Synchronous SQL is deliberate for the tiny lab. For production,
+                    # offload blocking database calls or use a suitable async driver.
+                    return "inserted" if store(engine, item) else "duplicate"
+                except (UpstreamError, ValidationError, httpx.HTTPError):
+                    return "failed"
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(worker(url)) for url in urls]
+        results = [task.result() for task in tasks]
+    return Summary(
+        attempted=len(results),
+        succeeded=results.count("inserted"),
+        duplicates=results.count("duplicate"),
+        failed=results.count("failed"),
+    )
+</code></pre>
+<h2 id="6-test-capstone-py">6. test_capstone.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import asyncio
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, text
+
+from collector import (
+    Observation, UpstreamError, ValidationError, collect,
+    export_batches, fetch_one, sqlite_engine, store, validate_payload,
+)
+
+@contextmanager
+def fixture_http():
+    counts = {}
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            counts[self.path] = counts.get(self.path, 0) + 1
+            if self.headers.get("Authorization") != "Bearer lab-token":
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
+                self.end_headers()
+                return
+            if self.path == "/unavailable":
+                self.send_response(503)
+                self.end_headers()
+                return
+            if self.path == "/flaky" and counts[self.path] == 1:
+                self.send_response(503)
+                self.end_headers()
+                return
+            if self.path == "/invalid":
+                body = b"{not json"
+            elif self.path == "/oversized":
+                body = b"x" * 5000
+            else:
+                event_id = self.path.strip("/") or "default"
+                body = json.dumps({
+                    "event_id":event_id,"service":"postgresql","value":42
+                }).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain" if self.path == "/text" else "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *_args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield "http://127.0.0.1:" + str(server.server_port), counts
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+def migration_config(url: str) -&gt; Config:
+    cfg = Config(str(Path(__file__).with_name("alembic.ini")))
+    cfg.set_main_option("script_location", str(Path(__file__).parent))
+    cfg.set_main_option("sqlalchemy.url", url.replace("%","%%"))
+    return cfg
+
+class CapstoneTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.path = Path(self.temp.name) / "capstone.db"
+        self.url = "sqlite:///" + str(self.path)
+        self.cfg = migration_config(self.url)
+        command.upgrade(self.cfg, "head")
+        self.engine = sqlite_engine(self.path)
+
+    def tearDown(self):
+        self.engine.dispose()
+        self.temp.cleanup()
+
+    def test_migration_version(self):
+        with self.engine.connect() as conn:
+            self.assertEqual(
+                conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one(),
+                "0001",
+            )
+
+    def test_idempotent_insert(self):
+        item = Observation("e1","postgresql",42)
+        self.assertTrue(store(self.engine,item))
+        self.assertFalse(store(self.engine,item))
+
+    def test_conflicting_duplicate(self):
+        store(self.engine,Observation("e1","postgresql",42))
+        with self.assertRaises(ValidationError):
+            store(self.engine,Observation("e1","postgresql",99))
+
+    def test_rollback_on_constraint(self):
+        from sqlalchemy.exc import IntegrityError
+        sql = text("INSERT INTO observations(event_id,service,value) VALUES (:id,'demo',:v)")
+        with self.assertRaises(IntegrityError):
+            with self.engine.begin() as conn:
+                conn.execute(sql, {"id":"first", "v":1})
+                conn.execute(sql, {"id":"second", "v":-1})
+        with self.assertRaises(ValidationError):
+            store(self.engine,Observation("bad","postgresql",-1))
+        self.assertEqual(list(export_batches(self.engine)),[])
+
+    def test_parameterized_event_id(self):
+        item = Observation("' OR 1=1 --","postgresql",1)
+        store(self.engine,item)
+        self.assertEqual(list(export_batches(self.engine)),[item])
+
+    def test_bounded_export(self):
+        for i in range(25):
+            store(self.engine,Observation("id-%03d" % i,"postgresql",i))
+        self.assertEqual(len(list(export_batches(self.engine,size=7))),25)
+
+    def test_invalid_batch_size(self):
+        with self.assertRaises(ValueError):
+            list(export_batches(self.engine,size=0))
+
+    def test_payload_validation(self):
+        for name in (" ", "bad\x00name", "\ud800"):
+            raw = json.dumps({"event_id":"e", "service":name, "value":1}).encode()
+            with self.assertRaises(ValidationError):
+                validate_payload(raw)
+        for raw in (b"not-json",b"[]",b'{"value":1}',b"x"*5000):
+            with self.assertRaises(ValidationError):
+                validate_payload(raw)
+
+    def test_postgres_integer_limit(self):
+        with self.assertRaises(ValidationError):
+            validate_payload(b'{"event_id":"e","service":"s","value":2147483648}')
+
+    def test_wrong_media_type(self):
+        with fixture_http() as (base, counts):
+            result = asyncio.run(collect([base+"/text"], self.engine, "lab-token"))
+        self.assertEqual(result.failed, 1)
+        self.assertEqual(counts["/text"], 1)
+
+    def test_http_collect(self):
+        with fixture_http() as (base, _):
+            result = asyncio.run(collect(
+                [base+"/e1",base+"/e2"],self.engine,"lab-token",concurrency=2
+            ))
+        self.assertEqual((result.attempted,result.succeeded,result.failed),(2,2,0))
+
+    def test_duplicate_http_replay(self):
+        with fixture_http() as (base, _):
+            first = asyncio.run(collect([base+"/e1"],self.engine,"lab-token"))
+            second = asyncio.run(collect([base+"/e1"],self.engine,"lab-token"))
+        self.assertEqual(first.succeeded,1)
+        self.assertEqual(second.duplicates,1)
+
+    def test_transient_retry(self):
+        with fixture_http() as (base, counts):
+            result = asyncio.run(collect([base+"/flaky"],self.engine,"lab-token"))
+        self.assertEqual(result.succeeded,1)
+        self.assertEqual(counts["/flaky"],2)
+
+    def test_exhausted_retry(self):
+        with fixture_http() as (base, counts):
+            result = asyncio.run(collect([base+"/unavailable"],self.engine,"lab-token"))
+        self.assertEqual(result.failed,1)
+        self.assertEqual(counts["/unavailable"],3)
+
+    def test_unauthorized_not_retried(self):
+        with fixture_http() as (base, counts):
+            result = asyncio.run(collect([base+"/e1"],self.engine,"bad-token"))
+        self.assertEqual(result.failed,1)
+        self.assertEqual(counts["/e1"],1)
+
+    def test_malformed_and_oversized(self):
+        with fixture_http() as (base, _):
+            result = asyncio.run(collect(
+                [base+"/invalid",base+"/oversized"],self.engine,"lab-token"
+            ))
+        self.assertEqual(result.failed,2)
+
+    def test_reject_external_network(self):
+        with self.assertRaises(ValueError):
+            asyncio.run(collect(
+                ["https://example.com/metrics"],self.engine,"lab-token"
+            ))
+
+    def test_concurrency_validation(self):
+        with self.assertRaises(ValueError):
+            asyncio.run(collect([], self.engine, "bad\ntoken"))
+        with self.assertRaises(ValueError):
+            asyncio.run(collect([],self.engine,"lab-token",concurrency=0))
+
+    def test_empty_batch(self):
+        result=asyncio.run(collect([],self.engine,"lab-token"))
+        self.assertEqual(result.attempted,0)
+
+    def test_downgrade_on_empty_disposable_database(self):
+        command.downgrade(self.cfg,"base")
+        self.assertNotIn("observations",inspect(self.engine).get_table_names())
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="7-execute-default-lab">7. Execute default lab</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q collector.py env.py test_capstone.py versions
+python -m unittest -v test_capstone.py
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.\.venv\Scripts\Activate.ps1</code>, <code>python -m pip install -r requirements.txt</code>, then <code>python -m unittest -v test_capstone.py</code>. The HTTP fixture binds only to 127.0.0.1. If local loopback is prohibited by workstation policy, run on an approved development machine.</p>
+<h2 id="8-optional-postgresql-psycopg-3-integration">8. Optional PostgreSQL / psycopg 3 integration</h2>
+<p><strong>Disposable database only.</strong> These checks are not run by the default suite. Explicitly verify the PostgreSQL host, database, user, privileges and TLS configuration. Never run on production or shared staging.</p>
+<pre tabindex="0"><code class="language-python"># Save as optional_postgres.py. Run only after verifying the isolated test DSN.
+import os
+from alembic import command
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
+from alembic.config import Config
+
+if os.environ.get("CH080_ALLOW_DESTRUCTIVE_TESTS") != "YES":
+    raise RuntimeError("explicit destructive-test opt-in required")
+url = os.environ.get("CH080_TEST_PG_URL", "")
+if not url.startswith("postgresql+psycopg://"):
+    raise RuntimeError("SQLAlchemy psycopg test URL required")
+# Only a verified EMPTY dedicated disposable PostgreSQL database.
+cfg = Config("alembic.ini")
+cfg.set_main_option("sqlalchemy.url", url.replace("%","%%"))
+command.upgrade(cfg,"head")
+engine = create_engine(
+    url, pool_size=2, max_overflow=0, pool_timeout=1,
+    pool_pre_ping=True, connect_args={"connect_timeout":3},
+)
+try:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO observations(event_id,service,value)
+            VALUES (:id,:service,:value)
+        """), {"id":"pg-canary","service":"postgresql","value":42})
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT value FROM observations WHERE event_id=:id"),
+            {"id":"pg-canary"},
+        ).scalar_one()
+        if result != 42:
+            raise RuntimeError("unexpected PostgreSQL readback")
+finally:
+    engine.dispose()
+# Intentionally NO automatic downgrade: review and clean up disposable DB manually.
+</code></pre>
+<p>Set <code>CH080_TEST_PG_URL</code> privately to the SQLAlchemy psycopg URL for a fresh, empty database. Set <code>CH080_ALLOW_DESTRUCTIVE_TESTS=YES</code> and run <code>python optional_postgres.py</code> once from the project directory. Success exits silently. A repeat against the same database conflicts with the existing canary. Clear both variables and retire the disposable database afterward. For remote PostgreSQL, enforce <code>sslmode=verify-full</code> and approved CA roots. The optional code is a smoke test for PostgreSQL connectivity and schema migration, not a full deadlock/serialization/COPY performance test. Production-grade bulk loading, async DB calls and concurrent migrations are extensions.</p>
+<h2 id="9-production-hardening-checklist">9. Production hardening checklist</h2>
+<ul>
+<li>Replace the synthetic loopback fixture with approved HTTPS endpoints, trust store, secret manager and egress allowlist.</li>
+<li>Validate bearer token rotation, SNI/hostname, DNS and certificate expiry.</li>
+<li>Use bounded work queues, request deadlines, jittered backoff and rate-limit-aware admission.</li>
+<li>Offload blocking SQL calls from the event loop or adopt a reviewed async PostgreSQL driver.</li>
+<li>Add OpenTelemetry traces and Prometheus metrics with redaction and sampling.</li>
+<li>Add PostgreSQL <code>INSERT ... ON CONFLICT</code> and immutable idempotency records for concurrent writers.</li>
+<li>Add migration serialization, expand–contract compatibility tests and backup restore rehearsals.</li>
+<li>Add PostgreSQL COPY, named cursor and SQLSTATE 40001/40P01 tests on disposable infrastructure.</li>
+<li>Reconcile unknown COMMIT outcomes; never retry writes blindly.</li>
+<li>Run a security review and validate SLOs before production use.</li>
+</ul>
+<h2 id="10-incident-simulation-matrix">10. Incident simulation matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Drill</th>
+<th>Automation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Successful HTTP ingestion</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>HTTP 503 recovery</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Persistent 503 retry exhaustion</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>HTTP 401 fail-fast</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid JSON and oversized body</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate event replay</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Conflicting idempotency key</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Bounded keyset export</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Migration upgrade/downgrade on disposable SQLite</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>SQL injection value binding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>TLS certificate mismatch</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>DNS outage and network policy</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Database pool exhaustion</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL deadlock / 40001</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Ambiguous COMMIT reconciliation</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Alembic migration race</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>COPY-induced WAL/replica lag</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Large result set and named cursor</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Credential rotation</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Disaster recovery and rollback</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-ci-workflow-template">11. CI workflow template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-080-capstone
+on: workflow_dispatch
+jobs:
+  local-integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted lab
+        run: |
+          test -f collector.py
+          test -f test_capstone.py
+          test -f env.py
+          test -f alembic.ini
+          test -f versions/0001_observations.py
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test loopback integration
+        run: python -m unittest -v test_capstone.py
+</code></pre>
+<p><strong>Template only:</strong> extract files into a runnable directory, pin reviewed action SHAs and dependency hashes, and enable through normal CI review. No workflow was deployed by this publication.</p>
+<h2 id="12-runbooks">12. Runbooks</h2>
+<p><strong>API incident:</strong> distinguish 401, 429, 5xx, timeout and DNS/TLS failures; cap fan-out and retries, validate upstream health, roll back unsafe concurrency.</p>
+<p><strong>DB incident:</strong> check pool budget, transaction age, SQLSTATE, locks, <code>pg_stat_activity</code>, WAL and replica lag; reconcile ambiguous writes by event ID.</p>
+<p><strong>Migration incident:</strong> stop duplicate runners, inspect Alembic head and PostgreSQL blockers, use approved compatible rollback or forward-fix.</p>
+<p><strong>Security incident:</strong> revoke exposed tokens, verify redacted logs, restore TLS trust and audit access.</p>
+<p><strong>Recovery:</strong> restore approved config, rerun smoke and PostgreSQL canaries, verify latency, error budget, memory and data correctness; document RCA and follow-up owners.</p>
+<h2 id="13-final-100-point-assessment">13. Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Secure HTTP and asyncio concurrency</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SQLAlchemy, transactions and idempotency</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Alembic migration and schema safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>PostgreSQL/psycopg operational design</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Bounded batching and streaming</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and fault injection</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observability, runbooks and rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance:</strong> score ≥90, all default tests pass, PostgreSQL profile validated on a verified disposable database, no secrets in logs, and operational sign-off for any production adaptation. Publishing the Markdown is not evidence that tests or production checks were executed.</p>
+</article><div class="pager"><a href="../080-python-apis-networking-databases-production-integration-capstone.html">← Chapter 080</a><a href="../../09-devops-sre-automation/labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../080-python-apis-networking-databases-production-integration-capstone.html">Return to chapter</a><a href="080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.html">Lab instructions</a><a href="../079-python-database-migrations-schema-evolution-operational-automation.html">← Chapter 079</a><a href="../../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.html">Chapter 081 →</a><details open><summary>On this page</summary><a href="#project-and-execution-contract">Project and execution contract</a><a href="#1-requirements-txt">1. requirements.txt</a><a href="#2-alembic-ini">2. alembic.ini</a><a href="#3-env-py">3. env.py</a><a href="#4-versions-0001-observations-py">4. versions/0001_observations.py</a><a href="#5-collector-py">5. collector.py</a><a href="#6-test-capstone-py">6. test_capstone.py</a><a href="#7-execute-default-lab">7. Execute default lab</a><a href="#8-optional-postgresql-psycopg-3-integration">8. Optional PostgreSQL / psycopg 3 integration</a><a href="#9-production-hardening-checklist">9. Production hardening checklist</a><a href="#10-incident-simulation-matrix">10. Incident simulation matrix</a><a href="#11-ci-workflow-template">11. CI workflow template</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-final-100-point-assessment">13. Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,339 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 101 — Production Security Architecture and Secure Coding SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 101 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 101 — Production Security Architecture and Secure Coding SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../101-python-production-security-architecture-secure-coding.html">Return to Chapter 101</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="101/index.html">Executable project</a> · <a href="101/secure_ops.py" download="">Source</a> · <a href="101/test_secure_ops.py" download="">Tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Protect a Python-based operational control plane that inventories cloud resources and supports PostgreSQL, Elasticsearch, MongoDB and Kubernetes incident workflows. Prevent low-trust requests from crossing identity, resource or approval boundaries. All execution remains offline and advisory-only.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Untrusted CLI / API request
+  -&gt; strict schema and bounded values
+  -&gt; externally verified identity (production design only)
+  -&gt; deny-by-default resource authorization
+  -&gt; safe operation and redacted audit
+  -&gt; version-bound advisory plan
+  -&gt; independent expiring approval and rollback evidence
+  -&gt; zero mutation in published simulator
+</code></pre>
+<h2 id="lab-1-setup-and-tests">Lab 1 — Setup and tests</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/101
+python -m compileall -q secure_ops.py test_secure_ops.py
+python -m unittest -v test_secure_ops.py
+python secure_ops.py --dry-run
+</code></pre>
+<p>Record interpreter version, test output and commit SHA. Tests are provided but execution of the exact committed revision is not independently verified.</p>
+<h2 id="lab-2-threat-model-and-trust-boundaries">Lab 2 — Threat model and trust boundaries</h2>
+<p>Assets: DB credentials, cloud roles, workload tokens, patient/PII data, production deployments, audit evidence and backups. Actors: authorized SRE, compromised CI runner, external API caller and malicious dependency maintainer. Identify STRIDE threats and assign controls, detection, incident owner and residual risk.</p>
+<h2 id="lab-3-input-and-owasp-defenses">Lab 3 — Input and OWASP defenses</h2>
+<p>Reject unknown fields, invalid identifiers, boolean-as-integer limits, unsafe paths and cloud metadata IP addresses. Explain why lexical path checks cannot defeat symlinks and why DNS resolution/redirects need connect-time SSRF protection. Add design notes for SQL parameters and <code>subprocess.run([...],shell=False)</code>; do not execute arbitrary commands.</p>
+<h2 id="lab-4-identity-and-least-privilege">Lab 4 — Identity and least privilege</h2>
+<p>Compare read-only viewer and policy auditor roles. Verify environment scoping and deny-by-default behavior. Design real OIDC verification, tenant-level resource authorization and IAM/Kubernetes RBAC for production; the sample actor is synthetic and not authenticated.</p>
+<h2 id="lab-5-dependencies-and-secrets">Lab 5 — Dependencies and secrets</h2>
+<p>Verify a package digest against a trusted expected hash and reject unpinned metadata. Design SBOM generation, <code>pip-audit</code>, Bandit, secret scanning and artifact provenance in CI. Demonstrate recursive redaction of keys named <code>token</code> and <code>password</code>, and document limitations. Do not use real credentials.</p>
+<p>Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.</p>
+<h2 id="lab-6-approval-and-audit">Lab 6 — Approval and audit</h2>
+<p>Create structured audit events, canonical plan fingerprint and simulated independent approval. Reject self-approval, expired approval, wrong digest, missing rollback and destructive actions. Verify no secret retrieval or cloud write path exists.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected outcome</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid bounded request</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Unknown/missing schema fields</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Path traversal in service ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Invalid environment</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Boolean or excessive limit</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Invalid request ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Viewer authorized in staging</td>
+<td>Allow</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Viewer requests policy review</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Viewer requests prod</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Unknown role</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Auditor reviews incident</td>
+<td>Allow</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Malformed principal</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Safe relative path</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Parent/absolute/backslash path</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Percent-encoded traversal attempt</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Public IP literal</td>
+<td>Accept syntax</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Loopback/private/metadata IP</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>DNS hostname supplied as IP</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Nested secret-bearing dictionary</td>
+<td>Redact</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Trusted digest matches</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Wrong or malformed digest</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Pinned dependency metadata</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Unpinned dependency version</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Structured allow/deny audit</td>
+<td>Record</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Destructive action plan</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Tampered plan fingerprint</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>No approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Independent simulated approval</td>
+<td>Advisory only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Expired or self-approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Missing rollback or wrong digest</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Cloud metadata SSRF through DNS</td>
+<td>Egress/DNS controls</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>SQL injection in DB admin API</td>
+<td>Parameterize and audit</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Symlink race in log exporter</td>
+<td>Descriptor-based safe access</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Leaked CI token</td>
+<td>Revoke and investigate</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Malicious PyPI dependency</td>
+<td>Quarantine and verify provenance</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>PostgreSQL credential rotation outage</td>
+<td>Roll back consumer credentials</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Kubernetes RBAC privilege escalation</td>
+<td>Reduce permissions</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Elasticsearch service token leak</td>
+<td>Revoke and audit</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Cloud role confused deputy</td>
+<td>Bind actor, scope and audience</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Unsafe deployment approval replay</td>
+<td>Expiring signed authorization</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>Authentication/authorization incident:</strong> identify principal, issuer/audience, resource scope and action. Deny, preserve audit, isolate compromised identity and review downstream access.</p>
+<p><strong>Secrets leak:</strong> contain logging, revoke tokens, rotate credentials with application pool validation and inspect access history.</p>
+<p><strong>Supply-chain compromise:</strong> freeze builds, validate lockfile/provenance/SBOM, quarantine artifacts, rotate CI tokens and rebuild from trusted sources.</p>
+<p><strong>Injection or SSRF:</strong> block entry point, audit access, restrict network egress, patch and add regression tests.</p>
+<p><strong>DBRE control-plane outage:</strong> protect data, verify read-only fallback, check IAM/DB roles and backups, avoid broad production privileges.</p>
+<p><strong>Approval failure:</strong> check ticket, scope, plan digest, independent approver, expiry and rollback. No action until validated.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Threat modeling and architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Input validation and OWASP defenses</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Authentication, authorization and least privilege</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Supply-chain security and secrets</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Approval, incident response and audit</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and operational runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, locally executed tests, explicit no-write evidence, reviewed threat model and production extension checklist.</p>
+<p><strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../101-python-production-security-architecture-secure-coding.html">← Chapter 101</a><a href="102-identity-authentication-authorization-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../101-python-production-security-architecture-secure-coding.html">Return to chapter</a><a href="101-production-security-secure-coding-sre-dbre-lab.html">Lab instructions</a><a href="../../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">← Chapter 100</a><a href="../102-python-identity-authentication-authorization-production-systems.html">Chapter 102 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#architecture">Architecture</a><a href="#lab-1-setup-and-tests">Lab 1 — Setup and tests</a><a href="#lab-2-threat-model-and-trust-boundaries">Lab 2 — Threat model and trust boundaries</a><a href="#lab-3-input-and-owasp-defenses">Lab 3 — Input and OWASP defenses</a><a href="#lab-4-identity-and-least-privilege">Lab 4 — Identity and least privilege</a><a href="#lab-5-dependencies-and-secrets">Lab 5 — Dependencies and secrets</a><a href="#lab-6-approval-and-audit">Lab 6 — Approval and audit</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#operational-runbooks">Operational runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/101-production-security-secure-coding-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

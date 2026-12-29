@@ -1,0 +1,287 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 090 — DevOps/SRE Automation Production Capstone Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 090 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 090 — DevOps/SRE Automation Production Capstone Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../090-python-devops-sre-automation-production-capstone.html">Return to Chapter 090</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="090/index.html">Standalone executable project</a> · <a href="090/capstone.py" download="">Python capstone engine</a> · <a href="090/test_capstone.py" download="">Offline unit tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Integrate bounded infrastructure inventory, host metrics, request availability SLI, error budgets, burn-rate detection, incident correlation, operational readiness, plan digests, simulated approval, sandbox-only idempotent action and JSONL audit.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic inventory ─┐
+host utilization ────┼─&gt; validation ─&gt; SLO and incident assessment
+request outcomes ────┘                  |
+                                  readiness gate
+                                        |
+                               plan + SHA-256 digest
+                                        |
+                                dry-run by default
+                                        |
+                            simulated approval and expiry
+                                        |
+                              sandbox-only local marker
+                                        |
+                               JSONL audit and verify
+</code></pre>
+<h2 id="lab-1-offline-tests-and-cli">Lab 1 — Offline tests and CLI</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/090
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --failures 0
+python capstone.py --failures 20 --pressure
+</code></pre>
+<p>All input is synthetic. No Kubernetes cluster, cloud account, database, Docker socket, Prometheus server or production credentials are needed.</p>
+<h2 id="lab-2-inventory-and-monitoring">Lab 2 — Inventory and monitoring</h2>
+<p>Inspect synthetic PostgreSQL database and Pod records. Validate resource names, service scope, health classification and inventory budgets. Introduce unhealthy resources, CPU pressure, disk pressure, NaN utilization and stale timestamps. Confirm invalid inputs fail closed.</p>
+<h2 id="lab-3-sli-slo-and-burn-rate">Lab 3 — SLI, SLO and burn rate</h2>
+<p>With a 99% target and 100 eligible requests, the error budget is one failed request. Ten failures exhaust the budget by nine and create a burn rate of ten. Compare with a healthy 100/100 window and a no-traffic window. The latter is unknown and must block release readiness.</p>
+<h2 id="lab-4-readiness-and-incident-correlation">Lab 4 — Readiness and incident correlation</h2>
+<p>Require fresh telemetry, assigned owner, tested rollback, backup/restore, paging route and capacity review. Simulate active Sev1, failed backup test and missing inventory. Verify release readiness is blocked. Inspect the incident plan rationale: high burn takes precedence over resource pressure, but neither proves root cause.</p>
+<h2 id="lab-5-simulated-approval-and-idempotent-action">Lab 5 — Simulated approval and idempotent action</h2>
+<p>Follow <a href="090/index.html">090/README.md</a> to create a disposable sandbox and run <code>apply_marker</code> with an exact plan digest, simulated approver and unexpired approval. Confirm the first apply writes one marker and an audit event; a repeat returns <code>already-applied</code>; a conflicting plan is rejected. The approval mechanism is <strong>not</strong> authenticated and cannot be used to authorize production actions.</p>
+<h2 id="lab-6-incident-simulations">Lab 6 — Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Healthy inventory</td>
+<td>Scoped resources counted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Unhealthy workload</td>
+<td>Unhealthy count and blocked gate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid resource/scope</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Inventory budget exceeded</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Valid host sample</td>
+<td>Accepted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>NaN/negative sample</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale/future metric</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Healthy SLO</td>
+<td>Availability 100%</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Error budget exhausted</td>
+<td>Negative budget</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Fast burn</td>
+<td>High burn rate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>No/low traffic</td>
+<td>Unknown or insufficient</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid target/outcome</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing owner/rollback</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Active Sev1</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing inventory</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>CPU/disk pressure</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>High burn correlation</td>
+<td>Candidate incident</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid remediation action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Dry-run</td>
+<td>Zero mutations</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing/mismatched/expired approval</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Sandbox apply</td>
+<td>One marker</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate apply</td>
+<td>Already applied</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Conflicting plan</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Tampered marker</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Audit events</td>
+<td>Applied and duplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing sandbox</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>CLI healthy/incident/invalid input</td>
+<td>Structured output</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Alert routing outage</td>
+<td>Restore paging path</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>External side effect ambiguous</td>
+<td>Reconcile before retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Concurrent worker race</td>
+<td>Transactional claim/fencing</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL primary outage</td>
+<td>Preserve quorum and backup</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Elasticsearch IOPS bottleneck</td>
+<td>Correlate latency, queue, disk</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>MongoDB election instability</td>
+<td>Avoid blind stepdown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Kafka lag and ISR loss</td>
+<td>Protect partition availability</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Kubernetes rollout regression</td>
+<td>Approved rollback</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Snowflake freshness breach</td>
+<td>Check task/warehouse dependency</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="lab-7-troubleshooting-and-runbooks">Lab 7 — Troubleshooting and runbooks</h2>
+<p><strong>Monitoring failure:</strong> inspect timestamp freshness, missing data and collector health; do not declare a service healthy on zero samples.</p>
+<p><strong>SLO breach:</strong> validate denominator, compare deployment timeline, identify dependency failure, stop risky rollout and confirm user-visible recovery.</p>
+<p><strong>Readiness blocked:</strong> inspect owner, rollback, backups, paging, capacity and budget; collect independent evidence before approval.</p>
+<p><strong>Idempotency conflict:</strong> stop, inspect marker/digest and reconcile. Never overwrite unknown state.</p>
+<p><strong>DBRE incident:</strong> inspect replication/quorum, IOPS, lock waits, backups and RPO/RTO. Never automatically restart a primary or delete indices from a single metric.</p>
+<p><strong>Audit failure:</strong> halt execution, preserve evidence and reconcile marker state; JSONL is educational, not a production audit store.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inventory and telemetry validation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SLI/SLO and error-budget calculations</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Burn rate and incident correlation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Readiness and approval policy</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Dry-run, idempotency and audit</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and failure drills</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Troubleshooting, runbooks and security</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass target:</strong> ≥90/100, independently executed tests, verified dry-run and sandbox-only effects, and an operator-reviewed incident response plan. This is a training capstone, not a production deployment acceptance.</p>
+<p>Local Linux checks passed 45 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article><div class="pager"><a href="../090-python-devops-sre-automation-production-capstone.html">← Chapter 090</a><a href="../../10-kubernetes-cloud-platform-engineering/labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../090-python-devops-sre-automation-production-capstone.html">Return to chapter</a><a href="090-devops-sre-automation-production-capstone-lab.html">Lab instructions</a><a href="../089-python-reliability-engineering-slo-automation-operational-readiness.html">← Chapter 089</a><a href="../../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.html">Chapter 091 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#architecture">Architecture</a><a href="#lab-1-offline-tests-and-cli">Lab 1 — Offline tests and CLI</a><a href="#lab-2-inventory-and-monitoring">Lab 2 — Inventory and monitoring</a><a href="#lab-3-sli-slo-and-burn-rate">Lab 3 — SLI, SLO and burn rate</a><a href="#lab-4-readiness-and-incident-correlation">Lab 4 — Readiness and incident correlation</a><a href="#lab-5-simulated-approval-and-idempotent-action">Lab 5 — Simulated approval and idempotent action</a><a href="#lab-6-incident-simulations">Lab 6 — Incident simulations</a><a href="#lab-7-troubleshooting-and-runbooks">Lab 7 — Troubleshooting and runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/090-devops-sre-automation-production-capstone-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

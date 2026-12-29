@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 117 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 117 — Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Estimate monthly storage for 1000 photos of 2 MB each. Use decimal units and compare the result with twice as many photos.</p>
+<h2 id="estimate-storage-growth">Estimate storage growth</h2>
+<pre tabindex="0"><code class="language-python">from decimal import Decimal
+
+def gigabytes(photos, mb_each):
+    return Decimal(photos) * Decimal(mb_each) / 1000
+
+for count in (1000, 2000):
+    print(count, gigabytes(count, "2"), "GB")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">1000 2 GB
+2000 4 GB
+</code></pre>
+<p>One decimal GB equals 1,000 MB. At 1,000 new photos per month, six months adds 12 GB if nothing is deleted. The estimate excludes thumbnails, backups and replicas. Try a mean size of 2.5 MB.</p>
+<p><a href="https://docs.python.org/3.12/library/decimal.html">Python reference · decimal</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/117-capacity-performance-finops-sre-dbre-lab.html">Extended lab</a> · <a href="118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 117/120 | Python 3.11+</strong></p>
+<p><a href="labs/117-capacity-performance-finops-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/117/index.html">Executable offline project</a></p>
+<h2 id="objectives">Objectives</h2>
+<p>Build evidence-driven enterprise capacity and cost plans across Python APIs, Kafka workers, Kubernetes, PostgreSQL, Elasticsearch/OpenSearch, MongoDB, Redis and Snowflake. Profile workloads, forecast CPU/memory/storage/IOPS, model database connection budgets, plan autoscaling and load tests, allocate cloud costs, protect SLOs and document production change gates.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">  business demand / traffic forecasts / retention / SLO
+                        |
+       workload characterization and baselines
+                        |
+          Python profiling + OTel/Prometheus
+                        |
+ CPU/memory/network/IOPS | DB connections/shards | queue lag
+                        |
+       scenario forecast + load/soak tests
+                        |
+ K8s HPA/Karpenter | DB sizing | storage tiers | Snowflake
+                        |
+      cost attribution + rightsizing + savings plan
+                        |
+  change review -&gt; canary -&gt; SLO guardrail -&gt; rollback
+</code></pre>
+<h2 id="1-capacity-planning-fundamentals">1. Capacity planning fundamentals</h2>
+<p>Measure baseline p50/p95/p99, request and event throughput, payload distribution, query complexity, peak-to-average ratio, concurrency, retry amplification, batch size, storage growth and retention. Build a demand model from observed utilization and business seasonality; avoid extrapolating a single peak blindly. Separate capacity (what can be served), performance (latency/throughput under load), and resilience (survival during failures). Model headroom for node loss, maintenance, bursts and forecast error.</p>
+<p>Forecast example: demand at day N = baseline × (1 + daily growth)^N; required provisioned capacity = forecast / (1 − reserved headroom). State assumptions, confidence interval, forecast horizon and owner. Compound growth is an illustrative scenario, not a statistically fitted prediction.</p>
+<h2 id="2-python-workload-profiling">2. Python workload profiling</h2>
+<p>Use <code>cProfile</code>/<code>pstats</code> for CPU-bound hotspots, <code>tracemalloc</code> for allocation analysis, structured timers and OTel traces for IO wait. Profile realistic payloads and steady-state warmed services, not only microbenchmarks. Distinguish wall-clock from CPU time and thread concurrency from process-level parallelism; investigate GIL constraints for CPU-heavy code. Track worker RSS, object retention, GC, file descriptors and async event-loop blocking. Limit profiling overhead and avoid capturing sensitive payloads.</p>
+<h2 id="3-cpu-memory-and-throughput-sizing">3. CPU, memory and throughput sizing</h2>
+<p>Estimate CPU cores from arrival rate × CPU milliseconds per request / 1000 / target utilization. Example 500 RPS × 4 ms CPU = 2 CPU-seconds/second; at 65% utilization, budget approximately 3.08 cores before per-pod overhead and failure headroom. Use queueing theory carefully: Little's Law L = λW under stable steady-state assumptions; as utilization nears saturation, queueing latency may rise nonlinearly. Estimate memory from baseline RSS + in-flight request buffers + caches + connection overhead + safety margin. Validate Kubernetes memory limits against measured p99 RSS and OOM history.</p>
+<h2 id="4-kubernetes-and-autoscaling">4. Kubernetes and autoscaling</h2>
+<p>Set measured requests/limits and appropriate HPA targets; choose KEDA/event-driven scaling for Kafka lag when applicable, subject to partition count and downstream limits. Plan node allocatable after kube/system reserved, daemonsets, disruption budgets, topology spread, zonal failure and pod startup delays. Scale APIs without exhausting PostgreSQL connection pools or Redis/Elasticsearch capacity. Consider VPA recommendations separately from HPA, and Karpenter/Cluster Autoscaler provisioning lead times. Model replica cap and saturation rather than assuming infinite scaling.</p>
+<h2 id="5-postgresql-and-mongodb">5. PostgreSQL and MongoDB</h2>
+<p>For PostgreSQL, measure <code>pg_stat_statements</code>, <code>pg_stat_activity</code>, lock waits, buffer cache, WAL rate, checkpoint IO, storage latency, replication lag and total pool demand (replicas × per-pod connections + admin reserve). Use PgBouncer or equivalent where appropriate and validate transaction pooling compatibility. For MongoDB, monitor WiredTiger cache/evictions, replication lag, oplog window, working set, connection checkout, query plans and shard distribution. Rightsize CPU/RAM/IOPS together; a larger instance does not fix missing indexes.</p>
+<h2 id="6-elasticsearch-opensearch-redis-and-kafka">6. Elasticsearch/OpenSearch, Redis and Kafka</h2>
+<p>For Elasticsearch/OpenSearch, forecast indexed bytes × retention × (1 + replica count) × compression/overhead, plus disk watermarks and merge headroom. Monitor shard size, segment merges, disk queue/IOPS, query fanout, heap/GC, threadpool rejections and coordinator pressure. For Redis, track memory fragmentation, hot keys, evictions, CPU saturation, connection count and origin-protection behavior. For Kafka, plan ingress/egress throughput, partitions, consumer parallelism, retention storage, broker disk/network, ISR replication and catch-up capacity. Model backpressure to avoid cascading retries.</p>
+<h2 id="7-storage-iops-and-network">7. Storage, IOPS and network</h2>
+<p>Translate transactions/sec into IO operations/sec and bytes/sec using observed read/write amplification, cache-hit rate, compaction/merge and checkpoint behavior. Compare both IOPS and throughput limits; provision for latency under burst, not only average bandwidth. Separate cloud disk classes, throughput quotas and queue depth. Model retention, snapshots, backup copies, cross-region replication and lifecycle tiers. Example: 600 ops/sec × 2 disk IO/op = 1,200 IOPS; a 5,000 IOPS disk is at 24% raw utilization, but actual latency and burst credits must still be measured.</p>
+<h2 id="8-snowflake-and-data-pipeline-cost">8. Snowflake and data pipeline cost</h2>
+<p>Allocate compute, storage and data transfer by owner and workload. Account for retained data such as Time Travel and Fail-safe where applicable. Trace tasks to warehouse or serverless usage and check whether streams extend retention. Avoid counting these costs twice. Use query history and warehouse load to distinguish concurrency pressure from inefficient SQL. Compare warehouse size vs runtime, auto-suspend/resume, multi-cluster policy, materialization and pruning. For data pipelines, measure CDC freshness and cost per processed GB/event; throttling cost cannot violate agreed freshness SLOs.</p>
+<h2 id="9-finops-attribution-and-optimization">9. FinOps attribution and optimization</h2>
+<p>Use cost allocation tags, namespaces, service/team owners, workload labels, account/project, environment and billing exports. Allocate shared infrastructure transparently (usage-based or agreed ratio). Track unit economics: USD/1k requests, USD/GB indexed, USD/million events, USD/query and USD/tenant with privacy-safe aggregation. Compare on-demand vs commitments, spot risk, storage tiering, reserved capacity and rightsizing. Include migration/engineering labor and availability risk when calculating savings; do not optimize only for lowest bill.</p>
+<h2 id="10-load-stress-soak-and-chaos-testing">10. Load, stress, soak and chaos testing</h2>
+<p>Define workload mix, baseline, ramp-up, steady state, spike, soak, failure injection and recovery. Use k6/Locust or approved load tools in staging; apply explicit traffic caps and owner approval. Measure p95/p99, throughput, errors, queue depth, CPU, RSS, IOPS, DB connections and downstream latency. Keep synthetic test data and avoid PHI/PII. Test rollback thresholds and repeatability. The offline <code>loadtest</code> evaluates sample latency/error thresholds; it does not generate traffic.</p>
+<h2 id="11-slo-and-change-guardrails">11. SLO and change guardrails</h2>
+<p>Require sufficient CPU headroom, safe disk IO, database connection reserve, passing load-test latency/error thresholds, budget approval, rollback plan and accountable owner. Set canary stop conditions for 5xx, p99, saturation, Kafka lag, DB locks and cloud spend. Define error-budget policy and freeze risky changes when exhausted. Unknown telemetry should block automated promotion. The simulator's gate is advisory only.</p>
+<h2 id="12-troubleshooting-and-operational-runbooks">12. Troubleshooting and operational runbooks</h2>
+<p><strong>API latency under load:</strong> profile CPU vs IO wait, trace dependencies, inspect p99 and retry storms, throttle or roll back.</p>
+<p><strong>Kubernetes CPU throttling/OOM:</strong> compare requests/limits, node allocatable, RSS and HPA; revise sizing and validate with soak test.</p>
+<p><strong>PostgreSQL connection exhaustion:</strong> inspect <code>pg_stat_activity</code>, total pod pools, reserved admin slots and PgBouncer; cap replica/pool combinations.</p>
+<p><strong>Elasticsearch IOPS bottleneck:</strong> inspect disk queue, merges, fetch latency, shard size and oversized queries; reduce pressure and plan storage class upgrade.</p>
+<p><strong>MongoDB cache pressure:</strong> inspect working set, eviction, checkpoint IO and query plans; optimize index/data model before adding RAM.</p>
+<p><strong>Redis hot key/stampede:</strong> bound request amplification, add coalescing/jitter and protect the origin.</p>
+<p><strong>Kafka lag:</strong> inspect partition skew, processing time, downstream saturation and rebalance; cap catch-up throughput.</p>
+<p><strong>Snowflake cost spike:</strong> inspect query history, warehouse sizing, auto-suspend and data scans; measure savings without SLO regression.</p>
+<p><strong>Budget overrun:</strong> trace unallocated costs, anomalies, cross-region transfer and idle resources; document risk-adjusted savings.</p>
+<h2 id="13-executable-capstone-and-assessment">13. Executable capstone and assessment</h2>
+<p>The <a href="labs/117-capacity-performance-finops-sre-dbre-lab.html">complete lab</a> and <a href="labs/117/index.html">offline Python project</a> implement growth forecasting, CPU sizing, replica saturation, retention/replica storage, disk IOPS, connection budgets, cost attribution, load-test SLO evaluation and advisory production gates. Automated tests and 40 incident exercises cover failure boundaries.</p>
+<p><strong>Validation boundary:</strong> No real cloud APIs, profilers, load generators, Kubernetes clusters, billing exports or production changes are included. Actual costs require current rate cards and measured utilization; simulated costs are examples. CI, live load tests and production acceptance remain pending.</p>
+<hr>
+<p><a href="116-enterprise-python-security-compliance-disaster-recovery-operations.html">Previous · 116</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Next · 118</a></p>
+</article></main><aside aria-label="Page navigation"><a href="117-enterprise-python-capacity-planning-performance-finops-capstone.html">Chapter overview</a><a href="labs/117-capacity-performance-finops-sre-dbre-lab.html">Open the lab</a><a href="116-enterprise-python-security-compliance-disaster-recovery-operations.html">← Chapter 116</a><a href="118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Chapter 118 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#estimate-storage-growth">Estimate storage growth</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-capacity-planning-fundamentals">1. Capacity planning fundamentals</a><a href="#2-python-workload-profiling">2. Python workload profiling</a><a href="#3-cpu-memory-and-throughput-sizing">3. CPU, memory and throughput sizing</a><a href="#4-kubernetes-and-autoscaling">4. Kubernetes and autoscaling</a><a href="#5-postgresql-and-mongodb">5. PostgreSQL and MongoDB</a><a href="#6-elasticsearch-opensearch-redis-and-kafka">6. Elasticsearch/OpenSearch, Redis and Kafka</a><a href="#7-storage-iops-and-network">7. Storage, IOPS and network</a><a href="#8-snowflake-and-data-pipeline-cost">8. Snowflake and data pipeline cost</a><a href="#9-finops-attribution-and-optimization">9. FinOps attribution and optimization</a><a href="#10-load-stress-soak-and-chaos-testing">10. Load, stress, soak and chaos testing</a><a href="#11-slo-and-change-guardrails">11. SLO and change guardrails</a><a href="#12-troubleshooting-and-operational-runbooks">12. Troubleshooting and operational runbooks</a><a href="#13-executable-capstone-and-assessment">13. Executable capstone and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/117-enterprise-python-capacity-planning-performance-finops-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

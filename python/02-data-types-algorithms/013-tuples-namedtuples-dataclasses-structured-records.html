@@ -1,0 +1,218 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 013 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 013 — Tuples, NamedTuples, Dataclasses and Structured Records</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="describe-a-book">Describe a book</h2>
+<p>A class groups related values. The line starting with @ asks Python to generate the usual setup code for this record. The indented lines list its fields.</p>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+
+@dataclass
+class Book:
+    title: str
+    pages: int
+
+print(Book("Atlas", 80).pages)
+</code></pre>
+<p>Expected output is <code>80</code>.</p>
+<p>A field name explains what the number means. Add an author.</p>
+<h2 id="describe-a-loan-with-named-fields">Describe a loan with named fields</h2>
+<p>The pair ("Atlas", 7) leaves a question open. Does 7 mean pages, days, or copies? A field name records the meaning. A class defines a type. Calling it makes one instance. The dataclass decorator supplies a constructor and other standard methods.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Loan:
+    title: str
+    days_left: int
+
+loan = Loan("Atlas", 7)
+tomorrow = Loan(loan.title, loan.days_left - 1)
+print(loan.title, loan.days_left)
+print(tomorrow.title, tomorrow.days_left)
+</code></pre>
+<pre tabindex="0"><code class="language-text">Atlas 7
+Atlas 6
+</code></pre>
+<p>Creating a second record leaves the first intact. A frozen record rejects ordinary field assignment. Type annotations describe the intended values. Python does not automatically check them. Try constructing a loan with "seven" and predict which line fails when you subtract 1.</p>
+<p><a href="https://docs.python.org/3.12/library/dataclasses.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="014-stacks-queues-deques-operational-workflows.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Compare positional tuples, <code>typing.NamedTuple</code>, <code>dataclasses.dataclass</code> and dictionaries; model immutable SRE inventory records; understand equality, hashing, type annotations, default factories, validation, serialization and safe configuration handling.</p>
+<h2 id="1-tuples-and-unpacking">1. Tuples and unpacking</h2>
+<pre tabindex="0"><code class="language-python">endpoint = ("api.internal", 443)
+host, port = endpoint
+print(host, port)
+</code></pre>
+<p>Tuples preserve order and cannot be resized or have elements reassigned. They may still contain mutable objects. A tuple is hashable only when all its elements are hashable.</p>
+<h2 id="2-namedtuple">2. NamedTuple</h2>
+<pre tabindex="0"><code class="language-python">from typing import NamedTuple
+
+class Endpoint(NamedTuple):
+    host: str
+    port: int
+
+endpoint = Endpoint("api.internal", 443)
+print(endpoint.host, endpoint[1])
+</code></pre>
+<p>Named tuples are immutable tuple subclasses with named fields. Type annotations are documentation and static-checking inputs, not runtime validation.</p>
+<h2 id="3-dataclasses">3. Dataclasses</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+
+@dataclass
+class Node:
+    name: str
+    cpu: int
+    region: str = "us-east-1"
+
+node = Node("node-a", 4)
+print(node.name, node)
+</code></pre>
+<p>By default, a dataclass generates an initializer, representation and equality comparison. Generated equality requires identical classes and compares participating fields in definition order. A named tuple follows tuple equality, so a plain tuple with the same values can compare equal. Ordinary dataclasses are mutable and generally unhashable by default.</p>
+<h2 id="4-frozen-dataclasses-and-validation">4. Frozen dataclasses and validation</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Service:
+    name: str
+    replicas: int
+
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("service name cannot be empty")
+        if isinstance(self.replicas, bool) or not isinstance(self.replicas, int) or self.replicas &lt; 0:
+            raise ValueError("replicas must be a nonnegative integer")
+</code></pre>
+<p><code>frozen=True</code> prevents normal field reassignment but does <strong>not</strong> recursively freeze nested lists or dictionaries. For immutable collections, prefer tuples and frozensets or create defensive copies.</p>
+<h2 id="5-mutable-defaults">5. Mutable defaults</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass, field
+
+@dataclass
+class NodeLabels:
+    name: str
+    labels: dict[str, str] = field(default_factory=dict)
+</code></pre>
+<p>Use <code>default_factory</code> for mutable per-instance state. Sharing one mutable default across instances creates hard-to-debug cross-resource contamination.</p>
+<h2 id="6-serialization">6. Serialization</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import asdict, dataclass
+import json
+
+@dataclass
+class Metric:
+    service: str
+    latency_ms: int
+
+print(json.dumps(asdict(Metric("api", 120))))
+</code></pre>
+<p><code>asdict</code> recursively copies nested dataclass structures; use carefully on large inventories. JSON decoding returns ordinary dict/list structures, not validated dataclass instances. Explicitly construct and validate objects after decoding.</p>
+<h2 id="7-comparison-and-data-modeling">7. Comparison and data modeling</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>Fields</th>
+<th>Mutable?</th>
+<th>Best use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tuple</td>
+<td>Positional</td>
+<td>No (shallow)</td>
+<td>Small fixed keys</td>
+</tr>
+<tr>
+<td>NamedTuple</td>
+<td>Named + positional</td>
+<td>No (shallow)</td>
+<td>Lightweight immutable records</td>
+</tr>
+<tr>
+<td>dataclass</td>
+<td>Named</td>
+<td>Yes by default</td>
+<td>Rich domain objects</td>
+</tr>
+<tr>
+<td>frozen dataclass</td>
+<td>Named</td>
+<td>No normal reassignment</td>
+<td>Records with fixed field bindings</td>
+</tr>
+<tr>
+<td>dict</td>
+<td>Dynamic keys</td>
+<td>Yes</td>
+<td>Raw JSON and flexible payloads</td>
+</tr>
+</tbody>
+</table>
+</div><p>For SRE/DBRE automation, prefer explicit schemas for infrastructure inventory. Composite identifiers such as <code>(environment, name)</code> prevent collisions across environments.</p>
+<h2 id="8-pattern-matching-and-unpacking">8. Pattern matching and unpacking</h2>
+<p>Python 3.10+ supports structural pattern matching. Use it when branches are genuinely clearer than <code>if/elif</code>, but do not assume it performs schema validation.</p>
+<h2 id="9-operational-pitfalls">9. Operational pitfalls</h2>
+<ul>
+<li>Do not assume type hints enforce runtime types.</li>
+<li>Reject <code>True</code> as an integer when validating replica counts.</li>
+<li>Avoid secrets in dataclass <code>repr</code> output; use <code>field(repr=False)</code> for sensitive fields, but this is not a security boundary.</li>
+<li>Keep identifiers normalized only according to an agreed resource naming policy.</li>
+<li>Sort report output to make CI and incident evidence deterministic.</li>
+<li>Do not auto-remediate inventory discrepancies without owner approval.</li>
+</ul>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FrozenInstanceError</code></td>
+<td>Assigning frozen field</td>
+<td>Create replacement via <code>dataclasses.replace</code></td>
+</tr>
+<tr>
+<td><code>TypeError: unhashable type</code></td>
+<td>Mutable dataclass or nested field</td>
+<td>For a value record use frozen=True with hashable comparison fields, or use an immutable identity tuple as the key</td>
+</tr>
+<tr>
+<td>Shared labels unexpectedly</td>
+<td>Mutable default aliasing</td>
+<td>Use <code>default_factory</code></td>
+</tr>
+<tr>
+<td>Invalid type accepted</td>
+<td>Hints only</td>
+<td>Validate in <code>__post_init__</code></td>
+</tr>
+<tr>
+<td>JSON output fails</td>
+<td>Custom object not serializable</td>
+<td>Use <code>asdict</code> or explicit mapping</td>
+</tr>
+<tr>
+<td>Duplicate host overwritten</td>
+<td>Dict keyed by name</td>
+<td>Validate composite identity</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p>Complete <a href="labs/013-typed-infrastructure-inventory-lab.html">Chapter 013 — Typed SRE Infrastructure Inventory Lab</a>. Build validated frozen dataclasses from local JSON, index by composite identity, filter and summarize records, and run unit tests.</p>
+<h2 id="12-exercises">12. Exercises</h2>
+<ol>
+<li>Add a region field and validate it.</li>
+<li>Demonstrate frozen dataclass behavior.</li>
+<li>Explain shallow versus deep immutability.</li>
+<li>Compare <code>NamedTuple</code> and <code>dataclass</code> ergonomics.</li>
+<li>Find the existing Boolean replica test. Extend it to check both True and False, then confirm that the integer 0 remains valid.</li>
+</ol>
+<hr>
+<p><a href="012-advanced-dictionaries-sets-data-modeling.html">Previous · 012</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="014-stacks-queues-deques-operational-workflows.html">Next · 014</a></p>
+</article></main><aside aria-label="Page navigation"><a href="013-tuples-namedtuples-dataclasses-structured-records.html">Chapter overview</a><a href="labs/013-typed-infrastructure-inventory-lab.html">Open the lab</a><a href="012-advanced-dictionaries-sets-data-modeling.html">← Chapter 012</a><a href="014-stacks-queues-deques-operational-workflows.html">Chapter 014 →</a><details open><summary>On this page</summary><a href="#describe-a-book">Describe a book</a><a href="#describe-a-loan-with-named-fields">Describe a loan with named fields</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-tuples-and-unpacking">1. Tuples and unpacking</a><a href="#2-namedtuple">2. NamedTuple</a><a href="#3-dataclasses">3. Dataclasses</a><a href="#4-frozen-dataclasses-and-validation">4. Frozen dataclasses and validation</a><a href="#5-mutable-defaults">5. Mutable defaults</a><a href="#6-serialization">6. Serialization</a><a href="#7-comparison-and-data-modeling">7. Comparison and data modeling</a><a href="#8-pattern-matching-and-unpacking">8. Pattern matching and unpacking</a><a href="#9-operational-pitfalls">9. Operational pitfalls</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-exercises">12. Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,178 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 012 — Hands-on Lab: SRE Configuration Drift Detector · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 012 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 012 — Hands-on Lab: SRE Configuration Drift Detector</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../012-advanced-dictionaries-sets-data-modeling.html">Chapter 012</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Compare desired and observed service configuration inventories stored in local JSON. Identify missing/unexpected services and changed replica counts or owners. This tool is report-only.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+; standard library only.</p>
+<h2 id="step-1-create-desired-json">Step 1 — Create <code>desired.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"environment":"prod","name":"api","replicas":3,"owner":"platform"},
+  {"environment":"prod","name":"worker","replicas":2,"owner":"data"},
+  {"environment":"staging","name":"api","replicas":1,"owner":"platform"}
+]
+</code></pre>
+<h2 id="step-2-create-observed-json">Step 2 — Create <code>observed.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"environment":"prod","name":"api","replicas":2,"owner":"platform"},
+  {"environment":"staging","name":"api","replicas":1,"owner":"platform"},
+  {"environment":"dev","name":"debug","replicas":1,"owner":"platform"}
+]
+</code></pre>
+<h2 id="step-3-create-drift-check-py">Step 3 — Create <code>drift_check.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only SRE service configuration reconciliation."""
+import argparse
+import json
+from pathlib import Path
+
+ENVIRONMENTS = {"dev", "staging", "prod"}
+
+
+def index_records(records: object) -&gt; dict[tuple[str, str], dict]:
+    if not isinstance(records, list):
+        raise ValueError("inventory must be a JSON array")
+    indexed = {}
+    for position, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            raise ValueError(f"entry {position} must be an object")
+        env = record.get("environment")
+        name = record.get("name")
+        owner = record.get("owner")
+        replicas = record.get("replicas")
+        if not isinstance(env, str) or env not in ENVIRONMENTS:
+            raise ValueError(f"entry {position}: invalid environment")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"entry {position}: invalid service name")
+        if not isinstance(owner, str) or not owner.strip():
+            raise ValueError(f"entry {position}: invalid owner")
+        if isinstance(replicas, bool) or not isinstance(replicas, int) or not 0 &lt;= replicas &lt;= 10000:
+            raise ValueError(f"entry {position}: invalid replicas")
+        key = (env, name)
+        if key in indexed:
+            raise ValueError(f"duplicate service: {env}/{name}")
+        indexed[key] = {"environment": env, "name": name,
+                        "owner": owner, "replicas": replicas}
+    return indexed
+
+
+def reconcile(desired: object, observed: object) -&gt; dict:
+    expected = index_records(desired)
+    actual = index_records(observed)
+    expected_keys = set(expected)
+    actual_keys = set(actual)
+    missing = [{"environment": env, "name": name} for env, name in sorted(expected_keys - actual_keys)]
+    unexpected = [{"environment": env, "name": name} for env, name in sorted(actual_keys - expected_keys)]
+    changed = []
+    for key in sorted(expected_keys &amp; actual_keys):
+        differences = {}
+        for field in ("owner", "replicas"):
+            if expected[key][field] != actual[key][field]:
+                differences[field] = {"expected": expected[key][field], "observed": actual[key][field]}
+        if differences:
+            changed.append({"environment": key[0], "name": key[1], "differences": differences})
+    return {"missing": missing, "unexpected": unexpected, "changed": changed,
+            "in_sync": not (missing or unexpected or changed),
+            "desired_count": len(expected), "observed_count": len(actual)}
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only service configuration drift report")
+    parser.add_argument("--desired", type=Path, required=True)
+    parser.add_argument("--observed", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        with args.desired.open(encoding="utf-8") as source:
+            desired = json.load(source)
+        with args.observed.open(encoding="utf-8") as source:
+            observed = json.load(source)
+        report = reconcile(desired, observed)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0 if report["in_sync"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-4-create-test-drift-check-py">Step 4 — Create <code>test_drift_check.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from drift_check import index_records, reconcile
+
+def service(name="api", env="prod", replicas=3, owner="platform"):
+    return {"name": name, "environment": env, "replicas": replicas, "owner": owner}
+
+class DriftTests(unittest.TestCase):
+    def test_in_sync(self):
+        self.assertTrue(reconcile([service()], [service()])["in_sync"])
+    def test_missing(self):
+        self.assertEqual(len(reconcile([service()], [])["missing"]), 1)
+    def test_unexpected(self):
+        self.assertEqual(len(reconcile([], [service()])["unexpected"]), 1)
+    def test_replicas_changed(self):
+        report = reconcile([service()], [service(replicas=2)])
+        self.assertIn("replicas", report["changed"][0]["differences"])
+    def test_owner_changed(self):
+        report = reconcile([service()], [service(owner="data")])
+        self.assertIn("owner", report["changed"][0]["differences"])
+    def test_composite_key(self):
+        self.assertEqual(len(index_records([service(env="prod"), service(env="staging")])), 2)
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            index_records([service(), service()])
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError):
+            index_records({})
+    def test_invalid_replicas_bool(self):
+        with self.assertRaises(ValueError):
+            index_records([service(replicas=True)])
+    def test_invalid_replicas_negative(self):
+        with self.assertRaises(ValueError):
+            index_records([service(replicas=-1)])
+    def test_invalid_environment(self):
+        with self.assertRaises(ValueError):
+            index_records([service(env="unknown")])
+    def test_deterministic_missing(self):
+        report = reconcile([service("z"), service("a")], [])
+        self.assertEqual([item["name"] for item in report["missing"]], ["a", "z"])
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-5-run">Step 5 — Run</h2>
+<pre tabindex="0"><code class="language-bash">python drift_check.py --desired desired.json --observed observed.json
+python -m unittest -v test_drift_check.py
+python -m py_compile drift_check.py
+</code></pre>
+<p>Expected: one missing service (<code>prod/worker</code>), one unexpected service (<code>dev/debug</code>), one changed replica count (<code>prod/api</code>), and <code>in_sync=false</code>. Exit code 1 means drift detected. Twelve unit tests should pass.</p>
+<h2 id="step-6-failure-injection">Step 6 — Failure injection</h2>
+<ol>
+<li>Duplicate <code>prod/api</code> in desired: schema error.</li>
+<li>Set replicas to <code>true</code> or <code>-1</code>: schema error.</li>
+<li>Remove owner: schema error.</li>
+<li>Supply invalid JSON: parse error.</li>
+<li>Restore the fixtures after each test.</li>
+</ol>
+<h2 id="production-safety">Production safety</h2>
+<ul>
+<li>This tool does <strong>not</strong> perform deletions, scaling or updates.</li>
+<li>Inventory freshness, resource ownership and autoscaling policies must be reviewed before remediation.</li>
+<li>A change request and rollback plan are required for production modifications.</li>
+<li>Do not place secrets or sensitive information in inventory fixtures.</li>
+</ul>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Missing, unexpected and changed services detected</li>
+<li>[ ] Composite keys support identical service names across environments</li>
+<li>[ ] Stable sorted output</li>
+<li>[ ] Duplicate and invalid records rejected</li>
+<li>[ ] Twelve tests pass</li>
+<li>[ ] No production changes</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only files created for this lab.</p>
+</article><div class="pager"><a href="../012-advanced-dictionaries-sets-data-modeling.html">← Chapter 012</a><a href="013-typed-infrastructure-inventory-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../012-advanced-dictionaries-sets-data-modeling.html">Return to chapter</a><a href="012-configuration-drift-inventory-lab.html">Lab instructions</a><a href="../011-advanced-list-operations-comprehensions.html">← Chapter 011</a><a href="../013-tuples-namedtuples-dataclasses-structured-records.html">Chapter 013 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-desired-json">Step 1 — Create desired.json</a><a href="#step-2-create-observed-json">Step 2 — Create observed.json</a><a href="#step-3-create-drift-check-py">Step 3 — Create drift_check.py</a><a href="#step-4-create-test-drift-check-py">Step 4 — Create test_drift_check.py</a><a href="#step-5-run">Step 5 — Run</a><a href="#step-6-failure-injection">Step 6 — Failure injection</a><a href="#production-safety">Production safety</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/012-configuration-drift-inventory-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

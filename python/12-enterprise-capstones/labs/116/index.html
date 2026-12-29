@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 116 — Enterprise Security, Compliance and Disaster Recovery Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 116 — Enterprise Security, Compliance and Disaster Recovery Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="security_dr_lab.py" download="">Offline simulator</a> · <a href="test_security_dr_lab.py" download="">Automated tests</a> · <a href="../116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.html">Complete SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library only. No cloud account, credentials, KMS, real encryption, network calls, backup/restore operations or production mutations.</p>
+<p>The caller supplies a simulated clock to <code>allowed</code>. Try <code>now=1000</code> on the demo principal and expect an expiry error. The principal and the approval flags are trusted fixtures. Recheck identity and authorization for every real request. This restore estimate assumes the backup represents the latest verified recovery point and that duration includes full service recovery.</p>
+<h2 id="run">Run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/116
+python -m compileall -q security_dr_lab.py test_security_dr_lab.py
+python -m unittest -v test_security_dr_lab.py
+python security_dr_lab.py --dry-run
+python security_dr_lab.py --failure
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_security_dr_lab.py</code>.</p>
+<h2 id="components">Components</h2>
+<ul>
+<li><code>principal</code>: illustrative identity metadata and expiry validation, not authentication.</li>
+<li><code>allowed</code>: role/tenant authorization matrix for read, backup plan, audit and restore proposal.</li>
+<li><code>secret</code>: rotation age and encryption metadata gate, no secret values.</li>
+<li><code>restore</code>: backup age/RPO, estimated restore duration/RTO, checksum, encryption, immutability, drill and approval gate.</li>
+<li><code>supply</code>: artifact digest format, signature/SBOM evidence flags, critical findings and approval.</li>
+<li><code>controls</code>: compliance checklist results, not certification.</li>
+<li><code>redact</code>: Fixed-value sample log filtering, not complete DLP.</li>
+<li><code>demo</code>: synthetic ready and failure scenarios with zero external actions.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Model workload identity expiry and least privilege.</li>
+<li>Deny cross-tenant reads and unauthorized restore proposals.</li>
+<li>Check secret rotation/encryption metadata.</li>
+<li>Define immutable offsite backup inventory and RPO/RTO.</li>
+<li>Hold DR cutover for stale backup, invalid checksum or missing approval.</li>
+<li>Require restore drill evidence before accepting a recovery plan.</li>
+<li>Gate supply-chain releases on signature, SBOM and critical findings.</li>
+<li>Map compliance controls to audit evidence and owners.</li>
+<li>Redact sensitive sample logs and preserve incident timelines.</li>
+<li>Draft PostgreSQL/MongoDB/Elasticsearch/Redis/Kafka/Snowflake DR dependencies.</li>
+<li>Define writer fencing, isolated restore, reconciliation and cutover.</li>
+<li>Prepare staging restore drill and production change approval.</li>
+</ol>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-116-security-dr-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/116
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q security_dr_lab.py test_security_dr_lab.py
+      - run: python -m unittest -v test_security_dr_lab.py
+</code></pre>
+<p>Pin reviewed GitHub Action SHAs before enabling; this is an example, not an installed CI workflow.</p>
+<p><strong>Security note:</strong> The offline checks are metadata simulations, not authentication, signature verification, encryption or actual restore tests. Human approval and real staging drills are required.</p>
+<p><strong>Local checks</strong> · 43 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run">Run</a><a href="#components">Components</a><a href="#exercises">Exercises</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/116/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

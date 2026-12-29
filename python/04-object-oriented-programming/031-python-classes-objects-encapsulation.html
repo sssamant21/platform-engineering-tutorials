@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 031 — Python Classes, Objects and Encapsulation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 031 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 031 — Python Classes, Objects and Encapsulation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="track-a-score">Track a score</h2>
+<pre tabindex="0"><code class="language-python">class Score:
+    def __init__(self):
+        self.points = 0
+
+a, b = Score(), Score()
+a.points += 1
+print(a.points, b.points)
+</code></pre>
+<p>Expected output is <code>1 0</code>.</p>
+<p>Each instance owns its score. Add a method that awards points.</p>
+<h2 id="give-each-book-its-own-state">Give each book its own state</h2>
+<p>A class describes a kind of object. Each call to Book creates an instance. Python calls <code>__init__</code> to give it a starting state. The name self refers to the particular book receiving the method call.</p>
+<pre tabindex="0"><code class="language-python">class Book:
+    def __init__(self, title):
+        self.title = title
+        self._borrowed = False
+
+    @property
+    def available(self):
+        return not self._borrowed
+
+    def borrow(self):
+        if self._borrowed:
+            raise ValueError("Already borrowed")
+        self._borrowed = True
+
+atlas = Book("Atlas")
+poems = Book("Poems")
+alias = atlas
+alias.borrow()
+print(atlas.available, poems.available)
+</code></pre>
+<pre tabindex="0"><code class="language-text">False True
+</code></pre>
+<p>Draw two books on paper. Both atlas and alias point to the same book. The other book has its own state. The property lets a caller ask about availability without assigning it directly. The underscore marks an internal detail by convention. The borrow method enforces the rule against a second loan. This is encapsulation.</p>
+<p>Try calling atlas.borrow() again. Why does that fail even though you borrowed through alias?</p>
+<p><a href="https://docs.python.org/3.12/tutorial/classes.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="032-instance-class-static-methods-object-lifecycle.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Explain classes, instances, attributes, methods, constructors, identity and encapsulation; distinguish class attributes from instance state; enforce invariants with properties and validated methods; design immutable snapshots and mutable aggregates; apply composition and dependency injection; test a read-only SRE/DBRE domain model; diagnose operational failures.</p>
+<h2 id="1-why-object-oriented-design-matters-to-sre-dbre">1. Why object-oriented design matters to SRE/DBRE</h2>
+<p>A health probe combines a target, thresholds, measurements and a reporting policy. Plain functions are excellent for stateless transformations, but classes can keep related state and invariants together. Poorly designed classes introduce shared mutable state, hidden network calls and surprising behavior during incidents.</p>
+<p>An object is an instance of a class. Its <strong>identity</strong> distinguishes it from other instances, <strong>state</strong> represents its data, and <strong>behavior</strong> is exposed through methods. Python uses reference semantics: assigning an object to another variable does not copy it.</p>
+<pre tabindex="0"><code class="language-python">class Target:
+    def __init__(self, name: str):
+        self.name = name
+
+first = Target("postgres")
+alias = first
+assert alias is first
+</code></pre>
+<h2 id="2-constructor-and-instance-attributes">2. Constructor and instance attributes</h2>
+<p><code>__init__</code> initializes an already-created instance; it does not allocate it. Use it to validate required invariants and establish a complete usable object. Avoid I/O, credentials retrieval, or production connections in constructors.</p>
+<pre tabindex="0"><code class="language-python">class Endpoint:
+    def __init__(self, name: str, timeout: float = 5.0):
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("invalid name")
+        if type(timeout) not in (int, float) or not 0 &lt; timeout &lt; float("inf"):
+            raise ValueError("invalid endpoint")
+        self.name = name
+        self.timeout = timeout
+</code></pre>
+<p><strong>Class attributes</strong> are shared through the class, whereas <strong>instance attributes</strong> belong to an instance. Avoid class-level mutable lists and dictionaries:</p>
+<pre tabindex="0"><code class="language-python"># Anti-pattern: all instances share this list
+class BadMonitor:
+    observations = []
+
+# Prefer:
+class Monitor:
+    def __init__(self):
+        self.observations = []
+</code></pre>
+<p>In the earlier book example, <code>Book("Atlas")</code> creates another book even if its title matches. For the ordinary classes here, <code>__new__</code> creates the instance and <code>__init__</code> must return <code>None</code>. Put a fresh list in <code>__init__</code> when each instance needs its own history.</p>
+<h2 id="3-encapsulation-and-properties">3. Encapsulation and properties</h2>
+<p>Python convention uses <code>_attribute</code> for nonpublic implementation details. Double-underscore name mangling reduces accidental subclass collisions; it is <strong>not</strong> a security boundary. Expose safe behavior through methods and read-only <code>@property</code> values.</p>
+<pre tabindex="0"><code class="language-python">class Threshold:
+    def __init__(self, warning: float, critical: float):
+        if type(warning) not in (int, float) or type(critical) not in (int, float):
+            raise TypeError("numeric thresholds required")
+        if not 0 &lt; warning &lt; critical &lt; float("inf"):
+            raise ValueError("invalid thresholds")
+        self._warning = warning
+        self._critical = critical
+
+    @property
+    def warning(self):
+        return self._warning
+</code></pre>
+<p>A property with no setter blocks ordinary assignment but does not make an object fully immutable. <code>dataclass(frozen=True)</code> helps model immutable snapshots, yet nested mutable members still require care.</p>
+<h2 id="4-architecture-for-operational-monitoring">4. Architecture for operational monitoring</h2>
+<pre tabindex="0"><code class="language-text">Synthetic JSON input
+       |
+       v
+MetricSnapshot (frozen value object)
+       |
+       v
+ThresholdPolicy (validated, read-only properties)
+       |
+       v
+ServiceMonitor (private bounded history)
+       |
+       v
+MonitoringFleet (composition and unique service IDs)
+       |
+       v
+Deterministic JSON report (no credentials)
+</code></pre>
+<p><strong>Separation of concerns:</strong> snapshots validate data, policy decides severity, monitor owns per-service history, fleet coordinates monitors, CLI performs input/output. The lab does not create any cloud client.</p>
+<h2 id="5-composition-vs-inheritance">5. Composition vs inheritance</h2>
+<p>Prefer composition when a fleet <strong>has</strong> monitors, or a monitor <strong>has</strong> a policy. Use inheritance when a true substitutable “is-a” relationship exists and the abstraction is stable. Avoid giant base classes that mix transport, retry, configuration, metrics and business logic. Later chapters will cover inheritance, protocols and polymorphism.</p>
+<h2 id="6-state-lifecycle-and-invariants">6. State lifecycle and invariants</h2>
+<p>A monitor must reject nonfinite latency, negative counts, duplicate/invalid services, and invalid thresholds. Its history is bounded to prevent unbounded memory growth. Return tuples or copies of internal collections rather than exposing mutable lists. Never store live secrets in report objects or <code>repr</code> output.</p>
+<h2 id="7-production-considerations">7. Production considerations</h2>
+<ul>
+<li><strong>Concurrency:</strong> a private list is not automatically safe for cross-thread concurrent updates; use synchronization or immutable event streams.</li>
+<li><strong>Memory:</strong> bounded history prevents an operational diagnostic process from growing indefinitely.</li>
+<li><strong>Failure isolation:</strong> invalid input should fail before state mutation.</li>
+<li><strong>Observability:</strong> log stable identifiers and sanitized summaries; avoid raw connection URLs.</li>
+<li><strong>Testing:</strong> use synthetic data and deterministic policies; isolate I/O at boundaries.</li>
+<li><strong>Security:</strong> encapsulation is API discipline, not authentication or authorization.</li>
+</ul>
+<h2 id="8-sre-dbre-applications">8. SRE/DBRE applications</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Model</th>
+<th>Operational invariant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>ReplicationLagSnapshot / Monitor</td>
+<td>Lag nonnegative, time bounded</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>SearchLatencySnapshot / Policy</td>
+<td>Thresholds ordered</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>ConsumerGroupHealth / Fleet</td>
+<td>Unique group identity</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>WorkloadState / Monitor</td>
+<td>Cluster context explicit</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>QueryLatencySnapshot / Report</td>
+<td>No query text or credentials in output</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State leaks across objects</td>
+<td>Mutable class attribute</td>
+<td>Initialize per-instance state</td>
+</tr>
+<tr>
+<td>Unexpected mutation</td>
+<td>Internal list returned directly</td>
+<td>Return immutable tuple or copy</td>
+</tr>
+<tr>
+<td>Invalid thresholds accepted</td>
+<td>No constructor validation</td>
+<td>Enforce invariants on creation</td>
+</tr>
+<tr>
+<td>Property assignment fails</td>
+<td>No setter</td>
+<td>Use supported method/new instance</td>
+</tr>
+<tr>
+<td><code>AttributeError</code> on instance</td>
+<td><code>__init__</code> skipped field</td>
+<td>Initialize all required state</td>
+</tr>
+<tr>
+<td><code>TypeError</code> on method</td>
+<td>Missing <code>self</code></td>
+<td>Declare instance method correctly</td>
+</tr>
+<tr>
+<td>Stale status</td>
+<td>Cached report not updated</td>
+<td>Derive status from latest snapshot</td>
+</tr>
+<tr>
+<td>Memory pressure</td>
+<td>Unbounded history</td>
+<td>Set and test retention bound</td>
+</tr>
+<tr>
+<td>Data races</td>
+<td>Shared object updated concurrently</td>
+<td>Add explicit synchronization</td>
+</tr>
+<tr>
+<td>Sensitive data in logs</td>
+<td>Dumping <code>__dict__</code></td>
+<td>Use allowlisted summary</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-runbooks">10. Runbooks</h2>
+<p><strong>Preflight:</strong> verify Python version, input schema, policy thresholds, retention limit, read-only mode and expected service names.</p>
+<p><strong>Validation failure:</strong> stop ingestion, preserve sanitized failing fixture and error class, correct source data; do not bypass invariants.</p>
+<p><strong>Unexpected classification:</strong> compare latest immutable snapshot with policy boundaries and expected severity; reproduce in unit tests.</p>
+<p><strong>Memory growth:</strong> inspect history length and object count, verify retention bounds, restart only after collecting evidence.</p>
+<p><strong>Change control:</strong> require review for threshold changes, test boundary cases, document rollback to previous policy.</p>
+<h2 id="11-hands-on-and-assessment">11. Hands-on and assessment</h2>
+<p><a href="labs/031-object-oriented-sre-dbre-monitoring-lab.html">Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab</a> provides complete code, a synthetic fixture, 30 automated tests, failure injection and an operational checklist.</p>
+<p><strong>Acceptance:</strong> all tests run locally, independent monitor state, immutable snapshots, bounded history, validated thresholds, deterministic output, and no network or destructive actions. Repeat the tests in your environment.</p>
+<hr>
+<p><a href="../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Previous · 030</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="032-instance-class-static-methods-object-lifecycle.html">Next · 032</a></p>
+</article></main><aside aria-label="Page navigation"><a href="031-python-classes-objects-encapsulation.html">Chapter overview</a><a href="labs/031-object-oriented-sre-dbre-monitoring-lab.html">Open the lab</a><a href="../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">← Chapter 030</a><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter 032 →</a><details open><summary>On this page</summary><a href="#track-a-score">Track a score</a><a href="#give-each-book-its-own-state">Give each book its own state</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-object-oriented-design-matters-to-sre-dbre">1. Why object-oriented design matters to SRE/DBRE</a><a href="#2-constructor-and-instance-attributes">2. Constructor and instance attributes</a><a href="#3-encapsulation-and-properties">3. Encapsulation and properties</a><a href="#4-architecture-for-operational-monitoring">4. Architecture for operational monitoring</a><a href="#5-composition-vs-inheritance">5. Composition vs inheritance</a><a href="#6-state-lifecycle-and-invariants">6. State lifecycle and invariants</a><a href="#7-production-considerations">7. Production considerations</a><a href="#8-sre-dbre-applications">8. SRE/DBRE applications</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-hands-on-and-assessment">11. Hands-on and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/031-python-classes-objects-encapsulation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

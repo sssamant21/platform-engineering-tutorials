@@ -1,0 +1,284 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 114 — CDC Orchestration, Reconciliation and Recovery SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 114 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 114 — CDC Orchestration, Reconciliation and Recovery SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Return to Chapter 114</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="114/pipeline_lab.py" download="">Offline simulator</a> · <a href="114/test_pipeline_lab.py" download="">Tests</a> · <a href="114/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>Recover a PostgreSQL/MongoDB CDC -&gt; Kafka -&gt; Elasticsearch/Snowflake pipeline after connector lag, partial sink failure and a risky backfill. Use offline deterministic simulation, not production resources.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/114
+python -m compileall -q pipeline_lab.py test_pipeline_lab.py
+python -m unittest -v test_pipeline_lab.py
+python pipeline_lab.py --dry-run
+python pipeline_lab.py --partial
+</code></pre>
+<h2 id="hands-on-labs">Hands-on labs</h2>
+<p><strong>Lab 1 — Orchestration:</strong> Build a dependency DAG, reject cycles/missing tasks and document retries, owners and task budgets.</p>
+<p><strong>Lab 2 — CDC:</strong> Validate source event envelopes and independent checkpoints. Design real PostgreSQL LSN and MongoDB resume-token storage; never conflate them with Kafka offsets.</p>
+<p><strong>Lab 3 — Failure and replay:</strong> Apply canonical, search and warehouse projections. Simulate sink failure; verify checkpoint does not advance. Replay idempotently and reconcile.</p>
+<p><strong>Lab 4 — Backfill:</strong> Generate bounded ranges, reject sequence gaps, prevent old data overwriting newer revisions and define a human-approved repair plan.</p>
+<p><strong>Lab 5 — Observability:</strong> Design CDC freshness SLI, Kafka event age/lag, Snowflake load errors, Elasticsearch index lag, OTel trace links and privacy-safe metrics.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Failure</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Invalid CDC source</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid entity ID</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid sequence</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Duplicate event</td>
+<td>Idempotency</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Out-of-order event</td>
+<td>Version guard</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Tombstone/delete</td>
+<td>Remove projection</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Checkpoint regression</td>
+<td>Halt</td>
+</tr>
+<tr>
+<td>8</td>
+<td>DAG cycle</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Missing task dependency</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>10</td>
+<td>PostgreSQL slot lag</td>
+<td>Inspect WAL</td>
+</tr>
+<tr>
+<td>11</td>
+<td>PostgreSQL slot loss</td>
+<td>Snapshot/recover</td>
+</tr>
+<tr>
+<td>12</td>
+<td>MongoDB expired resume token</td>
+<td>Backfill/reconcile</td>
+</tr>
+<tr>
+<td>13</td>
+<td>MongoDB oplog gap</td>
+<td>Rebuild snapshot</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Kafka consumer lag</td>
+<td>Inspect throughput</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Kafka replay duplicate</td>
+<td>Deduplicate</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Elasticsearch rejection</td>
+<td>Bound bulk/IOPS</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Elasticsearch alias drift</td>
+<td>Validate alias</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Snowflake load failure</td>
+<td>Inspect load history</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Snowflake MERGE duplicates</td>
+<td>Deduplicate source</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Warehouse outage</td>
+<td>Hold checkpoint</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Search outage</td>
+<td>Hold checkpoint</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Partial sink commit</td>
+<td>Safe replay</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Missing target record</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Extra target record</td>
+<td>Investigate tombstone</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Mismatched target record</td>
+<td>Compare normalized data</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Backfill overlaps streaming</td>
+<td>Fence/version guard</td>
+</tr>
+<tr>
+<td>27</td>
+<td>PostgreSQL backfill load</td>
+<td>Throttle</td>
+</tr>
+<tr>
+<td>28</td>
+<td>MongoDB cursor overload</td>
+<td>Bound batches</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Elasticsearch bulk saturation</td>
+<td>Throttle</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Snowflake credit spike</td>
+<td>Optimize</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Schema drift</td>
+<td>Quarantine</td>
+</tr>
+<tr>
+<td>32</td>
+<td>TLS expiry</td>
+<td>Rotate</td>
+</tr>
+<tr>
+<td>33</td>
+<td>OTel outage</td>
+<td>Unknown coverage</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Worker OOM</td>
+<td>Bound memory</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Metrics cardinality</td>
+<td>Remove unbounded labels</td>
+</tr>
+<tr>
+<td>36</td>
+<td>CDC freshness breach</td>
+<td>Mitigate</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Wrong checkpoint ownership</td>
+<td>Fence</td>
+</tr>
+<tr>
+<td>38</td>
+<td>DLQ growth</td>
+<td>Triage/replay</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Retry storm</td>
+<td>Backoff/jitter</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Cross-region recovery</td>
+<td>Fence/reconcile</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="runbooks">Runbooks</h2>
+<p><strong>PostgreSQL:</strong> inspect replication slots, WAL retention and connector offsets before restoring a CDC stream.</p>
+<p><strong>MongoDB:</strong> inspect change-stream token, oplog window and replica health; snapshot/reconcile if resume is impossible.</p>
+<p><strong>Kafka:</strong> inspect consumer offsets, lag, rebalances and DLQ; prevent replay storms.</p>
+<p><strong>Elasticsearch:</strong> inspect mapping, index alias, bulk rejections and disk IOPS; rebuild and validate projections.</p>
+<p><strong>Snowflake:</strong> inspect stage manifests, load history, <code>MERGE</code> uniqueness, rejected rows and warehouse cost.</p>
+<p><strong>Checkpoint recovery:</strong> fence writers, restore durable state, replay idempotently and compare canonical source/targets.</p>
+<p><strong>Backfill:</strong> agree owner/window, bound batches, monitor load, checkpoint progress and verify convergence.</p>
+<h2 id="final-assessment-100-points">Final assessment (100 points)</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orchestration and incremental design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>PostgreSQL/MongoDB CDC and Kafka</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Checkpointing, idempotency and recovery</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Elasticsearch/Snowflake reconciliation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Observability, security and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Tests and evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with locally executed tests, a durable replay plan and approved rollback.</p>
+<p><strong>Local checks</strong> · 47 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">← Chapter 114</a><a href="115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Return to chapter</a><a href="114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.html">Lab instructions</a><a href="../113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">← Chapter 113</a><a href="../115-enterprise-python-observability-slos-incident-response-reliability-operations.html">Chapter 115 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#execute">Execute</a><a href="#hands-on-labs">Hands-on labs</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#runbooks">Runbooks</a><a href="#final-assessment-100-points">Final assessment (100 points)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

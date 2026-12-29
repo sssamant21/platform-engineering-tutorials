@@ -1,0 +1,429 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 077 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../077-python-postgresql-transactions-isolation-reliable-database-operations.html">Return to Chapter 077</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | psycopg 3 | PostgreSQL 15+ | Disposable database required</strong></p>
+<h2 id="safety-and-topology">Safety and topology</h2>
+<pre tabindex="0"><code class="language-text">unittest -&gt; psycopg3 -&gt; explicitly approved disposable PostgreSQL
+  -&gt; transaction/savepoint/row-lock/idempotency tables in isolated test schema
+  -&gt; SQLSTATE classification + bounded whole-transaction retries
+</code></pre>
+<p><strong>Never run against production or shared staging.</strong> Tests create and drop objects in a dedicated, isolated schema. Provide a disposable database with a dedicated role. The script refuses to run unless <code>CH077_ALLOW_DESTRUCTIVE_TESTS=YES</code> and <code>CH077_TEST_DSN</code> are set. This is an educational guard, not proof of isolation; verify host/database/user manually. Use a TLS-verified connection for remote databases. Local Docker PostgreSQL is appropriate for learning.</p>
+<h2 id="1-requirements-txt">1. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">psycopg[binary]&gt;=3.2,&lt;4
+</code></pre>
+<p>The ledger reserves a request ID before changing either balance. Under READ COMMITTED a simultaneous duplicate waits for that transaction and checks the saved payload. A failed transfer rolls back the reservation. Let failures leave the transaction block so it rolls back.</p>
+<h2 id="2-complete-application-pg-transactions-py">2. Complete application — pg_transactions.py</h2>
+<pre tabindex="0"><code class="language-python">"""PostgreSQL transaction and retry exercises for an isolated test database."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+import random
+import time
+from typing import Callable
+
+import psycopg
+from psycopg import errors
+from psycopg.rows import dict_row
+
+RETRYABLE_SQLSTATES = frozenset(("40001", "40P01"))
+
+class LabError(RuntimeError): pass
+
+@dataclass(frozen=True)
+class Transfer:
+    request_id: str
+    source: int
+    destination: int
+    amount: int
+
+def test_dsn() -&gt; str:
+    if os.environ.get("CH077_ALLOW_DESTRUCTIVE_TESTS") != "YES":
+        raise LabError("set CH077_ALLOW_DESTRUCTIVE_TESTS=YES only for isolated DB")
+    dsn = os.environ.get("CH077_TEST_DSN", "")
+    if not dsn:
+        raise LabError("CH077_TEST_DSN required")
+    return dsn
+
+def connect():
+    return psycopg.connect(test_dsn(), connect_timeout=3, row_factory=dict_row)
+
+def setup() -&gt; None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("CREATE SCHEMA IF NOT EXISTS ch077_lab")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS ch077_lab.account (
+                    id INTEGER PRIMARY KEY,
+                    balance BIGINT NOT NULL CHECK (balance &gt;= 0)
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS ch077_lab.transfer_ledger (
+                    request_id TEXT PRIMARY KEY,
+                    source_id INTEGER NOT NULL,
+                    destination_id INTEGER NOT NULL,
+                    amount BIGINT NOT NULL CHECK (amount &gt; 0)
+                )
+            """)
+            cur.execute("TRUNCATE ch077_lab.transfer_ledger, ch077_lab.account")
+            cur.execute("INSERT INTO ch077_lab.account(id,balance) VALUES (1,1000),(2,1000)")
+
+def teardown() -&gt; None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DROP SCHEMA IF EXISTS ch077_lab CASCADE")
+
+def transfer_once(conn, item: Transfer) -&gt; bool:
+    """Run within caller-owned transaction. Return False for exact duplicate."""
+    if (not isinstance(item, Transfer) or not isinstance(item.request_id, str) or not item.request_id
+            or len(item.request_id) &gt; 80 or item.source == item.destination
+            or type(item.source) is not int or type(item.destination) is not int
+            or not 1 &lt;= item.source &lt; 2**31 or not 1 &lt;= item.destination &lt; 2**31
+            or type(item.amount) is not int or not 1 &lt;= item.amount &lt; 2**63
+            or "\x00" in item.request_id):
+        raise ValueError("invalid transfer")
+    with conn.cursor() as cur:
+        # Reserve the key in this transaction before changing balances.
+        # A failed transfer rolls back this insert too.
+        cur.execute(
+            "INSERT INTO ch077_lab.transfer_ledger(request_id,source_id,destination_id,amount) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (request_id) DO NOTHING RETURNING request_id",
+            (item.request_id, item.source, item.destination, item.amount),
+        )
+        if cur.fetchone() is None:
+            cur.execute(
+                "SELECT source_id, destination_id, amount FROM ch077_lab.transfer_ledger WHERE request_id = %s",
+                (item.request_id,),
+            )
+            existing = cur.fetchone()
+            if existing is None:
+                raise LabError("ledger entry unavailable")
+            if (existing["source_id"], existing["destination_id"], existing["amount"]) != (
+                item.source, item.destination, item.amount
+            ):
+                raise LabError("idempotency key reused with different payload")
+            return False
+        # Lock accounts in deterministic order to avoid cyclic lock acquisition.
+        cur.execute(
+            "SELECT id,balance FROM ch077_lab.account WHERE id IN (%s,%s) ORDER BY id FOR UPDATE",
+            (item.source, item.destination),
+        )
+        rows = cur.fetchall()
+        if len(rows) != 2:
+            raise LabError("missing account")
+        balances = {row["id"]: row["balance"] for row in rows}
+        if balances[item.source] &lt; item.amount:
+            raise LabError("insufficient funds")
+        cur.execute(
+            "UPDATE ch077_lab.account SET balance=balance-%s WHERE id=%s",
+            (item.amount, item.source),
+        )
+        cur.execute(
+            "UPDATE ch077_lab.account SET balance=balance+%s WHERE id=%s",
+            (item.amount, item.destination),
+        )
+        return True
+
+def transfer_with_retry(item: Transfer, *, attempts: int = 3,
+                        sleep: Callable[[float], None] = time.sleep) -&gt; bool:
+    """Retry whole transaction only for SQLSTATE 40001 or 40P01."""
+    if type(attempts) is not int or not 1 &lt;= attempts &lt;= 5:
+        raise ValueError("invalid attempts")
+    for index in range(attempts):
+        try:
+            with connect() as conn:
+                with conn.transaction():
+                    return transfer_once(conn, item)
+        except psycopg.Error as exc:
+            if exc.sqlstate not in RETRYABLE_SQLSTATES or index + 1 == attempts:
+                raise
+            sleep(min(0.2, 0.02 * (2 ** index)) * random.uniform(0.5, 1.0))
+    raise AssertionError("unreachable")
+
+def balance(account_id: int) -&gt; int:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT balance FROM ch077_lab.account WHERE id=%s", (account_id,))
+            row = cur.fetchone()
+            if row is None:
+                raise LabError("missing account")
+            return int(row["balance"])
+
+def ledger_count() -&gt; int:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM ch077_lab.transfer_ledger")
+            return int(cur.fetchone()["n"])
+
+def savepoint_demo() -&gt; int:
+    """Catch unique violation within a savepoint; preserve outer transaction."""
+    with connect() as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO ch077_lab.account(id,balance) VALUES (3,50)")
+            try:
+                with conn.transaction():  # nested SAVEPOINT
+                    with conn.cursor() as cur:
+                        cur.execute("INSERT INTO ch077_lab.account(id,balance) VALUES (3,99)")
+            except errors.UniqueViolation:
+                pass
+    return balance(3)
+
+def sqlstate_retryable(sqlstate: str | None) -&gt; bool:
+    return sqlstate in RETRYABLE_SQLSTATES
+
+if __name__ == "__main__":
+    print("Run the isolated PostgreSQL integration tests; never use production.")
+</code></pre>
+<h2 id="3-complete-integration-tests-test-pg-transactions-py">3. Complete integration tests — test_pg_transactions.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import os
+import unittest
+from unittest.mock import patch
+
+import psycopg
+from psycopg import errors
+
+from pg_transactions import (
+    LabError, Transfer, balance, connect, ledger_count, savepoint_demo,
+    setup, sqlstate_retryable, teardown, test_dsn, transfer_once,
+    transfer_with_retry,
+)
+
+class GuardTests(unittest.TestCase):
+    def test_missing_guard(self):
+        with patch.dict(os.environ, {"CH077_ALLOW_DESTRUCTIVE_TESTS": "NO"}, clear=True):
+            with self.assertRaises(LabError):
+                test_dsn()
+    def test_sqlstate_classification(self):
+        self.assertTrue(sqlstate_retryable("40001"))
+        self.assertTrue(sqlstate_retryable("40P01"))
+        self.assertFalse(sqlstate_retryable("23505"))
+        self.assertFalse(sqlstate_retryable(None))
+    def test_invalid_retry_budget(self):
+        with self.assertRaises(ValueError):
+            transfer_with_retry(Transfer("x",1,2,1),attempts=0)
+
+@unittest.skipUnless(
+    os.environ.get("CH077_ALLOW_DESTRUCTIVE_TESTS") == "YES"
+    and bool(os.environ.get("CH077_TEST_DSN")),
+    "requires explicitly approved disposable PostgreSQL DSN and destructive-test guard",
+)
+class PostgreSQLIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        setup()
+    @classmethod
+    def tearDownClass(cls):
+        teardown()
+
+    def setUp(self):
+        with connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("TRUNCATE ch077_lab.transfer_ledger, ch077_lab.account")
+                cur.execute("INSERT INTO ch077_lab.account(id,balance) VALUES (1,1000),(2,1000)")
+
+    def test_transfer_commits(self):
+        self.assertTrue(transfer_with_retry(Transfer("t1",1,2,100)))
+        self.assertEqual((balance(1),balance(2)),(900,1100))
+        self.assertEqual(ledger_count(),1)
+
+    def test_simultaneous_duplicate(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        barrier = Barrier(2)
+        item = Transfer("same-key", 1, 2, 100)
+        def submit():
+            with connect() as conn:
+                with conn.transaction():
+                    barrier.wait(timeout=10)
+                    return transfer_once(conn, item)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(submit) for _ in range(2)]
+            self.assertEqual(sorted(f.result(timeout=15) for f in futures), [False, True])
+        self.assertEqual((balance(1), balance(2)), (900, 1100))
+        self.assertEqual(ledger_count(), 1)
+
+    def test_idempotent_duplicate(self):
+        item=Transfer("t2",1,2,100)
+        self.assertTrue(transfer_with_retry(item))
+        self.assertFalse(transfer_with_retry(item))
+        self.assertEqual((balance(1),balance(2)),(900,1100))
+        self.assertEqual(ledger_count(),1)
+
+    def test_idempotency_payload_mismatch(self):
+        transfer_with_retry(Transfer("t3",1,2,100))
+        with self.assertRaises(LabError):
+            transfer_with_retry(Transfer("t3",1,2,200))
+        self.assertEqual(ledger_count(),1)
+
+    def test_insufficient_funds_rolls_back(self):
+        with self.assertRaises(LabError):
+            transfer_with_retry(Transfer("t4",1,2,2000))
+        self.assertEqual((balance(1),balance(2)),(1000,1000))
+        self.assertEqual(ledger_count(),0)
+
+    def test_missing_account_rolls_back(self):
+        with self.assertRaises(LabError):
+            transfer_with_retry(Transfer("t5",1,9,10))
+        self.assertEqual(balance(1),1000)
+
+    def test_savepoint(self):
+        self.assertEqual(savepoint_demo(),50)
+
+    def test_outer_rollback(self):
+        with self.assertRaises(RuntimeError):
+            with connect() as conn:
+                with conn.transaction():
+                    transfer_once(conn,Transfer("t6",1,2,10))
+                    raise RuntimeError("abort outer transaction")
+        self.assertEqual((balance(1),balance(2)),(1000,1000))
+        self.assertEqual(ledger_count(),0)
+
+    def test_parameterization(self):
+        with connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM ch077_lab.transfer_ledger WHERE request_id=%s",
+                            ("' OR 1=1 --",))
+                self.assertEqual(cur.fetchone()["n"],0)
+
+    def test_invalid_transfer(self):
+        for item in (Transfer("",1,2,1),Transfer("bad",1,1,1),Transfer("bad",1,2,0),
+                     Transfer("bad",1,2**31,1),Transfer("bad",1,2,2**63)):
+            with self.assertRaises(ValueError):
+                transfer_with_retry(item)
+
+    def test_read_committed_isolation(self):
+        query = "SELECT balance FROM ch077_lab.account WHERE id = 1"
+        for level, change in ((psycopg.IsolationLevel.READ_COMMITTED, 1),
+                              (psycopg.IsolationLevel.REPEATABLE_READ, 0)):
+            with self.subTest(level=level), connect() as reader:
+                reader.isolation_level = level
+                before = reader.execute(query).fetchone()["balance"]
+                with connect() as writer:
+                    writer.execute("UPDATE ch077_lab.account SET balance=balance+1 WHERE id=1")
+                after = reader.execute(query).fetchone()["balance"]
+                self.assertEqual(after, before + change)
+
+    def test_unique_violation_sqlstate(self):
+        with connect() as conn:
+            with conn.cursor() as cur:
+                with self.assertRaises(errors.UniqueViolation) as caught:
+                    cur.execute("INSERT INTO ch077_lab.account(id,balance) VALUES (1,1)")
+                self.assertEqual(caught.exception.sqlstate,"23505")
+
+if __name__=="__main__":
+    unittest.main()
+</code></pre>
+<h2 id="4-execute-safely">4. Execute safely</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q pg_transactions.py test_pg_transactions.py
+# Default: only guard/SQLSTATE tests run; live integration tests are skipped.
+python -m unittest -v test_pg_transactions.py
+</code></pre>
+<p>For a <strong>disposable</strong> PostgreSQL database, provision a dedicated test role/database with no other workloads. Review the DSN and verify the server identity before opting in:</p>
+<pre tabindex="0"><code class="language-bash">export CH077_TEST_DSN='postgresql://test_user:REPLACE_ME@127.0.0.1:5432/ch077_disposable'
+export CH077_ALLOW_DESTRUCTIVE_TESTS=YES
+python -m unittest -v test_pg_transactions.py
+</code></pre>
+<p>Do not paste real passwords into shell history; use a local environment file with restrictive permissions or a secret manager. The example DSN contains a placeholder only. On Windows PowerShell, set environment variables with <code>$env:CH077_TEST_DSN=...</code> and <code>$env:CH077_ALLOW_DESTRUCTIVE_TESTS="YES"</code>.</p>
+<p>The suite drops its schema during teardown. For the following exercises start a new shell in this directory, set the same guarded variables for the disposable database and run <code>python -c "import pg_transactions as lab; lab.setup()"</code>. After closing both sessions run <code>python -c "import pg_transactions as lab; lab.teardown()"</code> and clear the variables. The attempt limit bounds retries only. Configure statement and lock timeouts before contention exercises.</p>
+<h2 id="5-advanced-concurrency-exercises-isolated-database-only">5. Advanced concurrency exercises (isolated database only)</h2>
+<p>The core automated suite covers transactions, savepoints, rollback, idempotency and SQLSTATE classification. The following are <strong>guided incident exercises</strong> rather than automatically executed tests:</p>
+<p><strong>Deadlock:</strong> open two test connections; lock account 1 then 2 in session A, and account 2 then 1 in session B. Observe <code>40P01</code>, roll back and implement consistent lock ordering. Coordinate sessions to avoid indefinite waits and use <code>SET LOCAL lock_timeout='2s'</code>.</p>
+<p><strong>Serialization failure:</strong> set both transactions to SERIALIZABLE, read a shared invariant, then update conflicting rows; observe <code>40001</code> and retry the entire transaction. A conflict is workload-dependent; confirm SQLSTATE rather than assuming every run produces one.</p>
+<p><strong>Isolation:</strong> compare READ COMMITTED statement snapshots against REPEATABLE READ transaction snapshots with two connections.</p>
+<p><strong>Ambiguous commit:</strong> simulate client disconnect during COMMIT, query <code>transfer_ledger</code> by stable request ID before any replay. Do not infer success or failure solely from socket status.</p>
+<p><strong>Long transaction:</strong> inspect <code>pg_stat_activity.xact_start</code> and <code>backend_xmin</code>; validate vacuum impact only on disposable data.</p>
+<h2 id="6-diagnostic-sql-read-only-authorized-sessions-only">6. Diagnostic SQL (read-only, authorized sessions only)</h2>
+<pre tabindex="0"><code class="language-sql">SELECT pid, state, wait_event_type, wait_event, now()-xact_start AS xact_age
+FROM pg_stat_activity
+WHERE xact_start IS NOT NULL
+ORDER BY xact_start;
+
+SELECT pid, pg_blocking_pids(pid) AS blockers
+FROM pg_stat_activity
+WHERE cardinality(pg_blocking_pids(pid)) &gt; 0;
+
+SELECT datname, deadlocks
+FROM pg_stat_database
+ORDER BY deadlocks DESC;
+</code></pre>
+<p>Do not terminate sessions or alter global timeouts without approved change procedures.</p>
+<h2 id="7-ci-template">7. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-077-postgresql
+on: workflow_dispatch
+jobs:
+  guard-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Require extracted files
+        run: |
+          test -f pg_transactions.py
+          test -f test_pg_transactions.py
+          test -f requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Guard tests only
+        run: python -m unittest -v test_pg_transactions.GuardTests
+</code></pre>
+<p>Template only. Extract source from Markdown, pin reviewed action SHAs and dependencies, and add a separate <strong>explicitly authorized disposable PostgreSQL service</strong> before enabling live integration tests.</p>
+<h2 id="8-runbooks">8. Runbooks</h2>
+<p><strong>Deadlock/40001:</strong> classify SQLSTATE, inspect lock ordering, bound whole-transaction retries and avoid external side effects.</p>
+<p><strong>Ambiguous COMMIT:</strong> query idempotency ledger, reconcile outcome, never blindly replay.</p>
+<p><strong>Long snapshot:</strong> inspect xact age and backend_xmin, coordinate safe cleanup and monitor vacuum.</p>
+<p><strong>Failover:</strong> reconnect to validated primary, reconcile in-flight transactions, verify read/write canaries.</p>
+<p><strong>Rollback:</strong> restore approved transaction/isolation/retry policy, rerun isolated tests and production canaries, confirm SLO.</p>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>psycopg transaction and MVCC concepts</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Isolation levels and concurrency reasoning</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Savepoints and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Deadlocks, serialization and safe retries</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Idempotency and ambiguous commit handling</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, runbooks and CI</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100, with PostgreSQL integration tests run against a verified isolated database. Publication and skipped tests are not execution evidence.</p>
+</article><div class="pager"><a href="../077-python-postgresql-transactions-isolation-reliable-database-operations.html">← Chapter 077</a><a href="078-postgresql-query-performance-batching-streaming-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../077-python-postgresql-transactions-isolation-reliable-database-operations.html">Return to chapter</a><a href="077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Lab instructions</a><a href="../076-python-database-connectivity-connection-pooling-fundamentals.html">← Chapter 076</a><a href="../078-python-database-query-performance-batching-streaming-results.html">Chapter 078 →</a><details open><summary>On this page</summary><a href="#safety-and-topology">Safety and topology</a><a href="#1-requirements-txt">1. requirements.txt</a><a href="#2-complete-application-pg-transactions-py">2. Complete application — pg_transactions.py</a><a href="#3-complete-integration-tests-test-pg-transactions-py">3. Complete integration tests — test_pg_transactions.py</a><a href="#4-execute-safely">4. Execute safely</a><a href="#5-advanced-concurrency-exercises-isolated-database-only">5. Advanced concurrency exercises (isolated database only)</a><a href="#6-diagnostic-sql-read-only-authorized-sessions-only">6. Diagnostic SQL (read-only, authorized sessions only)</a><a href="#7-ci-template">7. CI template</a><a href="#8-runbooks">8. Runbooks</a><a href="#9-100-point-assessment">9. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

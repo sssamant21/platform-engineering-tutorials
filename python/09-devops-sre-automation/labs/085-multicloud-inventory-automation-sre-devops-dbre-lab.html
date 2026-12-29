@@ -1,0 +1,309 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 085 — Multicloud Inventory Automation SRE/DevOps/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 085 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 085 — Multicloud Inventory Automation SRE/DevOps/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../085-python-cloud-infrastructure-automation-aws-azure-gcp.html">Return to Chapter 085</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Executable project:</strong> <a href="085/index.html">labs/085/README.md</a> · <a href="085/inventory.py" download="">inventory.py</a> · <a href="085/live_inventory.py" download="">live_inventory.py</a> · <a href="085/test_inventory.py" download="">test_inventory.py</a> · <a href="085/requirements.txt" download="">requirements.txt</a></p>
+<h2 id="lab-goals">Lab goals</h2>
+<p>Create a reusable, read-only multicloud inventory CLI for AWS EC2, Azure Resource Manager resources and GCP Resource Manager projects. Test SDK pagination and API contracts without real credentials, bound result memory, flag partial inventory, implement dry-run, and optionally exercise approved read-only cloud identities.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">CLI -&gt; scope validation -&gt; dry-run / explicit --allow-live
+    -&gt; provider adapter (AWS boto3 / Azure SDK / GCP SDK)
+    -&gt; SDK paginator/iterator -&gt; stable dedup -&gt; max-records budget
+    -&gt; normalized JSON records + partial flag
+</code></pre>
+<p><strong>Important:</strong> The lab uses <strong>three distinct inventory categories</strong>. AWS EC2 instances, Azure ARM resources and GCP projects are not equivalent assets. Do not compare raw counts across clouds as though they represented the same resource type.</p>
+<h2 id="exercise-1-install-and-test-offline">Exercise 1 — Install and test offline</h2>
+<p>Clone the repository and change into <code>python/09-devops-sre-automation/labs/085/</code>.</p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m compileall -q inventory.py live_inventory.py test_inventory.py
+python -m unittest -v test_inventory.py
+</code></pre>
+<p>Offline tests exercise mocked boto3 paginator responses, Azure paged resources, GCP parent-scoped list requests, invalid scopes, malformed resource objects, duplicate pages, bounded inventory and dry-run behavior. They require no cloud SDK installations.</p>
+<h2 id="exercise-2-dry-run-and-offline-inventory">Exercise 2 — Dry-run and offline inventory</h2>
+<pre tabindex="0"><code class="language-bash">python inventory.py --provider aws --dry-run
+python inventory.py --provider aws --max-records 1
+python inventory.py --provider azure
+python inventory.py --provider gcp
+python live_inventory.py --provider aws --scope us-east-1
+</code></pre>
+<p>The offline fixture returns two synthetic resources per provider. <code>--max-records 1</code> returns one record with <code>partial=true</code>. The final command performs no network call because <code>--allow-live</code> is absent.</p>
+<h2 id="exercise-3-sdk-and-identity-preflight">Exercise 3 — SDK and identity preflight</h2>
+<p>After verifying an approved read-only account/role, subscription/tenant or organization identity, install SDKs:</p>
+<pre tabindex="0"><code class="language-bash">python -m pip install -r requirements.txt
+</code></pre>
+<p>For AWS, confirm the intended role/account using a separately approved STS identity check. For Azure, validate tenant, subscription and <code>Reader</code> role; <code>DefaultAzureCredential</code> may use local CLI identity if available. For GCP, confirm ADC identity and permission to list direct children of the organization. Do not print tokens, environment variables or credential files.</p>
+<h2 id="exercise-4-optional-live-read-only-scan">Exercise 4 — Optional live read-only scan</h2>
+<pre tabindex="0"><code class="language-bash">python live_inventory.py --provider aws --scope us-east-1 --max-records 100 --allow-live
+python live_inventory.py --provider azure --scope YOUR_APPROVED_SUBSCRIPTION_ID --max-records 100 --allow-live
+python live_inventory.py --provider gcp --scope YOUR_NUMERIC_ORGANIZATION_ID --max-records 100 --allow-live
+</code></pre>
+<p>These are <strong>not</strong> part of automated tests and must not be run against unauthorized accounts. Observe <code>partial</code>, record count and actual scope. SDK retries, rate limits and eventual consistency can affect completeness.</p>
+<h2 id="exercise-5-sre-dbre-incident-drills">Exercise 5 — SRE/DBRE incident drills</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS paginator spans pages</td>
+<td>All records normalized</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>AWS malformed instance ID</td>
+<td>Reject resource</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid AWS region</td>
+<td>Reject scope</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Azure paged resource listing</td>
+<td>Normalize ARM ID/type</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Malformed Azure resource</td>
+<td>Reject resource</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Empty Azure subscription</td>
+<td>Reject scope</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>GCP list projects</td>
+<td>Scoped request</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Invalid GCP organization</td>
+<td>Reject scope</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Malformed GCP project</td>
+<td>Reject resource</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Duplicate resource across pages</td>
+<td>Deduplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Record budget reached</td>
+<td><code>partial=true</code></td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Exact record budget</td>
+<td><code>partial=false</code></td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Zero record budget</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>AWS/Azure/GCP offline fixtures</td>
+<td>Two synthetic records each</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>CLI dry-run</td>
+<td>Zero network calls</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>CLI limited output</td>
+<td>Partial flag present</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Unknown provider</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>AWS throttling / HTTP 429</td>
+<td>Back off via SDK policy</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Azure expired token</td>
+<td>Refresh approved identity</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>20</td>
+<td>GCP permission denied</td>
+<td>Verify IAM/hierarchy</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>21</td>
+<td>API 503 or DNS failure</td>
+<td>Stop, retry within budget</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Pagination changes mid-scan</td>
+<td>Reconcile scan consistency</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Sensitive tags or resource names</td>
+<td>Redact before export</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Cross-account misconfiguration</td>
+<td>Halt and validate caller identity</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-matrix">Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No records</td>
+<td>scope, identity, permission</td>
+<td>Verify target and expected visibility</td>
+</tr>
+<tr>
+<td>Partial result</td>
+<td><code>max_records</code> and next pages</td>
+<td>Re-run with approved larger budget</td>
+</tr>
+<tr>
+<td>401/403</td>
+<td>IAM/RBAC/ADC and tenant</td>
+<td>Correct scoped identity; do not bypass</td>
+</tr>
+<tr>
+<td>Throttling</td>
+<td>API quota and SDK retry budget</td>
+<td>Reduce scan rate and concurrency</td>
+</tr>
+<tr>
+<td>Duplicate assets</td>
+<td>provider-qualified resource ID</td>
+<td>Deduplicate and record scan time</td>
+</tr>
+<tr>
+<td>Credential leak</td>
+<td>logs and shell history</td>
+<td>Revoke/rotate and investigate</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>Preflight:</strong> confirm target account, subscription or organization, approved identity, scope and record budget; run dry-run first.</p>
+<p><strong>Throttling:</strong> reduce scan frequency and concurrency, respect <code>Retry-After</code>, and avoid layered retry storms.</p>
+<p><strong>Partial inventory:</strong> mark incomplete, record scan scope/time, schedule an approved continuation, and do not use the partial count for destructive decisions.</p>
+<p><strong>Authorization incident:</strong> halt, validate identity and least privilege, coordinate with cloud owner.</p>
+<p><strong>Rollback and audit:</strong> stop inventory jobs, preserve sanitized logs, revoke compromised credentials and revert automation via reviewed GitOps/IaC.</p>
+<h2 id="ci-example-not-installed">CI example (not installed)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-085-offline-multicloud
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/09-devops-sre-automation/labs/085
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q inventory.py live_inventory.py test_inventory.py
+      - run: python -m unittest -v test_inventory.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. The offline suite has no cloud permissions.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>boto3/Azure/GCP SDK adapters and identity</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Pagination, record limits and normalization</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Dry-run, scope control and idempotency</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Retry/rate-limit design and failure classification</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and incident exercises</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security, troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance:</strong> score ≥90, offline tests executed independently, reviewed dependency versions, and approved read-only identity before any optional live scan. Publication does not prove tests or live integration succeeded.</p>
+</article><div class="pager"><a href="../085-python-cloud-infrastructure-automation-aws-azure-gcp.html">← Chapter 085</a><a href="086-kubernetes-container-automation-sre-devops-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../085-python-cloud-infrastructure-automation-aws-azure-gcp.html">Return to chapter</a><a href="085-multicloud-inventory-automation-sre-devops-dbre-lab.html">Lab instructions</a><a href="../084-python-configuration-management-secrets-environment-automation.html">← Chapter 084</a><a href="../086-python-kubernetes-container-automation.html">Chapter 086 →</a><details open><summary>On this page</summary><a href="#lab-goals">Lab goals</a><a href="#architecture">Architecture</a><a href="#exercise-1-install-and-test-offline">Exercise 1 — Install and test offline</a><a href="#exercise-2-dry-run-and-offline-inventory">Exercise 2 — Dry-run and offline inventory</a><a href="#exercise-3-sdk-and-identity-preflight">Exercise 3 — SDK and identity preflight</a><a href="#exercise-4-optional-live-read-only-scan">Exercise 4 — Optional live read-only scan</a><a href="#exercise-5-sre-dbre-incident-drills">Exercise 5 — SRE/DBRE incident drills</a><a href="#troubleshooting-matrix">Troubleshooting matrix</a><a href="#operational-runbooks">Operational runbooks</a><a href="#ci-example-not-installed">CI example (not installed)</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

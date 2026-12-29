@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 120 — Final Enterprise Python SRE/DevOps/DBRE Capstone · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 120 — Final Enterprise Python SRE/DevOps/DBRE Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="platform_lab.py" download="">Offline simulator</a> · <a href="test_platform_lab.py" download="">Automated tests</a> · <a href="../120-enterprise-final-platform-sre-dbre-assessment-lab.html">Complete lab</a> · <a href="../../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Chapter theory</a></p>
+<p><strong>Requirements:</strong> Python 3.11+, standard library only. No cloud account, database, Kafka, Kubernetes cluster, credentials or network access required.</p>
+<p>Both writer and admin are tenant-scoped here. Reconciliation checks the entire event, including its tenant and key, in both projections. Lag includes the unpublished outbox as well as unread partition entries. The nine checks are binary and mandatory, so only 100/100 can pass. Approval, security, telemetry, rollback and test flags are simulated inputs. A passing report cannot authorize a release.</p>
+<h2 id="run-locally">Run locally</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/120
+python -m compileall -q platform_lab.py test_platform_lab.py
+python -m unittest -v test_platform_lab.py
+python platform_lab.py --dry-run
+python platform_lab.py --failure
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_platform_lab.py</code>.</p>
+<h2 id="lab-components">Lab components</h2>
+<ul>
+<li><code>Event</code>: tenant-scoped typed envelope, monotonic version, SHA-256 payload digest.</li>
+<li><code>authorized</code>: illustrative role/tenant metadata check; not real authentication.</li>
+<li><code>Pipeline.submit</code>: supply the simulated caller separately, for example <code>pipeline.submit(event, principal_tenant="tenant-a")</code>. Missing caller information is rejected. The simulator trusts the role supplied by the exercise.</li>
+<li><code>Pipeline.publish</code>: stable partition mapping and synthetic broker logs.</li>
+<li><code>Pipeline.consume</code>: version-aware idempotent projections and no offset advance on simulated sink failure.</li>
+<li><code>Pipeline.reconcile</code>: missing/extra/mismatched record and version/hash detection.</li>
+<li><code>capacity</code>: CPU/replica sizing with saturation cap.</li>
+<li><code>slo</code>: availability, error budget and no-traffic unknown status.</li>
+<li><code>dr</code>: advisory RPO/RTO, fencing, approval and verification checks.</li>
+<li><code>acceptance</code>: 100-point all-gates advisory readiness decision.</li>
+<li><code>demo</code>: deterministic normal and failure scenarios with zero network/production actions.</li>
+</ul>
+<p><strong>Important limitations:</strong> Outbox/source operations are not ACID or durable; broker has no replication, persistence, transactions, consumer groups or real Kafka protocol. Search and warehouse are Python dictionaries, not Elasticsearch/Snowflake. The security flags do not validate tokens, permissions or encryption; the DR flags do not perform fencing or failover. The hash is for data comparison, not authentication.</p>
+<h2 id="twelve-exercises">Twelve exercises</h2>
+<ol>
+<li>Model API auth and tenant boundaries.</li>
+<li>Submit typed source events with monotonic versions.</li>
+<li>Simulate outbox admission and backpressure.</li>
+<li>Publish deterministic partitions.</li>
+<li>Consume and idempotently project search/warehouse records.</li>
+<li>Simulate sink failure before offset commit.</li>
+<li>Reconcile source, search and analytics versions.</li>
+<li>Forecast CPU/replicas and overload.</li>
+<li>Calculate SLO status and error-budget impact.</li>
+<li>Evaluate DR RPO/RTO and fencing gates.</li>
+<li>Hold release on any critical readiness failure.</li>
+<li>Prepare real staging integration, chaos, restore and operational acceptance evidence.</li>
+</ol>
+<h2 id="ci-template-not-installed">CI template (not installed)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-120-final-offline
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q platform_lab.py test_platform_lab.py
+      - run: python -m unittest -v test_platform_lab.py
+</code></pre>
+<p>Pin reviewed immutable action SHAs before enabling. The template is not an installed CI workflow.</p>
+<h2 id="acceptance-evidence-checklist">Acceptance evidence checklist</h2>
+<p>Record commit SHA, Python version, compilation/test output, normal/failure CLI reports, security review, staging architecture validation, Kafka/CDC replay, PostgreSQL/MongoDB recovery, Elasticsearch/Snowflake reconciliation, Redis cache failover, Kubernetes capacity/rollout, SLO burn-rate analysis, approved restore drill, rollback and incident game day. The offline simulator cannot replace any of these production checks.</p>
+<p><strong>Local checks</strong> · 57 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../120-enterprise-final-platform-sre-dbre-assessment-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-locally">Run locally</a><a href="#lab-components">Lab components</a><a href="#twelve-exercises">Twelve exercises</a><a href="#ci-template-not-installed">CI template (not installed)</a><a href="#acceptance-evidence-checklist">Acceptance evidence checklist</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/120/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

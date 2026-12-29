@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 118 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 118 — Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Simulate two branches with separate catalog copies. Reject a stale copy during a switch and accept it after synchronization.</p>
+<h2 id="check-the-second-branch">Check the second branch</h2>
+<pre tabindex="0"><code class="language-python">from copy import deepcopy
+
+primary = {"version": 2, "books": {"Atlas": 1}}
+standby = {"version": 1, "books": {"Atlas": 2}}
+
+def ready(candidate):
+    return candidate == primary
+
+print(ready(standby))
+standby = deepcopy(primary)
+print(ready(standby))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">False
+True
+</code></pre>
+<p>Both the revision and the data must match. Set only the version to 2 and try again. The deep copy keeps the two dictionaries independent. Actual failover also needs a way to prevent the old branch from accepting writes.</p>
+<p><a href="https://docs.python.org/3.12/library/copy.html">Python reference · copy</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Extended lab</a> · <a href="119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 118/120 | Python 3.11+</strong></p>
+<p><a href="labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/118/index.html">Executable offline project</a></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Design multi-region Python platform architectures with active-passive and active-active routing, workload identity, quorum, lease-based leadership, fencing, split-brain prevention, safe failover, PostgreSQL/MongoDB/Kafka/Elasticsearch/Redis/Snowflake recovery integration, RPO/RTO measurement, chaos experiments, observability and audit-ready runbooks.</p>
+<h2 id="reference-architecture">Reference architecture</h2>
+<pre tabindex="0"><code class="language-text">               Global DNS / health-based traffic manager
+                          |
+              +-----------+-----------+
+              |                       |
+       Region A (primary)        Region B (standby)
+       API / workers / K8s       API / workers / K8s
+              |                       |
+       PostgreSQL primary ---&gt; async/sync replica (design dependent)
+       MongoDB replica set ---&gt; voting/replication topology
+       Kafka cluster ---------&gt; DR replication / offset translation
+       Elasticsearch ---------&gt; snapshots / CCR where licensed
+       Redis -----------------&gt; replica/rebuild strategy
+       Snowflake -------------&gt; replication/failover groups
+              |                       |
+              +---- independent witness/quorum ----+
+                           |
+               fenced writer epoch/lease
+                           |
+             OTel / SLO / lag / RPO / RTO evidence
+</code></pre>
+<h2 id="1-availability-models">1. Availability models</h2>
+<p><strong>Active-passive:</strong> a single writable primary region and warm/hot standby. Simpler write ownership but promotion incurs RTO and replication lag can cause RPO. <strong>Active-active:</strong> multiple regions serve traffic; for multi-writer state require explicit conflict resolution, global ordering or partitioned ownership. Active-active APIs with a single-writer datastore are not multi-master data storage. Use region-local reads only with documented staleness budgets. Plan network partitions, region isolation, DNS TTL, client caches, load balancer health checks, cloud control-plane failure and data sovereignty.</p>
+<h2 id="2-leader-election-quorum-and-fencing">2. Leader election, quorum and fencing</h2>
+<p>Use a proven distributed consensus system (e.g., etcd/Raft or supported datastore leader-election mechanism) rather than inventing election logic. A majority quorum prevents conflicting decisions in a properly configured consensus group. <strong>Fencing is mandatory:</strong> each new leader obtains a monotonically increasing epoch/token, and the storage/write path must reject stale epochs. Merely checking an in-memory lease is not sufficient for real split-brain prevention; fencing must be enforced by the authoritative sink or infrastructure. If quorum, epoch enforcement or old-writer isolation cannot be proved, do not promote. Clock skew, network partitions and delayed writes must be considered.</p>
+<p>The offline lab implements an illustrative lease/epoch decision and simple vote tally; it is <strong>not</strong> a consensus algorithm, distributed lock or production fencing implementation.</p>
+<h2 id="3-failover-state-machine">3. Failover state machine</h2>
+<p>Use explicit states: HEALTHY -&gt; SUSPECT -&gt; CONFIRMED_FAILURE -&gt; FREEZE_WRITES -&gt; FENCE_OLD_PRIMARY -&gt; VERIFY_STANDBY -&gt; APPROVAL -&gt; PROMOTE -&gt; ROUTE_TRAFFIC -&gt; RECONCILE -&gt; OBSERVE -&gt; COMPLETE. Provide ABORT/HOLD paths at every gate. Promotion requires owner approval, data consistency evidence, validated quorum/fencing, known RPO/RTO, rollback plan and communications. Automate reversible verification before enabling mutation; production promotion should be controlled by vendor-supported mechanisms and reviewed operational tooling.</p>
+<h2 id="4-postgresql-cross-region">4. PostgreSQL cross-region</h2>
+<p>Choose synchronous vs asynchronous replication based on latency and data-loss tolerance. Inspect WAL replay position, replication slots, replication lag, timeline history, connection draining, role/extension consistency and PITR backups. Patroni or managed HA services may orchestrate supported promotion, but still require independent fencing and client routing. Prevent old-primary rejoin as writable; use <code>pg_rewind</code> or rebuild where supported, after verifying timeline divergence. RPO is based on committed transactions not present in promoted region, not merely a healthy replica flag.</p>
+<h2 id="5-mongodb-cross-region">5. MongoDB cross-region</h2>
+<p>Design replica-set voting topology with failure domains and an odd number of votes where appropriate. Evaluate majority write concern, election timeouts, replication lag, primary stepdown, rollback windows, retryable writes and read preferences. A partitioned minority must not accept majority-committed writes. Sharded deployments add config server and shard election dependencies. Backups and oplog continuity remain necessary; a replica is not a substitute for recovery evidence.</p>
+<h2 id="6-kafka-multi-region">6. Kafka multi-region</h2>
+<p>Choose independent regional clusters with MirrorMaker 2, Cluster Linking or vendor-supported replication as appropriate. Account for asynchronous replication, partition-key ordering, consumer offset translation, topic/ACL/schema replication, producer idempotency, duplicate events and connector checkpoints. External sinks require idempotency and reconciliation. Avoid blindly reusing offsets across distinct clusters; verify mapping and consumer group cutover.</p>
+<h2 id="7-elasticsearch-opensearch">7. Elasticsearch/OpenSearch</h2>
+<p>Plan snapshot repositories and tested restores, or cross-cluster replication where supported by version/licensing. Understand leader/follower index limitations, mappings/templates, aliases, security configuration and index freshness. Rebuild derived indexes from authoritative stores when cheaper/safer. Protect against oversized shards, merge pressure, disk watermarks and cross-region network cost. Do not copy live data paths.</p>
+<h2 id="8-redis-and-snowflake">8. Redis and Snowflake</h2>
+<p>For Redis, decide whether cache can be invalidated/rebuilt or requires persisted state. Evaluate replica promotion, asynchronous loss, Sentinel/Cluster behavior and regional client redirection; guard against cache stampede after failover. For Snowflake, validate account/region replication and failover-group features, refresh schedules, supported objects, stages/integrations, security roles and RPO/RTO. Analytics may tolerate a different recovery objective from OLTP; define per-system tiers.</p>
+<h2 id="9-recovery-dependencies-and-orchestration">9. Recovery dependencies and orchestration</h2>
+<p>Order prerequisites: cloud identity/KMS -&gt; network/DNS -&gt; Kubernetes control plane -&gt; stateful primary/replica verification -&gt; Kafka/CDC -&gt; API/workers -&gt; derived search/cache -&gt; Snowflake analytics -&gt; end-to-end reconciliation. Some dependencies can recover in parallel, but write ownership and security must be established first. Use declarative runbooks and immutable artifacts. The offline DAG validator detects cycles/missing dependencies and returns a deterministic order.</p>
+<h2 id="10-rpo-rto-and-reconciliation">10. RPO, RTO and reconciliation</h2>
+<p>RPO sets the maximum acceptable interval of recent data loss. RTO sets the maximum acceptable interruption. Compare those objectives with the last verified recovery point and the elapsed time from disruption through validated service restoration. For example, restoring files in 20 minutes and spending 15 more minutes validating service misses a 30-minute RTO. Replication lag is a useful proxy but not a complete measurement. Verify backup age, source/sink offsets, entity versions, CDC checkpoints, tombstones, counts and content hashes. Reconcile divergent writes before reintroducing old primary or enabling both regions. Define acceptance thresholds and immutable audit evidence.</p>
+<h2 id="11-chaos-testing-and-fault-injection">11. Chaos testing and fault injection</h2>
+<p>Run approved staging experiments: region outage, network partition, stale replica, expired leader lease, storage outage and telemetry gap. Set blast-radius limits, timeboxes, abort criteria, stakeholder notification and no-production-write safeguards. Test under traffic, verify client retries/backoff, measure RPO/RTO, check split-brain fencing, and observe recovery SLOs. The offline <code>chaos</code> helper only labels synthetic faults and performs no injection.</p>
+<h2 id="12-observability">12. Observability</h2>
+<p>Track region health, synthetic probes, control-plane availability, write leader epoch, quorum, replication lag, PostgreSQL WAL positions, MongoDB election/majority writes, Kafka consumer/replication lag, Elasticsearch CCR/index age, Redis cache warmup, Snowflake refresh lag, API RED metrics, p99, error budgets, DNS propagation and data divergence. Correlate logs/traces/metrics by incident and region. Unknown telemetry is not permission to promote.</p>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>Region failure:</strong> declare incident, confirm independent evidence, establish incident command, freeze conflicting writes and verify quorum.</p>
+<p><strong>Fencing:</strong> revoke old region's write access at authoritative datastore/network, validate epoch rejection and record evidence before promotion.</p>
+<p><strong>PostgreSQL:</strong> compare WAL/timelines, confirm promotable standby and PITR; promote using supported HA tooling, then reconcile.</p>
+<p><strong>MongoDB:</strong> inspect voting majority, election, replication lag and rollback risk; validate writes after election.</p>
+<p><strong>Kafka:</strong> inspect cross-region replication, offset translation, topic/schema/ACL parity and duplicate handling.</p>
+<p><strong>Elasticsearch:</strong> inspect CCR/snapshot freshness, aliases, mappings and search correctness; restore/rebuild as needed.</p>
+<p><strong>Redis:</strong> verify persistence or controlled cache rebuild, connection routing and origin protection.</p>
+<p><strong>Snowflake:</strong> validate failover-group refresh, objects, roles and analytical freshness before enabling dependent workloads.</p>
+<p><strong>Repatriation:</strong> fence new/old writers appropriately, rebuild former primary from authoritative timeline and test rollback.</p>
+<h2 id="14-lab-and-assessment">14. Lab and assessment</h2>
+<p>The <a href="labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.html">complete lab</a> and <a href="labs/118/index.html">offline Python project</a> model regional health, leases/epochs, simple quorum decisions, recovery gates, DAG dependencies, reconciliation and synthetic chaos, with automated tests, 40 incident scenarios and 100-point assessment.</p>
+<p><strong>Validation boundary:</strong> No real consensus, distributed locks, cloud services, failover, database promotion, chaos injection or production writes. CI, staging DR drills and operational acceptance remain pending.</p>
+<hr>
+<p><a href="117-enterprise-python-capacity-planning-performance-finops-capstone.html">Previous · 117</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Next · 119</a></p>
+</article></main><aside aria-label="Page navigation"><a href="118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Chapter overview</a><a href="labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Open the lab</a><a href="117-enterprise-python-capacity-planning-performance-finops-capstone.html">← Chapter 117</a><a href="119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Chapter 119 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#check-the-second-branch">Check the second branch</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#reference-architecture">Reference architecture</a><a href="#1-availability-models">1. Availability models</a><a href="#2-leader-election-quorum-and-fencing">2. Leader election, quorum and fencing</a><a href="#3-failover-state-machine">3. Failover state machine</a><a href="#4-postgresql-cross-region">4. PostgreSQL cross-region</a><a href="#5-mongodb-cross-region">5. MongoDB cross-region</a><a href="#6-kafka-multi-region">6. Kafka multi-region</a><a href="#7-elasticsearch-opensearch">7. Elasticsearch/OpenSearch</a><a href="#8-redis-and-snowflake">8. Redis and Snowflake</a><a href="#9-recovery-dependencies-and-orchestration">9. Recovery dependencies and orchestration</a><a href="#10-rpo-rto-and-reconciliation">10. RPO, RTO and reconciliation</a><a href="#11-chaos-testing-and-fault-injection">11. Chaos testing and fault injection</a><a href="#12-observability">12. Observability</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-lab-and-assessment">14. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

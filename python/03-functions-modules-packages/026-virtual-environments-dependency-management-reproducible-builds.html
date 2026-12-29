@@ -1,0 +1,251 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-3">Part 3</a> / Chapter 026 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 026 — Virtual Environments, Dependency Management and Reproducible Builds</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="identify-the-interpreter">Identify the interpreter</h2>
+<pre tabindex="0"><code class="language-python">import sys
+print(bool(sys.executable))
+</code></pre>
+<p>Expected output is <code>True</code>.</p>
+<p>In a local CPython installation, inspect sys.executable before and after creating a virtual environment.</p>
+<h2 id="give-the-project-its-own-interpreter">Give the project its own interpreter</h2>
+<p>Open a terminal in reading-project, the folder containing readclub. Create the environment once. The two columns show equivalent commands. Choose one column.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Windows PowerShell</th>
+<th>macOS or Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create</td>
+<td><code>py -3 -m venv .venv</code></td>
+<td><code>python3 -m venv .venv</code></td>
+</tr>
+<tr>
+<td>Check pip</td>
+<td><code>.\.venv\Scripts\python.exe -m pip --version</code></td>
+<td><code>./.venv/bin/python -m pip --version</code></td>
+</tr>
+<tr>
+<td>Run</td>
+<td><code>.\.venv\Scripts\python.exe -m readclub</code></td>
+<td><code>./.venv/bin/python -m readclub</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Expect 7 as before. In Chapters 027–030, use the path in the last row wherever you see python, or activate this environment first. Activation changes shell command lookup. It is optional.</p>
+<p>Save as <code>check_env.py</code> beside the readclub folder and run it with the new interpreter.</p>
+<pre tabindex="0"><code class="language-python">import sys
+from pathlib import Path
+
+print(sys.prefix != sys.base_prefix)
+print(Path(sys.prefix).resolve() == Path(".venv").resolve())
+</code></pre>
+<pre tabindex="0"><code class="language-text">True
+True
+</code></pre>
+<p>The first check detects a virtual environment. The second checks that it is this project's environment when run from the project root. If only the first is true, check your working folder and interpreter path. Keep the environment out of version control. Recreate it from documented inputs on another computer.</p>
+<p><a href="https://docs.python.org/3.12/library/venv.html">Python reference</a> · <a href="https://pip.pypa.io/en/stable/cli/pip_wheel/">Building wheels</a> · <a href="../index.html">Course directory</a> · <a href="027-python-packaging-publishing-artifact-supply-chain-security.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Isolate Python dependencies with <code>venv</code>; understand interpreters, pip and build backends; distinguish direct from transitive dependencies; use constraints, pinned versions and hash-verified installs; build wheels; validate provenance; and design a safe, repeatable SRE automation release pipeline.</p>
+<h2 id="1-why-this-matters-to-sre-dbre">1. Why this matters to SRE/DBRE</h2>
+<p>A shared workstation or CI runner can execute multiple operational tools. Installing packages into the system interpreter risks version conflicts and unauthorized changes. Reproducibility helps avoid "works on my laptop" failures during incidents, while supply-chain controls reduce the risk of compromised dependencies.</p>
+<p>A virtual environment isolates site-packages and executable scripts, <strong>not</strong> the operating system, network, filesystem or Python interpreter implementation. It is not a security sandbox.</p>
+<h2 id="2-interpreter-and-environment-anatomy">2. Interpreter and environment anatomy</h2>
+<pre tabindex="0"><code class="language-text">project/
+  pyproject.toml
+  requirements.in
+  requirements.lock.txt
+  src/
+  tests/
+  .venv/
+    pyvenv.cfg
+    bin/python        (Linux/macOS)
+    Scripts/python.exe (Windows)
+</code></pre>
+<p><code>python -m venv .venv</code> creates an environment tied to the chosen interpreter. Recreate rather than relocate it: environments can contain absolute paths and are not portable artifacts.</p>
+<h2 id="3-windows-powershell-and-linux-wsl">3. Windows/PowerShell and Linux/WSL</h2>
+<p><strong>Windows PowerShell</strong></p>
+<pre tabindex="0"><code class="language-powershell">py -3 -m venv .venv
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip --version
+</code></pre>
+<p><strong>Linux/macOS/WSL</strong></p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+./.venv/bin/python --version
+./.venv/bin/python -m pip --version
+</code></pre>
+<p>Activation is optional: calling the environment's interpreter directly is often safer in automation. Do not disable execution policies globally to activate a virtual environment. Windows and WSL environments are distinct; create one in each runtime.</p>
+<h2 id="4-pip-direct-dependencies-and-transitive-dependencies">4. pip, direct dependencies and transitive dependencies</h2>
+<p><code>pyproject.toml</code> declares project metadata and direct dependencies. A resolver selects transitive dependencies consistent with constraints. <code>pip freeze</code> records installed packages but does not distinguish direct from transitive packages, nor does it inherently record hashes, platform markers or artifact provenance.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Purpose</th>
+<th>Caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pyproject.toml</code></td>
+<td>Project metadata and direct requirements</td>
+<td>Ranges alone are not a lock</td>
+</tr>
+<tr>
+<td><code>requirements.in</code></td>
+<td>Human-maintained direct requirements</td>
+<td>Needs resolution</td>
+</tr>
+<tr>
+<td>Fully pinned requirements</td>
+<td>Fixed versions</td>
+<td>Platform differences remain</td>
+</tr>
+<tr>
+<td><code>--require-hashes</code></td>
+<td>Verify downloaded artifacts</td>
+<td>All installed requirements must be pinned and hashed</td>
+</tr>
+<tr>
+<td>Constraints file</td>
+<td>Restrict resolver choices</td>
+<td>Does not cause installation by itself</td>
+</tr>
+<tr>
+<td><code>pip check</code></td>
+<td>Detect installed dependency conflicts</td>
+<td>Does not prove runtime correctness</td>
+</tr>
+<tr>
+<td>Wheelhouse</td>
+<td>Local artifact set</td>
+<td>Must match Python ABI and platform</td>
+</tr>
+</tbody>
+</table>
+</div><p>On Python 3.12 a fresh <code>venv</code> normally includes pip. Provision setuptools explicitly when building without isolation. On this Python version <code>python -m pip freeze</code> omits pip by default. Use <code>--all</code> for an inventory that includes it. A snapshot describes one environment. A lock file records a resolved dependency selection for the supported targets. Use <code>python -m pip check</code> to detect missing or incompatible declared requirements and run the application tests separately.</p>
+<h2 id="5-locking-strategies">5. Locking strategies</h2>
+<p>Pip's requirements format is widely used but is not a universal, cross-platform lock standard. Use a project-approved resolver/lock workflow (for example pip-tools or uv) with reviewed versions and hashes. For strict pip hash checking, every requirement—including transitives—must have hashes for all artifacts used in the target matrix.</p>
+<p><strong>Do not invent hashes or copy example digests into production.</strong> Generate them from verified downloaded artifacts. A <code>--hash=sha256:...</code> line is meaningful only for the exact artifact bytes.</p>
+<p><code>--no-deps</code> skips installing or resolving project dependencies. An isolated build may still download build requirements. For this local example, preinstall the backend and its requirements, then use <code>python -m pip wheel --no-index --no-deps --no-build-isolation --wheel-dir dist .</code>. Check that the environment has the required tools before going offline. These pip options do not sandbox the build backend.</p>
+<h2 id="6-deterministic-offline-first-lab">6. Deterministic offline-first lab</h2>
+<p>The accompanying lab intentionally uses <strong>zero third-party runtime dependencies</strong>. It builds a local wheel, prints a SHA-256 digest and compares it with an expected value you supply. Installing the wheel in the smoke-test environment works offline. Preparing the build tools can require an index. Chapter 027 creates the manifest file.</p>
+<h2 id="7-build-isolation-and-wheels">7. Build isolation and wheels</h2>
+<p>A build frontend such as pip normally sets up an isolated build environment, installs build requirements and invokes the backend declared in pyproject.toml. With --no-build-isolation you must supply the build tools yourself. CI should use a controlled package index and pin/approve build tooling. A wheel is a distribution artifact; it is not a standalone executable or an isolation boundary. Build artifacts should be tested after installation into a fresh environment, not only from the source checkout.</p>
+<h2 id="8-security-controls">8. Security controls</h2>
+<ul>
+<li>Prefer organization-approved indexes and internal mirrors.</li>
+<li>Prevent dependency confusion by reviewing index configuration and namespace ownership.</li>
+<li>Verify package hashes, signatures or attestations when available.</li>
+<li>Run dependency and license scanning in CI.</li>
+<li>Use least-privilege build runners and short-lived credentials.</li>
+<li>Never execute unknown <code>setup.py</code> or install unreviewed packages on production hosts.</li>
+<li>Never commit <code>.venv/</code>, tokens, credentials, <code>pip.conf</code> with secrets, or private wheelhouse contents without review.</li>
+<li>Review SBOM/provenance generation, immutable releases and rollback processes.</li>
+</ul>
+<p>Hash matching proves artifact integrity relative to an expected digest; it does <strong>not</strong> by itself establish that the artifact's author is trustworthy.</p>
+<h2 id="9-ci-cd-release-architecture">9. CI/CD release architecture</h2>
+<pre tabindex="0"><code class="language-text">reviewed source + metadata
+          |
+          v
+controlled Python + build backend
+          |
+          v
+unit tests / lint / security scans
+          |
+          v
+wheel build + SHA-256 manifest
+          |
+          v
+fresh venv install + smoke tests
+          |
+          v
+artifact registry / approved promotion
+</code></pre>
+<p>Build once, test that exact wheel, and promote the same immutable artifact. Avoid rebuilding separately in staging and production.</p>
+<h2 id="10-production-sre-use-cases">10. Production SRE use cases</h2>
+<ul>
+<li>Reproducible Elasticsearch maintenance CLI.</li>
+<li>PostgreSQL read-only diagnostic utilities.</li>
+<li>Kubernetes inventory tools with pinned client dependencies.</li>
+<li>Kafka metadata checkers deployed via CI artifacts.</li>
+<li>Snowflake metadata audit tools requiring controlled SDK versions.</li>
+</ul>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong pip installs</td>
+<td>Multiple interpreters</td>
+<td>Use <code>python -m pip</code> from venv</td>
+</tr>
+<tr>
+<td><code>externally-managed-environment</code></td>
+<td>OS-managed Python</td>
+<td>Create venv; do not bypass OS guardrails</td>
+</tr>
+<tr>
+<td>Wheel incompatible</td>
+<td>Python/ABI/platform mismatch</td>
+<td>Rebuild for target matrix</td>
+</tr>
+<tr>
+<td>Hash mismatch</td>
+<td>Changed/corrupt artifact</td>
+<td>Stop; investigate provenance</td>
+</tr>
+<tr>
+<td>Resolver conflict</td>
+<td>Incompatible requirements</td>
+<td>Inspect direct/transitive constraints</td>
+</tr>
+<tr>
+<td>SSL/proxy error</td>
+<td>Trust store or network policy</td>
+<td>Use approved CA/proxy; do not disable TLS verification</td>
+</tr>
+<tr>
+<td>Windows activation blocked</td>
+<td>Script policy</td>
+<td>Invoke <code>.venv\Scripts\python.exe</code> directly</td>
+</tr>
+<tr>
+<td>Offline install fails</td>
+<td>Missing wheel or dependency</td>
+<td>Prepare a complete reviewed wheelhouse</td>
+</tr>
+<tr>
+<td>Unexpected global package</td>
+<td>Venv not active</td>
+<td>Check <code>sys.prefix</code> and <code>sys.base_prefix</code></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-acceptance">12. Acceptance</h2>
+<ul>
+<li>Separate environments for development and fresh-wheel smoke testing.</li>
+<li>Zero accidental global pip installs.</li>
+<li>Artifact checksum verified before installation.</li>
+<li>Offline installation succeeds with no network.</li>
+<li>Unit tests pass and installed wheel is importable outside source tree.</li>
+<li>Document Python version, artifact hash and build provenance.</li>
+<li>No production changes.</li>
+</ul>
+<p><a href="labs/026-reproducible-sre-wheel-build-lab.html">Chapter 026 — Reproducible SRE Wheel Build Lab</a></p>
+<hr>
+<p><a href="025-python-modules-imports-package-organization.html">Previous · 025</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="027-python-packaging-publishing-artifact-supply-chain-security.html">Next · 027</a></p>
+</article></main><aside aria-label="Page navigation"><a href="026-virtual-environments-dependency-management-reproducible-builds.html">Chapter overview</a><a href="labs/026-reproducible-sre-wheel-build-lab.html">Open the lab</a><a href="025-python-modules-imports-package-organization.html">← Chapter 025</a><a href="027-python-packaging-publishing-artifact-supply-chain-security.html">Chapter 027 →</a><details open><summary>On this page</summary><a href="#identify-the-interpreter">Identify the interpreter</a><a href="#give-the-project-its-own-interpreter">Give the project its own interpreter</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-this-matters-to-sre-dbre">1. Why this matters to SRE/DBRE</a><a href="#2-interpreter-and-environment-anatomy">2. Interpreter and environment anatomy</a><a href="#3-windows-powershell-and-linux-wsl">3. Windows/PowerShell and Linux/WSL</a><a href="#4-pip-direct-dependencies-and-transitive-dependencies">4. pip, direct dependencies and transitive dependencies</a><a href="#5-locking-strategies">5. Locking strategies</a><a href="#6-deterministic-offline-first-lab">6. Deterministic offline-first lab</a><a href="#7-build-isolation-and-wheels">7. Build isolation and wheels</a><a href="#8-security-controls">8. Security controls</a><a href="#9-ci-cd-release-architecture">9. CI/CD release architecture</a><a href="#10-production-sre-use-cases">10. Production SRE use cases</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-acceptance">12. Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

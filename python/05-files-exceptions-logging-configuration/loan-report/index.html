@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Which books are overdue? · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Which books are overdue?</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>Work in this directory with Python 3.10 or later. Use <code>py -3</code> on Windows or <code>python3</code> on macOS and Linux. No packages are required.</p>
+<p>Open <a href="loans.csv" download="">loans.csv</a> first. Each row represents a copy still on loan. A borrower has the entire due day to return it. Predict which rows will appear on March 1, then run <a href="report.py" download="">report.py</a>.</p>
+<pre tabindex="0"><code class="language-sh">python3 report.py loans.csv --as-of 2024-03-01
+</code></pre>
+<pre tabindex="0"><code class="language-json">[{"id": "BK-012", "title": "Birds, Volume 1", "days_late": 2}]
+</code></pre>
+<p>February 29 counts. Poems is due today and Atlas is due tomorrow. The date is a local calendar day chosen by the reader. This snapshot cannot reconstruct past returns.</p>
+<ol>
+<li>Follow <code>main</code> from the command arguments to the open file. The <code>with</code> block closes the file even on an error.</li>
+<li>In <code>overdue</code>, the CSV reader keeps the quoted comma inside the title. Each copy needs its own ID. A set tracks IDs even for books due in the future.</li>
+<li>Trace <code>parse_day</code>. The pattern checks the spelling and Python checks the calendar. A bad row stops the report before it prints any JSON. Record numbers count the header as 1 and skip blank lines.</li>
+<li>Change the day to March 2. Expect two books, three days and one day late. Add <code>--verbose</code> or set <code>LOAN_VERBOSE=1</code> to send the count to standard error while keeping standard output valid JSON.</li>
+<li>In a copy of the fixture, repeat the first ID on the second loan. Expect exit code 2 and a message about record 3. Correct it and run the <a href="test_report.py" download="">tests</a>.</li>
+</ol>
+<pre tabindex="0"><code class="language-sh">python3 -m unittest -v test_report
+</code></pre>
+<p>For practice, sort the results by <code>days_late</code> in descending order. Reverse the input rows to prove the sort works. This exercise keeps results and IDs in memory for small, trusted files.</p>
+<p><a href="../050-files-exceptions-logging-configuration-production-capstone.html">Return to Chapter 050</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details><summary>Navigation</summary><a href="#main">Read this page</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/loan-report/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

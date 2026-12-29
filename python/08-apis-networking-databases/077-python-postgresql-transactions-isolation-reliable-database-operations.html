@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-8">Part 8</a> / Chapter 077 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 077 — Python PostgreSQL Transactions, Isolation and Reliable Database Operations</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="undo-a-change">Undo a change</h2>
+<pre tabindex="0"><code class="language-python">import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE scores(n INTEGER)")
+    db.execute("BEGIN")
+    db.execute("INSERT INTO scores VALUES (7)")
+    db.rollback()
+    print(db.execute("SELECT count(*) FROM scores").fetchone()[0])
+</code></pre>
+<p>Expected output is <code>0</code>.</p>
+<p>Compare commit. This illustrates rollback locally and leaves PostgreSQL isolation for the lab.</p>
+<h2 id="undo-a-partially-completed-batch">Undo a partially completed batch</h2>
+<p>The second insert repeats a unique ID. Let the error leave the transaction block before catching it.</p>
+<pre tabindex="0"><code class="language-python">import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(id INTEGER PRIMARY KEY)")
+    try:
+        with db:
+            db.executemany("INSERT INTO books VALUES (?)", [(1,), (1,)])
+    except sqlite3.IntegrityError:
+        print("Batch cancelled")
+    print(db.execute("SELECT count(*) FROM books").fetchone()[0])
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Batch cancelled
+0
+</code></pre>
+<p>Change the second ID to 2 and only the count prints. SQLite demonstrates rollback here. PostgreSQL has different concurrency rules. The lab reserves a request ID within the same transaction as both balance updates.</p>
+<p><a href="https://www.postgresql.org/docs/current/transaction-iso.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="078-python-database-query-performance-batching-streaming-results.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | psycopg 3 | SRE/DBRE</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Implement safe PostgreSQL transactions in Python using psycopg 3, understand MVCC and isolation levels, use savepoints, diagnose locks and deadlocks, handle SQLSTATE 40001 and 40P01, design idempotent retries, and operate database workloads safely during failover and contention.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Python worker -&gt; psycopg 3 connection -&gt; explicit transaction
+  -&gt; parameterized SQL -&gt; PostgreSQL MVCC snapshots and row locks
+  -&gt; COMMIT or ROLLBACK
+  -&gt; SQLSTATE classification -&gt; bounded whole-transaction retry (only if safe)
+  -&gt; idempotency ledger + reconciliation for ambiguous commits
+</code></pre>
+<h2 id="1-transaction-semantics">1. Transaction semantics</h2>
+<p>A transaction groups changes into an atomic unit. PostgreSQL provides atomicity, consistency, isolation and durability subject to configured durability and replication semantics. A successful COMMIT confirms the server accepted the transaction; a client-side network error during COMMIT can leave the outcome <strong>unknown</strong>. Never blindly repeat an externally visible write after an ambiguous outcome. Use a stable idempotency key and query the authoritative database before replay.</p>
+<p>With psycopg 3, <code>with psycopg.connect(dsn) as conn:</code> manages commit/rollback and closes the connection. Explicit <code>with conn.transaction():</code> creates a transaction or savepoint according to connection state; avoid mixing implicit transactions and explicit transaction blocks unintentionally. psycopg defaults to non-autocommit, so even SELECT can start a transaction. Keep transactions short and close idle-in-transaction sessions.</p>
+<h2 id="2-mvcc">2. MVCC</h2>
+<p>PostgreSQL Multi-Version Concurrency Control lets readers observe consistent row versions while writers create new versions. Visibility depends on snapshots and isolation level. Long-lived snapshots delay cleanup of dead tuples, increasing bloat and vacuum pressure. Monitor <code>pg_stat_activity.xact_start</code>, <code>backend_xmin</code>, wait events and autovacuum. A row version visible to one transaction may not be visible to another.</p>
+<h2 id="3-isolation-levels">3. Isolation levels</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Isolation</th>
+<th>Snapshot/behavior</th>
+<th>Operational risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>READ COMMITTED</td>
+<td>New snapshot per statement</td>
+<td>Nonrepeatable reads; application must handle concurrent changes</td>
+</tr>
+<tr>
+<td>REPEATABLE READ</td>
+<td>Stable transaction snapshot</td>
+<td>Serialization failures can occur under conflicting updates</td>
+</tr>
+<tr>
+<td>SERIALIZABLE</td>
+<td>Serializable Snapshot Isolation</td>
+<td>SQLSTATE 40001; retry complete safe transaction</td>
+</tr>
+<tr>
+<td>READ UNCOMMITTED</td>
+<td>Treated as READ COMMITTED by PostgreSQL</td>
+<td>No dirty reads despite name</td>
+</tr>
+</tbody>
+</table>
+</div><p>Isolation is not a substitute for uniqueness constraints, conditional updates or application idempotency. PostgreSQL's REPEATABLE READ prevents phantoms within the transaction snapshot, unlike some generic SQL descriptions.</p>
+<h2 id="4-locks-and-deadlocks">4. Locks and deadlocks</h2>
+<p><code>SELECT ... FOR UPDATE</code> obtains row locks. Two transactions locking resources in opposite order can deadlock; PostgreSQL detects a cycle and aborts one transaction with SQLSTATE <code>40P01</code>. Use a consistent lock order, short transactions and targeted indexes. <code>lock_timeout</code> bounds waiting for locks; <code>statement_timeout</code> bounds statement execution. Do not kill sessions without operational authorization.</p>
+<h2 id="5-savepoints">5. Savepoints</h2>
+<p><code>SAVEPOINT name</code>, <code>ROLLBACK TO SAVEPOINT name</code>, and <code>RELEASE SAVEPOINT name</code> allow a transaction to recover from a local error without aborting all prior work. psycopg's nested <code>conn.transaction()</code> can manage savepoints. Savepoints do not commit independently; an outer rollback still undoes all changes.</p>
+<h2 id="6-safe-retries">6. Safe retries</h2>
+<p>Retry the <strong>entire transaction</strong>, not just the last failed statement, for retryable <code>40001</code> and <code>40P01</code>. Use a small attempt cap, jitter, deadline and metrics. Do not retry arbitrary <code>OperationalError</code> or unknown commit outcomes. Keep non-database side effects (emails, Kafka publishes, HTTP calls) outside retried blocks or use transactional outbox patterns. Preserve stable idempotency keys across retries. SQLSTATE <code>23505</code> unique violations are usually business conflicts, not automatically retryable.</p>
+<h2 id="7-psycopg-3-patterns">7. psycopg 3 patterns</h2>
+<pre tabindex="0"><code class="language-python">import psycopg
+from psycopg import IsolationLevel
+from psycopg.rows import dict_row
+
+def locked_balance(test_dsn, account_id):
+    with psycopg.connect(test_dsn, connect_timeout=3, row_factory=dict_row) as conn:
+        conn.isolation_level = IsolationLevel.READ_COMMITTED
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute("SELECT balance FROM ch077_lab.account WHERE id = %s FOR UPDATE", (account_id,))
+                row = cur.fetchone()
+                if row is None:
+                    raise ValueError("account missing")
+                return row["balance"]
+</code></pre>
+<p>This helper assumes the lab schema exists. The row lock ends when its transaction finishes. Put any dependent write inside that transaction. For practice, use a disposable test database and configure TLS verification and scoped credentials. Avoid changing isolation level while a transaction is active.</p>
+<p>Under Read Committed, two SELECT statements in one transaction can see different committed balances. The revised test commits a change on another connection between reads. Under Repeatable Read, the second query keeps the original snapshot. A serialization failure may occur at commit, so the retry boundary must include transaction exit.</p>
+<h2 id="8-postgresql-production-observability">8. PostgreSQL production observability</h2>
+<p>Inspect <code>pg_stat_activity</code>, <code>pg_locks</code>, <code>pg_stat_database.deadlocks</code>, <code>pg_stat_statements</code> where installed, transaction age and <code>pg_blocking_pids(pid)</code>. Track SQLSTATE classes, retry attempts, lock wait duration, serialization failures, connection utilization and idempotency conflicts without exposing parameters or PII. Never log raw DSNs or customer identifiers.</p>
+<h2 id="9-production-incident-simulations">9. Production incident simulations</h2>
+<ol>
+<li>Concurrent updates to the same account.</li>
+<li>READ COMMITTED sees a changed value on a later statement.</li>
+<li>REPEATABLE READ retains snapshot across statements.</li>
+<li>SERIALIZABLE conflict raises 40001.</li>
+<li>Opposite lock ordering produces 40P01.</li>
+<li>Nested savepoint recovers from a unique violation.</li>
+<li>Outer rollback undoes released savepoint changes.</li>
+<li>Long transaction blocks vacuum cleanup.</li>
+<li>Lock timeout aborts a blocked statement.</li>
+<li>Statement timeout cancels slow SQL.</li>
+<li>Network loss during COMMIT causes ambiguous outcome.</li>
+<li>Duplicate request is safely deduplicated by idempotency key.</li>
+<li>Nonretryable 23505 is classified correctly.</li>
+<li>Failover disconnects an in-flight transaction.</li>
+<li>Retry storm overloads the primary.</li>
+<li>Transactional outbox prevents duplicate Kafka side effects.</li>
+<li>Connection pool holds idle-in-transaction sessions.</li>
+<li>Replica lag causes stale reads after a write.</li>
+</ol>
+<h2 id="10-troubleshooting-matrix">10. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>SQLSTATE/Signal</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Serialization conflict</td>
+<td>40001</td>
+<td>Retry whole safe transaction with bounded jitter</td>
+</tr>
+<tr>
+<td>Deadlock</td>
+<td>40P01</td>
+<td>Enforce lock order; bounded whole-transaction retry</td>
+</tr>
+<tr>
+<td>Unique violation</td>
+<td>23505</td>
+<td>Resolve business/idempotency conflict</td>
+</tr>
+<tr>
+<td>Lock unavailable</td>
+<td>55P03 (lock timeout or NOWAIT)</td>
+<td>Inspect blockers, shorten transactions</td>
+</tr>
+<tr>
+<td>Statement timeout</td>
+<td>57014</td>
+<td>Optimize query or approved budget</td>
+</tr>
+<tr>
+<td>Connection failure</td>
+<td>08xxx</td>
+<td>Determine commit outcome before replay</td>
+</tr>
+<tr>
+<td>Idle in transaction</td>
+<td><code>pg_stat_activity</code></td>
+<td>Close transactions, set session timeouts</td>
+</tr>
+<tr>
+<td>Bloat and vacuum lag</td>
+<td>Long <code>backend_xmin</code></td>
+<td>Investigate long snapshots and vacuum</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-runbooks">11. Runbooks</h2>
+<p><strong>Deadlock storm:</strong> capture SQLSTATE, identify conflicting statements and lock order, limit retries, inspect <code>pg_locks</code> and deploy consistent lock ordering.</p>
+<p><strong>Serialization failures:</strong> verify isolation and retry eligibility, cap whole-transaction attempts, reduce contention and confirm no external side effects.</p>
+<p><strong>Ambiguous COMMIT:</strong> stop blind replay, query idempotency ledger on primary, reconcile transaction outcome and record evidence.</p>
+<p><strong>Long transaction:</strong> inspect <code>xact_start</code>, blockers and backend state; coordinate termination only through approved incident/change procedure.</p>
+<p><strong>Failover:</strong> validate new primary, TLS and connection pool health; reconcile uncertain writes and resume through canary operations.</p>
+<p><strong>Rollback:</strong> restore approved isolation, retry and timeout policies, rerun tests and production canaries, verify SLO and record change approval.</p>
+<h2 id="12-lab">12. Lab</h2>
+<p><a href="labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Chapter 077 — PostgreSQL Transactions, Isolation and Reliability SRE/DBRE Lab</a> contains complete psycopg 3 source, an explicitly gated disposable PostgreSQL test profile, automated integration tests, fault injection, runbooks and a 100-point assessment. PostgreSQL is required for the live integration tests; they are not represented as SQLite-equivalent.</p>
+<hr>
+<p><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Previous · 076</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="078-python-database-query-performance-batching-streaming-results.html">Next · 078</a></p>
+</article></main><aside aria-label="Page navigation"><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Chapter overview</a><a href="labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Open the lab</a><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">← Chapter 076</a><a href="078-python-database-query-performance-batching-streaming-results.html">Chapter 078 →</a><details open><summary>On this page</summary><a href="#undo-a-change">Undo a change</a><a href="#undo-a-partially-completed-batch">Undo a partially completed batch</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-transaction-semantics">1. Transaction semantics</a><a href="#2-mvcc">2. MVCC</a><a href="#3-isolation-levels">3. Isolation levels</a><a href="#4-locks-and-deadlocks">4. Locks and deadlocks</a><a href="#5-savepoints">5. Savepoints</a><a href="#6-safe-retries">6. Safe retries</a><a href="#7-psycopg-3-patterns">7. psycopg 3 patterns</a><a href="#8-postgresql-production-observability">8. PostgreSQL production observability</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-troubleshooting-matrix">10. Troubleshooting matrix</a><a href="#11-runbooks">11. Runbooks</a><a href="#12-lab">12. Lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/077-python-postgresql-transactions-isolation-reliable-database-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

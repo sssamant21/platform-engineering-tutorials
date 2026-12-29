@@ -1,0 +1,231 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 053 — Python Decorators, Closures and Operational Instrumentation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 053 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 053 — Python Decorators, Closures and Operational Instrumentation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="reuse-calculated-values">Reuse calculated values</h2>
+<pre tabindex="0"><code class="language-python">from functools import lru_cache
+
+@lru_cache(maxsize=4)
+def square(n):
+    return n * n
+
+square(3)
+print(square(3), square.cache_info().hits)
+</code></pre>
+<p>Expected output is <code>9 1</code>.</p>
+<p>The second call reuses the first result. Change one argument.</p>
+<h2 id="remember-a-label-with-a-closure">Remember a label with a closure</h2>
+<p>A decorator can add a label while leaving the original counting function focused on one job.</p>
+<pre tabindex="0"><code class="language-python">from functools import wraps
+
+def label(name):
+    def decorate(function):
+        @wraps(function)
+        def wrapper(books):
+            return f"{name} read {function(books)} books"
+        return wrapper
+    return decorate
+
+@label("Ada")
+def count(books):
+    return len(books)
+
+print(count(["Atlas", "Poems"]))
+print(count.__name__)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Ada read 2 books
+count
+</code></pre>
+<p>Read the decoration as <code>count = label("Ada")(count)</code>. The wrapper remembers the name and the original function. Remove <code>@wraps(function)</code> and check which name prints.</p>
+<p><a href="https://docs.python.org/3.12/library/functools.html">Python reference · functools</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="054-python-context-managers-resource-lifecycle-management.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p>For the examples below, copy <code>decorator_ops.py</code> from the linked lab into the directory where you run the scripts.</p>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Explain first-class functions, lexical closures, decorators, decorator factories, @functools.wraps, ParamSpec/TypeVar, decorator ordering, instrumentation and read-only retries. Build a fully offline SRE/DBRE telemetry application with deterministic tests and explicit safety boundaries.</p>
+<h2 id="1-first-class-functions-and-closures">1. First-class functions and closures</h2>
+<p>Python functions can be passed as values, returned from other functions and assigned to variables. A closure retains references to variables from its enclosing lexical scope after the outer function returns.</p>
+<pre tabindex="0"><code class="language-python">def threshold_checker(limit: float):
+    def check(value: float) -&gt; bool:
+        return value &gt;= limit
+    return check
+
+critical_lag = threshold_checker(120.0)
+assert critical_lag(125.0)
+</code></pre>
+<p>The captured <code>limit</code> persists without global state. Avoid accidentally capturing mutable state in loops; use default arguments or a factory when binding the current iteration value.</p>
+<h2 id="2-basic-decorators">2. Basic decorators</h2>
+<pre tabindex="0"><code class="language-python">from functools import wraps
+
+def announce(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        return fn(*args, **kwargs)
+    return wrapper
+
+@announce
+def read_status():
+    """Read-only status operation."""
+    return "ok"
+</code></pre>
+<p><code>@announce</code> is equivalent to <code>read_status = announce(read_status)</code>. The wrapper can add behavior before and after the call. <code>@wraps</code> preserves <code>__name__</code>, <code>__doc__</code>, <code>__wrapped__</code> and other metadata used by introspection and tooling.</p>
+<h2 id="3-decorator-factories-and-lexical-configuration">3. Decorator factories and lexical configuration</h2>
+<pre tabindex="0"><code class="language-python">from functools import wraps
+
+def tagged(name):
+    def decorate(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            print(name)
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorate
+</code></pre>
+<p>A decorator factory captures a validated operation name and dependency references such as a metrics recorder or monotonic clock. This makes instrumentation testable without changing production logic.</p>
+<h2 id="4-type-preserving-wrappers">4. Type-preserving wrappers</h2>
+<p>Use <code>ParamSpec</code> to preserve positional and keyword parameter types, and <code>TypeVar</code> for the return type:</p>
+<pre tabindex="0"><code class="language-python">from functools import wraps
+from typing import Callable, ParamSpec, TypeVar
+P = ParamSpec("P")
+R = TypeVar("R")
+
+def identity(fn: Callable[P, R]) -&gt; Callable[P, R]:
+    @wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -&gt; R:
+        return fn(*args, **kwargs)
+    return wrapper
+</code></pre>
+<p>This is preferable to returning <code>Callable[..., Any]</code>, which loses type information. For asynchronous functions, a synchronous wrapper is not sufficient: use an async-aware decorator that awaits the wrapped coroutine.</p>
+<h2 id="5-timing-and-metrics">5. Timing and metrics</h2>
+<p>Use <code>time.perf_counter()</code> or another monotonic clock for durations; do not subtract wall-clock timestamps to measure latency. Record one logical invocation, its failure status, and elapsed milliseconds in a <code>finally</code> block so exceptions are included.</p>
+<p>Never record raw function arguments, return values, connection strings or credentials as metric labels. Cardinality must be bounded: an operation name should be a fixed allowlisted label, not a user ID, SQL statement or URL with parameters. Histograms or fixed-size aggregates are preferable to keeping every duration in memory. The lab stores duration samples for demonstration; production should replace this with bounded histograms or a metrics backend.</p>
+<h2 id="6-retry-decorators-and-operational-safety">6. Retry decorators and operational safety</h2>
+<p>Retries can amplify an outage or repeat side effects. The lab retries only a dedicated <code>TransientReadError</code> from explicitly <strong>read-only</strong> operations. Permanent and unexpected exceptions are propagated immediately. It validates a 1–4 attempt budget, applies capped exponential delays, and injects <code>sleep</code> for deterministic tests.</p>
+<p>Production adapters should additionally enforce network timeouts, overall deadlines, jitter, retry budgets and cancellation. Never apply the teaching retry decorator to destructive actions, writes, payments, failovers or remediation without a separate idempotency and authorization design.</p>
+<h2 id="7-decorator-ordering">7. Decorator ordering</h2>
+<pre tabindex="0"><code class="language-python">from decorator_ops import Metrics, TransientReadError, instrument, read_only_retry
+
+metrics = Metrics()
+outcomes = iter(["busy", "busy", "ok"])
+delays = []
+
+@instrument(metrics, "read")
+@read_only_retry(metrics, "read", base_delay=0.01, sleep=delays.append)
+def read():
+    if next(outcomes) == "busy":
+        raise TransientReadError("try again")
+    return "ok"
+
+assert read() == "ok"
+assert metrics.calls["read"] == 1
+assert metrics.attempts["read"] == 3
+assert delays == [0.01, 0.02]
+</code></pre>
+<p>Decorators apply bottom-up. Here retry wraps the underlying function, while timing wraps the entire logical operation. Thus three attempts count as <strong>one logical call</strong> and <strong>three attempts</strong>. Reversing them records timing for each attempt instead.</p>
+<p>The list records the two proposed waits without sleeping. The outer timer measures the whole call, including any time actually spent waiting. This example retains one duration per call. For a long-running program, aggregate the measurements and bound the number of operation names.</p>
+<h2 id="8-sre-dbre-architecture">8. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka telemetry
+   -&gt; validated operation name
+   -&gt; timing + outcome decorator
+   -&gt; bounded read-only retry decorator
+   -&gt; read-only fixture adapter
+   -&gt; metric/unit validation and severity classification
+   -&gt; sanitized deterministic JSON operational report
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag (seconds)</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency (milliseconds)</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag (messages)</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are synthetic thresholds, not production alert policy.</p>
+<h2 id="9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Function metadata missing</td>
+<td>No <code>@wraps</code></td>
+<td>Apply <code>@wraps(fn)</code></td>
+</tr>
+<tr>
+<td>Incorrect call count</td>
+<td>Decorator ordering</td>
+<td>Distinguish logical calls and attempts</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>Unbounded attempts</td>
+<td>Enforce budget and deadline</td>
+</tr>
+<tr>
+<td>Permanent errors retried</td>
+<td>Broad exception catch</td>
+<td>Catch only transient read failures</td>
+</tr>
+<tr>
+<td>Negative elapsed duration</td>
+<td>Wrong clock</td>
+<td>Use monotonic clock</td>
+</tr>
+<tr>
+<td>Secret leaked in labels</td>
+<td>Dynamic arguments as labels</td>
+<td>Fixed operation names</td>
+</tr>
+<tr>
+<td>Memory growth</td>
+<td>Unlimited duration samples</td>
+<td>Bounded histograms</td>
+</tr>
+<tr>
+<td>Unexpected async behavior</td>
+<td>Sync wrapper around coroutine</td>
+<td>Implement async-aware decorator</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Latency regression:</strong> check per-operation duration distribution and retry amplification, compare baseline, isolate downstream dependency, roll back instrumentation if overhead is material.</p>
+<p><strong>Retry storm:</strong> disable retry policy, check upstream rate limits and timeouts, restore a safe attempt budget and verify read-only semantics.</p>
+<p><strong>Metric cardinality incident:</strong> remove dynamic labels, apply allowlisted operation names, inspect metrics backend series growth and enforce limits.</p>
+<p><strong>Secret exposure:</strong> restrict affected telemetry, rotate compromised credentials and remove unsafe argument logging.</p>
+<p><strong>Rollback:</strong> revert decorator configuration, replay offline fixtures, confirm metadata and operational outputs, then resume deployment.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p><a href="labs/053-decorators-closures-instrumentation-sre-dbre-lab.html">Chapter 053 — Decorators and Instrumentation SRE/DBRE Lab</a> includes complete Python source, an automated test suite, retry incident simulations, troubleshooting, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="052-python-iterators-generators-streaming-data-pipelines.html">Previous · 052</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="054-python-context-managers-resource-lifecycle-management.html">Next · 054</a></p>
+</article></main><aside aria-label="Page navigation"><a href="053-python-decorators-closures-operational-instrumentation.html">Chapter overview</a><a href="labs/053-decorators-closures-instrumentation-sre-dbre-lab.html">Open the lab</a><a href="052-python-iterators-generators-streaming-data-pipelines.html">← Chapter 052</a><a href="054-python-context-managers-resource-lifecycle-management.html">Chapter 054 →</a><details open><summary>On this page</summary><a href="#reuse-calculated-values">Reuse calculated values</a><a href="#remember-a-label-with-a-closure">Remember a label with a closure</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-first-class-functions-and-closures">1. First-class functions and closures</a><a href="#2-basic-decorators">2. Basic decorators</a><a href="#3-decorator-factories-and-lexical-configuration">3. Decorator factories and lexical configuration</a><a href="#4-type-preserving-wrappers">4. Type-preserving wrappers</a><a href="#5-timing-and-metrics">5. Timing and metrics</a><a href="#6-retry-decorators-and-operational-safety">6. Retry decorators and operational safety</a><a href="#7-decorator-ordering">7. Decorator ordering</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

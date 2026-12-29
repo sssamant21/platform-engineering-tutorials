@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 106 — Application Performance Profiling and Optimization Executable Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 106 — Application Performance Profiling and Optimization Executable Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="performance_lab.py" download="">Python profiler/benchmark</a> · <a href="test_performance_lab.py" download="">Automated tests</a> · <a href="../106-application-performance-profiling-optimization-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<h2 id="run-locally">Run locally</h2>
+<p>Python 3.11+ standard library only. No external packages, cloud credentials, database connections, network calls or production mutations.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/106
+python -m compileall -q performance_lab.py test_performance_lab.py
+python -m unittest -v test_performance_lab.py
+python performance_lab.py --dry-run
+python performance_lab.py --profile
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_performance_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Validated latency samples and deterministic interpolated p50/p95/p99.</li>
+<li>Simple p95/p99 latency budget checks.</li>
+<li>Intentionally inefficient counting versus dictionary-based counting.</li>
+<li>CPU <code>cProfile</code>/<code>pstats</code> and Python-allocation <code>tracemalloc</code> instrumentation.</li>
+<li><code>perf_counter_ns</code> illustrative repeated microbenchmark.</li>
+<li><code>asyncio.gather</code> and bounded <code>ThreadPoolExecutor</code> I/O-style examples.</li>
+<li>Synthetic SRE incident evaluation for latency regression, CPU and memory pressure.</li>
+<li>Zero network calls and zero production mutations.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Validate percentile interpolation and reject invalid samples.</li>
+<li>Compare p50, p95 and p99 for synthetic outliers.</li>
+<li>Trigger SLO budget failures and explain error-budget impact.</li>
+<li>Profile <code>slow_count</code> versus <code>fast_count</code> with <code>cProfile</code>.</li>
+<li>Explain cumulative versus self time and profiler overhead.</li>
+<li>Observe <code>tracemalloc</code> traced peak and contrast with process RSS.</li>
+<li>Benchmark repeated runs; discuss warmup and variance.</li>
+<li>Compare threading and asyncio for I/O, not CPU parallelism.</li>
+<li>Diagnose synthetic CPU/memory/latency incident signals.</li>
+<li>Design <code>py-spy</code> read-only sampling for an approved staging process.</li>
+<li>Correlate PostgreSQL/Elasticsearch query latency with Python traces.</li>
+<li>Write canary, SLO and rollback acceptance criteria.</li>
+</ol>
+<h2 id="optional-tools-not-installed-or-executed">Optional tools (not installed or executed)</h2>
+<pre tabindex="0"><code class="language-bash">python -m pip install py-spy pyperf
+read -r -p "PID of your approved staging Python process: " target_pid
+if [[ "$target_pid" =~ ^[1-9][0-9]*$ ]]; then
+    py-spy top --pid "$target_pid"
+    # Stop the interactive view with Ctrl+C before recording a sample.
+    py-spy record --pid "$target_pid" --duration 15 -o profile.svg
+else
+    echo "Expected a positive numeric PID" &gt;&amp;2
+fi
+</code></pre>
+<p>Use approved permissions and isolated staging workloads. Avoid profiling arbitrary production processes or changing security privileges without review.</p>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-106-performance-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/106
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q performance_lab.py test_performance_lab.py
+      - run: python -m unittest -v test_performance_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 40 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../106-application-performance-profiling-optimization-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-locally">Run locally</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#optional-tools-not-installed-or-executed">Optional tools (not installed or executed)</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/106/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

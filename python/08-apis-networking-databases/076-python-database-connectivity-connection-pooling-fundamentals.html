@@ -1,0 +1,144 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-8">Part 8</a> / Chapter 076 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 076 — Python Database Connectivity and Connection Pooling Fundamentals</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="bind-a-parameter">Bind a parameter</h2>
+<pre tabindex="0"><code class="language-python">import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    print(db.execute("SELECT length(?)", ("O'Neil",)).fetchone()[0])
+</code></pre>
+<p>Expected output is <code>6</code>.</p>
+<p>The quote is part of the value. Try an empty string.</p>
+<h2 id="look-up-a-title-containing-an-apostrophe">Look up a title containing an apostrophe</h2>
+<p>The question mark holds a data value. The database driver handles quoting.</p>
+<pre tabindex="0"><code class="language-python">from contextlib import closing
+import sqlite3
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT)")
+    title = "Ada's Atlas"
+    db.execute("INSERT INTO books VALUES (?)", (title,))
+    row = db.execute("SELECT title FROM books WHERE title = ?", (title,)).fetchone()
+    print(row)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">("Ada's Atlas",)
+</code></pre>
+<p>The comma makes a one-item tuple. Search for a missing title and expect <code>None</code>. In a pool, closing a borrowed connection typically returns it for reuse. Here closing destroys the temporary database.</p>
+<p><a href="https://docs.sqlalchemy.org/en/20/core/pooling.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | SRE/DBRE operations</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Explain Python DB-API 2.0 (PEP 249), PostgreSQL connectivity with psycopg 3, SQLAlchemy Engine and QueuePool, transaction boundaries, safe parameterized SQL, pool saturation, connect/read timeouts, retry safety, connection lifecycle, and incident response. Run the companion lab with built-in SQLite for deterministic offline testing, plus an <strong>optional disposable PostgreSQL</strong> integration profile.</p>
+<h2 id="1-architecture">1. Architecture</h2>
+<pre tabindex="0"><code class="language-text">API/worker -&gt; bounded work admission -&gt; SQLAlchemy Engine / QueuePool
+  -&gt; connection checkout (pool_timeout)
+  -&gt; psycopg driver (connect_timeout, TCP/TLS)
+  -&gt; PostgreSQL (statement_timeout, lock_timeout, idle_in_transaction_session_timeout)
+  -&gt; commit/rollback -&gt; pool reset-on-return -&gt; check-in
+  -&gt; safe metrics: pool wait, checked-out count, SQLSTATE, query duration
+</code></pre>
+<p>The local default profile uses SQLite for reproducible DB-API and transaction tests. SQLite differs from PostgreSQL in concurrency, isolation, SQLSTATE and pooling; do not interpret SQLite tests as proof of PostgreSQL production readiness.</p>
+<h2 id="2-db-api-2-0">2. DB-API 2.0</h2>
+<p>PEP 249 defines <code>connect()</code>, connection objects, cursors, <code>execute()</code>, <code>fetchone()</code>, <code>fetchall()</code>, <code>commit()</code>, <code>rollback()</code>, exception classes and driver metadata such as <code>paramstyle</code> and <code>threadsafety</code>. Placeholder syntax varies by driver: psycopg uses <code>%s</code> for bound <strong>values</strong>, SQLite uses <code>?</code>, and SQLAlchemy <code>text()</code> uses named binds like <code>:patient_id</code>. Never concatenate user values into SQL. SQL identifiers cannot generally be bound as values; use allowlists or psycopg's <code>sql.Identifier</code>.</p>
+<h2 id="3-psycopg-3">3. psycopg 3</h2>
+<p>Install <code>psycopg[binary]</code> for local labs, or use the deployment-approved build in production. Connect with a trusted DSN and <code>connect_timeout</code>, then configure <code>statement_timeout</code>, <code>lock_timeout</code>, and idle-in-transaction timeout at role/database/session scope. Use <code>with psycopg.connect(...) as conn:</code> for transaction commit/rollback and connection cleanup; manage cursors with <code>with conn.cursor() as cur:</code>. Bind parameters using <code>cur.execute("SELECT ... WHERE id = %s", (id_value,))</code>. Use TLS verification such as <code>sslmode=verify-full</code> and an approved CA trust configuration for remote PostgreSQL.</p>
+<h2 id="4-sqlalchemy-engine-and-pools">4. SQLAlchemy Engine and pools</h2>
+<p>The Engine owns a dialect, connection management and pool. For a synchronous SQLAlchemy engine using <code>QueuePool</code>, pass the options to <code>create_engine(url, pool_size=5, max_overflow=2, pool_timeout=3, pool_pre_ping=True, pool_recycle=1800)</code>. The numbers are illustrative and time values are in seconds. The direct pool constructor takes a connection creator and uses <code>timeout</code>, <code>pre_ping</code> and <code>recycle</code> instead. With a positive pool size <code>N</code> and finite overflow <code>M &gt;= 0</code>, one pool can check out up to <code>N + M</code> connections (seven here). Count all pools across processes, pods and overlapping rollout replicas when calculating total server load. <code>pool_pre_ping</code> detects stale connections at checkout but does not make an in-flight transaction safe to replay. <code>pool_recycle</code> limits connection age at checkout; it does not terminate an active long query. SQLAlchemy <code>engine.begin()</code> commits on success and rolls back on exception. <code>engine.connect()</code> does not imply automatic commit. A pool timeout means a connection could not be checked out within its budget; distinguish it from PostgreSQL connect timeout and SQL statement timeout.</p>
+<p>The SQLite lab identifies a reading by both engine and service. Two engines can report the same service name. Bind both values on lookup to avoid ambiguous results. SQLite connection context managers handle transactions. Use <code>closing</code> to release the underlying DB-API connection.</p>
+<h2 id="5-transactions-and-isolation">5. Transactions and isolation</h2>
+<p>Transactions guarantee atomicity of grouped writes. Use explicit boundaries and keep them short; avoid network calls inside open transactions. Understand PostgreSQL READ COMMITTED, REPEATABLE READ and SERIALIZABLE, plus MVCC snapshots, deadlocks and serialization failures. A retryable SQLSTATE (<code>40001</code> serialization failure or <code>40P01</code> deadlock) may justify retrying the <strong>entire transaction</strong> with a bounded budget when its external side effects are safe. Never blindly retry a transaction after an ambiguous network failure; commit may have succeeded. Use idempotency keys and reconciliation.</p>
+<h2 id="6-sql-injection-and-secrets">6. SQL injection and secrets</h2>
+<p>Use driver bind parameters for values, allowlist schema/table names, apply least-privilege DB roles and separate read-only from writer identities. Never log connection strings with passwords, raw SQL containing PII, full query parameters or credentials. Load secrets from approved providers; rotate without exposing them to process listings. Use parameterized <code>text()</code> statements in SQLAlchemy.</p>
+<h2 id="7-timeouts-and-reliability">7. Timeouts and reliability</h2>
+<p>Enforce budgets at several layers: client admission timeout, pool checkout timeout, driver connection timeout, PostgreSQL statement/lock timeout and overall request deadline. Align these with service SLOs and upstream budgets. A large pool is not a fix for a slow database; increasing connections can amplify lock contention and CPU pressure. Monitor <code>pg_stat_activity</code>, wait events, <code>pg_stat_statements</code> where enabled, locks, deadlocks and application pool utilization.</p>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<ol>
+<li>PostgreSQL max_connections exhausted by too many pods.</li>
+<li>SQLAlchemy QueuePool timeout due to leaked checkout.</li>
+<li>Database restart invalidates idle pooled connections.</li>
+<li>Long transaction blocks VACUUM and causes bloat.</li>
+<li>Lock wait exceeds <code>lock_timeout</code>.</li>
+<li>Query exceeds <code>statement_timeout</code>.</li>
+<li>Transaction deadlock (SQLSTATE 40P01).</li>
+<li>Serialization conflict (40001).</li>
+<li>Ambiguous commit after TCP reset; avoid blind replay.</li>
+<li>SQL injection attempt against a patient identifier.</li>
+<li>Wrong credentials or expired certificate.</li>
+<li>DNS resolution and network timeout to RDS/Aurora.</li>
+<li>Read replica lag makes a fresh read stale.</li>
+<li>Connection pool multiplied across Kubernetes replicas.</li>
+<li>Session state leaked between pooled connections.</li>
+<li>Rolling deployment doubles connections temporarily.</li>
+</ol>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnose</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QueuePool timeout</td>
+<td>Checked-out/overflow count, request concurrency</td>
+<td>Find leaks and slow transactions; bound admission</td>
+</tr>
+<tr>
+<td>Too many connections</td>
+<td><code>pg_stat_activity</code>, replicas × pool</td>
+<td>Reduce pools and excess workers</td>
+</tr>
+<tr>
+<td>40001/40P01</td>
+<td>SQLSTATE, transaction scope</td>
+<td>Bounded retry of safe full transaction</td>
+</tr>
+<tr>
+<td>Slow checkout</td>
+<td>Pool saturation</td>
+<td>Reduce query/transaction time</td>
+</tr>
+<tr>
+<td>Stale connection</td>
+<td>Restart/failover, network idle timeout</td>
+<td>Pre-ping, recycle, reconnect safely</td>
+</tr>
+<tr>
+<td>28P01</td>
+<td>Authentication</td>
+<td>Verify identity and rotate credential</td>
+</tr>
+<tr>
+<td>57014</td>
+<td>Statement cancelled</td>
+<td>Optimize SQL, tune approved timeout</td>
+</tr>
+<tr>
+<td>55P03</td>
+<td>Lock not available</td>
+<td>Inspect blockers, reduce lock duration</td>
+</tr>
+<tr>
+<td>Connection refused</td>
+<td>Listener, endpoint, network policy</td>
+<td>Restore service path; avoid retry storm</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-runbooks">10. Runbooks</h2>
+<p><strong>Pool exhaustion:</strong> sum the capacity of every pool across workers and rollout replicas, active checkouts, slow queries, blocked transactions and DB connection ceiling. Restore a safe pool budget and rollback unapproved scaling.</p>
+<p><strong>Transaction failures:</strong> classify SQLSTATE, verify idempotency, retry entire safe transaction with bounded backoff; never repeat unknown committed external actions.</p>
+<p><strong>Failover:</strong> confirm new primary endpoint, DNS/TLS, stale pool invalidation, reconnect and transaction reconciliation before resuming writes.</p>
+<p><strong>Security:</strong> revoke exposed credentials, review audit logs, enforce least privilege and parameterization, validate TLS.</p>
+<p><strong>Rollback:</strong> restore previous pool, timeout and retry settings; rerun synthetic and approved PostgreSQL canaries, verify latency/error SLO and document change.</p>
+<h2 id="11-companion-lab-and-acceptance">11. Companion lab and acceptance</h2>
+<p><a href="labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.html">Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab</a> contains complete executable Python, unit/integration tests, a SQLite default profile, optional PostgreSQL profile, fault injection, runbooks and a 100-point assessment. The PostgreSQL profile requires an explicit disposable database and is <strong>not</strong> run automatically.</p>
+<hr>
+<p><a href="075-python-socket-programming-dns-network-troubleshooting.html">Previous · 075</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Next · 077</a></p>
+</article></main><aside aria-label="Page navigation"><a href="076-python-database-connectivity-connection-pooling-fundamentals.html">Chapter overview</a><a href="labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.html">Open the lab</a><a href="075-python-socket-programming-dns-network-troubleshooting.html">← Chapter 075</a><a href="077-python-postgresql-transactions-isolation-reliable-database-operations.html">Chapter 077 →</a><details open><summary>On this page</summary><a href="#bind-a-parameter">Bind a parameter</a><a href="#look-up-a-title-containing-an-apostrophe">Look up a title containing an apostrophe</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-architecture">1. Architecture</a><a href="#2-db-api-2-0">2. DB-API 2.0</a><a href="#3-psycopg-3">3. psycopg 3</a><a href="#4-sqlalchemy-engine-and-pools">4. SQLAlchemy Engine and pools</a><a href="#5-transactions-and-isolation">5. Transactions and isolation</a><a href="#6-sql-injection-and-secrets">6. SQL injection and secrets</a><a href="#7-timeouts-and-reliability">7. Timeouts and reliability</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-companion-lab-and-acceptance">11. Companion lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/076-python-database-connectivity-connection-pooling-fundamentals.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

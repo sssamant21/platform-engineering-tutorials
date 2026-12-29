@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 001 — Hands-on Lab: System Information CLI · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 001 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 001 — Hands-on Lab: System Information CLI</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../001-introduction-to-python.html">Return to Chapter 001</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="goal">Goal</h2>
+<p>Build a dependency-free, read-only Python command-line tool that describes your Python installation. No elevated privileges or cloud credentials are required.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+ on Windows, macOS or Linux. Check with <code>python --version</code> (or <code>py -3 --version</code> on Windows).</p>
+<h2 id="step-1-create-system-info-py">Step 1 — Create <code>system_info.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import json
+import platform
+from datetime import datetime, timezone
+
+
+def collect_info() -&gt; dict[str, str]:
+    return {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "python_version": platform.python_version(),
+        "platform": platform.system(),
+        "architecture": platform.machine(),
+    }
+
+
+def main() -&gt; None:
+    parser = argparse.ArgumentParser(description="Read-only system inventory")
+    parser.add_argument("--json", action="store_true", help="Emit JSON")
+    args = parser.parse_args()
+    info = collect_info()
+    if args.json:
+        print(json.dumps(info, indent=2))
+    else:
+        for key, value in info.items():
+            print(f"{key}: {value}")
+
+
+if __name__ == "__main__":
+    main()
+</code></pre>
+<h2 id="step-2-execute">Step 2 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python system_info.py
+python system_info.py --json
+python system_info.py --help
+</code></pre>
+<p>On Windows, substitute <code>py -3</code> if necessary.</p>
+<h2 id="step-3-validate">Step 3 — Validate</h2>
+<p>Create <code>test_system_info.py</code> alongside the script:</p>
+<pre tabindex="0"><code class="language-python">import unittest
+from datetime import datetime, timedelta
+from system_info import collect_info
+
+
+class SystemInfoTests(unittest.TestCase):
+    def test_expected_fields(self):
+        data = collect_info()
+        self.assertEqual(
+            set(data),
+            {"timestamp_utc", "python_version", "platform", "architecture"},
+        )
+        self.assertTrue(data["python_version"])
+        self.assertEqual(datetime.fromisoformat(data["timestamp_utc"]).utcoffset(), timedelta(0))
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<p>Run:</p>
+<pre tabindex="0"><code class="language-bash">python -m unittest -v test_system_info.py
+python -m py_compile system_info.py
+</code></pre>
+<p>Expected: one passing test and successful compilation. JSON mode should produce a JSON object with four keys.</p>
+<h2 id="step-4-failure-experiments">Step 4 — Failure experiments</h2>
+<ul>
+<li>Run <code>python system_info.py --invalid</code>: argparse should reject the unknown argument with a nonzero exit code.</li>
+<li>Temporarily remove a colon after a <code>def</code> statement and run the script: observe <code>SyntaxError</code>, then restore it.</li>
+<li>Run from a different directory without a path to the file: observe a file-not-found error, then correct the path.</li>
+</ul>
+<h2 id="step-5-operational-review">Step 5 — Operational review</h2>
+<p>This utility writes its report to standard output, leaves the input files unchanged, does not collect credentials and needs no third-party packages. It intentionally avoids hostnames, usernames and environment variables, which can contain sensitive information.</p>
+<h2 id="completion-checklist">Completion checklist</h2>
+<ul>
+<li>[ ] Interpreter version verified</li>
+<li>[ ] Text output verified</li>
+<li>[ ] JSON output parsed successfully</li>
+<li>[ ] Unit test passed</li>
+<li>[ ] Syntax error experiment recovered</li>
+<li>[ ] Script committed to a lab repository or saved locally</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Remove only files created for this lab when no longer needed.</p>
+</article><div class="pager"><a href="../001-introduction-to-python.html">← Chapter 001</a><a href="002-python-development-environment-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../001-introduction-to-python.html">Return to chapter</a><a href="001-introduction-lab.html">Lab instructions</a><a href="../002-python-installation-vscode-git-virtual-environments.html">Chapter 002 →</a><details open><summary>On this page</summary><a href="#goal">Goal</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-system-info-py">Step 1 — Create system_info.py</a><a href="#step-2-execute">Step 2 — Execute</a><a href="#step-3-validate">Step 3 — Validate</a><a href="#step-4-failure-experiments">Step 4 — Failure experiments</a><a href="#step-5-operational-review">Step 5 — Operational review</a><a href="#completion-checklist">Completion checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/001-introduction-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

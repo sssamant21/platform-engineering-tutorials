@@ -1,0 +1,335 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 106 — Python Application Performance Profiling and Optimization SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 106 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 106 — Python Application Performance Profiling and Optimization SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../106-python-application-performance-profiling-optimization.html">Return to Chapter 106</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="106/performance_lab.py" download="">Python source</a> · <a href="106/test_performance_lab.py" download="">Automated tests</a> · <a href="106/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>A Python API and Kubernetes CronJob supporting PostgreSQL, Elasticsearch and MongoDB have developed high p99 latency and CPU pressure. Build a reproducible performance investigation using offline data, CPU/memory profilers, concurrency examples and SLO-based decision gates.</p>
+<pre tabindex="0"><code class="language-text">Synthetic latency / CPU / memory incident signals
+     -&gt; validate data and percentiles
+     -&gt; cProfile/pstats + tracemalloc + microbenchmark
+     -&gt; compare slow vs optimized implementation
+     -&gt; inspect asyncio/thread I/O examples
+     -&gt; SLO assessment and operational runbook
+     -&gt; zero cloud/database writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/106
+python -m compileall -q performance_lab.py test_performance_lab.py
+python -m unittest -v test_performance_lab.py
+python performance_lab.py --dry-run
+python performance_lab.py --profile
+</code></pre>
+<h2 id="lab-2-cpu-and-memory">Lab 2 — CPU and memory</h2>
+<p>Run <code>cpu_profile(slow_count,...)</code> and <code>cpu_profile(fast_count,...)</code>; compare call counts and cumulative time. Explain asymptotic complexity, profiler overhead and why small synthetic benchmarks are not production performance evidence. Use <code>memory_profile</code> to observe Python traced allocations and discuss RSS, native allocations, cache pressure and Kubernetes OOM events.</p>
+<p>If another component is tracing allocations, the memory helper returns <code>None</code> for its isolated peak and leaves tracing active. Repeat in a fresh interpreter for a numeric measurement.</p>
+<h2 id="lab-3-benchmarking-and-latency-percentiles">Lab 3 — Benchmarking and latency percentiles</h2>
+<p>Compute p50/p95/p99 with linear interpolation, validate missing/NaN/negative samples, run repeated <code>perf_counter_ns</code> benchmarks, and compare SLO budgets. Discuss coordinated omission, request weighting, fleet-level histogram aggregation, confidence intervals and warmup.</p>
+<h2 id="lab-4-concurrency-and-async">Lab 4 — Concurrency and async</h2>
+<p>Run <code>async_batch</code> and <code>threaded_io</code> with bounded tasks. Explain event-loop blocking, cancellation, semaphore/backpressure, CPU-bound multiprocessing and Python GIL caveats. Design a safe asynchronous PostgreSQL query pool with explicit connection limits.</p>
+<h2 id="lab-5-production-investigation-design">Lab 5 — Production investigation design</h2>
+<p>Correlate application traces with PostgreSQL locks/query plans, Elasticsearch search rejections/oversized pagination, MongoDB cursor/index behavior and Kubernetes CPU throttling. Create canary release criteria for p95/p99, error rate, memory and downstream load.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected outcome</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>p0/p100 boundary</td>
+<td>Exact minimum/maximum</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>p50 median</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>p95 interpolation</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>p99 interpolation</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Single sample</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Unsorted samples</td>
+<td>Sort before percentile</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Empty samples</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Negative/NaN/infinite latency</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Invalid percentile</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Mean and count</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Passing SLO</td>
+<td>Pass</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Failing SLO</td>
+<td>Fail</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Invalid SLO limits</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Slow vs fast result</td>
+<td>Equal correctness</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>CPU profile call stats</td>
+<td>Capture</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Python allocation peak</td>
+<td>Capture</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Repeated benchmark</td>
+<td>Summarize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Invalid benchmark count</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Async I/O completion</td>
+<td>Complete</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Bounded async batch</td>
+<td>Complete</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Invalid async delay/batch</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Threaded I/O completion</td>
+<td>Complete</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Invalid thread batch</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>2x latency regression</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>CPU &gt;=85%</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Memory &gt;=90%</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Healthy synthetic incident</td>
+<td>No pressure flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Invalid incident baseline</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>CPU &gt;100% or NaN</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Dry-run profiler CLI</td>
+<td>JSON report</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>PostgreSQL N+1 query</td>
+<td>Inspect spans/EXPLAIN</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Connection pool exhaustion</td>
+<td>Bound concurrency</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Elasticsearch large query size</td>
+<td>Reduce page/fanout</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Elasticsearch search threadpool rejections</td>
+<td>Backoff and profile</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>MongoDB slow cursor</td>
+<td>Inspect indexes/batch</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kubernetes CPU throttling</td>
+<td>Inspect cgroup limits</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Kubernetes OOMKilled</td>
+<td>Compare RSS/tracemalloc</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Async event-loop stall</td>
+<td>Find blocking call</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>py-spy permission denied</td>
+<td>Use approved staging sampling</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Canary p99 regression</td>
+<td>Halt and roll back</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>CPU saturation:</strong> compare per-process and cgroup CPU, profiler hot functions, traffic mix, thread pools and throttling; test optimization on representative workload.</p>
+<p><strong>Memory growth:</strong> inspect RSS, Python heap snapshots, native buffers, caches and GC; preserve evidence and roll back leaks.</p>
+<p><strong>Async stall:</strong> identify blocking calls, event-loop delay, pool wait and cancellation; introduce bounded async concurrency.</p>
+<p><strong>PostgreSQL latency:</strong> inspect query plans, locks, storage IOPS, connection pool and application serialization before scaling.</p>
+<p><strong>Elasticsearch search slowness:</strong> inspect oversized <code>size</code>, shards, threadpool rejection, I/O saturation and retry storms.</p>
+<p><strong>Tail-latency regression:</strong> compare complete request distributions, errors, traffic and resource saturation; enforce canary rollback.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU/memory profiling and tool selection</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Benchmarking and percentile/SLO correctness</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Async/thread/process performance design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE bottleneck diagnosis</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Canary safety, incident response and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and reproducible validation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, offline tests executed, baseline/optimized correctness preserved, explicit profiler limitations, and production change plan with SLO guardrails and rollback.</p>
+<p><strong>Local checks</strong> · 40 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../106-python-application-performance-profiling-optimization.html">← Chapter 106</a><a href="107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../106-python-application-performance-profiling-optimization.html">Return to chapter</a><a href="106-application-performance-profiling-optimization-sre-dbre-lab.html">Lab instructions</a><a href="../105-python-secure-software-supply-chain-dependency-risk-automation.html">← Chapter 105</a><a href="../107-python-high-performance-concurrency-async-parallel-processing.html">Chapter 107 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-cpu-and-memory">Lab 2 — CPU and memory</a><a href="#lab-3-benchmarking-and-latency-percentiles">Lab 3 — Benchmarking and latency percentiles</a><a href="#lab-4-concurrency-and-async">Lab 4 — Concurrency and async</a><a href="#lab-5-production-investigation-design">Lab 5 — Production investigation design</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/106-application-performance-profiling-optimization-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

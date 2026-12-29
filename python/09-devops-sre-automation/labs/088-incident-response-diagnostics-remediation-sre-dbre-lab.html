@@ -1,0 +1,220 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 088 — Incident Response, Diagnostics and Automated Remediation SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 088 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 088 — Incident Response, Diagnostics and Automated Remediation SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../088-python-incident-response-diagnostics-automated-remediation.html">Return to Chapter 088</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Executable source:</strong> <a href="088/index.html">Project README</a> · <a href="088/incident.py" download="">incident.py</a> · <a href="088/test_incident.py" download="">test_incident.py</a></p>
+<h2 id="objective-and-architecture">Objective and architecture</h2>
+<p>Build a safe incident-response pipeline:</p>
+<pre tabindex="0"><code class="language-text">synthetic diagnostics -&gt; freshness validation -&gt; rule-based correlation
+ -&gt; immutable plan + SHA-256 digest -&gt; dry-run
+ -&gt; simulated scoped approval -&gt; exclusive-create sandbox marker
+ -&gt; JSONL audit -&gt; idempotent verification
+</code></pre>
+<p>The lab is intentionally sandbox-only: no Kubernetes, database, cloud or Docker writes. The approval string is <strong>not authenticated authorization</strong> and must not be reused for production.</p>
+<h2 id="run-the-lab">Run the lab</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/088
+python -m compileall -q incident.py test_incident.py
+python -m unittest -v test_incident.py
+python incident.py --incident INC-1001 --service postgres-health
+</code></pre>
+<p>The CLI defaults to dry-run with zero mutations. The project README explains how to create a disposable sandbox, simulate an approval with a matching plan digest, perform the local marker action and repeat it to demonstrate idempotency.</p>
+<h2 id="hands-on-exercises">Hands-on exercises</h2>
+<ol>
+<li>Collect bounded synthetic CPU, disk and error-rate diagnostics. Reject stale, future, unknown and invalid samples.</li>
+<li>Correlate disk pressure and error rate to a candidate hypothesis; explain why correlation does not prove root cause.</li>
+<li>Generate a plan digest and verify that modifying any plan field changes its digest.</li>
+<li>Reject missing, mismatched, expired or overlong approvals.</li>
+<li>Apply the allowlisted local marker operation to a disposable sandbox; verify exclusive creation and audit JSONL.</li>
+<li>Retry the same plan; confirm <code>already-applied</code>. Change the rationale; confirm idempotency conflict.</li>
+<li>Tamper with the marker; verify fail-closed behavior rather than a blind retry.</li>
+<li>Demonstrate path traversal and unauthorized action rejection.</li>
+<li>Review the difference between a local marker and an external operation with ambiguous outcomes.</li>
+<li>Design a production replacement with authenticated approvals, transactional claims, fencing, durable audit and SLO postconditions.</li>
+</ol>
+<h2 id="incident-simulations">Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected response</th>
+<th>Type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid incident ID or service</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Unauthorized remediation</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid diagnostic kind/range</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale or future diagnostic</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Evidence budget exhausted</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Disk pressure/error spike</td>
+<td>Candidate hypothesis</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Dry-run</td>
+<td>No side effects</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing or wrong approval</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Expired approval</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid approver reference</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Valid sandbox apply</td>
+<td>One marker + audit</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate apply</td>
+<td>Already applied</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Changed plan</td>
+<td>Idempotency conflict</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Corrupted marker</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Audit symlink</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing sandbox</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Approval service outage</td>
+<td>Stop and escalate</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Crash after external side effect</td>
+<td>Reconcile before retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Distributed worker race</td>
+<td>Lease, transaction and fencing</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL primary outage</td>
+<td>Preserve quorum and backups</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Elasticsearch shard/disk pressure</td>
+<td>No blind index deletion</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>MongoDB election</td>
+<td>No blind stepdown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Kubernetes rollout regression</td>
+<td>Approved rollback</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Secret leak in diagnostics</td>
+<td>Revoke, rotate and investigate</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Triage:</strong> confirm service impact, owner, UTC incident window and recent changes. Collect sanitized evidence and check its freshness.</p>
+<p><strong>Approval failure:</strong> halt and verify authenticated identity, exact digest, scope and expiry. Never bypass approval.</p>
+<p><strong>Ambiguous result:</strong> halt retries, inspect durable operation ledger and downstream state, escalate to incident commander.</p>
+<p><strong>Duplicate action:</strong> compare idempotency key and plan digest; reject conflicting operations.</p>
+<p><strong>Rollback:</strong> restore through an approved platform-specific runbook with quorum, backups and SLO validation. The lab itself changes only a disposable marker.</p>
+<p><strong>Audit/security:</strong> retain structured evidence with restricted access; never log credentials or protected health information.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Diagnostic collection and correlation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Approval policy and secure defaults</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Dry-run and safe sandbox execution</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Idempotency and failure recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit logging and data protection</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and incident drills</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass target:</strong> 90/100 plus independent unit-test execution. Publication does not establish production readiness or authenticated approval integration.</p>
+<p>Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article><div class="pager"><a href="../088-python-incident-response-diagnostics-automated-remediation.html">← Chapter 088</a><a href="089-slo-reliability-operational-readiness-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../088-python-incident-response-diagnostics-automated-remediation.html">Return to chapter</a><a href="088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Lab instructions</a><a href="../087-python-infrastructure-monitoring-metrics-alert-automation.html">← Chapter 087</a><a href="../089-python-reliability-engineering-slo-automation-operational-readiness.html">Chapter 089 →</a><details open><summary>On this page</summary><a href="#objective-and-architecture">Objective and architecture</a><a href="#run-the-lab">Run the lab</a><a href="#hands-on-exercises">Hands-on exercises</a><a href="#incident-simulations">Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

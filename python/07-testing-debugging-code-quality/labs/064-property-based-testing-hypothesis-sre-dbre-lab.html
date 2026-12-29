@@ -1,0 +1,253 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 064 — Property-Based Testing and Hypothesis SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-7">Part 7</a> / Lab 064 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 064 — Property-Based Testing and Hypothesis SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../064-python-property-based-testing-hypothesis.html">Return to Chapter 064</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | pytest + Hypothesis | Offline, non-destructive</strong></p>
+<p>Save each fenced block in the named file.</p>
+<h2 id="telemetry-properties-py">telemetry_properties.py</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+import json, math, re
+
+POLICY = {"postgresql": ("replication_lag","seconds",30,120),
+          "elasticsearch": ("search_latency","milliseconds",200,500),
+          "kafka": ("consumer_lag","messages",1000,10000)}
+class InvalidTelemetry(ValueError): pass
+
+@dataclass(frozen=True)
+class Reading:
+    engine: str
+    service: str
+    value: float
+
+def parse(record):
+    if not isinstance(record,dict) or set(record) != {"engine","service","metric","unit","value"}:
+        raise InvalidTelemetry("invalid schema")
+    engine, service, value = record["engine"],record["service"],record["value"]
+    if not isinstance(engine,str) or engine not in POLICY:
+        raise InvalidTelemetry("invalid engine")
+    if not isinstance(service,str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}",service) is None:
+        raise InvalidTelemetry("invalid service")
+    metric,unit,_,_ = POLICY[engine]
+    if record["metric"] != metric or record["unit"] != unit:
+        raise InvalidTelemetry("metric mismatch")
+    if type(value) not in (int,float):
+        raise InvalidTelemetry("invalid type")
+    try: value=float(value)
+    except (OverflowError,ValueError) as exc: raise InvalidTelemetry("invalid number") from exc
+    if not math.isfinite(value) or value &lt; 0:
+        raise InvalidTelemetry("invalid value")
+    return Reading(engine,service,value)
+
+def classify(reading):
+    if reading.engine not in POLICY or not math.isfinite(reading.value) or reading.value &lt; 0:
+        raise InvalidTelemetry("invalid reading")
+    _,_,warning,critical=POLICY[reading.engine]
+    return "critical" if reading.value&gt;=critical else "warning" if reading.value&gt;=warning else "healthy"
+
+def summarize(records):
+    if not isinstance(records,list) or len(records)&gt;100:
+        raise InvalidTelemetry("invalid batch")
+    parsed=[parse(r) for r in records]
+    if len({(r.engine,r.service) for r in parsed}) != len(parsed):
+        raise InvalidTelemetry("duplicate source")
+    counts={"healthy":0,"warning":0,"critical":0}
+    rows=[]
+    for reading in sorted(parsed,key=lambda r:(r.engine,r.service)):
+        severity=classify(reading)
+        counts[severity]+=1
+        rows.append({"engine":reading.engine,"service":reading.service,
+                     "severity":severity,"value":reading.value})
+    return {"dry_run":True,"total":len(rows),"counts":counts,"results":rows}
+
+def fixtures():
+    return [{"engine":e,"service":f"node{i}","metric":p[0],"unit":p[1],"value":p[2]}
+            for i,(e,p) in enumerate(POLICY.items())]
+
+if __name__=="__main__":
+    print(json.dumps(summarize(fixtures()),sort_keys=True,allow_nan=False))
+</code></pre>
+<h2 id="test-properties-py">test_properties.py</h2>
+<pre tabindex="0"><code class="language-python">import json, math
+import pytest
+from hypothesis import given, settings, strategies as st, example
+from telemetry_properties import POLICY, InvalidTelemetry, Reading, parse, classify, summarize, fixtures
+
+ENGINES=tuple(POLICY)
+VALUES=st.floats(min_value=0,max_value=1000000,allow_nan=False,allow_infinity=False)
+
+@st.composite
+def record(draw):
+    engine=draw(st.sampled_from(ENGINES))
+    metric,unit,_,_=POLICY[engine]
+    return {"engine":engine,"service":draw(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,10}",fullmatch=True)),
+            "metric":metric,"unit":unit,"value":draw(VALUES)}
+
+@st.composite
+def batch(draw):
+    count=draw(st.integers(0,20))
+    engines=draw(st.lists(st.sampled_from(ENGINES),min_size=count,max_size=count))
+    values=draw(st.lists(VALUES,min_size=count,max_size=count))
+    return [{"engine":engine,"service":f"node{i}","metric":POLICY[engine][0],
+             "unit":POLICY[engine][1],"value":value}
+            for i,(engine,value) in enumerate(zip(engines,values))]
+
+@settings(max_examples=100,deadline=None)
+@given(record())
+def test_roundtrip(r):
+    reading=parse(r)
+    assert (reading.engine,reading.service,reading.value)==(r["engine"],r["service"],r["value"])
+
+@settings(max_examples=100,deadline=None)
+@given(batch())
+def test_conservation(rows):
+    result=summarize(rows)
+    assert result["total"]==len(rows)==sum(result["counts"].values())
+
+@settings(max_examples=100,deadline=None)
+@given(batch())
+def test_permutation(rows):
+    assert summarize(rows)==summarize(list(reversed(rows)))
+    assert summarize(rows)==summarize(rows[1:] + rows[:1])
+
+@settings(max_examples=100,deadline=None)
+@given(batch())
+def test_json(rows):
+    report = summarize(rows)
+    assert json.loads(json.dumps(report, allow_nan=False)) == report
+
+@settings(max_examples=100,deadline=None)
+@given(st.sampled_from(ENGINES),VALUES,VALUES)
+def test_monotonic(engine,a,b):
+    low,high=sorted((a,b))
+    ranks={"healthy":0,"warning":1,"critical":2}
+    assert ranks[classify(Reading(engine,"node",low))] &lt;= ranks[classify(Reading(engine,"node",high))]
+
+@pytest.mark.parametrize("engine",ENGINES)
+def test_boundaries(engine):
+    _,_,warning,critical=POLICY[engine]
+    assert classify(Reading(engine,"node",math.nextafter(warning,-math.inf)))=="healthy"
+    assert classify(Reading(engine,"node",warning))=="warning"
+    assert classify(Reading(engine,"node",math.nextafter(critical,-math.inf)))=="warning"
+    assert classify(Reading(engine,"node",critical))=="critical"
+
+@settings(max_examples=100,deadline=None)
+@given(st.one_of(st.none(),st.booleans(),st.text(max_size=20),st.lists(st.integers(),max_size=5)))
+def test_bad_schema(value):
+    with pytest.raises(InvalidTelemetry): parse(value)
+
+@settings(max_examples=100,deadline=None)
+@given(st.one_of(st.booleans(),st.text(max_size=20),st.none(),
+                 st.sampled_from([-1,float("nan"),float("inf"),float("-inf")])))
+def test_bad_value(value):
+    r=fixtures()[0];r["value"]=value
+    with pytest.raises(InvalidTelemetry):parse(r)
+
+@settings(max_examples=50,deadline=None)
+@given(record())
+def test_duplicate(r):
+    with pytest.raises(InvalidTelemetry): summarize([r,dict(r)])
+
+@settings(max_examples=50,deadline=None)
+@given(record())
+def test_oversize(r):
+    with pytest.raises(InvalidTelemetry): summarize([r]*101)
+
+def test_bad_unit():
+    r=fixtures()[0];r["unit"]="wrong"
+    with pytest.raises(InvalidTelemetry):parse(r)
+
+def test_no_secrets():
+    assert "password" not in json.dumps(summarize(fixtures()))
+</code></pre>
+<h2 id="test-stateful-py">test_stateful.py</h2>
+<pre tabindex="0"><code class="language-python">from hypothesis import settings, strategies as st
+from hypothesis.stateful import RuleBasedStateMachine, initialize, rule, invariant
+from telemetry_properties import POLICY,summarize
+
+class BatchMachine(RuleBasedStateMachine):
+    @initialize()
+    def initialize_batch(self):
+        self.rows={}
+    @rule(engine=st.sampled_from(tuple(POLICY)),index=st.integers(0,20),
+          value=st.integers(0,20000))
+    def upsert(self,engine,index,value):
+        metric,unit,_,_=POLICY[engine]
+        self.rows[(engine,index)]={"engine":engine,"service":f"node{index}",
+                                   "metric":metric,"unit":unit,"value":value}
+    @rule(engine=st.sampled_from(tuple(POLICY)),index=st.integers(0,20))
+    def remove(self,engine,index):
+        self.rows.pop((engine,index),None)
+    @invariant()
+    def consistent(self):
+        result=summarize(list(self.rows.values()))
+        assert result["total"]==len(self.rows)
+        assert sum(result["counts"].values())==len(self.rows)
+        assert result["results"]==sorted(result["results"],key=lambda r:(r["engine"],r["service"]))
+
+TestBatch=BatchMachine.TestCase
+TestBatch.settings=settings(max_examples=40,stateful_step_count=30,deadline=None)
+</code></pre>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'pytest&gt;=8,&lt;10' 'hypothesis&gt;=6,&lt;7'
+python -m py_compile telemetry_properties.py test_properties.py test_stateful.py
+python -m pytest -v
+python telemetry_properties.py
+</code></pre>
+<p>On Windows use <code>py -3 -m venv .venv</code> and <code>.\.venv\Scripts\Activate.ps1</code>. Use pinned, reviewed dependencies for production CI. Actual pass counts require execution.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<ol>
+<li>Change <code>&gt;=</code> to <code>&gt;</code> and inspect boundary counterexamples.</li>
+<li>Remove sorting and observe permutation invariant failures.</li>
+<li>Remove a count increment and observe conservation failures.</li>
+<li>In a scratch test run <code>json.dumps({"value": float("nan")}, allow_nan=False)</code> and expect <code>ValueError</code>. The valid batch generator excludes NaN.</li>
+<li>Run stateful upsert/remove sequences and replay minimized failures.</li>
+<li>Introduce duplicate sources, invalid units and oversized batches.</li>
+<li>Save minimized cases with <code>@example</code> for permanent regression coverage.</li>
+<li>Verify no production connections or writes.</li>
+</ol>
+<h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>Property failure:</strong> preserve shrunk input, block promotion, fix code, add regression, rerun.</p>
+<p><strong>Flaky test:</strong> pin versions, isolate state and remove nondeterministic timing.</p>
+<p><strong>Unsafe fuzz target:</strong> disconnect live adapters and run only synthetic fixtures.</p>
+<p><strong>Rollback:</strong> restore last accepted version and replay regression cases.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strategies and generators</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Invariants and metamorphic properties</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Shrinking and regression</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stateful model</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Boundary and malformed-input fuzzing</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks and CI safety</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p>Target 90/100, all safety tests passing. See <a href="../../STATUS.html">the validation record</a> for the tested environment.</p>
+</article><div class="pager"><a href="../064-python-property-based-testing-hypothesis.html">← Chapter 064</a><a href="065-integration-testing-testcontainers-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../064-python-property-based-testing-hypothesis.html">Return to chapter</a><a href="064-property-based-testing-hypothesis-sre-dbre-lab.html">Lab instructions</a><a href="../063-python-test-fixtures-parameterization-coverage-engineering.html">← Chapter 063</a><a href="../065-python-integration-testing-testcontainers.html">Chapter 065 →</a><details open><summary>On this page</summary><a href="#telemetry-properties-py">telemetry_properties.py</a><a href="#test-properties-py">test_properties.py</a><a href="#test-stateful-py">test_stateful.py</a><a href="#execute">Execute</a><a href="#incident-simulations">Incident simulations</a><a href="#production-runbooks">Production runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/labs/064-property-based-testing-hypothesis-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,178 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-11">Part 11</a> / Chapter 104 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 104 — Python Security Auditing, Compliance Automation and Policy-as-Code</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Check a list of submissions for missing consent flags. Return record numbers only and distinguish missing from an explicit refusal.</p>
+<h2 id="distinguish-refusal-from-missing-consent">Distinguish refusal from missing consent</h2>
+<pre tabindex="0"><code class="language-python">rows = [{"consent": True}, {}, {"consent": False}]
+for number, row in enumerate(rows, start=1):
+    if "consent" not in row:
+        print(number, "missing")
+    elif row["consent"] is False:
+        print(number, "refused")
+    elif row["consent"] is not True:
+        print(number, "invalid")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2 missing
+3 refused
+</code></pre>
+<p>A single truthiness check would merge missing and refused. Add a fourth row with the text <code>"yes"</code> and verify that the output reports only the number and category.</p>
+<p><a href="https://docs.python.org/3.12/library/functions.html">Python reference · functions</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Extended lab</a> · <a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 11 — Production Security and Performance | Chapter 104/120 | Python 3.11+</strong></p>
+<p><a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/104/index.html">Executable offline project</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design reliable multi-cloud audit evidence pipelines and policy-as-code checks for AWS, Azure, GCP and Kubernetes. Map technical controls to CIS Benchmarks, NIST SP 800-53 and SOC 2 criteria without claiming certification. Detect drift, preserve evidence integrity, manage exceptions and approvals, and build fail-closed SRE/DBRE automation.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">AWS CloudTrail / Config / IAM ──────┐
+Azure Activity / Policy / Entra ────┼──&gt; scoped read-only collectors (design)
+GCP Cloud Audit Logs / SCC / IAM ──┤                 |
+Kubernetes audit / RBAC / admission┘                 v
+                            normalized evidence + provenance
+                                            |
+                             freshness / completeness / dedup
+                                            |
+                         versioned policy-as-code + control mapping
+                                            |
+                             findings / exception expiry / drift
+                                            |
+                        canonical SHA-256 evidence report fingerprint
+                                            |
+                       approval-gated advisory plan / audit export
+</code></pre>
+<h2 id="1-governance-risk-and-compliance-foundations">1. Governance, risk and compliance foundations</h2>
+<p>Compliance is an ongoing evidence and control process, not a one-time scanner result. Distinguish policy intent, technical implementation, operating effectiveness, audit evidence, exceptions and independent assessment. Inventory gaps, inaccessible accounts and missing telemetry must be reported as <strong>unknown</strong>, never passing.</p>
+<p><strong>CIS Benchmarks:</strong> prescriptive configuration recommendations, versioned by product and release; apply only the applicable benchmark and profile.</p>
+<p><strong>NIST SP 800-53:</strong> a catalog of security and privacy controls (for example AC, AU, CM, IA, SC, SI families), not an automatic compliance certification. Map control implementations to selected baselines and organizational overlays.</p>
+<p><strong>SOC 2:</strong> an attestation based on Trust Services Criteria, control design/operation and auditor testing. A Python rule cannot independently establish SOC 2 compliance.</p>
+<h2 id="2-example-control-mappings">2. Example control mappings</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Technical check</th>
+<th>CIS-style configuration objective</th>
+<th>NIST family</th>
+<th>SOC 2 theme</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Audit logging enabled</td>
+<td>Centralized activity logging</td>
+<td>AU</td>
+<td>Security monitoring</td>
+</tr>
+<tr>
+<td>Least-privilege IAM/RBAC</td>
+<td>Restrict broad permissions</td>
+<td>AC</td>
+<td>Logical access</td>
+</tr>
+<tr>
+<td>Encryption at rest</td>
+<td>Protect stored information</td>
+<td>SC</td>
+<td>Confidentiality/security</td>
+</tr>
+<tr>
+<td>Resource owner assigned</td>
+<td>Accountable asset inventory</td>
+<td>CM/PM</td>
+<td>Governance</td>
+</tr>
+<tr>
+<td>Backup restore tested</td>
+<td>Recovery readiness</td>
+<td>CP</td>
+<td>Availability</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are <strong>illustrative mappings</strong>, not normative control identifiers or audit opinions. Map precise benchmark versions, NIST controls and Trust Services Criteria with a qualified compliance owner.</p>
+<h2 id="3-aws-audit-evidence">3. AWS audit evidence</h2>
+<p>Use scoped CloudTrail trails/event selectors, AWS Config configuration history/rules, IAM Access Analyzer, Security Hub findings and AWS Organizations account inventory. Verify CloudTrail coverage, organization trails, management/data event selection, log retention, access controls and evidence timestamp. S3 Object Lock and CloudTrail log file validation can strengthen tamper resistance when properly configured. The executable lab does not call boto3.</p>
+<h2 id="4-azure-audit-evidence">4. Azure audit evidence</h2>
+<p>Collect Azure Activity Logs, Azure Policy assignments/compliance states, Microsoft Entra sign-in/audit logs, Defender for Cloud recommendations and relevant resource diagnostic logs. Activity Logs alone do not cover all data-plane access. Validate tenant/subscription scope, RBAC, retention, Log Analytics export and private endpoints. The lab does not call Azure SDKs.</p>
+<h2 id="5-gcp-audit-evidence">5. GCP audit evidence</h2>
+<p>Collect Cloud Audit Logs (Admin Activity, Data Access when enabled, System Event and Policy Denied as applicable), Cloud Asset Inventory, IAM policy analysis, Security Command Center and organization policies. Data Access logs can require explicit configuration and have different cost/coverage. Validate folder/project scope, log sinks, exclusions and retention. The lab does not call GCP SDKs.</p>
+<h2 id="6-kubernetes-evidence">6. Kubernetes evidence</h2>
+<p>Collect Kubernetes API audit logs, RBAC/ClusterRoleBindings, admission policy results, Pod Security Admission settings, encryption-at-rest configuration, service-account token policy and workload inventory. Cluster audit configuration and managed-control-plane access vary by provider. Do not expose Secret payloads in evidence collection.</p>
+<p>AWS CloudTrail event history covers management events. Data events need separate selection. Azure Activity Log records control-plane operations. Check resource logs for data-plane evidence. Google Cloud Data Access logging defaults vary, including the BigQuery exception. For Kubernetes, use a reviewed audit policy and limit sensitive resource events to metadata. Confirm the destination received the events before declaring coverage.</p>
+<h2 id="7-python-policy-engines-and-evidence-schema">7. Python policy engines and evidence schema</h2>
+<p>A policy engine should ingest normalized evidence with provider, scope, resource ID, control ID, outcome, collection time, source reference, owner and policy version. Use strict validation, deny-by-default on missing/invalid data, stable rule IDs and versioned policy bundles. Python is appropriate for deterministic control checks and orchestration; consider OPA/Rego or CEL when cross-language policy portability is important.</p>
+<p>Separate <strong>evidence collection</strong> from <strong>policy evaluation</strong>. Preserve raw source references, provenance and collection completeness, and bound pagination/retries. A failed collector must not silently turn findings into passes.</p>
+<h2 id="8-integrity-provenance-and-audit-trail">8. Integrity, provenance and audit trail</h2>
+<p>Canonical JSON plus SHA-256 detects accidental or malicious modifications <strong>only when the expected digest is independently trusted</strong>. A hash is not an authenticated signature or immutable log. Production evidence integrity should use signed manifests, KMS-backed signing where appropriate, append-only/WORM retention, trusted timestamps, access controls and independent verification. Redact credentials and personal data.</p>
+<p>A stale or future record stays unknown even if its owner is missing. Exceptions apply only to fresh failures. The lab digest covers evidence and exception fingerprints, coverage, evaluation time and maximum age. Compare at a fixed time for repeatable tests. A sorted Python JSON encoding here is a local convention. Cross-language systems need an agreed canonical representation and independently trusted provenance.</p>
+<h2 id="9-compliance-drift-and-exceptions">9. Compliance drift and exceptions</h2>
+<p>Compare complete snapshots using stable resource/control identities. Mark incomplete snapshots unknown rather than asserting deletion or resolution. Exceptions require a ticket, independent risk owner, documented reason, scope, compensating controls and expiry. An approved exception changes disposition, <strong>not the underlying technical failure</strong>. Automatically re-evaluate expired exceptions and escalate.</p>
+<h2 id="10-least-privilege-and-change-approvals">10. Least privilege and change approvals</h2>
+<p>Inventory AWS IAM roles, Azure RBAC, GCP IAM and Kubernetes RBAC by effective scope; inspect wildcard permissions, role trust, identity federation and privileged service accounts. Avoid granting broad read permissions merely to run an auditor. Use separate collection identities and scoped resource allowlists. Remediation should follow observe → propose → independent approval → execute → verify → rollback. The offline lab stops at advisory approval; no cloud mutations.</p>
+<h2 id="11-sre-dbre-incident-scenarios">11. SRE/DBRE incident scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CloudTrail stopped or incomplete</td>
+<td>Preserve last good evidence, inspect account/region coverage</td>
+</tr>
+<tr>
+<td>Azure diagnostic log missing</td>
+<td>Verify resource data-plane logging and sink</td>
+</tr>
+<tr>
+<td>GCP Data Access logs absent</td>
+<td>Validate service-specific configuration and cost</td>
+</tr>
+<tr>
+<td>Kubernetes audit disabled</td>
+<td>Restore audit policy and investigate gap</td>
+</tr>
+<tr>
+<td>Overprivileged production database role</td>
+<td>Review actual permissions, owner and approval</td>
+</tr>
+<tr>
+<td>PostgreSQL backup not restore-tested</td>
+<td>Schedule isolated restore and record evidence</td>
+</tr>
+<tr>
+<td>Elasticsearch access policy drift</td>
+<td>Inspect role mapping and API keys</td>
+</tr>
+<tr>
+<td>Expired exception</td>
+<td>Reopen finding and escalate</td>
+</tr>
+<tr>
+<td>Evidence checksum mismatch</td>
+<td>Quarantine evidence and verify trusted manifest</td>
+</tr>
+<tr>
+<td>Collector throttled</td>
+<td>Bounded retry and incomplete status</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-operational-runbooks">12. Operational runbooks</h2>
+<p><strong>Audit outage:</strong> establish blast radius, identify missing providers/accounts, preserve last complete snapshot, restore sinks, verify freshness and document blind spots.</p>
+<p><strong>Unauthorized access:</strong> contain, preserve logs, validate identity/RBAC and audit all affected resources.</p>
+<p><strong>Compliance drift:</strong> compare control versions, source freshness, exception status and owner; create an evidence-backed change ticket.</p>
+<p><strong>Evidence tampering:</strong> validate signatures/trusted digests, isolate storage, preserve immutable copies and involve incident response.</p>
+<p><strong>Exception expiry:</strong> notify risk owner, re-evaluate control and remove exception only through approved workflow.</p>
+<p><strong>DBRE backup evidence:</strong> test restore in isolation, verify RPO/RTO and record reproducible checks without exposing data.</p>
+<h2 id="13-hands-on-lab">13. Hands-on lab</h2>
+<p>The <a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">full lab</a> and <a href="labs/104/index.html">executable project</a> implement synthetic AWS/Azure/GCP/Kubernetes evidence, control checks, freshness, completeness, drift, SHA-256 reports, expiring exceptions, bounded pagination, independent advisory approval, incident exercises, troubleshooting and a 100-point assessment.</p>
+<p><strong>Validation boundary:</strong> The simulator does not call real cloud APIs, attest compliance, digitally sign evidence or perform remediation. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.</p>
+<hr>
+<p><a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">Previous · 103</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Next · 105</a></p>
+</article></main><aside aria-label="Page navigation"><a href="104-python-security-auditing-compliance-automation-policy-as-code.html">Chapter overview</a><a href="labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Open the lab</a><a href="103-python-secrets-management-encryption-key-lifecycle-automation.html">← Chapter 103</a><a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Chapter 105 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#distinguish-refusal-from-missing-consent">Distinguish refusal from missing consent</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#architecture">Architecture</a><a href="#1-governance-risk-and-compliance-foundations">1. Governance, risk and compliance foundations</a><a href="#2-example-control-mappings">2. Example control mappings</a><a href="#3-aws-audit-evidence">3. AWS audit evidence</a><a href="#4-azure-audit-evidence">4. Azure audit evidence</a><a href="#5-gcp-audit-evidence">5. GCP audit evidence</a><a href="#6-kubernetes-evidence">6. Kubernetes evidence</a><a href="#7-python-policy-engines-and-evidence-schema">7. Python policy engines and evidence schema</a><a href="#8-integrity-provenance-and-audit-trail">8. Integrity, provenance and audit trail</a><a href="#9-compliance-drift-and-exceptions">9. Compliance drift and exceptions</a><a href="#10-least-privilege-and-change-approvals">10. Least privilege and change approvals</a><a href="#11-sre-dbre-incident-scenarios">11. SRE/DBRE incident scenarios</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-hands-on-lab">13. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/104-python-security-auditing-compliance-automation-policy-as-code.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,254 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 086 — Kubernetes and Container Automation SRE/DevOps/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 086 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 086 — Kubernetes and Container Automation SRE/DevOps/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../086-python-kubernetes-container-automation.html">Return to Chapter 086</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="086/index.html">Standalone executable project</a> · <a href="086/inventory.py" download="">Python inventory</a> · <a href="086/test_inventory.py" download="">20 unit tests</a> · <a href="086/live_inventory.py" download="">Optional live SDK adapter</a></p>
+<h2 id="mission">Mission</h2>
+<p>Build safe, read-only Pod, Deployment and Docker container inventory. Validate Kubernetes namespace scope, list pagination, Deployment rollout health, watch event parsing, bounded output, dry-run and optional live client authentication.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">argparse CLI -&gt; scope / dry-run gate
+ -&gt; CoreV1Api.list_namespaced_pod (continue token)
+ -&gt; AppsV1Api.list_namespaced_deployment (continue token)
+ -&gt; optional Docker SDK containers.list(all=True)
+ -&gt; normalized records + health classification
+ -&gt; bounded JSON + partial flag -&gt; alert/runbook
+</code></pre>
+<h2 id="lab-1-offline-executable-tests">Lab 1 — Offline executable tests</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/086
+python -m compileall -q inventory.py live_inventory.py test_inventory.py
+python -m unittest -v test_inventory.py
+python inventory.py --namespace db-prod --dry-run
+python inventory.py --namespace db-prod --max-records 2
+</code></pre>
+<p>No cloud credentials, Kubernetes cluster, Docker daemon or third-party Python packages are required for the offline exercises. The project has actual <code>.py</code> files in GitHub.</p>
+<h2 id="lab-2-validate-pod-and-deployment-readiness">Lab 2 — Validate Pod and Deployment readiness</h2>
+<p>The fake Pod list includes a Running/Ready Pod and a Pending/not-Ready Pod across two pages. The fake Deployment reports desired/updated/ready/available replicas of two and matching observed generation. Change the test fixtures to simulate a rollout with stale observed generation, missing available replicas or desired replicas of zero. Distinguish Pod liveness from readiness, and a scaled-down Deployment from an available workload.</p>
+<h2 id="lab-3-pagination-watches-and-budgets">Lab 3 — Pagination, watches and budgets</h2>
+<p><code>pod_records</code> and <code>deployment_records</code> follow Kubernetes <code>metadata._continue</code> tokens and reject a repeated token. <code>limited</code> deduplicates normalized records and flags partial results. <code>watch_events</code> consumes a <strong>provided</strong> event iterator and accepts ADDED/MODIFIED/DELETED/BOOKMARK; it is not a live watch reconnect loop. A production watcher must relist on 410 Gone, handle resourceVersion and reconnect with bounded backoff.</p>
+<p>At the watch event cap, <code>partial=True</code> means more events may exist. Reading one more event could block. The caller must set a timeout, close the stream, and handle expired resource versions. The live inventory uses list calls only.</p>
+<h2 id="lab-4-optional-live-inventory">Lab 4 — Optional live inventory</h2>
+<pre tabindex="0"><code class="language-bash">python -m pip install -r requirements.txt
+python live_inventory.py --namespace approved-namespace --context approved-context
+# Dry-run; no network call.
+python live_inventory.py --namespace approved-namespace --context approved-context --max-records 100 --allow-live
+</code></pre>
+<p>The final command requires an authorized kubeconfig and read-only namespace RBAC. For a Pod service account use <code>--in-cluster</code>. Optional <code>--docker</code> accesses the Docker daemon and requires explicit approval. Never use a cluster-admin identity for a simple inventory.</p>
+<h2 id="lab-5-incident-simulations">Lab 5 — Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected outcome</th>
+<th>Coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid namespace</td>
+<td>Scope accepted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Path-like namespace</td>
+<td>Scope rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Pod pagination</td>
+<td>Two pages consumed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Pod Running but not Ready</td>
+<td>Unhealthy classification</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Invalid Pod name</td>
+<td>InventoryError</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Repeated continue token</td>
+<td>InventoryError</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Healthy Deployment</td>
+<td>Available</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>observedGeneration behind</td>
+<td>Not healthy</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Missing available replica</td>
+<td>Not healthy</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Scaled-down Deployment</td>
+<td>Not serving</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Invalid replica count</td>
+<td>InventoryError</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Docker container inventory</td>
+<td>Running classification</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Invalid container name</td>
+<td>InventoryError</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Duplicate record</td>
+<td>Deduplication</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Record budget reached</td>
+<td>Partial flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Invalid budget</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Watch ADDED/MODIFIED</td>
+<td>Event types accepted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Watch budget reached</td>
+<td>Partial flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Unknown watch event</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>CLI dry-run and offline mode</td>
+<td>No live API calls</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>403 namespace RBAC</td>
+<td>Halt and request approved role</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Watch 410 Gone</td>
+<td>Re-list and resume</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>23</td>
+<td>API 429 / 503</td>
+<td>Bounded retry and QPS control</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Docker daemon unavailable</td>
+<td>Disable Docker adapter</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>25</td>
+<td>StatefulSet quorum risk</td>
+<td>Escalate before remediation</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Pod not Ready:</strong> inspect probe failures, image pulls, restarts, events, dependencies and node pressure.</p>
+<p><strong>Deployment rollout stalled:</strong> compare observed generation, updated/ready/available replicas, quota, affinity, PDB and application errors.</p>
+<p><strong>API watch lost:</strong> re-list after 410, reset resourceVersion and deduplicate; avoid unbounded watch retries.</p>
+<p><strong>RBAC 403:</strong> verify service-account identity and namespace-scoped list access; do not bypass authorization.</p>
+<p><strong>Docker socket unavailable:</strong> verify approved daemon access; never expose an unauthenticated Docker TCP endpoint.</p>
+<p><strong>Rollback:</strong> read-only lab has no mutation to roll back. For future approved rollout automation, capture original revision, use controlled rollback and validate SLOs.</p>
+<h2 id="ci-template">CI template</h2>
+<p>See <a href="086/index.html">project README</a>. The CI example is intentionally not installed or enabled; it runs only offline unit tests after an approved review.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes API authentication and RBAC</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Pod/Deployment pagination and readiness</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Docker SDK and socket security</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Watch/reconnect/retry design</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Dry-run, idempotency and bounded inventory</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and incident simulations</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass target:</strong> ≥90/100 plus independently executed tests. Runtime, Docker and cluster integration have not been verified by publication.</p>
+</article><div class="pager"><a href="../086-python-kubernetes-container-automation.html">← Chapter 086</a><a href="087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../086-python-kubernetes-container-automation.html">Return to chapter</a><a href="086-kubernetes-container-automation-sre-devops-dbre-lab.html">Lab instructions</a><a href="../085-python-cloud-infrastructure-automation-aws-azure-gcp.html">← Chapter 085</a><a href="../087-python-infrastructure-monitoring-metrics-alert-automation.html">Chapter 087 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#architecture">Architecture</a><a href="#lab-1-offline-executable-tests">Lab 1 — Offline executable tests</a><a href="#lab-2-validate-pod-and-deployment-readiness">Lab 2 — Validate Pod and Deployment readiness</a><a href="#lab-3-pagination-watches-and-budgets">Lab 3 — Pagination, watches and budgets</a><a href="#lab-4-optional-live-inventory">Lab 4 — Optional live inventory</a><a href="#lab-5-incident-simulations">Lab 5 — Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#ci-template">CI template</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/086-kubernetes-container-automation-sre-devops-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

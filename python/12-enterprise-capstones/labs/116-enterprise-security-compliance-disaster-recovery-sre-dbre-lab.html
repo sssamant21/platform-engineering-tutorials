@@ -1,0 +1,287 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 116 — Enterprise Security, Compliance and Disaster Recovery SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 116 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 116 — Enterprise Security, Compliance and Disaster Recovery SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../116-enterprise-python-security-compliance-disaster-recovery-operations.html">Return to Chapter 116</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="116/security_dr_lab.py" download="">Offline simulator</a> · <a href="116/test_security_dr_lab.py" download="">Tests</a> · <a href="116/index.html">Project guide</a></p>
+<h2 id="scenario">Scenario</h2>
+<p>A Kubernetes-based Python data platform serves PostgreSQL, MongoDB, Elasticsearch, Redis, Kafka and Snowflake. A workload identity compromise coincides with a failed backup verification and regional outage. Establish least privilege, contain risk, assess backup readiness and plan an isolated, auditable recovery without touching production.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/116
+python -m compileall -q security_dr_lab.py test_security_dr_lab.py
+python -m unittest -v test_security_dr_lab.py
+python security_dr_lab.py --dry-run
+python security_dr_lab.py --failure
+</code></pre>
+<h2 id="hands-on-labs">Hands-on labs</h2>
+<p><strong>Lab 1 — Identity:</strong> Validate expiry, roles and tenant boundaries. Deny cross-tenant reads and unauthorized restore proposals. Design actual OIDC/cloud workload identity and Kubernetes RBAC trust policies.</p>
+<p><strong>Lab 2 — Secrets and encryption:</strong> Check rotation age/encryption flags. Define KMS/HSM ownership, TLS, revocation, dual-key rollout and audit. Do not store secret values in labs.</p>
+<p><strong>Lab 3 — Supply chain:</strong> Validate immutable digest format and policy evidence for signatures, SBOM, critical vulnerabilities and approval. Real integrity requires hashing artifact bytes and verifying trusted signatures.</p>
+<p><strong>Lab 4 — Backup/DR:</strong> Assess backup freshness against RPO, estimated restore duration against RTO, checksum, encryption, immutability, tested restore and human approval. Simulate failure holds.</p>
+<p><strong>Lab 5 — Compliance and incident response:</strong> Map controls to evidence, redact sample logs, write an incident timeline, plan writer fencing, isolated restore, reconciliation and controlled cutover.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Expired workload token</td>
+<td>Renew safely</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid service identity</td>
+<td>Deny</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Excessive IAM permissions</td>
+<td>Reduce</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Cross-tenant access</td>
+<td>Block/audit</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Unauthorized restore</td>
+<td>Deny</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Compromised cloud role</td>
+<td>Contain/revoke</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Kubernetes RBAC escalation</td>
+<td>Audit/fix</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Secrets leaked to logs</td>
+<td>Contain/rotate</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Secret rotation overdue</td>
+<td>Rotate</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Unencrypted secret store</td>
+<td>Remediate</td>
+</tr>
+<tr>
+<td>11</td>
+<td>TLS certificate expiry</td>
+<td>Renew</td>
+</tr>
+<tr>
+<td>12</td>
+<td>KMS access failure</td>
+<td>Restore trust</td>
+</tr>
+<tr>
+<td>13</td>
+<td>KMS key deletion risk</td>
+<td>Stop/escalate</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Unsigned artifact</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Missing SBOM</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Critical dependency finding</td>
+<td>Triage/block</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Unverified digest</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>18</td>
+<td>CI token overprivilege</td>
+<td>Reduce scope</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Compliance evidence missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Audit log retention failure</td>
+<td>Preserve</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Backup age exceeds RPO</td>
+<td>Hold recovery</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Restore exceeds RTO</td>
+<td>Escalate</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Backup checksum failure</td>
+<td>Quarantine</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Backup not encrypted</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Mutable backup only</td>
+<td>Improve isolation</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Restore drill missing</td>
+<td>Test first</td>
+</tr>
+<tr>
+<td>27</td>
+<td>DR approval missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>28</td>
+<td>PostgreSQL PITR failure</td>
+<td>Inspect WAL</td>
+</tr>
+<tr>
+<td>29</td>
+<td>MongoDB oplog gap</td>
+<td>Snapshot/reconcile</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Elasticsearch snapshot mismatch</td>
+<td>Validate repository</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Redis persistence missing</td>
+<td>Plan rebuild</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Kafka offset gap</td>
+<td>Reconcile replay</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Snowflake replication gap</td>
+<td>Verify failover</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Kubernetes region loss</td>
+<td>Restore dependencies</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Split-brain primary</td>
+<td>Fence old writer</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Backup ransomware</td>
+<td>Use isolated immutable copy</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Cross-region key unavailable</td>
+<td>Recover KMS dependency</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Telemetry outage during DR</td>
+<td>Unknown evidence</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Recovery validation fails</td>
+<td>Do not cut over</td>
+</tr>
+<tr>
+<td>40</td>
+<td>DR rollback needed</td>
+<td>Preserve state/audit</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>Identity compromise:</strong> isolate workloads, revoke credentials, preserve audit logs, rotate and validate least privilege.</p>
+<p><strong>Secrets:</strong> stage dual-key rollout, verify clients, revoke old versions and record change evidence.</p>
+<p><strong>Supply chain:</strong> quarantine untrusted release, verify provenance, rerun security gates and document exception ownership.</p>
+<p><strong>PostgreSQL:</strong> select tested base backup/WAL PITR point, restore in isolation and reconcile before cutover.</p>
+<p><strong>MongoDB:</strong> validate backup/oplog, restore replica set/shards with compatible metadata and verify writes.</p>
+<p><strong>Elasticsearch:</strong> validate snapshot repository and versions, restore isolated cluster and verify aliases.</p>
+<p><strong>Redis:</strong> validate RDB/AOF or controlled cache rebuild without overloading origin.</p>
+<p><strong>Kafka:</strong> restore broker/topic/ACL/schema and connector/consumer offsets; prevent duplicate side effects.</p>
+<p><strong>Snowflake:</strong> verify replication/failover readiness, roles, integrations, data freshness and RPO.</p>
+<p><strong>DR commander:</strong> declare incident, fence old writers, approve recovery point, restore identity/network/data, validate consistency, cut over, monitor and preserve timeline.</p>
+<h2 id="final-assessment-100-points">Final assessment — 100 points</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity, IAM/RBAC and tenant boundaries</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Secrets, encryption and supply-chain integrity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Compliance controls and audit evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Backup/restore, RPO/RTO and DR architecture</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Incident simulations and operational runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and reproducibility</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with executed offline tests, reviewed threat model, recovery dependency map, approved restore drill and documented rollback.</p>
+<p><strong>Local checks</strong> · 43 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../116-enterprise-python-security-compliance-disaster-recovery-operations.html">← Chapter 116</a><a href="117-capacity-performance-finops-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../116-enterprise-python-security-compliance-disaster-recovery-operations.html">Return to chapter</a><a href="116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.html">Lab instructions</a><a href="../115-enterprise-python-observability-slos-incident-response-reliability-operations.html">← Chapter 115</a><a href="../117-enterprise-python-capacity-planning-performance-finops-capstone.html">Chapter 117 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#execute">Execute</a><a href="#hands-on-labs">Hands-on labs</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#production-runbooks">Production runbooks</a><a href="#final-assessment-100-points">Final assessment — 100 points</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

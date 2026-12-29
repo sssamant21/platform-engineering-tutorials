@@ -1,0 +1,237 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 035 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 035 — Abstract Base Classes, Interfaces and Composition Patterns</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="compose-a-report">Compose a report</h2>
+<pre tabindex="0"><code class="language-python">class Report:
+    def __init__(self, formatter):
+        self.formatter = formatter
+
+print(Report(str.upper).formatter("draft"))
+</code></pre>
+<p>Expected output is <code>DRAFT</code>.</p>
+<p>Swap in str.title without changing Report.</p>
+<h2 id="give-a-library-a-loan-policy">Give a library a loan policy</h2>
+<p>Abstraction lets the library ask for a loan length without knowing how it is chosen. Composition lets us supply a separate object that chooses the length. The library needs a duration. It can leave the choice of duration to a policy object.</p>
+<pre tabindex="0"><code class="language-python">from abc import ABC, abstractmethod
+
+class LoanPolicy(ABC):
+    @abstractmethod
+    def days(self) -&gt; int:
+        pass
+
+class Standard(LoanPolicy):
+    def days(self):
+        return 14
+
+class Short(LoanPolicy):
+    def days(self):
+        return 3
+
+class Library:
+    def __init__(self, policy):
+        self.policy = policy
+
+    def loan_days(self):
+        return self.policy.days()
+
+print(Library(Standard()).loan_days())
+print(Library(Short()).loan_days())
+</code></pre>
+<pre tabindex="0"><code class="language-text">14
+3
+</code></pre>
+<p>Standard is a kind of LoanPolicy. Library has a policy. Keeping these relationships separate avoids creating one library subclass for every lending rule. Try constructing LoanPolicy() directly. Python raises TypeError because days is abstract.</p>
+<p>A subclass can still implement days incorrectly. In the final project the shared due-date calculation also checks the returned value.</p>
+<p><a href="https://docs.python.org/3.12/library/abc.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="036-dataclasses-properties-python-object-models.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design explicit interfaces with <code>abc.ABC</code> and <code>@abstractmethod</code>; distinguish abstract contracts from <code>typing.Protocol</code>; apply composition over inheritance; inject metrics sources, policies and sinks; implement an allowlisted plugin registry; validate read-only behavior and stable JSON output; build unit and contract tests.</p>
+<h2 id="1-why-interfaces-matter-in-sre-and-dbre">1. Why interfaces matter in SRE and DBRE</h2>
+<p>A health checker should not need to know whether its metric originates from PostgreSQL, Elasticsearch, Kafka or a synthetic fixture. Separating collection, classification and output prevents a large inheritance hierarchy from accumulating network calls, policy rules, secrets and presentation logic.</p>
+<p>An abstract base class (ABC) is useful when an explicit implementation contract and nominal registration are desirable. Python prevents instantiation while abstract methods remain unimplemented, but it does not enforce the semantic correctness of overrides.</p>
+<pre tabindex="0"><code class="language-python">from abc import ABC, abstractmethod
+
+class MetricSource(ABC):
+    @abstractmethod
+    def read(self) -&gt; float:
+        """Return a finite, nonnegative metric."""
+</code></pre>
+<p>A subclass can remain abstract. To instantiate it, supply a concrete implementation of <code>read</code> directly or inherit one. The base class can also provide shared concrete methods. This ABC uses explicit inheritance. An ABC can also recognize virtual subclasses through registration or a custom subclass hook. Registration alone does not install methods or enforce the abstract method checks.</p>
+<h2 id="2-interfaces-versus-structural-protocols">2. Interfaces versus structural protocols</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>ABC</th>
+<th>Protocol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Type relationship</td>
+<td>Nominal</td>
+<td>Structural</td>
+</tr>
+<tr>
+<td>Requires explicit inheritance</td>
+<td>Usually yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Runtime abstract-method enforcement</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Static typing</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Shared implementation</td>
+<td>Supported</td>
+<td>Possible, but use deliberately</td>
+</tr>
+<tr>
+<td>Semantic contract verification</td>
+<td>Requires tests</td>
+<td>Requires tests</td>
+</tr>
+</tbody>
+</table>
+</div><p>Choose a Protocol for independently implemented third-party readers; choose an ABC when you own a controlled hierarchy and need runtime abstract-method enforcement.</p>
+<h2 id="3-composition-over-inheritance">3. Composition over inheritance</h2>
+<p>Prefer a <code>HealthService</code> that <strong>has a</strong> metric source, policy and sink to a single base class that both fetches metrics, classifies them and writes files.</p>
+<pre tabindex="0"><code class="language-text">             HealthService
+           /       |       \
+     MetricSource  Policy  ResultSink
+       /   |   \     |         |
+      PG   ES  Kafka  Threshold  JSON memory
+            (synthetic lab implementations)
+</code></pre>
+<p>Each component has one responsibility and can be replaced independently. Constructor injection makes tests deterministic, prevents implicit production connections, and clarifies resource ownership.</p>
+<p>The lab checks <code>isinstance(source, MetricSource)</code>. A plain object with a matching <code>read</code> method alone fails this check. Chapter 034 demonstrates structural typing instead. The library example uses composition to change loan rules without changing how the library stores books.</p>
+<h2 id="4-strategy-and-adapter-patterns">4. Strategy and adapter patterns</h2>
+<p>A <strong>strategy</strong> encapsulates interchangeable policy behavior (threshold classification). An <strong>adapter</strong> maps a domain-specific data source to the common <code>MetricSource.read()</code> contract. A <strong>sink</strong> accepts a validated report and stores or emits it. The orchestration service coordinates these without implementing their internals.</p>
+<p>Keep plugins on an explicit allowlist. Never import arbitrary user-provided module names or execute dynamic code based on a configuration file. The lab's plugin registry maps reviewed names to synthetic classes only.</p>
+<h2 id="5-safety-contracts">5. Safety contracts</h2>
+<ul>
+<li>All metric values must be finite, numeric, nonnegative and not booleans.</li>
+<li>Thresholds must satisfy <code>0 &lt; warning &lt; critical</code>.</li>
+<li>Reader methods must not perform writes, remediation or unexpected network calls.</li>
+<li>A sink receives sanitized, schema-stable reports, not credentials.</li>
+<li>Duplicate <code>(kind, service)</code> records fail closed.</li>
+<li>A failing reader must not produce a false <code>healthy</code> result.</li>
+<li>The synthetic lab uses no network, secrets or infrastructure changes.</li>
+</ul>
+<h2 id="6-resource-ownership-and-failure-behavior">6. Resource ownership and failure behavior</h2>
+<p>Production readers need bounded timeouts, cancellation, retry budgets and explicit connection ownership. Keep construction side-effect free where possible. Do not retry destructive operations. A failing source should surface a typed error and preserve the incident context without leaking connection strings.</p>
+<h2 id="7-sre-dbre-architecture-examples">7. SRE/DBRE architecture examples</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Source adapter</th>
+<th>Policy</th>
+<th>Safe sink</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>Replica lag in seconds</td>
+<td>Approved lag thresholds</td>
+<td>Structured report</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Query latency in ms</td>
+<td>Approved latency thresholds</td>
+<td>Structured report</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Consumer lag messages</td>
+<td>Approved backlog thresholds</td>
+<td>Structured report</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Pod readiness summary</td>
+<td>Availability policy</td>
+<td>Audit report</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Memory utilization</td>
+<td>Capacity policy</td>
+<td>Alert evaluation</td>
+</tr>
+</tbody>
+</table>
+</div><p>Thresholds in this lab are illustrative; production SLOs require workload-specific baselines and service-owner approval.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Abstract class instantiation fails</td>
+<td>Missing implementation</td>
+<td>Implement required method</td>
+</tr>
+<tr>
+<td>Reader returns a string</td>
+<td>Violated interface semantics</td>
+<td>Validate at orchestration boundary</td>
+</tr>
+<tr>
+<td>Fake cannot replace production adapter</td>
+<td>Hidden dependency</td>
+<td>Inject interface</td>
+</tr>
+<tr>
+<td>Wrong threshold applied</td>
+<td>Policy/source coupling</td>
+<td>Inject reviewed policy</td>
+</tr>
+<tr>
+<td>Unknown plugin accepted</td>
+<td>Unsafe dynamic loading</td>
+<td>Enforce allowlist</td>
+</tr>
+<tr>
+<td>JSON varies by adapter</td>
+<td>Reporting scattered across subclasses</td>
+<td>Centralize report construction</td>
+</tr>
+<tr>
+<td>Sink publishes partial results</td>
+<td>Writes during validation</td>
+<td>Validate full batch first</td>
+</tr>
+<tr>
+<td>Silent healthy result after failure</td>
+<td>Exception swallowed</td>
+<td>Fail closed and surface error</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Plugin incident:</strong> disable unreviewed adapter, capture sanitized error, verify registry and package provenance, restore approved implementation.</p>
+<p><strong>Misclassification:</strong> verify units, thresholds, metric freshness and boundary conditions; reproduce with synthetic tests before change.</p>
+<p><strong>Partial report risk:</strong> validate all entries and construct the complete result before calling a sink. For real sinks, use transactional or atomic publication where available.</p>
+<p><strong>Release and rollback:</strong> test contract and integration behavior, review least privilege, pin versions, stage deployment, monitor error rates and retain rollback artifact.</p>
+<h2 id="10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</h2>
+<p><a href="labs/035-composable-sre-dbre-health-service-lab.html">Chapter 035 — Composable SRE/DBRE Health Service Lab</a> contains complete source, CLI, synthetic fixtures, <strong>32 unit tests</strong>, failure injection and acceptance criteria.</p>
+<hr>
+<p><a href="034-polymorphism-duck-typing-protocol-based-design.html">Previous · 034</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="036-dataclasses-properties-python-object-models.html">Next · 036</a></p>
+</article></main><aside aria-label="Page navigation"><a href="035-abstract-base-classes-interfaces-composition-patterns.html">Chapter overview</a><a href="labs/035-composable-sre-dbre-health-service-lab.html">Open the lab</a><a href="034-polymorphism-duck-typing-protocol-based-design.html">← Chapter 034</a><a href="036-dataclasses-properties-python-object-models.html">Chapter 036 →</a><details open><summary>On this page</summary><a href="#compose-a-report">Compose a report</a><a href="#give-a-library-a-loan-policy">Give a library a loan policy</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-interfaces-matter-in-sre-and-dbre">1. Why interfaces matter in SRE and DBRE</a><a href="#2-interfaces-versus-structural-protocols">2. Interfaces versus structural protocols</a><a href="#3-composition-over-inheritance">3. Composition over inheritance</a><a href="#4-strategy-and-adapter-patterns">4. Strategy and adapter patterns</a><a href="#5-safety-contracts">5. Safety contracts</a><a href="#6-resource-ownership-and-failure-behavior">6. Resource ownership and failure behavior</a><a href="#7-sre-dbre-architecture-examples">7. SRE/DBRE architecture examples</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

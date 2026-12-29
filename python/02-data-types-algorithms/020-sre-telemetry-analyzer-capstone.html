@@ -1,0 +1,282 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 020 — Reading Club Project — Collections and Algorithms · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 020 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 020 — Reading Club Project — Collections and Algorithms</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="summarize-a-poll">Summarize a poll</h2>
+<p>A Counter maps items to their frequencies. The call to <code>most_common(1)</code> selects one item and its count.</p>
+<pre tabindex="0"><code class="language-python">from collections import Counter
+votes = ["Red", " blue", "red"]
+counts = Counter(v.strip().casefold() for v in votes)
+print(counts.most_common(1))
+</code></pre>
+<p>Expected output is <code>[('red', 2)]</code>.</p>
+<p>Normalize before counting. Extend the report to show all tied winners and ignore blank votes.</p>
+<h2 id="project-choose-the-next-club-book">Project — Choose the next club book</h2>
+<p>Each reader has one vote. Keep the first valid vote from a reader, skip blank fields and count later votes from that reader as repeats. Ignore differences in capitalization and surrounding spaces. Report every tied winner in Python’s default string order after case folding. This compares Unicode code points and may differ from the order in a local dictionary.</p>
+<p>Save the program as <code>club.py</code> and run <code>python club.py</code>. Each input row must be a pair of strings.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+from collections import Counter
+
+def summarize(rows):
+    seen = set()
+    counts = Counter()
+    blank = repeated = 0
+    for reader, title in rows:
+        reader = reader.strip().casefold()
+        title = title.strip().casefold()
+        if not reader or not title:
+            blank += 1
+            continue
+        if reader in seen:
+            repeated += 1
+            continue
+        seen.add(reader)
+        counts[title] += 1
+
+    best = max(counts.values(), default=0)
+    winners = sorted(title for title, n in counts.items() if n == best)
+    return winners, best, blank, repeated
+
+votes = [
+    ("Ana", " Atlas "), ("Bo", "Poems"), ("ana", "Stories"),
+    ("Cy", " "), ("Cy", "ATLAS"), ("Dee", "poems"),
+]
+print(summarize(iter(votes)))
+</code></pre>
+<pre tabindex="0"><code class="language-text">(['atlas', 'poems'], 2, 1, 1)
+</code></pre>
+<p>Read the result as winners, votes per winner, blank rows and repeated votes. Ana's second vote is ignored. Cy's blank vote leaves Cy eligible to vote later. The first example in this chapter used most_common(1), which returns just one result in a tie.</p>
+<h3>Check the rules</h3>
+<p>Replace the votes list with each input and compare the returned tuple.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Votes</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[]</code></td>
+<td><code>([], 0, 0, 0)</code></td>
+</tr>
+<tr>
+<td><code>[("A", " ")]</code></td>
+<td><code>([], 0, 1, 0)</code></td>
+</tr>
+<tr>
+<td><code>[("A", "X"), ("a", "Y")]</code></td>
+<td><code>(["x"], 1, 0, 1)</code></td>
+</tr>
+<tr>
+<td><code>[("A", "Y"), ("B", "X")]</code></td>
+<td><code>(["x", "y"], 1, 0, 0)</code></td>
+</tr>
+<tr>
+<td><code>[("A", "X"), ("B", "x")]</code></td>
+<td><code>(["x"], 2, 0, 0)</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>For n rows, r distinct accepted readers, b distinct accepted books and t tied winners, the expected running time is O(n + b + t log t) and the extra storage is O(r + b). These bounds assume short strings of bounded length. The loop accepts a one-pass iterator, but the set and counter grow as new names appear.</p>
+<p>Try changing the rule to allow one vote per reader per book. Which key needs to change? Explain why using a display name as a reader ID could merge two different people.</p>
+<p><a href="https://docs.python.org/3.12/library/json.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Next example</a></p>
+<h2 id="optional-engineering-extension-telemetry-analyzer">Optional engineering extension — Telemetry analyzer</h2>
+<p><strong>Part 02 — Data Types, Collections and Algorithms | Python 3.10+ | 2–3 hours</strong></p>
+<h2 id="capstone-mission">Capstone mission</h2>
+<p>Build an offline, read-only telemetry analyzer for synthetic SRE events. Combine the previous chapters into a single reproducible workflow: validated records, tuple identities, dictionaries and sets, lazy JSONL parsing, deques for sliding windows, frequency maps, stable sorting, and deterministic JSON output.</p>
+<p><strong>Safety:</strong> No Kubernetes, cloud, database, paging, or network access. Never put secrets or patient data in fixtures.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">local synthetic JSONL
+        |
+        v
+  line-by-line iterator
+        |
+        v
+ strict schema validator ----&gt; line-numbered fail-closed error
+        |
+        v
+ streaming aggregation
+   |          |          |
+   v          v          v
+Counter     set/tuple   deque per service
+severity    identity    rolling error window
+   |          |          |
+   +----------+----------+
+              |
+              v
+ deterministic sorted report
+              |
+              v
+ stdout JSON (only after full validation)
+</code></pre>
+<h2 id="functional-requirements">Functional requirements</h2>
+<ol>
+<li>Parse one JSON object per nonblank line using a generator, without <code>readlines()</code> or materializing all events.</li>
+<li>Require <code>timestamp</code>, <code>environment</code>, <code>service</code>, <code>severity</code>, <code>latency_ms</code>, and <code>is_error</code>.</li>
+<li>Reject booleans in numeric fields, negative/non-finite numbers, unknown severities, malformed JSON, out-of-order timestamps and unexpected fields.</li>
+<li>Use <code>(environment, service)</code> as the composite service identity; reject excessive identity cardinality.</li>
+<li>Count total events and severity frequencies; compute per-service maximum latency and slow-event count.</li>
+<li>Use a trailing inclusive time window <code>[t - window_seconds, t]</code> to calculate error rates.</li>
+<li>Report rolling windows <strong>as of each service's last event</strong>, not as a synchronized global snapshot.</li>
+<li>Generate stable ordering by environment then service; do not emit a success report if any line fails.</li>
+<li>Limit the combined retained event count across all service windows and the byte length of each physical line. Reject overflow. A quiet service retains its last window until its next event.</li>
+<li>Include automated tests, failure injection, and a production-readiness discussion.</li>
+</ol>
+<h2 id="data-structures-and-why-they-fit">Data structures and why they fit</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Structure</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JSONL traversal</td>
+<td>generator</td>
+<td>Lazy, one record at a time</td>
+</tr>
+<tr>
+<td>Composite service identity</td>
+<td>tuple</td>
+<td>Hashable and unambiguous</td>
+</tr>
+<tr>
+<td>Group summaries</td>
+<td>dict</td>
+<td>Average O(1) lookup</td>
+</tr>
+<tr>
+<td>Unique identities</td>
+<td>set / dict keys</td>
+<td>Detect cardinality growth</td>
+</tr>
+<tr>
+<td>Severity totals</td>
+<td>Counter</td>
+<td>Compact frequency map</td>
+</tr>
+<tr>
+<td>Sliding error window</td>
+<td>deque</td>
+<td>O(1) append and left eviction</td>
+</tr>
+<tr>
+<td>Final ranking</td>
+<td>sorted list</td>
+<td>Deterministic O(k log k) output</td>
+</tr>
+</tbody>
+</table>
+</div><p>Assume bounded record and numeric sizes and ordinary hash behavior. For n records, k unique services, and maximum retained window occupancy w across services, expected processing is O(n), final sorting O(k log k), and auxiliary memory O(k + w). Window duration does not by itself cap memory: a burst can contain many events. The lab enforces a configurable event-capacity limit.</p>
+<h2 id="algorithm-streaming-event-time-window">Algorithm: streaming event-time window</h2>
+<p>For each event in nondecreasing timestamp order:</p>
+<ol>
+<li>Validate the event and its timestamp.</li>
+<li>Find the per-service bucket using its composite key.</li>
+<li>Append the event's timestamp and error flag to that service's deque.</li>
+<li>Evict entries strictly older than <code>timestamp - window_seconds</code>.</li>
+<li>Update the rolling error count and derive error rate from current deque length.</li>
+<li>Update cumulative severity counts, slow counts and maximum latency.</li>
+</ol>
+<p>Each event enters and leaves its deque at most once. A record exactly on the left boundary remains in the window.</p>
+<h2 id="operational-interpretation">Operational interpretation</h2>
+<ul>
+<li><strong>Slow event:</strong> <code>latency_ms &gt;= slow_threshold_ms</code>.</li>
+<li><strong>Rolling error rate:</strong> errors / events in the service's current window.</li>
+<li><strong>Candidate alert:</strong> window sample count &gt;= <code>min_samples</code> and error rate &gt;= <code>alert_rate</code>.</li>
+<li><strong>Freshness:</strong> each service's report is anchored to its last observed timestamp. A stale service must not be interpreted as healthy.</li>
+<li><strong>Percentiles:</strong> not calculated in this streaming capstone; exact ranks can be obtained by sorting retained samples or using exact frequency counts over a bounded domain. Common streaming quantile sketches approximate ranks and have an error bound that depends on the algorithm.</li>
+<li><strong>No actual paging:</strong> <code>would_alert</code> is a simulation flag.</li>
+</ul>
+<h2 id="production-sre-dbre-scenarios">Production SRE/DBRE scenarios</h2>
+<ul>
+<li>Compare synthetic Elasticsearch timeout and latency bursts by cluster service.</li>
+<li>Summarize exported Kubernetes warning/error events by namespace-equivalent environment.</li>
+<li>Review PostgreSQL query error/latency events from sanitized fixtures.</li>
+<li>Detect repeated Kafka consumer errors in an offline incident exercise.</li>
+<li>Generate a deterministic artifact for incident review without touching production.</li>
+</ul>
+<h2 id="failure-modes-and-troubleshooting">Failure modes and troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong window count</td>
+<td>Boundary or eviction error</td>
+<td>Assert inclusive boundary with tests</td>
+</tr>
+<tr>
+<td>Negative/NaN latency accepted</td>
+<td>Weak validation</td>
+<td>Reject non-finite and boolean numeric values</td>
+</tr>
+<tr>
+<td>Memory growth</td>
+<td>Unbounded labels or event bursts</td>
+<td>Enforce identity and window-event caps</td>
+</tr>
+<tr>
+<td>Silent partial report</td>
+<td>Output emitted during iteration</td>
+<td>Emit only after successful completion</td>
+</tr>
+<tr>
+<td>Out-of-order events</td>
+<td>Event-time skew</td>
+<td>Reject; design explicit lateness buffering later</td>
+</tr>
+<tr>
+<td>Inconsistent results</td>
+<td>Nondeterministic dict/set traversal</td>
+<td>Sort report by composite identity</td>
+</tr>
+<tr>
+<td>Stale rate appears current</td>
+<td>Per-service last-event anchoring</td>
+<td>Add freshness policy for production</td>
+</tr>
+<tr>
+<td>Duplicate data</td>
+<td>Replayed events</td>
+<td>Define event IDs and idempotency separately</td>
+</tr>
+<tr>
+<td>Sensitive output</td>
+<td>Raw production logs</td>
+<td>Use sanitized synthetic data</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-acceptance">Operational acceptance</h2>
+<ul>
+<li>All input-validation tests pass.</li>
+<li>Fixture output matches documented counts and rates.</li>
+<li>Repeated runs produce byte-identical JSON output.</li>
+<li>Malformed input exits nonzero without a success JSON document.</li>
+<li>No network, infrastructure mutation or alert delivery.</li>
+<li>Document remaining gaps: durable ingestion, idempotency, late events, common-time windows, telemetry sampling, alert policy, retention and observability.</li>
+</ul>
+<h2 id="hands-on-implementation">Hands-on implementation</h2>
+<p>Follow the complete <a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Chapter 020 — SRE Telemetry Analyzer Capstone Lab</a>, which includes a fixture, full executable Python source, unit tests, commands, expected results, failure injection, and acceptance checklist.</p>
+<h2 id="part-02-review-questions">Part 02 review questions</h2>
+<ol>
+<li>Why are tuple composite keys safer than service name alone?</li>
+<li>How does a deque reduce repeated work in rolling windows?</li>
+<li>When does streaming aggregation still grow without bound?</li>
+<li>Why is <code>hash()</code> not a durable event fingerprint?</li>
+<li>What is the distinction between a batch-local simulated alert and a production SLO alert?</li>
+<li>How would you incorporate late events without changing prior reports silently?</li>
+</ol>
+<hr>
+<p><a href="019-two-pointers-sliding-windows-frequency-maps.html">Previous · 019</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Next · 021</a></p>
+</article></main><aside aria-label="Page navigation"><a href="020-sre-telemetry-analyzer-capstone.html">Chapter overview</a><a href="labs/020-sre-telemetry-analyzer-capstone-lab.html">Open the lab</a><a href="019-two-pointers-sliding-windows-frequency-maps.html">← Chapter 019</a><a href="../03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter 021 →</a><details open><summary>On this page</summary><a href="#summarize-a-poll">Summarize a poll</a><a href="#project-choose-the-next-club-book">Project — Choose the next club book</a><a href="#optional-engineering-extension-telemetry-analyzer">Optional engineering extension — Telemetry analyzer</a><a href="#capstone-mission">Capstone mission</a><a href="#architecture">Architecture</a><a href="#functional-requirements">Functional requirements</a><a href="#data-structures-and-why-they-fit">Data structures and why they fit</a><a href="#algorithm-streaming-event-time-window">Algorithm: streaming event-time window</a><a href="#operational-interpretation">Operational interpretation</a><a href="#production-sre-dbre-scenarios">Production SRE/DBRE scenarios</a><a href="#failure-modes-and-troubleshooting">Failure modes and troubleshooting</a><a href="#operational-acceptance">Operational acceptance</a><a href="#hands-on-implementation">Hands-on implementation</a><a href="#part-02-review-questions">Part 02 review questions</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

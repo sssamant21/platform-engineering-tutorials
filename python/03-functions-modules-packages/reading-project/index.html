@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reading planner · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Reading planner</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>This is the finished project from <a href="../030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Chapter 030</a>. It calculates a daily page target from the number of pages left and the days available. It reads no files and uses only the standard library at runtime.</p>
+<h2 id="run-from-this-folder">Run from this folder</h2>
+<p>Use Python 3.10 or newer. Replace <code>python</code> with <code>py -3</code> on Windows or <code>python3</code> on macOS or Linux if needed.</p>
+<pre tabindex="0"><code class="language-bash">python -m readclub --help
+python -m readclub 31 --days 5
+python -m unittest -v test_readclub
+</code></pre>
+<p>Expect <code>Read 7 pages per day for 5 days.</code> and three passing tests. Without <code>--days</code>, the program uses the READCLUB_DAYS environment variable if present and seven days otherwise. Negative pages and nonpositive durations produce a usage message and exit code 2.</p>
+<h2 id="trace-the-calculation">Trace the calculation</h2>
+<ol>
+<li><a href="readclub/arguments.py" download="">arguments.py</a> reads the command and converts numbers.</li>
+<li><a href="readclub/settings.py" download="">settings.py</a> selects the duration and checks its range.</li>
+<li><a href="readclub/goals.py" download="">goals.py</a> rounds the daily target up using integer arithmetic.</li>
+<li><a href="readclub/__main__.py" download=""><strong>main</strong>.py</a> connects these functions and prints the result.</li>
+<li><a href="test_readclub.py" download="">test_readclub.py</a> checks rounding, an environment override and an invalid duration.</li>
+</ol>
+<p>For the optional installation exercise, follow Chapter 030 from the wheel build step. This copy already contains version 0.2.0 and the console entry point.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#run-from-this-folder">Run from this folder</a><a href="#trace-the-calculation">Trace the calculation</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/reading-project/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

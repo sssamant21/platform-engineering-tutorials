@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 017 — Hashing, Lookup Tables and Deduplication · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 017 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 017 — Hashing, Lookup Tables and Deduplication</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="remove-repeats-in-order">Remove repeats in order</h2>
+<pre tabindex="0"><code class="language-python">print(list(dict.fromkeys(["a", "b", "a"])))
+</code></pre>
+<p>Expected output is <code>['a', 'b']</code>.</p>
+<p>Dictionary keys are unique and preserve insertion order. Try a repeated tuple.</p>
+<h2 id="tell-a-repeated-request-from-a-new-one">Tell a repeated request from a new one</h2>
+<p>The same book can be requested by two readers. Choose the pair of reader and title as the identity for this batch. A set answers whether the pair has appeared. A list preserves the order of the first requests.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+requests = [("Ana", "Atlas"), ("Bo", "Atlas"), ("Ana", "Atlas")]
+seen = set()
+accepted = []
+for request in requests:
+    if request not in seen:
+        seen.add(request)
+        accepted.append(request)
+print(accepted)
+print(len(requests) - len(accepted))
+</code></pre>
+<pre tabindex="0"><code class="language-text">[('Ana', 'Atlas'), ('Bo', 'Atlas')]
+1
+</code></pre>
+<p>The pair is a tuple of hashable strings. Python uses hashes to narrow the search and equality to distinguish keys. A shared hash alone cannot establish that two requests are equal. With bounded key lengths the loop takes O(n) expected time and O(u) extra space for u unique requests. Add another title for Ana and predict the new list.</p>
+<p><a href="https://docs.python.org/3.12/glossary.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="018-iterators-generators-lazy-data-processing.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Explain hashing, equality and collision handling; use sets and dictionaries for efficient lookups; distinguish Python's process-dependent <code>hash()</code> from stable cryptographic digests; choose deduplication keys and retention windows; and build a safe, deterministic SRE event deduplication tool.</p>
+<h2 id="1-what-hashing-does">1. What hashing does</h2>
+<p>A hash function maps a key to an integer used by hash tables. Python dictionaries and sets provide average-case O(1) insertion, membership and lookup, with possible worst-case degradation under adversarial collisions. Equal keys must have equal hashes; unequal keys may share a hash.</p>
+<pre tabindex="0"><code class="language-python">owners = {"api": "platform", "db": "data"}
+assert owners["api"] == "platform"
+assert "cache" not in owners
+seen = {"INC-001", "INC-002"}
+assert "INC-001" in seen
+</code></pre>
+<h2 id="2-hashable-keys-and-equality">2. Hashable keys and equality</h2>
+<p>Immutable strings, integers and tuples of hashable values can be dictionary keys. Lists and dictionaries cannot.</p>
+<pre tabindex="0"><code class="language-python">key = ("prod", "api")
+index = {key: {"replicas": 3}}
+</code></pre>
+<p>With default equality and frozen=True, the generated hash requires hashable values for all fields included in that hash. Do not mutate fields that participate in equality or hashing while objects are used as keys.</p>
+<h2 id="3-collisions-and-complexity">3. Collisions and complexity</h2>
+<p>Python manages collisions internally; do not assume unique hashes. Lookup is generally O(1) average but can degrade toward O(n) in pathological cases. Hash-table indexes consume additional O(n) memory.</p>
+<h2 id="4-why-hash-is-not-a-durable-id">4. Why <code>hash()</code> is not a durable ID</h2>
+<p><code>hash("example")</code> is not stable across all interpreter runs or machines due to randomized hashing and implementation differences. Do not store it as an event fingerprint. Use an explicit canonical identity or, when needed, a digest such as SHA-256 of canonical serialized data.</p>
+<pre tabindex="0"><code class="language-python">import hashlib
+import json
+payload = {"service": "api", "event": "timeout"}
+canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+</code></pre>
+<p>A digest is not a substitute for deciding which fields define event identity. Cryptographic hashes have theoretical collisions, and a digest alone does not establish authenticity.</p>
+<p>The serialization example makes string-key order predictable for this simple payload. It does not define a universal canonical JSON format. Agree on field types, text normalization, numeric representation and encoding when independent systems need matching identifiers.</p>
+<h2 id="5-event-identity-versus-occurrence">5. Event identity versus occurrence</h2>
+<p>Two alerts may have the same service and signature but represent separate occurrences. Deduplication policy must define scope and window. For this lab, identity is the tuple <code>(environment, service, signature)</code> and duplicates are collapsed <strong>within one input batch</strong>. This is not temporal suppression, persistent deduplication or delivery assurance.</p>
+<h2 id="6-first-seen-versus-last-seen-policy">6. First-seen versus last-seen policy</h2>
+<pre tabindex="0"><code class="language-python">events = [("api", "timeout"), ("db", "slow"), ("api", "timeout")]
+seen = set()
+unique = []
+for event in events:
+    if event not in seen:
+        seen.add(event)
+        unique.append(event)
+</code></pre>
+<p>This preserves first occurrence order. For counts, use a dictionary indexed by the same key. Always document whether the first, last or most severe occurrence wins.</p>
+<h2 id="7-common-mistakes">7. Common mistakes</h2>
+<ul>
+<li>Deduplicating on message text alone may merge unrelated incidents.</li>
+<li>Including timestamps in the key may prevent any deduplication.</li>
+<li>Dropping duplicates without counts destroys useful frequency evidence.</li>
+<li>Unbounded <code>seen</code> sets cause memory growth.</li>
+<li>Python's <code>hash()</code> is unsuitable for persisted fingerprints.</li>
+<li>Normalization (case folding, trimming) must follow a documented identifier policy.</li>
+<li>Deduplication must not silently acknowledge or delete production alerts.</li>
+</ul>
+<h2 id="8-production-sre-considerations">8. Production SRE considerations</h2>
+<p>For event streams, define a time window, key schema/version, eviction policy, durable storage, concurrency semantics, replay handling, auditability and metrics for suppressed occurrences. For Kafka or other brokers, deduplication is distinct from exactly-once processing guarantees and must account for retries and replays.</p>
+<h2 id="9-complexity">9. Complexity</h2>
+<p>Counting n events by u unique identities takes O(n) expected time and O(u) space for bounded-size keys. Sorting the keys adds O(u log u). The lab also validates all IDs and retains each occurrence. Sorting IDs within groups adds up to O(n log n) time in the worst case. The lab uses O(n) space even when every event falls into one group.</p>
+<h2 id="10-lab">10. Lab</h2>
+<p><a href="labs/017-sre-event-deduplication-lab.html">Chapter 017 — SRE Event Deduplication Lab</a> provides a full JSON CLI, strict validation, composite-key deduplication, counts, deterministic reports, 16 unit tests and failure injection.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TypeError: unhashable type</code></td>
+<td>Mutable key</td>
+<td>Use tuple of validated strings</td>
+</tr>
+<tr>
+<td>Duplicate not detected</td>
+<td>Inconsistent key normalization</td>
+<td>Establish policy</td>
+</tr>
+<tr>
+<td>Unrelated events merged</td>
+<td>Key too broad</td>
+<td>Include environment/service/signature</td>
+</tr>
+<tr>
+<td>Huge memory use</td>
+<td>Unbounded identity index</td>
+<td>Add bounded windows/eviction</td>
+</tr>
+<tr>
+<td>Unstable output</td>
+<td>Unsorted set/dict-derived keys</td>
+<td>Sort report</td>
+</tr>
+<tr>
+<td>Different fingerprint across runs</td>
+<td>Using <code>hash()</code></td>
+<td>Use canonical SHA-256 if persistent digest needed</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="exercises">Exercises</h2>
+<ol>
+<li>Compare first-seen and last-seen policies.</li>
+<li>Add a count threshold for noisy event groups.</li>
+<li>Design a time-windowed policy without dropping critical alerts.</li>
+<li>Explain hash collision versus duplicate event identity.</li>
+<li>Describe safe Kafka replay and idempotency behavior.</li>
+</ol>
+<hr>
+<p><a href="016-recursion-iteration-recursive-data-structures.html">Previous · 016</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="018-iterators-generators-lazy-data-processing.html">Next · 018</a></p>
+</article></main><aside aria-label="Page navigation"><a href="017-hashing-lookup-tables-deduplication.html">Chapter overview</a><a href="labs/017-sre-event-deduplication-lab.html">Open the lab</a><a href="016-recursion-iteration-recursive-data-structures.html">← Chapter 016</a><a href="018-iterators-generators-lazy-data-processing.html">Chapter 018 →</a><details open><summary>On this page</summary><a href="#remove-repeats-in-order">Remove repeats in order</a><a href="#tell-a-repeated-request-from-a-new-one">Tell a repeated request from a new one</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-what-hashing-does">1. What hashing does</a><a href="#2-hashable-keys-and-equality">2. Hashable keys and equality</a><a href="#3-collisions-and-complexity">3. Collisions and complexity</a><a href="#4-why-hash-is-not-a-durable-id">4. Why hash() is not a durable ID</a><a href="#5-event-identity-versus-occurrence">5. Event identity versus occurrence</a><a href="#6-first-seen-versus-last-seen-policy">6. First-seen versus last-seen policy</a><a href="#7-common-mistakes">7. Common mistakes</a><a href="#8-production-sre-considerations">8. Production SRE considerations</a><a href="#9-complexity">9. Complexity</a><a href="#10-lab">10. Lab</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#exercises">Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/017-hashing-lookup-tables-deduplication.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

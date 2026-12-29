@@ -1,0 +1,375 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 100 — Cloud-Native Platform Engineering Production Capstone Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 100 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 100 — Cloud-Native Platform Engineering Production Capstone Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../100-python-cloud-native-platform-engineering-production-capstone.html">Return to Chapter 100</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="100/index.html">Project README</a> · <a href="100/capstone.py" download="">Python engine</a> · <a href="100/test_capstone.py" download="">55 automated tests</a></p>
+<h2 id="scenario">Scenario</h2>
+<p>You are the on-call SRE/DBRE responsible for a patient-facing application spanning AWS RDS, Azure AKS, GCP Cloud SQL and Kubernetes. A new deployment coincides with increased errors, low storage headroom, inconsistent GitOps revisions and an overdue credential rotation. Produce a safe incident report and a reviewable advisory change plan.</p>
+<h2 id="reference-architecture">Reference architecture</h2>
+<pre tabindex="0"><code class="language-text">AWS / Azure / GCP / Kubernetes synthetic inventory
+       -&gt; scoped identity and bounded pagination
+       -&gt; normalized resources + complete/partial snapshots
+       -&gt; GitOps / IAM / audit / rotation / capacity policy
+       -&gt; synthetic CloudWatch / Azure Monitor / GCP metrics
+       -&gt; SLO/error budget + incident correlation hypotheses
+       -&gt; FinOps estimate + SHA-256 scoped advisory plan
+       -&gt; independent approval + expiry + rollback evidence
+       -&gt; deterministic JSON, zero secret reads or writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/100
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --partial
+</code></pre>
+<p>Record test output, Python version, source revision, JSON output and zero-write evidence in the change ticket.</p>
+<h2 id="lab-2-inventory-cloud-identity-and-gitops">Lab 2 — Inventory, cloud identity and GitOps</h2>
+<p>Validate AWS account, Azure subscription, GCP project and Kubernetes namespace; compare provider-native identifiers and duplicate detection. Exercise page and item budgets, malformed responses and repeated continuation tokens. Compare desired and observed GitOps revisions; investigate Argo CD/Flux sync and Kubernetes rollout health as a <strong>guided extension</strong>, not a live operation.</p>
+<h2 id="lab-3-telemetry-slos-and-incident-correlation">Lab 3 — Telemetry, SLOs and incident correlation</h2>
+<p>Use synthetic AWS/Azure/GCP request counters. Calculate availability and budget consumption at a 99.9% target; verify stale/future and invalid counters fail closed. Deduplicate repeated signals, correlate by service/time and explicitly retain <code>causality=not-established</code>. Design a production OpenTelemetry trace and multi-window burn-rate alert.</p>
+<p>Replay a duplicate aggregate. The request count should stay at 30,000. Change its failure count without changing its identity and expect a conflict. Keep each service and environment in its own SLO calculation.</p>
+<h2 id="lab-4-iam-secrets-and-compliance">Lab 4 — IAM, secrets and compliance</h2>
+<p>Detect static workload identity, disabled audit, overdue rotation and missing production owner. Discuss AWS IAM roles/Secrets Manager, Azure Entra/Key Vault, GCP IAM/Secret Manager and Kubernetes RBAC/Secrets. Plan a PostgreSQL password rotation with version overlap, consumer verification and rollback; <strong>do not retrieve or rotate credentials</strong>.</p>
+<h2 id="lab-5-capacity-and-finops">Lab 5 — Capacity and FinOps</h2>
+<p>Investigate simulated RDS storage headroom at 12%. Build a DBRE checklist for PostgreSQL WAL, connection pools, replication, backups, disk IOPS and latency. Compare with Elasticsearch shard/merge pressure. Reconcile synthetic costs against actual AWS CUR, Azure Cost Management and GCP Billing Export in a future production integration.</p>
+<p>The approval check uses current Unix time when no test clock is provided. An approval expiring at the evaluation time is already invalid. The exercise compares normalized names. Only an authenticated identity system can establish who actually approved a change.</p>
+<h2 id="lab-6-approval-dry-run-and-idempotency">Lab 6 — Approval, dry-run and idempotency</h2>
+<p>Bind a safe advisory action to provider, scope, resource ID, incident ticket and expected revision. Verify deterministic SHA-256 digest, separate owner/approver, approval expiry and rollback evidence. Reject <code>delete-db</code> and other destructive actions. Simulated approval <strong>never</strong> authorizes a write.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Four-provider resource inventory</td>
+<td>Normalize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid cloud provider</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid resource scope</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Negative/NaN cost</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Invalid storage headroom</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Negative secret age</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Azure ARM ID case variation</td>
+<td>Compare correctly</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Multi-page inventory</td>
+<td>Collect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Page/item budget exceeded</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Pagination loop</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Duplicate or invalid record</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Resource removal in complete snapshot</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Removal in partial snapshot</td>
+<td>Unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Resource ownership drift</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Storage pressure</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>GitOps revision drift</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Credential rotation overdue</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Static identity or disabled audit</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Missing production owner</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Stale/future/invalid telemetry</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Breached SLO</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Missing SLO data</td>
+<td>Unknown/error</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Invalid SLO target</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Repeated alerts</td>
+<td>Deduplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Uncertain causality</td>
+<td>Not established</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Different services</td>
+<td>Separate incidents</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Synthetic FinOps</td>
+<td>Aggregate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Destructive action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Missing/expired/self approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Wrong plan digest or no rollback</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Approved advisory</td>
+<td>Zero writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Wrong AWS STS account</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Azure Entra/AKS RBAC denial</td>
+<td>Investigate identity</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>GCP ADC wrong project</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kubernetes rollout failure</td>
+<td>Inspect probes, PDB, events</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Argo CD/Flux sync failure</td>
+<td>Inspect desired revision</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>OpenTelemetry trace gaps</td>
+<td>Inspect sampling/exporter</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>RDS/PostgreSQL connection exhaustion</td>
+<td>Check pools, locks, HA</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Cloud SQL disk saturation</td>
+<td>Check IOPS, storage, backup</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Elasticsearch oversized shards</td>
+<td>Check merges, IOPS, search</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Secret rotation outage</td>
+<td>Halt revocation, restore consumers</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Cloud API throttling</td>
+<td>Bounded backoff</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Multi-cloud cost anomaly</td>
+<td>Reconcile billing</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Regional outage</td>
+<td>Follow tested DR/RPO/RTO</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>Identity failure:</strong> validate principal, AWS account/Azure subscription/GCP project/Kubernetes context, permissions and quotas. Stop on mismatch.</p>
+<p><strong>Inventory incomplete:</strong> preserve last complete snapshot, mark unknown, investigate pagination and IAM. Never infer deletions.</p>
+<p><strong>GitOps drift:</strong> check desired Git revision, rollout, Argo CD/Flux health, probes, PDB and owner-approved emergency changes.</p>
+<p><strong>SLO incident:</strong> validate eligible traffic, metric freshness, time windows, trace context and customer impact. Escalate per error budget.</p>
+<p><strong>DBRE saturation:</strong> inspect storage IOPS, throughput, WAL, connections, replication, backups and shard pressure before scaling/failover.</p>
+<p><strong>Secrets incident:</strong> preserve audit, contain, identify consumers, stage rotation, validate and roll back as necessary.</p>
+<p><strong>FinOps spike:</strong> reconcile billing export, tags, discounts, egress, backups and observability.</p>
+<p><strong>Approval hold:</strong> require authenticated independent approval, expiry, exact plan fingerprint, rollback and audit. No write.</p>
+<h2 id="final-100-point-enterprise-assessment">Final 100-point enterprise assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-cloud inventory and Kubernetes/GitOps</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Observability, SLOs and incident correlation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>IAM, secrets and compliance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>DBRE capacity and FinOps</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Safety, approval, dry-run and idempotency</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, simulations and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, all offline tests passing, no-write evidence, incident runbook review and explicit statement of missing live integration acceptance.</p>
+<p><strong>Part 10 acceptance:</strong> Theory, hands-on lab and executable project are published for Chapters 091–100. Live SDKs, CI and production readiness require separate engineering and security sign-off.</p>
+<p><strong>Local checks</strong> · 55 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../100-python-cloud-native-platform-engineering-production-capstone.html">← Chapter 100</a><a href="../../11-production-security-performance/labs/101-production-security-secure-coding-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../100-python-cloud-native-platform-engineering-production-capstone.html">Return to chapter</a><a href="100-cloud-native-platform-engineering-production-capstone-lab.html">Lab instructions</a><a href="../099-python-cloud-platform-security-secrets-compliance-automation.html">← Chapter 099</a><a href="../../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Chapter 101 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#reference-architecture">Reference architecture</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-inventory-cloud-identity-and-gitops">Lab 2 — Inventory, cloud identity and GitOps</a><a href="#lab-3-telemetry-slos-and-incident-correlation">Lab 3 — Telemetry, SLOs and incident correlation</a><a href="#lab-4-iam-secrets-and-compliance">Lab 4 — IAM, secrets and compliance</a><a href="#lab-5-capacity-and-finops">Lab 5 — Capacity and FinOps</a><a href="#lab-6-approval-dry-run-and-idempotency">Lab 6 — Approval, dry-run and idempotency</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#production-runbooks">Production runbooks</a><a href="#final-100-point-enterprise-assessment">Final 100-point enterprise assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/100-cloud-native-platform-engineering-production-capstone-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

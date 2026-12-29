@@ -1,0 +1,217 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 018 — Iterators, Generators and Lazy Data Processing · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 018 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 018 — Iterators, Generators and Lazy Data Processing</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="consume-a-stream">Consume a stream</h2>
+<p>A generator expression produces values on demand. Here <code>range(3)</code> provides 0, 1 and 2. The call to <code>next</code> takes one square, then <code>list</code> collects what remains.</p>
+<pre tabindex="0"><code class="language-python">squares = (n * n for n in range(3))
+print(next(squares), list(squares))
+</code></pre>
+<p>Expected output is <code>0 [1, 4]</code>.</p>
+<p>The first item has already been consumed. Call list again.</p>
+<h2 id="read-one-session-at-a-time">Read one session at a time</h2>
+<p>A generator pauses at yield and resumes when asked for another item. Watch when each line appears.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+def positive_sessions(days):
+    for pages in days:
+        if pages &gt; 0:
+            print("Found", pages)
+            yield pages
+
+stream = positive_sessions([0, 12, 8])
+print("Ready")
+print(next(stream))
+print(sum(stream))
+print(next(stream, "Done"))
+</code></pre>
+<pre tabindex="0"><code class="language-text">Ready
+Found 12
+12
+Found 8
+8
+Done
+</code></pre>
+<p>Creating the generator does not run the loop. The first next consumes 12, so sum sees only 8. The final next returns its fallback because the generator is exhausted. Create a fresh generator to process everything again. Try [0, 0] and supply a default to the first next.</p>
+<p>The generator keeps only its progress and current item beyond the input. The original list still occupies memory. Collecting the results with list also allocates space for every match.</p>
+<p><a href="https://docs.python.org/3.12/howto/functional.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="019-two-pointers-sliding-windows-frequency-maps.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | Estimated 100–140 minutes</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ul>
+<li>Explain iterables, iterators, <code>iter()</code>, <code>next()</code>, and <code>StopIteration</code>.</li>
+<li>Write generator functions using <code>yield</code>, generator expressions and <code>yield from</code>.</li>
+<li>Understand lazy evaluation, one-shot consumption, resource lifetimes and backpressure.</li>
+<li>Process large synthetic SRE JSON Lines (JSONL) logs without loading the whole file into memory.</li>
+<li>Design deterministic, read-only streaming aggregations with validation, line-numbered errors, tests and bounded state.</li>
+</ul>
+<h2 id="1-iterable-versus-iterator">1. Iterable versus iterator</h2>
+<p>An <strong>iterable</strong> can produce an iterator. An <strong>iterator</strong> maintains traversal state, exposes <code>__next__()</code> and raises <code>StopIteration</code> when exhausted.</p>
+<pre tabindex="0"><code class="language-python">services = ["api", "worker", "db"]  # iterable
+cursor = iter(services)             # iterator
+assert next(cursor) == "api"
+assert list(cursor) == ["worker", "db"]
+assert list(cursor) == []           # exhausted iterator
+assert list(services) == ["api", "worker", "db"]
+</code></pre>
+<p>Calling <code>iter()</code> on a list creates a new iterator. Calling <code>iter()</code> on a generator returns that same one-shot generator. Reuse requires creating a new generator.</p>
+<h2 id="2-generators-and-yield">2. Generators and yield</h2>
+<p>A generator function returns a generator object immediately. Its body runs only when the caller advances the iterator.</p>
+<pre tabindex="0"><code class="language-python">def health_events():
+    print("started")
+    yield {"service": "api", "severity": "warning"}
+    yield {"service": "db", "severity": "critical"}
+
+stream = health_events()   # nothing printed yet
+first = next(stream)       # prints started
+rest = list(stream)
+</code></pre>
+<p>The suspended function retains local variables between yields. When exhausted, it raises <code>StopIteration</code>. Do not manually raise <code>StopIteration</code> inside a generator; use <code>return</code> to end it.</p>
+<h2 id="3-generator-expressions-and-short-circuiting">3. Generator expressions and short-circuiting</h2>
+<pre tabindex="0"><code class="language-python">cpu_values = [20, 40, 91, 25]
+critical = any(cpu &gt;= 90 for cpu in cpu_values)
+average = sum(cpu_values) / len(cpu_values)
+</code></pre>
+<p><code>any()</code> stops at the first truthy result, and <code>all()</code> stops at the first falsy result. A generator expression avoids allocating an intermediate list, but the source list in this example still occupies memory.</p>
+<h2 id="4-yield-from">4. yield from</h2>
+<pre tabindex="0"><code class="language-python">def all_events(groups):
+    for group in groups:
+        yield from group
+</code></pre>
+<p><code>yield from</code> delegates iteration to a sub-iterable. It is convenient for composing streams, but does not magically limit memory if the source is already materialized.</p>
+<h2 id="5-file-iteration-and-resource-lifetime">5. File iteration and resource lifetime</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+
+def nonempty_lines(path: Path):
+    with path.open("r", encoding="utf-8") as source:
+        for number, line in enumerate(source, 1):
+            if line.strip():
+                yield number, line
+</code></pre>
+<p>The file remains open while the generator is suspended inside the <code>with</code> block. <strong>Consume or explicitly close generators that own resources.</strong> If a consumer stops early, use <code>contextlib.closing</code> or a context manager with a scoped file handle. Do not rely on garbage collection for timely cleanup.</p>
+<h2 id="6-jsonl-versus-json-arrays">6. JSONL versus JSON arrays</h2>
+<p>JSON Lines uses one valid JSON value per line. The lab tolerates blank lines as a convenience. Strict JSON Lines treats a blank line as invalid. The records in this exercise must be objects. Read one line at a time so you can report the line number of an invalid record.</p>
+<pre tabindex="0"><code class="language-jsonl">{"service":"api","severity":"warning","latency_ms":220}
+{"service":"db","severity":"critical","latency_ms":950}
+</code></pre>
+<p>A JSON array parsed using <code>json.load()</code> materializes the entire document. JSONL supports a per-record memory bound when the reader limits each line before decoding, but a full in-memory index or list of all records can still grow with the input.</p>
+<h2 id="7-streaming-transformations">7. Streaming transformations</h2>
+<pre tabindex="0"><code class="language-python">def slow_events(events, threshold_ms):
+    for event in events:
+        if event["latency_ms"] &gt;= threshold_ms:
+            yield event
+</code></pre>
+<p>Use a pipeline of validation, filtering and aggregation. Validate <strong>before</strong> trusting fields. For an aggregation by service, memory is O(k), where k is the number of distinct service keys, rather than O(n) for n events. A high-cardinality service field can still make k large, so production systems need explicit cardinality limits or external storage.</p>
+<h2 id="8-errors-and-partial-processing">8. Errors and partial processing</h2>
+<p>A streaming parser may encounter a malformed record after earlier valid records. For batch audit reports, fail the entire operation and do <strong>not</strong> emit a partial success report. The lab writes a JSON report only after complete successful iteration. Diagnostics go to stderr through <code>argparse</code>; stdout is reserved for successful JSON.</p>
+<p>Production ingestion pipelines require a deliberate dead-letter, retry and checkpoint policy. Silently skipping malformed logs can hide incidents.</p>
+<h2 id="9-complexity">9. Complexity</h2>
+<p>Assume bounded record size, short keys and constant-cost validation. A generator can still retain its source and local state. The lab also holds a line buffer, a service map and sorted output. If each record introduces a service, the map can grow linearly until the configured limit rejects the next new service.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Time</th>
+<th>Additional memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Iterate n records</td>
+<td>O(n)</td>
+<td>O(1) beyond current record</td>
+</tr>
+<tr>
+<td>Filter generator</td>
+<td>O(n)</td>
+<td>O(1) beyond current record</td>
+</tr>
+<tr>
+<td>Count by k services</td>
+<td>O(n) expected</td>
+<td>O(k)</td>
+</tr>
+<tr>
+<td>Sort k service summaries</td>
+<td>O(k log k)</td>
+<td>O(k)</td>
+</tr>
+<tr>
+<td>Materialize <code>list(generator)</code></td>
+<td>O(n)</td>
+<td>O(n)</td>
+</tr>
+</tbody>
+</table>
+</div><p>File iteration uses buffering and one record at a time; exceptionally long lines still consume memory. The lab CLI limits the bytes read per line before decoding and caps distinct service keys. Close a partially consumed file generator explicitly so it releases its file handle.</p>
+<h2 id="10-operational-use-cases">10. Operational use cases</h2>
+<ul>
+<li>Stream and summarize synthetic Elasticsearch slowlog-style records.</li>
+<li>Count Kubernetes event severities from exported JSONL.</li>
+<li>Analyze simulated PostgreSQL query latency events.</li>
+<li>Aggregate API gateway response-time records.</li>
+<li>Detect high-latency samples without retaining every event.</li>
+</ul>
+<p>Do not put credentials, PHI, access tokens or sensitive log payloads in training fixtures.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p>Follow <a href="labs/018-sre-streaming-log-analyzer-lab.html">Chapter 018 — SRE Streaming Log Analyzer Lab</a> to build a JSONL streaming CLI, validate event schemas, summarize severities and latency by service, enforce cardinality and line-size limits, and run unit tests.</p>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Generator yields no values on second pass</td>
+<td>One-shot iterator exhausted</td>
+<td>Create a new generator</td>
+</tr>
+<tr>
+<td>File remains open</td>
+<td>Partially consumed generator</td>
+<td>Use scoped context manager or close</td>
+</tr>
+<tr>
+<td><code>StopIteration</code></td>
+<td>End of stream</td>
+<td>Use <code>for</code> loop or <code>next(iterator, default)</code></td>
+</tr>
+<tr>
+<td>Memory grows with logs</td>
+<td>Materialized records or high-cardinality keys</td>
+<td>Stream, cap keys, aggregate externally</td>
+</tr>
+<tr>
+<td><code>JSONDecodeError</code></td>
+<td>Malformed JSONL line</td>
+<td>Report line number; reject batch</td>
+</tr>
+<tr>
+<td>Incorrect report</td>
+<td>Partial output before parse completed</td>
+<td>Emit report only after full validation</td>
+</tr>
+<tr>
+<td>Slow pipeline</td>
+<td>Expensive per-record operations</td>
+<td>Profile with representative fixtures</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="13-acceptance-criteria">13. Acceptance criteria</h2>
+<ul>
+<li>Correct iterator and generator semantics.</li>
+<li>Incremental file parsing, not <code>readlines()</code> or <code>json.load()</code> for the JSONL stream.</li>
+<li>Strict schema validation with useful errors.</li>
+<li>Deterministic service-level report.</li>
+<li>Line-size and cardinality limits.</li>
+<li>Automated tests and failure-injection exercises.</li>
+<li>No external service calls or mutations.</li>
+</ul>
+<hr>
+<p><a href="017-hashing-lookup-tables-deduplication.html">Previous · 017</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="019-two-pointers-sliding-windows-frequency-maps.html">Next · 019</a></p>
+</article></main><aside aria-label="Page navigation"><a href="018-iterators-generators-lazy-data-processing.html">Chapter overview</a><a href="labs/018-sre-streaming-log-analyzer-lab.html">Open the lab</a><a href="017-hashing-lookup-tables-deduplication.html">← Chapter 017</a><a href="019-two-pointers-sliding-windows-frequency-maps.html">Chapter 019 →</a><details open><summary>On this page</summary><a href="#consume-a-stream">Consume a stream</a><a href="#read-one-session-at-a-time">Read one session at a time</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-iterable-versus-iterator">1. Iterable versus iterator</a><a href="#2-generators-and-yield">2. Generators and yield</a><a href="#3-generator-expressions-and-short-circuiting">3. Generator expressions and short-circuiting</a><a href="#4-yield-from">4. yield from</a><a href="#5-file-iteration-and-resource-lifetime">5. File iteration and resource lifetime</a><a href="#6-jsonl-versus-json-arrays">6. JSONL versus JSON arrays</a><a href="#7-streaming-transformations">7. Streaming transformations</a><a href="#8-errors-and-partial-processing">8. Errors and partial processing</a><a href="#9-complexity">9. Complexity</a><a href="#10-operational-use-cases">10. Operational use cases</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-acceptance-criteria">13. Acceptance criteria</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/018-iterators-generators-lazy-data-processing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

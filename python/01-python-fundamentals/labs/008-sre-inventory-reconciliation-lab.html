@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 008 — Hands-on Lab: SRE Inventory Reconciliation · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 008 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 008 — Hands-on Lab: SRE Inventory Reconciliation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../008-lists-tuples-sets-dictionaries.html">Return to Chapter 008</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Compare an expected node inventory with an observed node inventory. Identify missing and unexpected nodes without changing any infrastructure.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+; standard library only.</p>
+<h2 id="step-1-create-expected-json">Step 1 — Create <code>expected.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"name": "node-a", "environment": "prod"},
+  {"name": "node-b", "environment": "prod"},
+  {"name": "node-c", "environment": "staging"}
+]
+</code></pre>
+<h2 id="step-2-create-observed-json">Step 2 — Create <code>observed.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"name": "node-a", "environment": "prod"},
+  {"name": "node-c", "environment": "staging"},
+  {"name": "node-x", "environment": "dev"}
+]
+</code></pre>
+<h2 id="step-3-create-inventory-reconcile-py">Step 3 — Create <code>inventory_reconcile.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only JSON inventory reconciliation."""
+import argparse
+import json
+from pathlib import Path
+
+ALLOWED_ENVIRONMENTS = {"prod", "staging", "dev"}
+
+
+def index_inventory(records: object) -&gt; dict[str, str]:
+    if not isinstance(records, list):
+        raise ValueError("inventory must be a JSON array")
+    result = {}
+    for number, record in enumerate(records, start=1):
+        if not isinstance(record, dict):
+            raise ValueError(f"entry {number} must be an object")
+        name = record.get("name")
+        environment = record.get("environment")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"entry {number}: invalid name")
+        if not isinstance(environment, str) or environment not in ALLOWED_ENVIRONMENTS:
+            raise ValueError(f"entry {number}: invalid environment")
+        name = name.strip()
+        if name in result:
+            raise ValueError(f"duplicate node: {name}")
+        result[name] = environment
+    return result
+
+
+def reconcile(expected: object, observed: object) -&gt; dict:
+    desired = index_inventory(expected)
+    actual = index_inventory(observed)
+    desired_names = set(desired)
+    actual_names = set(actual)
+    missing = sorted(desired_names - actual_names)
+    unexpected = sorted(actual_names - desired_names)
+    mismatched = [
+        {"name": name, "expected": desired[name], "observed": actual[name]}
+        for name in sorted(desired_names &amp; actual_names)
+        if desired[name] != actual[name]
+    ]
+    return {
+        "expected_count": len(desired),
+        "observed_count": len(actual),
+        "missing": missing,
+        "unexpected": unexpected,
+        "environment_mismatches": mismatched,
+        "in_sync": not (missing or unexpected or mismatched),
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only inventory reconciliation")
+    parser.add_argument("--expected", type=Path, required=True)
+    parser.add_argument("--observed", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        with args.expected.open(encoding="utf-8") as source:
+            expected = json.load(source)
+        with args.observed.open(encoding="utf-8") as source:
+            observed = json.load(source)
+        result = reconcile(expected, observed)
+    except (OSError, ValueError, RecursionError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["in_sync"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-4-create-test-inventory-reconcile-py">Step 4 — Create <code>test_inventory_reconcile.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from inventory_reconcile import index_inventory, reconcile
+
+def item(name, environment="prod"):
+    return {"name": name, "environment": environment}
+
+class InventoryTests(unittest.TestCase):
+    def test_in_sync(self):
+        self.assertTrue(reconcile([item("a")], [item("a")])["in_sync"])
+    def test_missing(self):
+        self.assertEqual(reconcile([item("a")], [])["missing"], ["a"])
+    def test_unexpected(self):
+        self.assertEqual(reconcile([], [item("x")])["unexpected"], ["x"])
+    def test_environment_mismatch(self):
+        report = reconcile([item("a", "prod")], [item("a", "dev")])
+        self.assertEqual(len(report["environment_mismatches"]), 1)
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            index_inventory([item("a"), item("a")])
+    def test_invalid_name(self):
+        with self.assertRaises(ValueError):
+            index_inventory([item("")])
+    def test_invalid_environment(self):
+        with self.assertRaises(ValueError):
+            index_inventory([item("a", "unknown")])
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError):
+            index_inventory({"name": "a"})
+    def test_invalid_entry(self):
+        with self.assertRaises(ValueError):
+            index_inventory([42])
+    def test_deterministic_order(self):
+        result = reconcile([item("z"), item("a")], [])
+        self.assertEqual(result["missing"], ["a", "z"])
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-5-run">Step 5 — Run</h2>
+<pre tabindex="0"><code class="language-bash">python inventory_reconcile.py --expected expected.json --observed observed.json
+python -m unittest -v test_inventory_reconcile.py
+python -m py_compile inventory_reconcile.py
+</code></pre>
+<p>Expected: <code>missing=["node-b"]</code>, <code>unexpected=["node-x"]</code>, <code>in_sync=false</code>. The CLI exits 1 intentionally when drift exists. Ten unit tests should pass.</p>
+<h2 id="step-6-failure-injection">Step 6 — Failure injection</h2>
+<ol>
+<li>Duplicate <code>node-a</code> in expected inventory: validation error.</li>
+<li>Change observed <code>node-a</code> to <code>dev</code>: environment mismatch.</li>
+<li>Use invalid JSON: parse error.</li>
+<li>Change environment to <code>unknown</code>: validation error.</li>
+<li>Restore fixtures after each test.</li>
+</ol>
+<h2 id="operational-guardrails">Operational guardrails</h2>
+<ul>
+<li>This is a <strong>report-only</strong> lab. Never auto-delete an unexpected node.</li>
+<li>Validate source freshness and ownership before remediation.</li>
+<li>Review cloud autoscaling and ephemeral resources before treating drift as an incident.</li>
+<li>Keep inventory snapshots free of credentials and sensitive metadata.</li>
+</ul>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Missing and unexpected nodes detected</li>
+<li>[ ] Environment mismatch detected</li>
+<li>[ ] Duplicate names rejected</li>
+<li>[ ] Stable sorted output</li>
+<li>[ ] Ten tests pass</li>
+<li>[ ] No infrastructure changes made</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Remove only files created for this lab.</p>
+</article><div class="pager"><a href="../008-lists-tuples-sets-dictionaries.html">← Chapter 008</a><a href="009-sre-cli-report-generator-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../008-lists-tuples-sets-dictionaries.html">Return to chapter</a><a href="008-sre-inventory-reconciliation-lab.html">Lab instructions</a><a href="../007-strings-text-processing.html">← Chapter 007</a><a href="../009-user-input-output-formatting.html">Chapter 009 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-expected-json">Step 1 — Create expected.json</a><a href="#step-2-create-observed-json">Step 2 — Create observed.json</a><a href="#step-3-create-inventory-reconcile-py">Step 3 — Create inventory_reconcile.py</a><a href="#step-4-create-test-inventory-reconcile-py">Step 4 — Create test_inventory_reconcile.py</a><a href="#step-5-run">Step 5 — Run</a><a href="#step-6-failure-injection">Step 6 — Failure injection</a><a href="#operational-guardrails">Operational guardrails</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/008-sre-inventory-reconciliation-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,184 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 013 — Hands-on Lab: Typed SRE Infrastructure Inventory · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 013 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 013 — Hands-on Lab: Typed SRE Infrastructure Inventory</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../013-tuples-namedtuples-dataclasses-structured-records.html">Chapter 013</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Convert local JSON inventory records into validated frozen dataclasses, detect duplicate composite identifiers, and generate deterministic aggregate reports. This is a read-only educational lab.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+; standard library only.</p>
+<h2 id="step-1-create-inventory-json">Step 1 — Create <code>inventory.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"environment":"prod","name":"api","replicas":3,"owner":"platform"},
+  {"environment":"staging","name":"api","replicas":1,"owner":"platform"},
+  {"environment":"prod","name":"worker","replicas":2,"owner":"data"}
+]
+</code></pre>
+<h2 id="step-2-create-typed-inventory-py">Step 2 — Create <code>typed_inventory.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only validated infrastructure inventory."""
+import argparse
+from dataclasses import dataclass
+import json
+from pathlib import Path
+
+ENVIRONMENTS = frozenset({"dev", "staging", "prod"})
+
+
+@dataclass(frozen=True, slots=True)
+class Service:
+    environment: str
+    name: str
+    replicas: int
+    owner: str
+
+    def __post_init__(self):
+        if not isinstance(self.environment, str) or self.environment not in ENVIRONMENTS:
+            raise ValueError("invalid environment")
+        for field in ("name", "owner"):
+            value = getattr(self, field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"invalid {field}")
+        if isinstance(self.replicas, bool) or not isinstance(self.replicas, int) or not 0 &lt;= self.replicas &lt;= 10000:
+            raise ValueError("replicas must be an integer in [0,10000]")
+
+    @property
+    def identity(self) -&gt; tuple[str, str]:
+        return (self.environment, self.name)
+
+
+def load_inventory(records: object) -&gt; list[Service]:
+    if not isinstance(records, list):
+        raise ValueError("inventory must be a JSON array")
+    result = []
+    seen = set()
+    required = {"environment", "name", "replicas", "owner"}
+    for number, record in enumerate(records, 1):
+        if not isinstance(record, dict) or set(record) != required:
+            raise ValueError(f"entry {number}: incorrect fields")
+        service = Service(**record)
+        if service.identity in seen:
+            raise ValueError(f"duplicate service: {service.identity}")
+        seen.add(service.identity)
+        result.append(service)
+    return sorted(result, key=lambda item: item.identity)
+
+
+def summarize(records: object) -&gt; dict:
+    services = load_inventory(records)
+    environments = sorted({item.environment for item in services})
+    return {
+        "service_count": len(services),
+        "total_replicas": sum(item.replicas for item in services),
+        "by_environment": {
+            env: {
+                "services": sum(1 for item in services if item.environment == env),
+                "replicas": sum(item.replicas for item in services if item.environment == env),
+            }
+            for env in environments
+        },
+        "services": [
+            {"environment": item.environment, "name": item.name,
+             "replicas": item.replicas, "owner": item.owner}
+            for item in services
+        ],
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only typed inventory summary")
+    parser.add_argument("--input", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        report = summarize(records)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-typed-inventory-py">Step 3 — Create <code>test_typed_inventory.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from dataclasses import FrozenInstanceError
+from typed_inventory import Service, load_inventory, summarize
+
+def record(name="api", env="prod", replicas=3, owner="platform"):
+    return {"name": name, "environment": env, "replicas": replicas, "owner": owner}
+
+class TypedInventoryTests(unittest.TestCase):
+    def test_construct(self):
+        self.assertEqual(Service(**record()).name, "api")
+    def test_identity(self):
+        self.assertEqual(Service(**record()).identity, ("prod", "api"))
+    def test_frozen(self):
+        service = Service(**record())
+        with self.assertRaises(FrozenInstanceError):
+            service.name = "changed"
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            load_inventory([record(), record()])
+    def test_same_name_different_env(self):
+        self.assertEqual(len(load_inventory([record(), record(env="staging")])), 2)
+    def test_invalid_environment(self):
+        with self.assertRaises(ValueError):
+            Service(**record(env="unknown"))
+    def test_empty_name(self):
+        with self.assertRaises(ValueError):
+            Service(**record(name=""))
+    def test_empty_owner(self):
+        with self.assertRaises(ValueError):
+            Service(**record(owner=""))
+    def test_bool_replicas(self):
+        with self.assertRaises(ValueError):
+            Service(**record(replicas=True))
+    def test_negative_replicas(self):
+        with self.assertRaises(ValueError):
+            Service(**record(replicas=-1))
+    def test_wrong_fields(self):
+        with self.assertRaises(ValueError):
+            load_inventory([{"name": "api"}])
+    def test_sorted(self):
+        items = load_inventory([record("z"), record("a")])
+        self.assertEqual([item.name for item in items], ["a", "z"])
+    def test_total_replicas(self):
+        self.assertEqual(summarize([record(), record("worker", replicas=2)])["total_replicas"], 5)
+    def test_empty_inventory(self):
+        self.assertEqual(summarize([])["service_count"], 0)
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-run">Step 4 — Run</h2>
+<pre tabindex="0"><code class="language-bash">python typed_inventory.py --input inventory.json
+python -m unittest -v test_typed_inventory.py
+python -m py_compile typed_inventory.py
+</code></pre>
+<p>Expected: three services, six total replicas, two prod services with five replicas, one staging service with one replica, and fourteen passing tests.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Duplicate <code>prod/api</code>: validation error.</li>
+<li>Change replicas to <code>true</code>: validation error.</li>
+<li>Remove owner: validation error.</li>
+<li>Add an unexpected field: validation error.</li>
+<li>Use invalid JSON: parser error.</li>
+</ol>
+<h2 id="safety-and-interpretation">Safety and interpretation</h2>
+<p>The report summarizes static fixture values. It does not measure actual running replicas or reconcile with Kubernetes. Production inventory requires authoritative source validation, freshness checks and owner approval before any changes.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Frozen dataclass validation</li>
+<li>[ ] Composite identities</li>
+<li>[ ] Deterministic sorting</li>
+<li>[ ] Per-environment aggregates</li>
+<li>[ ] Fourteen tests pass</li>
+<li>[ ] No infrastructure changes</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only the files created for this lab.</p>
+</article><div class="pager"><a href="../013-tuples-namedtuples-dataclasses-structured-records.html">← Chapter 013</a><a href="014-incident-queue-priority-dispatcher-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../013-tuples-namedtuples-dataclasses-structured-records.html">Return to chapter</a><a href="013-typed-infrastructure-inventory-lab.html">Lab instructions</a><a href="../012-advanced-dictionaries-sets-data-modeling.html">← Chapter 012</a><a href="../014-stacks-queues-deques-operational-workflows.html">Chapter 014 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-inventory-json">Step 1 — Create inventory.json</a><a href="#step-2-create-typed-inventory-py">Step 2 — Create typed_inventory.py</a><a href="#step-3-create-test-typed-inventory-py">Step 3 — Create test_typed_inventory.py</a><a href="#step-4-run">Step 4 — Run</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#safety-and-interpretation">Safety and interpretation</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/013-typed-infrastructure-inventory-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

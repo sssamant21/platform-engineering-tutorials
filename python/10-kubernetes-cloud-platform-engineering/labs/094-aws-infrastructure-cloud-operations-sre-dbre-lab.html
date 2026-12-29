@@ -1,0 +1,254 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 094 — Python AWS Infrastructure and Cloud Operations SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 094 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 094 — Python AWS Infrastructure and Cloud Operations SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../094-python-aws-infrastructure-cloud-operations-automation.html">Return to Chapter 094</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="094/index.html">Standalone project</a> · <a href="094/aws_lab.py" download="">Offline Python</a> · <a href="094/live_inventory.py" download="">Read-only boto3 adapter</a> · <a href="094/test_aws_lab.py" download="">Automated tests</a></p>
+<h2 id="mission-and-architecture">Mission and architecture</h2>
+<p>Build safe AWS cloud operations diagnostics for EC2, EKS, RDS, identity, inventory, CloudWatch monitoring design, capacity, cost and change governance.</p>
+<pre tabindex="0"><code class="language-text">STS identity/account allowlist -&gt; bounded EC2/EKS/RDS inventory
+          |                                 |
+          |                          CloudWatch metrics (design)
+          |                                 |
+          +-&gt; capacity and cost proxy -&gt; advisory change plan
+                                              |
+                                    simulated approval + digest
+                                              |
+                                    dry-run / zero mutations
+</code></pre>
+<p>The offline simulator makes no AWS calls. The optional boto3 adapter uses only approved read-only AWS APIs.</p>
+<h2 id="lab-1-offline-execution">Lab 1 — Offline execution</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/094
+python -m compileall -q aws_lab.py live_inventory.py test_aws_lab.py
+python -m unittest -v test_aws_lab.py
+python aws_lab.py --dry-run
+python aws_lab.py --pressure
+</code></pre>
+<h2 id="lab-2-iam-sts-and-identity">Lab 2 — IAM, STS and identity</h2>
+<p>Validate a 12-digit account and AWS region. Compare <code>sts:GetCallerIdentity</code> with the approved account before any discovery. Explain IAM role trust, AWS SSO, EKS Pod Identity/IRSA and least-privilege Describe/List permissions. Never log tokens or use static access keys in source.</p>
+<h2 id="lab-3-ec2-eks-rds-inventory-and-pagination">Lab 3 — EC2/EKS/RDS inventory and pagination</h2>
+<p>Exercise the fake paginator and item/page budgets. Detect duplicate resources and malformed responses. Optionally run the <a href="094/index.html">read-only boto3 adapter</a> against an approved staging account with explicit profile, region, expected account and <code>--allow-live</code>.</p>
+<h2 id="lab-4-monitoring-capacity-and-cloudwatch">Lab 4 — Monitoring, capacity and CloudWatch</h2>
+<p>Use synthetic metric freshness and CPU/free-storage thresholds. Design CloudWatch <code>get_metric_data</code> queries for EC2 CPUUtilization and RDS FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency. <strong>Live CloudWatch API collection is not implemented in the project.</strong> Never treat missing datapoints as zero.</p>
+<h2 id="lab-5-cost-and-finops">Lab 5 — Cost and FinOps</h2>
+<p>Calculate a simple EC2 hourly cost proxy; explain why it excludes storage, data transfer, reserved pricing, Savings Plans, RDS, NAT and taxes. Design a Cost Explorer/CUR follow-up with billing lag, account and tag attribution.</p>
+<h2 id="lab-6-approval-dry-run-and-idempotency">Lab 6 — Approval, dry-run and idempotency</h2>
+<p>Build a canonical SHA-256 fingerprint for an advisory capacity review. Simulate owner approval and rollback evidence. Reject destructive action names. No AWS mutation API is implemented, even with simulated approval.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Valid account/region</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid account/region</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>GovCloud region format</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Paginated inventory</td>
+<td>Combine pages</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Empty inventory</td>
+<td>Empty result</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Page/item budget</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Repeated pagination token</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate resource ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing resource status</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale/future CloudWatch-like metric</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>NaN/negative metric</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>CPU/free-storage pressure</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid capacity range</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Cost proxy</td>
+<td>Calculate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Negative cost input</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Destructive action name</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Wrong digest</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Rollback untested</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Dry-run</td>
+<td>Zero mutations</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>STS wrong account</td>
+<td>Stop before inventory</td>
+<td>Guided/live</td>
+</tr>
+<tr>
+<td>Expired SSO credentials</td>
+<td>Reauthenticate</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>IAM AccessDenied</td>
+<td>Review least privilege</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>EC2 API throttling</td>
+<td>Bound retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>EKS degraded</td>
+<td>Inspect node groups and control plane</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>RDS storage/IOPS saturation</td>
+<td>Diagnose before scaling</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Aurora writer failover</td>
+<td>Check cluster topology</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>CloudWatch no datapoints</td>
+<td>Mark unknown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>AWS cost anomaly</td>
+<td>Reconcile billing attribution</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL/MongoDB/Elasticsearch on AWS</td>
+<td>Correlate workload and infrastructure</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-runbooks">Troubleshooting runbooks</h2>
+<p><strong>STS/credentials:</strong> check SSO session, caller ARN/account, role trust, SCPs and region. No secret logging.</p>
+<p><strong>Inventory:</strong> inspect paginator, IAM permissions, throttling, region and budgets; label partial data.</p>
+<p><strong>EKS:</strong> inspect cluster status, node groups, control-plane logs, Kubernetes events and CNI.</p>
+<p><strong>RDS:</strong> inspect FreeStorageSpace, connections, IOPS/latency, replication, backup and Multi-AZ before remediation.</p>
+<p><strong>CloudWatch:</strong> validate namespace, metric dimensions, period, units, datapoint count and freshness.</p>
+<p><strong>FinOps:</strong> verify Cost Explorer/CUR, billing lag, tags and Savings Plans before recommendations.</p>
+<p><strong>Change gate:</strong> require independently authenticated approval, tested rollback, blast-radius review and immutable audit evidence.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>boto3, IAM, STS and security</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>EC2/EKS/RDS inventory and pagination</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>CloudWatch monitoring and capacity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Cost governance and estimation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Dry-run, approval, idempotency and retries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, incident drills and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100 with independently executed tests, correct dry-run evidence, least-privilege review and incident runbooks.</p>
+<p><strong>Local checks</strong> · 36 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../094-python-aws-infrastructure-cloud-operations-automation.html">← Chapter 094</a><a href="095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../094-python-aws-infrastructure-cloud-operations-automation.html">Return to chapter</a><a href="094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Lab instructions</a><a href="../093-python-kubernetes-deployment-gitops-release-automation.html">← Chapter 093</a><a href="../095-python-azure-infrastructure-cloud-operations-automation.html">Chapter 095 →</a><details open><summary>On this page</summary><a href="#mission-and-architecture">Mission and architecture</a><a href="#lab-1-offline-execution">Lab 1 — Offline execution</a><a href="#lab-2-iam-sts-and-identity">Lab 2 — IAM, STS and identity</a><a href="#lab-3-ec2-eks-rds-inventory-and-pagination">Lab 3 — EC2/EKS/RDS inventory and pagination</a><a href="#lab-4-monitoring-capacity-and-cloudwatch">Lab 4 — Monitoring, capacity and CloudWatch</a><a href="#lab-5-cost-and-finops">Lab 5 — Cost and FinOps</a><a href="#lab-6-approval-dry-run-and-idempotency">Lab 6 — Approval, dry-run and idempotency</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-runbooks">Troubleshooting runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

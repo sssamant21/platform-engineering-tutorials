@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 100 — Cloud-Native Platform Engineering Production Capstone · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 100 — Cloud-Native Platform Engineering Production Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="capstone.py" download="">Executable simulator</a> · <a href="test_capstone.py" download="">55 unit tests</a> · <a href="../100-cloud-native-platform-engineering-production-capstone-lab.html">Full lab</a></p>
+<h2 id="run">Run</h2>
+<p>Python 3.11+ standard library only. <strong>No credentials, cloud SDKs, network access or Kubernetes cluster required.</strong></p>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/100
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --partial
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_capstone.py</code>.</p>
+<h2 id="integrated-simulation">Integrated simulation</h2>
+<p>The simulator produces synthetic AWS, Azure, GCP and Kubernetes resources; paginates bounded inventory; preserves provider-scoped identities; compares complete vs partial snapshots; checks GitOps revision drift, owner, audit, workload identity, rotation age and storage headroom; aggregates request-based SLOs and incident hypotheses; calculates synthetic FinOps; creates a deterministic SHA-256 advisory plan and evaluates independent, expiring approval with rollback evidence.</p>
+<p><strong>Zero cloud API calls, zero secret reads, zero Kubernetes writes and zero remediation operations</strong>, even with <code>dry_run=False</code>.</p>
+<h2 id="practical-exercises">Practical exercises</h2>
+<ol>
+<li>Validate four provider identities and Azure ARM ID casing.</li>
+<li>Trigger malformed resource, NaN cost and capacity errors.</li>
+<li>Enforce pagination, item/page budgets and loop detection.</li>
+<li>Compare full snapshots and partial-inventory unknown removal.</li>
+<li>Trigger GitOps revision mismatch and owner drift.</li>
+<li>Investigate PostgreSQL/RDS storage headroom under 15%.</li>
+<li>Find overdue rotation, missing audit and static workload identity.</li>
+<li>Calculate request SLO and measured-window budget consumption.</li>
+<li>Deduplicate identical alerts and group incident hypotheses.</li>
+<li>Calculate synthetic monthly cost; explain why it is not billing.</li>
+<li>Reject destructive actions and self-approval.</li>
+<li>Validate expiry, plan digest, rollback evidence and no-write behavior.</li>
+</ol>
+<h2 id="production-architecture-extensions-not-implemented">Production architecture extensions (not implemented)</h2>
+<ul>
+<li>AWS: boto3 STS/EC2/EKS/RDS/CloudWatch read-only adapters with role and region allowlists.</li>
+<li>Azure: Entra ID managed identities, Azure SDK for AKS/PostgreSQL/Monitor and subscription allowlists.</li>
+<li>GCP: ADC/Workload Identity Federation, GKE/Cloud SQL/Monitoring clients and project allowlists.</li>
+<li>Kubernetes: official Python client with explicit context/namespace and read-only RBAC.</li>
+<li>GitOps: Argo CD/Flux status and deployment event correlation; immutable image digest checks.</li>
+<li>OpenTelemetry: trace context, metric semantic normalization and exporter backpressure.</li>
+<li>Secrets: metadata-only inventory, audit evidence and staged rotation design.</li>
+<li>SLO: multi-window burn-rate alerts with traffic safeguards.</li>
+<li>Safety: bounded retries, idempotent persistence, authenticated approval, verified rollback, change tickets, audits and staged testing.</li>
+</ul>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-100-capstone-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/10-kubernetes-cloud-platform-engineering/labs/100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q capstone.py test_capstone.py
+      - run: python -m unittest -v test_capstone.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. <strong>Local checks</strong> · 55 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../100-cloud-native-platform-engineering-production-capstone-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run">Run</a><a href="#integrated-simulation">Integrated simulation</a><a href="#practical-exercises">Practical exercises</a><a href="#production-architecture-extensions-not-implemented">Production architecture extensions (not implemented)</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/100/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

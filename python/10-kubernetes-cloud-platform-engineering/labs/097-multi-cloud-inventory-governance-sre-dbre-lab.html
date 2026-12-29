@@ -1,0 +1,291 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 097 — Multi-Cloud Infrastructure Inventory and Governance SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 097 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 097 — Multi-Cloud Infrastructure Inventory and Governance SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../097-python-multi-cloud-infrastructure-inventory-governance.html">Return to Chapter 097</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="097/index.html">Executable project</a> · <a href="097/multicloud.py" download="">Python source</a> · <a href="097/test_multicloud.py" download="">Automated tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Integrate AWS, Azure and GCP infrastructure inventory into a normalized, scoped, deterministic governance workflow for SRE/DBRE teams. Diagnose drift, ownership, compliance, storage pressure and cost while ensuring zero cloud writes.</p>
+<pre tabindex="0"><code class="language-text">AWS / Azure / GCP fake inventory -&gt; bounded pagination
+ -&gt; normalized composite identity -&gt; complete/partial snapshots
+ -&gt; drift + ownership/tagging/capacity policy
+ -&gt; synthetic FinOps report -&gt; SHA-256 advisory plan
+ -&gt; simulated approval -&gt; no mutation
+</code></pre>
+<h2 id="lab-1-execute-and-validate">Lab 1 — Execute and validate</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/097
+python -m compileall -q multicloud.py test_multicloud.py
+python -m unittest -v test_multicloud.py
+python multicloud.py --dry-run
+python multicloud.py --partial
+</code></pre>
+<h2 id="lab-2-identity-normalization-and-pagination">Lab 2 — Identity, normalization and pagination</h2>
+<p>Examine AWS account, Azure subscription and GCP project scope; compare provider-native IDs, including Azure ARM case-insensitivity. Reject malformed records and duplicate composite IDs. Exercise page and item budgets, repeated continuation tokens and incomplete inventories.</p>
+<h2 id="lab-3-drift-and-compliance">Lab 3 — Drift and compliance</h2>
+<p>Create two snapshots and detect added, removed, changed and unchanged resources. Mark a collection incomplete and verify that resource disappearance is <strong>unknown</strong>, not a confirmed deletion. Flag missing production owner, missing cost center and storage free percentage below the illustrative 15% threshold. Design time-bounded exemptions.</p>
+<p>Repeat the snapshot with the same Azure ARM ID in uppercase. Expect no drift. A second copy of the same identity in one snapshot is a duplicate and must not double the cost estimate.</p>
+<h2 id="lab-4-capacity-and-finops">Lab 4 — Capacity and FinOps</h2>
+<p>Compute synthetic monthly cost by provider. Explain why this is not actual billing: AWS CUR/Cost Explorer, Azure Cost Management and GCP Billing Export are the authoritative cost data sources. Add a DBRE review checklist for Elasticsearch disk IOPS, PostgreSQL storage and replica lag, and MongoDB WiredTiger cache pressure.</p>
+<h2 id="lab-5-approval-dry-run-and-idempotency">Lab 5 — Approval, dry-run and idempotency</h2>
+<p>Hash sorted normalized resources into a canonical advisory plan. Require simulated owner approval, matching plan digest and rollback evidence. Reject any action other than <code>review-findings</code>. Verify zero mutations even with approval.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS/Azure/GCP records</td>
+<td>Normalize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Unsupported provider</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid scope/identity</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Negative/NaN cost</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Invalid storage headroom</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Azure ARM ID casing</td>
+<td>Normalize comparison</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>AWS ID casing</td>
+<td>Preserve</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Paginated inventory</td>
+<td>Combine pages</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Page/item budget</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Repeated pagination token</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Duplicate resource</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Added/removed resource</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Partial inventory</td>
+<td>Suppress deletion claim</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Owner drift</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Missing production owner</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Missing cost center</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Storage pressure</td>
+<td>Finding</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Synthetic cost by cloud</td>
+<td>Aggregate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Plan order variation</td>
+<td>Same digest</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Destructive action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Missing/mismatched approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Missing rollback evidence</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Simulated approval</td>
+<td>Advisory only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>AWS STS wrong account</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Azure Entra ID wrong subscription</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>27</td>
+<td>GCP ADC wrong project</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Cloud API 429</td>
+<td>Bounded retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Missing CloudWatch/Monitor data</td>
+<td>Unknown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Multi-cloud cost spike</td>
+<td>Reconcile billing</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Elasticsearch IOPS bottleneck</td>
+<td>Investigate disk latency/queue</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>PostgreSQL HA/failover risk</td>
+<td>Check backups and replication</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Orphaned production database</td>
+<td>Owner review; no deletion</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>Collection outage:</strong> validate account/project, identity, IAM/RBAC, region, pagination and deadline. Mark snapshot incomplete.</p>
+<p><strong>Drift spike:</strong> check collector completeness, normalizer version, source-of-truth and recent approved changes.</p>
+<p><strong>Orphaned resource:</strong> confirm application dependency, backups, retention, ownership and approved ticket before any lifecycle action.</p>
+<p><strong>Cost anomaly:</strong> reconcile provider billing, tags, commitments, network and monitoring costs.</p>
+<p><strong>Capacity risk:</strong> check storage, IOPS, throughput, CPU/memory, failover headroom and service SLOs.</p>
+<p><strong>Approval failure:</strong> verify exact plan fingerprint, owner, authenticated approver, expiry and rollback; do not modify resources.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-cloud identity and normalization</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Pagination, snapshot completeness and drift</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Ownership, tagging and compliance</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Capacity and FinOps</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Approval, dry-run and idempotency</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident response, tests and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100, independently executed offline tests, correct partial-inventory behavior, no-write evidence and reviewed production runbooks.</p>
+<p><strong>Local checks</strong> · 43 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../097-python-multi-cloud-infrastructure-inventory-governance.html">← Chapter 097</a><a href="098-multi-cloud-observability-incident-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../097-python-multi-cloud-infrastructure-inventory-governance.html">Return to chapter</a><a href="097-multi-cloud-inventory-governance-sre-dbre-lab.html">Lab instructions</a><a href="../096-python-google-cloud-infrastructure-operations-automation.html">← Chapter 096</a><a href="../098-python-multi-cloud-observability-incident-automation.html">Chapter 098 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute-and-validate">Lab 1 — Execute and validate</a><a href="#lab-2-identity-normalization-and-pagination">Lab 2 — Identity, normalization and pagination</a><a href="#lab-3-drift-and-compliance">Lab 3 — Drift and compliance</a><a href="#lab-4-capacity-and-finops">Lab 4 — Capacity and FinOps</a><a href="#lab-5-approval-dry-run-and-idempotency">Lab 5 — Approval, dry-run and idempotency</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#operational-runbooks">Operational runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/097-multi-cloud-inventory-governance-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

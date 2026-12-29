@@ -1,0 +1,317 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 120 — Final Enterprise Python SRE/DevOps/DBRE Assessment Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 120 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 120 — Final Enterprise Python SRE/DevOps/DBRE Assessment Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="120/platform_lab.py" download="">Simulator</a> · <a href="120/test_platform_lab.py" download="">Automated tests</a> · <a href="120/index.html">Project README</a> · <a href="../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Chapter theory</a></p>
+<h2 id="mission">Mission</h2>
+<p>Operate a synthetic patient-agnostic Python API/data platform across PostgreSQL/MongoDB (sources), Kafka/CDC (transport), Elasticsearch/Redis (search/cache), Snowflake (analytics) and Kubernetes (compute). Validate tenant isolation, replay/idempotency, reconciliation, performance, SLOs, backup/DR and production change gates. <strong>No actual datastore connections or mutations.</strong></p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/120
+python -m compileall -q platform_lab.py test_platform_lab.py
+python -m unittest -v test_platform_lab.py
+python platform_lab.py --dry-run
+python platform_lab.py --failure
+</code></pre>
+<p>Collect commit SHA, Python version, test output, reports and reviewer sign-off. A CLI report's <code>advisory-ready</code> state is not production authorization.</p>
+<h2 id="end-to-end-labs">End-to-end labs</h2>
+<p><strong>Lab 1 — Architecture:</strong> draw identity/ingress/API, PostgreSQL/MongoDB, outbox/CDC, Kafka, Python workers, Elasticsearch, Redis, Snowflake, Kubernetes, OTel and DR dependencies. Label authoritative data and derived views.</p>
+<p><strong>Lab 2 — Security:</strong> test role/tenant admission, plan workload identity, IAM/RBAC, encryption, secret rotation and audit evidence. Reject cross-tenant writes.</p>
+<p><strong>Lab 3 — Outbox/CDC:</strong> create typed versioned events, enforce bounded admission and simulate stale/duplicate versions. Contrast in-memory operations with real ACID outbox and MongoDB resume tokens.</p>
+<p><strong>Lab 4 — Kafka:</strong> publish to deterministic partitions, observe offsets/lag, simulate sink failure and verify offsets do not advance. Design real DLQ durability and schema compatibility.</p>
+<p><strong>Lab 5 — Reconciliation:</strong> consume events to synthetic search/warehouse, compare keys/version/hash, test missing and mismatched records, define safe replay/backfill.</p>
+<p><strong>Lab 6 — Capacity:</strong> model CPU ms/request, RPS, pod capacity, PostgreSQL connection limits, MongoDB working set, Elasticsearch IOPS, Redis cache, Kafka lag and Snowflake credits.</p>
+<p><strong>Lab 7 — SLO/observability:</strong> compute availability and error budget, design OTel traces/Prometheus RED+USE metrics, correlate API/CDC/index/warehouse freshness and treat missing telemetry as unknown.</p>
+<p><strong>Lab 8 — Disaster recovery:</strong> evaluate RPO/RTO, fencing, verified recovery point and approval; plan PostgreSQL PITR, MongoDB backup/oplog, Kafka offset translation, Elasticsearch snapshot, Redis rebuild and Snowflake failover.</p>
+<p><strong>Lab 9 — Chaos:</strong> design bounded staging pod loss, Kafka lag, DB latency, network partition and region outage experiments with abort triggers and no production faults.</p>
+<p><strong>Lab 10 — Acceptance:</strong> score all nine domains (100 points), require zero unresolved lag/reconciliation errors and all mandatory controls; prepare owner approval and tested rollback evidence.</p>
+<h2 id="forty-enterprise-incident-simulations">Forty enterprise incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Unauthorized API tenant</td>
+<td>Deny/audit</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Expired workload identity</td>
+<td>Reauthenticate</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Leaked secret</td>
+<td>Revoke/rotate</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Unsigned container</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Incompatible API change</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Duplicate outbox event</td>
+<td>Idempotent apply</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Stale event version</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Outbox queue full</td>
+<td>Backpressure</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Source/outbox partial commit</td>
+<td>Use real ACID outbox</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Kafka partition skew</td>
+<td>Repartition plan</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Kafka consumer lag</td>
+<td>Investigate</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Sink failure before offset commit</td>
+<td>Retry</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Poison event</td>
+<td>Durable DLQ</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Missing CDC resume token</td>
+<td>Resnapshot/reconcile</td>
+</tr>
+<tr>
+<td>15</td>
+<td>PostgreSQL pool exhaustion</td>
+<td>Bound pools</td>
+</tr>
+<tr>
+<td>16</td>
+<td>PostgreSQL lock waits</td>
+<td>Diagnose</td>
+</tr>
+<tr>
+<td>17</td>
+<td>PostgreSQL WAL/PITR gap</td>
+<td>Hold restore</td>
+</tr>
+<tr>
+<td>18</td>
+<td>MongoDB election</td>
+<td>Verify majority</td>
+</tr>
+<tr>
+<td>19</td>
+<td>MongoDB cache pressure</td>
+<td>Profile</td>
+</tr>
+<tr>
+<td>20</td>
+<td>MongoDB oplog expiry</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Elasticsearch search rejection</td>
+<td>Throttle</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Elasticsearch disk IOPS saturation</td>
+<td>Storage remediation</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Elasticsearch stale index</td>
+<td>Replay</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Redis hot-key stampede</td>
+<td>Coalesce</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Redis eviction storm</td>
+<td>Rebuild safely</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Snowflake MERGE replay</td>
+<td>Version-aware upsert</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Snowflake warehouse cost spike</td>
+<td>Attribute</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Snowflake freshness breach</td>
+<td>Investigate</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Kubernetes OOM</td>
+<td>Resize</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Kubernetes HPA cap</td>
+<td>Backpressure</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Python CPU hotspot</td>
+<td>Profile</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Python event-loop blocking</td>
+<td>Isolate IO/CPU</td>
+</tr>
+<tr>
+<td>33</td>
+<td>SLO error-budget breach</td>
+<td>Freeze risky rollout</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Telemetry unavailable</td>
+<td>Unknown/hold</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Source/search mismatch</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Source/warehouse mismatch</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Region failure</td>
+<td>Invoke DR</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Unfenced old primary</td>
+<td>Hold promotion</td>
+</tr>
+<tr>
+<td>39</td>
+<td>RPO/RTO exceeded</td>
+<td>Escalate</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Rollback/approval missing</td>
+<td>Hold release</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>API/Kubernetes:</strong> inspect deployments, probes, HPA, CPU throttling, OOM, p99, traces and rollback status.</p>
+<p><strong>PostgreSQL:</strong> inspect <code>pg_stat_activity</code>, <code>pg_stat_statements</code>, locks, WAL/replication and PITR.</p>
+<p><strong>MongoDB:</strong> inspect elections, write concern, cache/eviction, oplog and change-stream resume state.</p>
+<p><strong>Kafka:</strong> inspect partitions, offsets, DLQ, lag, connector checkpoint and idempotent replay.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> inspect shard sizing, disk IOPS/queue, merge throttling, threadpool rejections and aliases.</p>
+<p><strong>Redis:</strong> inspect hot keys, eviction, fragmentation and origin-protection behavior.</p>
+<p><strong>Snowflake:</strong> inspect task/query history, COPY/MERGE, warehouse credits and reconciliation.</p>
+<p><strong>Security:</strong> contain, preserve evidence, revoke/rotate, verify workload and tenant permissions.</p>
+<p><strong>DR:</strong> declare incident commander, fence writers, validate backups/RPO/RTO, restore isolated dependencies, reconcile and approve cutover.</p>
+<p><strong>Postmortem:</strong> document UTC timeline, customer impact, detection gap, contributing factors, remediation owners and verification.</p>
+<h2 id="final-100-point-operational-assessment">Final 100-point operational assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API/event/CDC and reconciliation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Capacity/performance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SLOs/reliability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Disaster recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security/tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Rollback/change plan</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Owner approval/evidence</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>The simulator requires 100/100 because all nine domain gates are mandatory. Real operational acceptance additionally requires executed tests, security review, staging integration, backup/restore drills, game days, and accountable sign-off.</p>
+<h2 id="curriculum-audit-checklist">Curriculum audit checklist</h2>
+<ul>
+<li>[x] Chapter 120 tutorial and offline executable project included in the course</li>
+<li>[x] Automated test source and incident response lab included in the course</li>
+<li>[x] Run the offline Python capstones locally and <a href="../../STATUS.html">record the results</a></li>
+<li>[ ] Configure and run CI across supported Python versions</li>
+<li>[x] Check the course directory for all 120 chapter and lab targets</li>
+<li>[x] Check local HTML navigation and retrieve external references</li>
+<li>[ ] Verify the deployed site and remaining integration procedures</li>
+<li>[ ] Conduct security/dependency review and cloud staging integrations</li>
+<li>[ ] Complete live load, restore, DR, failover and chaos drills</li>
+<li>[ ] Obtain production owner acceptance</li>
+</ul>
+<p><strong>Publication completion is distinct from operational validation.</strong> Do not mark pending validation tasks as passed.</p>
+</article><div class="pager"><a href="../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">← Chapter 120</a><a href="../../index.html">Course directory</a></div></main><aside aria-label="Page navigation"><a href="../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Return to chapter</a><a href="120-enterprise-final-platform-sre-dbre-assessment-lab.html">Lab instructions</a><a href="../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">← Chapter 119</a><a href="../community-library/index.html">Community library →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#execute">Execute</a><a href="#end-to-end-labs">End-to-end labs</a><a href="#forty-enterprise-incident-simulations">Forty enterprise incident simulations</a><a href="#production-runbooks">Production runbooks</a><a href="#final-100-point-operational-assessment">Final 100-point operational assessment</a><a href="#curriculum-audit-checklist">Curriculum audit checklist</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/120-enterprise-final-platform-sre-dbre-assessment-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,207 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 060 — Advanced Python Concurrency Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 060 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 060 — Advanced Python Concurrency Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="build-a-batch-processor">Build a batch processor</h2>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(max_workers=2) as pool:
+    print(list(pool.map(str.strip, [" A ", " B "])))
+</code></pre>
+<p>Expected output is <code>['A', 'B']</code>.</p>
+<p>Add handling for a missing name and compare ordered results with a sequential baseline.</p>
+<h2 id="check-a-concurrent-result-against-a-simple-one">Check a concurrent result against a simple one</h2>
+<p>Count one entry per nonblank line. A title on both lists counts twice because two readers chose it.</p>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ThreadPoolExecutor
+
+def count(lines):
+    return sum(1 for line in lines if line.strip())
+
+lists = [["The Moon", "", "Blue Hills"], ["Blue Hills"]]
+expected = [count(lines) for lines in lists]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    actual = list(pool.map(count, lists))
+assert actual == expected
+print(actual, sum(actual))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">[2, 1] 3
+</code></pre>
+<p>Add a third list containing only spaces. Expect a zero count and the same total. Then <a href="reading-lists/index.html">run the project</a> to compare real files with one to four workers.</p>
+<p><a href="https://docs.python.org/3.12/library/concurrent.futures.html">Python reference · concurrent.futures</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 8–12 hours</strong></p>
+<h2 id="capstone-mission">Capstone mission</h2>
+<p>Build a production-minded <strong>offline</strong> SRE/DBRE telemetry processor that integrates asynchronous orchestration, bounded producer–consumer queues, thread-pool I/O adapters, process-pool CPU workers, thread-safe observability, cancellation, deadlines and deterministic reporting. The lab does not contact or mutate PostgreSQL, Elasticsearch, Kafka or any other live service.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ol>
+<li>Choose the correct concurrency model for I/O, CPU and orchestration.</li>
+<li>Explain GIL limitations, process isolation and serialization costs.</li>
+<li>Build bounded queue and worker lifecycles with correct acknowledgement.</li>
+<li>Guard cross-thread counters with <code>threading.Lock</code>.</li>
+<li>Use <code>asyncio.Semaphore</code>, <code>TaskGroup</code> and <code>asyncio.timeout</code> correctly.</li>
+<li>Identify limits of cooperative cancellation and executor shutdown.</li>
+<li>Test failure propagation, ordering, validation and resource budgets.</li>
+<li>Design operational runbooks and an acceptance gate.</li>
+</ol>
+<h2 id="1-architecture-and-ownership">1. Architecture and ownership</h2>
+<pre tabindex="0"><code class="language-text">strict synthetic telemetry fixtures
+      |
+      v
+schema validation / duplicate detection / &lt;=40 items
+      |
+      v
+async producer -&gt; bounded asyncio.Queue (1..16)
+      |                    |
+      |                    v
+      |             TaskGroup consumers (1..4)
+      |                    |
+      |                    v
+      |             asyncio.Semaphore
+      |                    |
+      |                    v
+      |             ThreadPoolExecutor
+      |             synthetic blocking I/O
+      |             threading.Lock counters
+      |                    |
+      |                    v
+      |             ProcessPoolExecutor
+      |             spawn + pure CPU SHA-256
+      |                    |
+      |                    v
+      |             deterministic results
+      |                    |
+      +------ queue.join / task_done / sentinels
+                           |
+                           v
+                   sanitized JSON report
+</code></pre>
+<h2 id="2-concurrency-design-decisions">2. Concurrency design decisions</h2>
+<p><strong>AsyncIO:</strong> owns producer, queue, consumers and structured task lifetime. Asyncio tasks are cooperatively scheduled, not automatically parallel across cores.</p>
+<p><strong>ThreadPoolExecutor:</strong> isolates a synthetic blocking I/O adapter from the event loop. Worker functions may execute on different threads, so shared counters require a real <code>threading.Lock</code>.</p>
+<p><strong>ProcessPoolExecutor:</strong> isolates CPU-intensive deterministic hashing. Workers are top-level importable functions, and inputs/outputs are picklable dataclasses. Explicit <code>spawn</code> avoids inheriting multithreaded state through unsafe fork. Process startup and IPC overhead can dominate small workloads; benchmark before deploying.</p>
+<p><strong>Queue:</strong> <code>asyncio.Queue(maxsize=N)</code> bounds queued events. <code>await queue.put</code> applies backpressure. Every successful <code>get</code> receives exactly one <code>task_done</code> in <code>finally</code>. One private sentinel per consumer initiates normal shutdown.</p>
+<p><strong>Semaphore:</strong> caps simultaneous thread/process work. The semaphore does not limit already-created task count; input is separately capped.</p>
+<h2 id="3-correctness-and-safety-contracts">3. Correctness and safety contracts</h2>
+<ul>
+<li>Fail input validation before opening executors.</li>
+<li>Reject unknown engines, wrong metric units, nonfinite values and unsafe service names.</li>
+<li>Reject duplicate engine/service pairs and more than 40 events.</li>
+<li>Limit workers to 1–4 and queue size to 1–16.</li>
+<li>Use deterministic result sorting independent of scheduling.</li>
+<li>Keep CPU assessment pure. The thread adapter records reads and failures under a lock.</li>
+<li>Publish no partial report on TaskGroup failure.</li>
+<li>Report thread read/failure counts and the peak depth sampled after data puts. Shutdown tokens are excluded. Compare sorted results and counts when testing repeatability.</li>
+<li>Never include credentials, network endpoints or worker PIDs in reports.</li>
+</ul>
+<h2 id="4-deadlines-cancellation-and-limitations">4. Deadlines, cancellation and limitations</h2>
+<p><code>asyncio.timeout</code> cancels the current async scope cooperatively. It does <strong>not</strong> kill synchronous thread workers or process-pool workers. Executor context managers wait for running work at shutdown, potentially exceeding the apparent deadline. This capstone bounds input size and CPU iterations to limit normal work, but <strong>does not provide a hard wall-clock execution guarantee</strong>. Production systems requiring a hard kill need supervised subprocesses, driver-level I/O timeouts and tested termination/cleanup policies. Cancellation of <code>run_in_executor</code> futures does not stop already-running work.</p>
+<p>The timeout starts after input validation and executor construction. It covers the task group, including time spent awaiting executor results. Synchronous pool shutdown happens outside that scope and can block the event loop. This design is for a short standalone command. A service sharing its loop with other requests would need separate ownership of pool shutdown.</p>
+<h2 id="5-observability-and-reliability">5. Observability and reliability</h2>
+<p>Collect queue peak depth, accepted/processed event counts, thread I/O failures, task failures, end-to-end latency, per-stage duration, timeout rate, process worker restarts, memory RSS and CPU quota pressure. The sample reports a small safe subset; extend with Prometheus/OpenTelemetry in a real deployment. Synthetic warning/critical thresholds are for training, not production SLOs.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="6-failure-modes">6. Failure modes</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Queue saturation</td>
+<td>High depth, slow puts</td>
+<td>Backpressure and capacity review</td>
+</tr>
+<tr>
+<td>Unfinished queue work</td>
+<td>join hangs</td>
+<td>Ensure task_done exactly once</td>
+</tr>
+<tr>
+<td>Race condition</td>
+<td>Wrong thread counters</td>
+<td>Lock shared invariant</td>
+</tr>
+<tr>
+<td>Process startup failure</td>
+<td>BrokenProcessPool / spawn error</td>
+<td>Main guard, importable worker</td>
+</tr>
+<tr>
+<td>Serialization failure</td>
+<td>Pickling error</td>
+<td>Immutable picklable DTOs</td>
+</tr>
+<tr>
+<td>Worker crash</td>
+<td>TaskGroup ExceptionGroup</td>
+<td>Fail batch, rebuild pool</td>
+</tr>
+<tr>
+<td>Deadline exceeded</td>
+<td>TimeoutError</td>
+<td>Bound adapters and supervise</td>
+</tr>
+<tr>
+<td>Memory exhaustion</td>
+<td>RSS/cgroup alerts</td>
+<td>Reduce workers and task budgets</td>
+</tr>
+<tr>
+<td>Partial output</td>
+<td>Count mismatch</td>
+<td>Reject batch, never report healthy</td>
+</tr>
+<tr>
+<td>Credential exposure</td>
+<td>Unexpected fields</td>
+<td>Strict allowlist and redaction</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>Queue overload:</strong> pause intake, inspect producer and consumer rates, validate downstream health, reduce batch size, replay only idempotent telemetry.</p>
+<p><strong>Thread race or I/O hang:</strong> collect thread stacks, inspect lock scope and driver timeouts, restore a known-good adapter and rerun stress tests.</p>
+<p><strong>Process crash or memory pressure:</strong> inspect worker exit codes, RSS, cgroup limits and pickling errors; restart a fresh pool and lower concurrency.</p>
+<p><strong>Cancellation/timeout:</strong> inspect active tasks and executor workers, enforce external hard-stop policy where needed, and verify cleanup.</p>
+<p><strong>Corrupt telemetry:</strong> quarantine the source export, reject partial reports, validate schemas and replay offline fixtures.</p>
+<p><strong>Rollback:</strong> restore previous code and budgets, run full unit and integration tests, verify deterministic results, and resume scheduled operations only after acceptance.</p>
+<h2 id="8-acceptance-gates">8. Acceptance gates</h2>
+<p>See <a href="labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Chapter 060 Capstone Lab</a> for complete executable source, tests, incident simulations and a 100-point rubric. Require at least 90/100, all safety tests passing, and independent verification of test execution before production promotion.</p>
+<p><strong>Part 06 completion:</strong> Chapter 060 completes Chapters 051–060.</p>
+<hr>
+<p><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Previous · 059</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Next · 061</a></p>
+</article></main><aside aria-label="Page navigation"><a href="060-advanced-python-concurrency-capstone.html">Chapter overview</a><a href="labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Open the lab</a><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">← Chapter 059</a><a href="../07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">Chapter 061 →</a><details open><summary>On this page</summary><a href="#build-a-batch-processor">Build a batch processor</a><a href="#check-a-concurrent-result-against-a-simple-one">Check a concurrent result against a simple one</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#capstone-mission">Capstone mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-and-ownership">1. Architecture and ownership</a><a href="#2-concurrency-design-decisions">2. Concurrency design decisions</a><a href="#3-correctness-and-safety-contracts">3. Correctness and safety contracts</a><a href="#4-deadlines-cancellation-and-limitations">4. Deadlines, cancellation and limitations</a><a href="#5-observability-and-reliability">5. Observability and reliability</a><a href="#6-failure-modes">6. Failure modes</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-acceptance-gates">8. Acceptance gates</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

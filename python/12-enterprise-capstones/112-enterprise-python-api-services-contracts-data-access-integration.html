@@ -1,0 +1,141 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 112 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 112 — Enterprise Python API Services, Contracts and Data Access Integration</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Define a reservation request using title and member ID. Reject a missing field and verify a valid request returns one reservation ID.</p>
+<h2 id="validate-a-reservation">Validate a reservation</h2>
+<pre tabindex="0"><code class="language-python">from uuid import uuid4
+
+def reserve(request):
+    for field in ("title", "member"):
+        value = request.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing {field}")
+    return {"reservation_id": uuid4().hex}
+
+try:
+    reserve({"title": "Atlas"})
+except ValueError as error:
+    print(error)
+result = reserve({"title": "Atlas", "member": "M1"})
+print(list(result), len(result["reservation_id"]))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Missing member
+['reservation_id'] 32
+</code></pre>
+<p>The ID changes each time. Check its presence and length instead of predicting the value. This function assumes a dictionary. A retry would create another ID, so a real reservation service needs a way to recognize the same request.</p>
+<p><a href="https://docs.python.org/3.12/library/uuid.html">Python reference · uuid</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">Extended lab</a> · <a href="113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 112/120 | Python 3.11+</strong></p>
+<p><a href="labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/112/index.html">Offline executable project</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design reliable Python REST APIs with explicit request/response contracts, validation, authentication/authorization, idempotency, transactions, connection pooling, timeout budgets, caching, search projections and observability. Compare PostgreSQL, Elasticsearch/OpenSearch, MongoDB and Redis adapters and failure semantics. Implement and test a standard-library <strong>offline API simulator</strong> while designing separately approved live integration paths.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Clients -&gt; Ingress/WAF/TLS -&gt; Python API replicas
+                   |       AuthN / AuthZ / rate limit / request IDs
+                   |       schema validation / versioned REST contract
+                   v
+             domain service + deadline + idempotency
+                |          |           |         |
+        PostgreSQL     Search       MongoDB     Redis
+        authoritative  projection   documents   TTL cache
+                |
+       transactional outbox / CDC -&gt; index projection and cache invalidation
+                |
+     OTel spans + JSON logs + Prometheus RED/USE -&gt; SLO alerting
+</code></pre>
+<p><strong>Ownership:</strong> A transactional write to PostgreSQL is not automatically atomic with Elasticsearch indexing or Redis cache updates. Production integrations should use an outbox, CDC, replay/reconciliation and idempotent consumers where required. The offline simulator performs an in-memory sequential projection to illustrate behavior, <strong>not distributed transaction guarantees</strong>.</p>
+<h2 id="1-rest-contracts-and-api-versioning">1. REST contracts and API versioning</h2>
+<p>Define resource-oriented routes such as <code>POST /v1/records</code>, <code>GET /v1/records/{id}</code> and <code>GET /v1/search?q=...</code>. Use consistent JSON schema, status codes, error envelopes, pagination, ETags or revision preconditions, deprecation policy and backward-compatible changes. OpenAPI 3.1 with reviewed request/response schemas and generated contract tests is recommended for production; the lab validates a limited handcrafted schema.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th style="text-align:right">Typical status</th>
+<th>Client behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create</td>
+<td style="text-align:right">201</td>
+<td>Record canonical response</td>
+</tr>
+<tr>
+<td>Successful read</td>
+<td style="text-align:right">200</td>
+<td>Honor cache policy</td>
+</tr>
+<tr>
+<td>Malformed request</td>
+<td style="text-align:right">400</td>
+<td>Check syntax and framing</td>
+</tr>
+<tr>
+<td>Valid syntax but invalid fields</td>
+<td style="text-align:right">422</td>
+<td>Correct the data before retrying</td>
+</tr>
+<tr>
+<td>Unauthorized/forbidden</td>
+<td style="text-align:right">401/403</td>
+<td>Reauthenticate/request access</td>
+</tr>
+<tr>
+<td>Missing resource</td>
+<td style="text-align:right">404</td>
+<td>Resolve ID or lifecycle</td>
+</tr>
+<tr>
+<td>Revision/idempotency conflict</td>
+<td style="text-align:right">409</td>
+<td>Reconcile current state</td>
+</tr>
+<tr>
+<td>Dependency unavailable/pool exhausted</td>
+<td style="text-align:right">503</td>
+<td>Bounded retry if safe</td>
+</tr>
+<tr>
+<td>Rate limited</td>
+<td style="text-align:right">429</td>
+<td>Honor <code>Retry-After</code> when supplied and apply bounded backoff</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="2-validation-and-error-handling">2. Validation and error handling</h2>
+<p>Validate path IDs, field types, length limits, numeric bounds, Unicode/control characters, query parameters and body size <strong>before</strong> calling adapters. Treat <code>bool</code> separately from <code>int</code> in Python. Never concatenate untrusted SQL; use parameterized queries. Limit search query complexity, pagination depth and output size. Return stable machine-readable errors without leaking credentials, SQL statements or stack traces.</p>
+<h2 id="3-authentication-authorization-and-tenancy">3. Authentication, authorization and tenancy</h2>
+<p>For JWT access tokens, validate issuer, audience, signature, expiration, scopes and tenant context using reviewed OIDC/OAuth2 libraries and trusted JWKS; rotate signing keys. Apply authorization at the service/domain boundary, not only in a gateway. Enforce row-level or tenant filters consistently across PostgreSQL, Elasticsearch, MongoDB and Redis. Audit privileged writes with trace/request IDs and privacy-safe fields.</p>
+<p><strong>Lab limitation:</strong> <code>role="reader"/"writer"</code> is a teaching-only authorization switch; it is not authentication, token verification, tenancy isolation or a secure identity implementation.</p>
+<h2 id="4-postgresql-adapter-and-transactions">4. PostgreSQL adapter and transactions</h2>
+<p>Use a reviewed driver (<code>psycopg</code> or <code>asyncpg</code> as appropriate), prepared/parameterized statements, schema migrations, transactions, isolation levels, optimistic concurrency and a connection pool. Budget total connections as <code>replicas × max_pool_size + workers + admin reserve</code>; configure pool acquisition, statement and transaction timeouts. Avoid holding transactions open across remote calls. Use a transactional outbox for durable cross-system event propagation.</p>
+<p>The offline <code>MemoryPostgres</code> adapter models a bounded pool and revision-based optimistic updates; it does not provide ACID guarantees, SQL execution, crash recovery or concurrency safety.</p>
+<h2 id="5-elasticsearch-opensearch-adapter">5. Elasticsearch/OpenSearch adapter</h2>
+<p>Index denormalized search projections with versioned mappings and aliases. Query with explicit filters, bounded <code>size</code>, source filtering, request timeout and <code>search_after</code> for deep pagination. Handle partial results and retryable rejections with capped backoff/jitter; monitor shard fanout, query/fetch latency, disk IOPS and threadpool rejections. Do not use search results as proof of transactional consistency. The offline <code>MemorySearch</code> adapter supports bounded substring search only.</p>
+<h2 id="6-mongodb-adapter">6. MongoDB adapter</h2>
+<p>Define collection schemas, indexes, tenant boundaries, retryable write semantics, read/write concerns, pool limits and driver timeouts. Understand replica elections, oplog and consistency. Use document validation and reject unexpected fields. The offline <code>MemoryMongo</code> adapter stores bounded JSON-like documents only; it does not simulate real MongoDB query semantics, transactions or replication.</p>
+<h2 id="7-redis-adapter">7. Redis adapter</h2>
+<p>Use cache-aside with bounded TTL, namespaced keys, invalidation on updates, stampede prevention and clear failure policies. Monitor cache hit ratio, memory/evictions, hot keys and origin database pressure. Never assume cache persistence or atomicity matches PostgreSQL. The offline <code>MemoryRedis</code> adapter implements deterministic TTL and defensive copies but no real Redis server.</p>
+<h2 id="8-timeouts-retries-and-idempotency">8. Timeouts, retries and idempotency</h2>
+<p>Use an end-to-end deadline encompassing pool acquisition, connect, query, serialization and any retries. Propagate cancellation and cap retry amplification. Retry only operations known to be safe or protected by server-side idempotency keys and durable deduplication. For uncertain writes, verify the commit outcome; do not blindly replay. The offline API requires an idempotency key on POST and prevents reuse with a different request fingerprint. Production deduplication must be durable and atomic across replicas.</p>
+<h2 id="9-observability-and-reliability">9. Observability and reliability</h2>
+<p>Instrument HTTP request count, error rate, duration histograms, inflight requests, pool wait, backend timeout/error classification, cache hit ratio, search rejections and transaction conflicts. Use OTel spans across API/adapters, W3C context propagation and redacted structured logs. Apply RED for requests and USE for resources; define SLO eligible events and burn-rate alerts. Avoid per-user or per-request Prometheus labels. The offline <code>Telemetry</code> class counts requests and 5xx and reports a simple sample percentile; it does not export Prometheus/OTLP.</p>
+<h2 id="10-production-incident-troubleshooting">10. Production incident troubleshooting</h2>
+<p><strong>PostgreSQL pool exhaustion:</strong> inspect pool wait, active sessions, locks, slow SQL and aggregate replica pools; shed load before scaling replicas.</p>
+<p><strong>Elasticsearch 429/search slowness:</strong> inspect threadpool rejections, shard fanout, page size, disk latency and fetch phase; narrow queries and apply bounded backoff.</p>
+<p><strong>MongoDB primary election:</strong> inspect driver retry semantics, write concern and uncertain commits; reconcile before replay.</p>
+<p><strong>Redis stampede:</strong> cap cache-miss concurrency, use TTL jitter/singleflight and protect PostgreSQL.</p>
+<p><strong>API p99 regression:</strong> correlate traces, pool wait, event-loop blocking, CPU throttling, search fetch latency and deployments.</p>
+<p><strong>401/403 spike:</strong> inspect token issuer/audience/key rotation, policy and tenant context without logging tokens.</p>
+<p><strong>Inconsistent search projection:</strong> replay outbox/CDC, compare source revision and repair index alias safely.</p>
+<h2 id="11-lab-and-validation">11. Lab and validation</h2>
+<p>The <a href="labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">full lab</a> and <a href="labs/112/index.html">offline project</a> provide typed request validation, stable error envelopes, role gates, optimistic revisions, idempotency, bounded pools, search, MongoDB documents, Redis TTL, timeouts, request telemetry, automated tests and guided incidents.</p>
+<p><strong>Security/validation boundary:</strong> No HTTP server, real credentials, JWT verification, actual DB drivers, TLS, production network, durable transaction, real exporter or live writes are included. CI, security review and staging integrations remain pending.</p>
+<hr>
+<p><a href="111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">Previous · 111</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">Next · 113</a></p>
+</article></main><aside aria-label="Page navigation"><a href="112-enterprise-python-api-services-contracts-data-access-integration.html">Chapter overview</a><a href="labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">Open the lab</a><a href="111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">← Chapter 111</a><a href="113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">Chapter 113 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#validate-a-reservation">Validate a reservation</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#architecture">Architecture</a><a href="#1-rest-contracts-and-api-versioning">1. REST contracts and API versioning</a><a href="#2-validation-and-error-handling">2. Validation and error handling</a><a href="#3-authentication-authorization-and-tenancy">3. Authentication, authorization and tenancy</a><a href="#4-postgresql-adapter-and-transactions">4. PostgreSQL adapter and transactions</a><a href="#5-elasticsearch-opensearch-adapter">5. Elasticsearch/OpenSearch adapter</a><a href="#6-mongodb-adapter">6. MongoDB adapter</a><a href="#7-redis-adapter">7. Redis adapter</a><a href="#8-timeouts-retries-and-idempotency">8. Timeouts, retries and idempotency</a><a href="#9-observability-and-reliability">9. Observability and reliability</a><a href="#10-production-incident-troubleshooting">10. Production incident troubleshooting</a><a href="#11-lab-and-validation">11. Lab and validation</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/112-enterprise-python-api-services-contracts-data-access-integration.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

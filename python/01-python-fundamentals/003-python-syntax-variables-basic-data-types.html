@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 003 — Python Syntax, Variables and Basic Data Types · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 003 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 003 — Python Syntax, Variables and Basic Data Types</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="count-pages">Count pages</h2>
+<pre tabindex="0"><code class="language-python">pages = 12
+copies = 3
+print(pages * copies)
+</code></pre>
+<p>Expected output is <code>36</code>.</p>
+<p>The names refer to integers. Change 12 to "12" and predict why the result repeats text.</p>
+<h2 id="record-a-reading-session">Record a reading session</h2>
+<p>A variable is a name you give a value. Python evaluates the right side of <code>=</code> before binding the name on the left. Replace the contents of <code>reading.py</code> with this example.</p>
+<pre tabindex="0"><code class="language-python">title = "Atlas"
+pages = 12
+pages = pages + 3
+print(title, pages)
+print(type(pages).__name__)
+</code></pre>
+<p>Expect <code>Atlas 15</code> followed by <code>int</code>. The second assignment uses the previous value of <code>pages</code>. An integer is a whole number. Quoted digits such as <code>"12"</code> are text, so adding the integer 3 to that text raises <code>TypeError</code>. Use <code>int("12")</code> to convert it first.</p>
+<p>Try a session with zero pages. Zero is a known count. Use <code>None</code> for a count you have not recorded yet, and check for it before doing arithmetic.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/introduction.html">Python reference</a> · <a href="004-operators-expressions-type-conversion.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01: Python Fundamentals | Difficulty: Beginner | Estimated lab: 60 minutes</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>By the end of this chapter you can write correctly indented Python, use comments and identifiers, distinguish rebinding a name from mutating an object, work with int/float/str/bool/None, perform safe conversions, and validate input in a capacity calculator.</p>
+<h2 id="1-python-syntax-and-indentation">1. Python syntax and indentation</h2>
+<p>Python uses indentation to define blocks, conventionally four spaces. It is case-sensitive. Comments start with <code>#</code>; docstrings document modules, classes, and functions.</p>
+<pre tabindex="0"><code class="language-python">def classify_cpu(usage: float) -&gt; str:
+    """Classify CPU utilization in percent."""
+    if usage &gt;= 90:
+        return "critical"
+    if usage &gt;= 75:
+        return "warning"
+    return "healthy"
+
+print(classify_cpu(82.5))  # warning
+</code></pre>
+<p>Never mix tabs and spaces within a block. Use meaningful <code>snake_case</code> names for variables/functions and <code>UPPER_CASE</code> for constants by convention.</p>
+<h2 id="2-variables-assignment-and-object-identity">2. Variables, assignment and object identity</h2>
+<p>Assignment binds a name to an object; it does not declare a fixed storage type. <code>type(value)</code> inspects the runtime type, <code>id(value)</code> identifies an object during its lifetime and may be reused afterward, and <code>is</code> checks identity (not value equality).</p>
+<pre tabindex="0"><code class="language-python">node_count = 4
+node_count = "four"  # allowed, but generally avoid changing meaning/type
+print(type(node_count).__name__)  # str
+
+a = [1, 2]
+b = a
+b.append(3)
+assert a == [1, 2, 3]  # same mutable list object
+</code></pre>
+<p>Use <code>==</code> for value equality; use <code>is None</code> for checking the None singleton. Do not depend on object IDs being stable across processes.</p>
+<h2 id="3-core-types">3. Core types</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Example</th>
+<th>Operational application</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int</code></td>
+<td><code>replicas = 3</code></td>
+<td>Counts, ports, byte totals</td>
+</tr>
+<tr>
+<td><code>float</code></td>
+<td><code>cpu_pct = 82.5</code></td>
+<td>Measurements, percentages</td>
+</tr>
+<tr>
+<td><code>str</code></td>
+<td><code>namespace = "staging"</code></td>
+<td>Names, IDs, log messages</td>
+</tr>
+<tr>
+<td><code>bool</code></td>
+<td><code>healthy = True</code></td>
+<td>Health flags</td>
+</tr>
+<tr>
+<td><code>NoneType</code></td>
+<td><code>last_error = None</code></td>
+<td>Missing/unknown values</td>
+</tr>
+</tbody>
+</table>
+</div><p>Python integers have arbitrary precision, subject to available memory. Binary floating-point cannot represent every decimal fraction exactly; use <code>decimal.Decimal</code> for financial quantities when exact decimal arithmetic is required.</p>
+<pre tabindex="0"><code class="language-python">replicas: int = 3
+cpu_pct: float = 82.5
+environment: str = "staging"
+healthy: bool = cpu_pct &lt; 90
+last_error: str | None = None  # union syntax requires Python 3.10+
+print(replicas, cpu_pct, environment, healthy, last_error)
+</code></pre>
+<p>Annotations improve tooling and static checks; they do not automatically enforce types at runtime.</p>
+<h2 id="4-strings-and-formatting">4. Strings and formatting</h2>
+<pre tabindex="0"><code class="language-python">service = "book-club"
+namespace = "staging"
+print(f"service={service} namespace={namespace}")
+print(service.upper())
+print(service.startswith("book"))
+</code></pre>
+<p>Strings are immutable. Avoid placing credentials or personal data into logs. Prefer structured logging over interpolated free-form messages in production.</p>
+<h2 id="5-operators-and-comparisons">5. Operators and comparisons</h2>
+<pre tabindex="0"><code class="language-python">used_gib = 82
+capacity_gib = 100
+percent = used_gib / capacity_gib * 100
+print(percent &gt;= 80)    # True
+print(used_gib // 10)   # 8 (floor division)
+print(used_gib % 10)    # 2 (remainder)
+</code></pre>
+<p>Use parentheses to clarify operator precedence. Avoid comparing measurements in different units.</p>
+<h2 id="6-explicit-type-conversion">6. Explicit type conversion</h2>
+<pre tabindex="0"><code class="language-python">raw_replicas = "5"
+replicas = int(raw_replicas)
+print(replicas + 1)  # 6
+</code></pre>
+<p><code>int("five")</code> raises <code>ValueError</code>; <code>int(None)</code> raises <code>TypeError</code>. <code>bool("False")</code> is <strong>True</strong> because any nonempty string is truthy. Parse booleans explicitly instead of casting arbitrary text with <code>bool()</code>.</p>
+<h2 id="7-input-validation-and-defensive-programming">7. Input validation and defensive programming</h2>
+<p>Never trust external command-line input. Reject invalid numbers, non-finite floats (<code>nan</code>, <code>inf</code>), negative capacities, and percentages outside 0–100. Fail clearly instead of silently substituting values.</p>
+<pre tabindex="0"><code class="language-python">import math
+
+def validate_percentage(value: str) -&gt; float:
+    number = float(value)
+    if not math.isfinite(number) or not 0 &lt;= number &lt;= 100:
+        raise ValueError("percentage must be finite and between 0 and 100")
+    return number
+</code></pre>
+<h2 id="8-capacity-warning">8. Capacity warning</h2>
+<pre tabindex="0"><code class="language-python">def disk_status(used_bytes: int, total_bytes: int) -&gt; str:
+    if type(used_bytes) is not int or type(total_bytes) is not int:
+        raise ValueError("use integer byte counts")
+    if total_bytes &lt;= 0 or used_bytes &lt; 0 or used_bytes &gt; total_bytes:
+        raise ValueError("invalid disk capacity")
+    if 100 * used_bytes &gt;= 90 * total_bytes:
+        return "critical"
+    return "warning" if 100 * used_bytes &gt;= 80 * total_bytes else "healthy"
+
+print(disk_status(85, 100))  # warning
+</code></pre>
+<p>These fixed thresholds compare integer products to avoid rounding at the boundary. The lab makes both thresholds configurable. A single measurement cannot establish a trend.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Cause</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IndentationError</code></td>
+<td>Misaligned block</td>
+<td>Use four spaces consistently</td>
+</tr>
+<tr>
+<td><code>NameError</code></td>
+<td>Undefined/misspelled variable</td>
+<td>Check name and scope</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td>Incompatible operation</td>
+<td>Inspect types, convert deliberately</td>
+</tr>
+<tr>
+<td><code>ValueError</code></td>
+<td>Invalid numeric text</td>
+<td>Validate and report input error</td>
+</tr>
+<tr>
+<td><code>ZeroDivisionError</code></td>
+<td>Zero denominator</td>
+<td>Validate total capacity first</td>
+</tr>
+<tr>
+<td>Unexpected <code>bool("False")</code></td>
+<td>Truthiness, not parsing</td>
+<td>Use explicit parser</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-exercises">10. Exercises</h2>
+<ol>
+<li>Change the warning threshold to 75%.</li>
+<li>Explain why <code>0.1 + 0.2 == 0.3</code> may be false.</li>
+<li>Compare <code>is</code> versus <code>==</code> with two separate lists.</li>
+<li>Run the accompanying <a href="labs/003-python-types-capacity-check-lab.html">Chapter 003 hands-on lab</a>.</li>
+</ol>
+<h2 id="extension-checklist">Extension checklist</h2>
+<ul>
+<li>All sample code runs under Python 3.10+.</li>
+<li>Learner identifies types and explains assignment/identity.</li>
+<li>Invalid and non-finite inputs are rejected.</li>
+<li>Lab tests pass and CLI exit codes are checked.</li>
+</ul>
+<hr>
+<p><a href="002-python-installation-vscode-git-virtual-environments.html">Previous · 002</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="004-operators-expressions-type-conversion.html">Next · 004</a></p>
+</article></main><aside aria-label="Page navigation"><a href="003-python-syntax-variables-basic-data-types.html">Chapter overview</a><a href="labs/003-python-types-capacity-check-lab.html">Open the lab</a><a href="002-python-installation-vscode-git-virtual-environments.html">← Chapter 002</a><a href="004-operators-expressions-type-conversion.html">Chapter 004 →</a><details open><summary>On this page</summary><a href="#count-pages">Count pages</a><a href="#record-a-reading-session">Record a reading session</a><a href="#optional-extension">Optional extension</a><a href="#objectives">Objectives</a><a href="#1-python-syntax-and-indentation">1. Python syntax and indentation</a><a href="#2-variables-assignment-and-object-identity">2. Variables, assignment and object identity</a><a href="#3-core-types">3. Core types</a><a href="#4-strings-and-formatting">4. Strings and formatting</a><a href="#5-operators-and-comparisons">5. Operators and comparisons</a><a href="#6-explicit-type-conversion">6. Explicit type conversion</a><a href="#7-input-validation-and-defensive-programming">7. Input validation and defensive programming</a><a href="#8-capacity-warning">8. Capacity warning</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-exercises">10. Exercises</a><a href="#extension-checklist">Extension checklist</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/003-python-syntax-variables-basic-data-types.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

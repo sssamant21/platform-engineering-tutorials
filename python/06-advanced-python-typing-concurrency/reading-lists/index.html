@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Count titles in a reading club · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Count titles in a reading club</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>Each member keeps a text file with one title per line. Count every nonblank entry, including repeats. Look at <a href="lists/ada.txt" download="">Ada’s list</a> and <a href="lists/bo.txt" download="">Bo’s list</a> and predict the total before running the program.</p>
+<p>Use Python 3.11 or later from this directory. On Windows use <code>py -3</code> in place of <code>python3</code>. No extra packages are needed.</p>
+<pre tabindex="0"><code class="language-sh">python3 count_titles.py lists
+python3 count_titles.py lists --workers 2
+</code></pre>
+<p>Both commands should print the same report.</p>
+<pre tabindex="0"><code class="language-text">ada.txt 2
+bo.txt 1
+Total 3
+</code></pre>
+<h2 id="trace-the-program">Trace the program</h2>
+<ol>
+<li>In <a href="count_titles.py" download="">count_titles.py</a>, start with <code>count_titles</code>. The generator yields one for each nonblank line. The file closes when the block ends, even if decoding fails.</li>
+<li>Follow <code>summarize</code> with one worker. It reads the files one at a time. Use this as the reference result.</li>
+<li>Follow the other branch. The pool lets two reads overlap. Each worker owns its file and returns a number. Only the caller assembles the report, so there is no shared total to lock.</li>
+<li>The paths are sorted before submission. <code>map</code> yields results in input order even if Bo’s file finishes first. The program collects every row before printing so a failed read cannot produce a partial report.</li>
+</ol>
+<h2 id="try-a-change">Try a change</h2>
+<p>Copy the sample folder. Add an empty <code>cy.txt</code> in the copy, run both commands against that folder and look for <code>cy.txt 0</code>. Add a title and check that the total becomes four. Run <code>python3 -m unittest -v</code> against the original <a href="test_count_titles.py" download="">test cases</a>.</p>
+<h2 id="choose-an-approach">Choose an approach</h2>
+<p>For these two tiny files, start with one worker. Thread creation can cost more than the time saved. Try threads when independent reads spend time waiting. For expensive calculations in pure Python, compare a process pool on representative data. For an asynchronous data source, consider tasks and a bounded queue.</p>
+<p>Use a small trusted directory. This example includes regular files ending in lowercase <code>.txt</code> directly inside it. Paths and results stay in memory. A worker limit controls active threads and does not bound the number of submitted jobs.</p>
+<p><a href="../060-advanced-python-concurrency-capstone.html">Back to Chapter 060</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#trace-the-program">Trace the program</a><a href="#try-a-change">Try a change</a><a href="#choose-an-approach">Choose an approach</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/reading-lists/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

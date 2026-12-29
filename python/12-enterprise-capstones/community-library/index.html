@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Community library · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Community library</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>Can a book be returned twice if a message arrives again after a restore? Build a small library that remembers what happened.</p>
+<h2 id="run-the-example">Run the example</h2>
+<p>Use Python 3.11 or later. Open a terminal in this folder. On Windows replace <code>python3</code> with <code>py -3</code>. Everything comes with Python.</p>
+<pre tabindex="0"><code class="language-sh">python3 library.py
+python3 -m unittest -v
+</code></pre>
+<p>Expect these seven lines and 12 passing tests.</p>
+<pre tabindex="0"><code class="language-text">Starting copies 2
+After borrowing 1
+First return accepted True
+Replay accepted False
+Replay after restore accepted False
+Restored copies 2
+All records match
+</code></pre>
+<h2 id="follow-a-copy-of-atlas">Follow a copy of Atlas</h2>
+<p>Start with <code>main</code> in <a href="library.py" download="">library.py</a>. Trace one title through the three tables.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th style="text-align:right">Books owned</th>
+<th style="text-align:right">Open loans</th>
+<th style="text-align:right">Available</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Add Atlas</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Lend a copy to M1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">1</td>
+</tr>
+<tr>
+<td>Receive return R1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Receive R1 again</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Restore and replay R1</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">2</td>
+</tr>
+</tbody>
+</table>
+</div><ol>
+<li><code>books</code> stores the number owned. <code>loans</code> records each checkout. <code>returns</code> links one return event to one loan.</li>
+<li><code>available</code> subtracts open loans from copies owned. The SQL keeps the book even when there are no open loans. The <code>NOT EXISTS</code> clause excludes loans that already have a return.</li>
+<li><code>borrow</code> checks the number available before writing. <code>return_book</code> returns False for a repeated event on the same loan. Reusing its ID for another loan raises an error.</li>
+<li><code>copy_database</code> uses SQLite’s backup API. The program closes the backup, opens it again and copies it into a fresh database. It runs <code>PRAGMA integrity_check</code> for database structure and <code>PRAGMA foreign_key_check</code> for broken references. An intact database can still contain incorrect business data, so it compares every row and repeats the last event after recovery.</li>
+<li>Find <code>test_storage_failure</code> in <a href="test_library.py" download="">test_library.py</a>. A temporary database trigger forces the return to fail. The exception reaches the caller, and the before and after snapshots must match.</li>
+</ol>
+<h2 id="try-a-change">Try a change</h2>
+<p>Borrow the second copy before the first return. Predict the number available. Return both loans using different event IDs, then run the restore check. Try a third checkout while both copies are out and expect <code>ValueError</code>.</p>
+<p>Use a fresh connection for setup and an empty, separate destination for each copy. The database context manager commits or rolls back a pending transaction. The surrounding <code>closing</code> block closes the connection. Discard the temporary destination if verification fails.</p>
+<p>This is a single-user exercise with fictional data. The examples in Chapters 111–119 are independent practice. This project combines the borrowing, replay and recovery rules. The temporary backup disappears when the demonstration exits. A shared application would also need concurrent checkout protection, durable backups and access controls.</p>
+<p><a href="../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Chapter 120</a> · <a href="../../index.html">Course directory</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#run-the-example">Run the example</a><a href="#follow-a-copy-of-atlas">Follow a copy of Atlas</a><a href="#try-a-change">Try a change</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/community-library/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

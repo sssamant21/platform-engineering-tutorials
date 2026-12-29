@@ -1,0 +1,288 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 010 — Python Fundamentals Project — A Reading Report · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 010 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 010 — Python Fundamentals Project — A Reading Report</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="build-a-reading-report">Build a reading report</h2>
+<pre tabindex="0"><code class="language-python">books = {"Poems": 20, "Atlas": 0, "Stories": 35}
+total = 0
+for title, pages in books.items():
+    if pages &gt; 0:
+        total += pages
+print(f"Pages read = {total}")
+</code></pre>
+<p>Expected output is <code>Pages read = 55</code>.</p>
+<p>Add a count of books started. Expect 2 for this sample and 0 for an empty dictionary. Extend the program to flag negative counts.</p>
+<h2 id="finish-the-reading-log">Finish the reading log</h2>
+<p>The opening example assumes clean data. Its <code>if</code> skips a negative number without explaining the mistake. Build a version that validates each session before counting it. Keep a list of sessions so one book can appear more than once.</p>
+<p>Save this as <code>reading.py</code>. Each pair contains a title and the pages read in that session. Each entry must unpack into two values. Reject a non-text title, a blank title or a page count that is negative or not an integer. Exclude Booleans even though <code>bool</code> is a subclass of <code>int</code>.</p>
+<pre tabindex="0"><code class="language-python">sessions = [
+    (" Poems ", 12),
+    ("Atlas", 0),
+    ("Stories", 35),
+    ("Poems", 8),
+    ("Draft", -2),
+    ("   ", 9),
+]
+
+books = {}
+rejected = 0
+for raw_title, pages in sessions:
+    if not isinstance(raw_title, str) or type(pages) is not int:
+        rejected += 1
+        continue
+    title = " ".join(raw_title.split())
+    if not title or pages &lt; 0:
+        rejected += 1
+        continue
+    books[title] = books.get(title, 0) + pages
+
+total = 0
+started = 0
+for title, pages in books.items():
+    print(f"{title} = {pages}")
+    total += pages
+    if pages &gt; 0:
+        started += 1
+
+print(f"Pages read = {total}")
+print(f"Books started = {started}")
+print(f"Rejected sessions = {rejected}")
+</code></pre>
+<p>Run <code>python reading.py</code>. Compare all six lines.</p>
+<pre tabindex="0"><code class="language-text">Poems = 20
+Atlas = 0
+Stories = 35
+Pages read = 55
+Books started = 2
+Rejected sessions = 2
+</code></pre>
+<p>The first loop cleans each title and adds the session to its book. <code>continue</code> skips the rest of the current iteration. The second loop visits each book once, so two sessions for Poems count as one book started. Dictionary order follows the first accepted appearance of each title. Capitalization still matters.</p>
+<h3>Check your solution</h3>
+<p>Replace only the <code>sessions</code> list for each test. Predict the summary before running it.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Sessions</th>
+<th style="text-align:right">Pages</th>
+<th style="text-align:right">Started</th>
+<th style="text-align:right">Rejected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[]</code></td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td><code>[("Atlas", 0)]</code></td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td><code>[("A", 4), (" A ", 6)]</code></td>
+<td style="text-align:right">10</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td><code>[("", 3), ("B", -1)]</code></td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td><code>[("A", 1), ("a", 2)]</code></td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table>
+</div><p>You have completed the general project when the five summaries match and you can explain why repeated titles and zero counts behave differently. For an extra challenge, combine titles without regard to case while keeping the first spelling for display.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/library/json.html">Python reference</a> · <a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Next chapter</a></p>
+<h2 id="optional-extension-system-health-checker">Optional extension — System health checker</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Capstone | 2–3 hours</strong></p>
+<h2 id="mission">Mission</h2>
+<p>Combine Python fundamentals from Chapters 001–009 into a <strong>read-only, cross-platform SRE health checker</strong> that validates a local JSON fixture, evaluates CPU, memory and disk thresholds, reports health in JSON and returns meaningful exit codes. No production API, cloud credential, or privileged access is required.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ul>
+<li>Apply variables, types, operators, conditions, loops, strings and collections.</li>
+<li>Build a command-line interface with <code>argparse</code>.</li>
+<li>Parse and validate JSON without silently treating missing data as healthy.</li>
+<li>Produce deterministic, machine-readable reports.</li>
+<li>Test threshold boundaries, invalid inputs, duplicates and failure behavior.</li>
+<li>Distinguish a simulated capacity report from live system observability.</li>
+</ul>
+<h2 id="1-program-flow">1. Program flow</h2>
+<pre tabindex="0"><code class="language-text">local fixture (JSON)
+        |
+        v
+CLI + UTF-8 file reader
+        |
+        v
+schema and range validation
+        |
+        v
+per-host health classification
+        |
+        v
+fleet aggregation and JSON output
+        |
+        v
+documented process exit code
+</code></pre>
+<p>The design separates validation, classification and presentation so each component can be tested independently. The fixture contains synthetic telemetry; the program does not query actual host metrics.</p>
+<h2 id="2-data-contract">2. Data contract</h2>
+<p>Use a small, trusted UTF-8 JSON file containing a nonempty list. Names are trimmed before duplicate checks and are case-sensitive. Extra fields are ignored. The default JSON decoder keeps the last occurrence of a repeated field name within one object. Each host has a unique <code>name</code> and numeric <code>cpu_pct</code>, <code>memory_pct</code>, <code>disk_pct</code> values in the closed interval [0, 100]. All fields are required. Booleans, nulls, non-finite values, negative values and percentages above 100 are invalid.</p>
+<p>Example:</p>
+<pre tabindex="0"><code class="language-json">[
+  {"name":"node-a","cpu_pct":45,"memory_pct":60,"disk_pct":50},
+  {"name":"node-b","cpu_pct":81,"memory_pct":70,"disk_pct":65},
+  {"name":"node-c","cpu_pct":92,"memory_pct":91,"disk_pct":96}
+]
+</code></pre>
+<h2 id="3-threshold-policy">3. Threshold policy</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th style="text-align:right">Warning threshold</th>
+<th style="text-align:right">Critical threshold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU</td>
+<td style="text-align:right">&gt;= 75%</td>
+<td style="text-align:right">&gt;= 90%</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td style="text-align:right">&gt;= 80%</td>
+<td style="text-align:right">&gt;= 95%</td>
+</tr>
+<tr>
+<td>Disk</td>
+<td style="text-align:right">&gt;= 80%</td>
+<td style="text-align:right">&gt;= 95%</td>
+</tr>
+</tbody>
+</table>
+</div><p>Any critical metric makes a host critical; otherwise any warning metric makes it warning; otherwise healthy. Fleet severity uses critical &gt; warning &gt; healthy. Invalid telemetry is a <strong>validation failure</strong>, not a healthy measurement.</p>
+<p>These are educational thresholds. Production alert policies require workload-specific baselines, sustained evaluation windows, telemetry freshness, SLOs and owner approval.</p>
+<h2 id="4-implementation-strategy">4. Implementation strategy</h2>
+<p>The <a href="labs/010-system-health-checker-capstone-lab.html">companion lab</a> contains the complete executable <code>health_checker.py</code>, a JSON fixture, a <code>unittest</code> suite, CLI commands and negative tests. Build it incrementally:</p>
+<ol>
+<li>Parse CLI arguments and read UTF-8 JSON.</li>
+<li>Validate the root list, each record, unique names and metric types.</li>
+<li>Evaluate severity using ordered comparisons.</li>
+<li>Loop through records and construct deterministic summaries.</li>
+<li>Emit JSON on stdout, diagnostics on stderr and documented exit codes.</li>
+<li>Execute tests and inspect boundary behavior.</li>
+</ol>
+<h2 id="5-cli-contract">5. CLI contract</h2>
+<pre tabindex="0"><code class="language-bash">python health_checker.py --input hosts.json
+python -m unittest -v test_health_checker.py
+python -m py_compile health_checker.py
+</code></pre>
+<p>Successful report generation returns 0 for healthy, 1 for warning, 2 for critical. Argument and input validation errors use argparse's exit code 2 and <strong>do not emit a report</strong>. Because critical and invalid input both use exit 2, callers must distinguish them by checking for a valid JSON report on stdout; before production integration, consider a separate error code such as 4.</p>
+<h2 id="6-reliability-and-security">6. Reliability and security</h2>
+<ul>
+<li>Never execute commands from untrusted fixture content.</li>
+<li>Never auto-remediate or delete infrastructure.</li>
+<li>Do not put secrets, credentials or personal information in fixtures.</li>
+<li>Reject duplicates and missing telemetry.</li>
+<li>Use stable sorting for reproducible incident evidence.</li>
+<li>Do not confuse a single sampled percentage with a sustained service incident.</li>
+<li>Avoid reading arbitrarily large input files in a production implementation; impose an explicit file-size bound.</li>
+</ul>
+<h2 id="7-troubleshooting">7. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Likely cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FileNotFoundError</code></td>
+<td>Wrong fixture path</td>
+<td>Use the correct relative/absolute path</td>
+</tr>
+<tr>
+<td><code>JSONDecodeError</code></td>
+<td>Malformed JSON</td>
+<td>Validate syntax and remove trailing commas</td>
+</tr>
+<tr>
+<td><code>ValueError</code></td>
+<td>Missing/out-of-range metric</td>
+<td>Correct the fixture</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td>Unexpected type</td>
+<td>Validate booleans, strings and nulls</td>
+</tr>
+<tr>
+<td>Unexpected critical</td>
+<td>Critical branch evaluated</td>
+<td>Check exact thresholds</td>
+</tr>
+<tr>
+<td>Output parsing fails</td>
+<td>Logs mixed into stdout</td>
+<td>Keep JSON stdout-only</td>
+</tr>
+<tr>
+<td>Tests not discovered</td>
+<td>Wrong working directory</td>
+<td>Run beside source and tests</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input schema and type validation</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Correct boundary/severity classification</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>CLI and JSON report contract</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative scenarios</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Operational safety and troubleshooting</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass recommendation:</strong> 85+ points and all critical validation tests passing.</p>
+<h2 id="9-extensions">9. Extensions</h2>
+<p>Add a <code>--format text</code> output, explicit telemetry timestamps with freshness checks, configuration-driven thresholds, and a read-only live metrics adapter in a later advanced chapter. Keep the capstone's core validation logic independent of data sources.</p>
+<h2 id="part-01-completion">Part 01 completion</h2>
+<p>This capstone concludes <strong>Chapters 001–010 — Python Fundamentals</strong>. Next, Part 02 deepens collection and algorithmic skills.</p>
+<hr>
+<p><a href="009-user-input-output-formatting.html">Previous · 009</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Next · 011</a></p>
+</article></main><aside aria-label="Page navigation"><a href="010-python-fundamentals-system-health-checker-capstone.html">Chapter overview</a><a href="labs/010-system-health-checker-capstone-lab.html">Open the lab</a><a href="009-user-input-output-formatting.html">← Chapter 009</a><a href="../02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">Chapter 011 →</a><details open><summary>On this page</summary><a href="#build-a-reading-report">Build a reading report</a><a href="#finish-the-reading-log">Finish the reading log</a><a href="#optional-extension-system-health-checker">Optional extension — System health checker</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-program-flow">1. Program flow</a><a href="#2-data-contract">2. Data contract</a><a href="#3-threshold-policy">3. Threshold policy</a><a href="#4-implementation-strategy">4. Implementation strategy</a><a href="#5-cli-contract">5. CLI contract</a><a href="#6-reliability-and-security">6. Reliability and security</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-capstone-acceptance-rubric-100-points">8. Capstone acceptance rubric (100 points)</a><a href="#9-extensions">9. Extensions</a><a href="#part-01-completion">Part 01 completion</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

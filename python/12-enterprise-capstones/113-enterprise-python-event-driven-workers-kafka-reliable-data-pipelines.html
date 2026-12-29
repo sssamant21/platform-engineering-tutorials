@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 113 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 113 — Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Replay a list of book-return events. Use event IDs so a duplicated message only increases available stock once.</p>
+<h2 id="count-one-return-once">Count one return once</h2>
+<pre tabindex="0"><code class="language-python">stock = {"Atlas": 0}
+seen = {}
+for event, title in [("R1", "Atlas"), ("R1", "Atlas")]:
+    if event in seen:
+        if seen[event] != title:
+            raise ValueError("Conflicting return")
+        continue
+    stock[title] += 1
+    seen[event] = title
+print(stock)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">{'Atlas': 1}
+</code></pre>
+<p>The second message describes the same return. Change only its title to trigger the error. After a restart the dictionary would be empty. The final project stores IDs in SQLite and also checks the loan number.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference · stdtypes</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Extended lab</a> · <a href="114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 113/120 | Python 3.11+</strong></p>
+<p><a href="labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/113/index.html">Executable offline project</a></p>
+<h2 id="objectives">Objectives</h2>
+<p>Design and operate reliable Python Kafka producers/consumers and event-driven workers. Cover topics, partitions, ordering, offsets, consumer groups, delivery guarantees, idempotency, transactional outbox, CDC, backpressure, retries, DLQ, schema evolution, observability, SLOs and incident response. Implement a deterministic standard-library simulator and tests, then design a separately authorized staging integration.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Python API -&gt; PostgreSQL transaction: business row + outbox row
+                                          |
+                      CDC connector / polling publisher
+                                          |
+                              Kafka topic partitions
+                                          |
+                       Python consumer group (workers)
+                         |              |            |
+                 idempotency store  DLQ/retry     derived stores
+                         |              |      Elasticsearch/MongoDB
+                         +--------------+
+                              |
+                OTel traces + metrics + structured logs
+                              |
+            lag, failures, retries, age, error budget alerts
+</code></pre>
+<p><strong>Critical guarantee:</strong> A relational business update and its outbox entry can share one database transaction. Publishing from the outbox to Kafka is usually at least once, so downstream handlers must be idempotent. The simulator's in-memory <code>Outbox.commit</code> is a teaching model, <strong>not a real database transaction</strong>.</p>
+<h2 id="1-kafka-topics-partitions-and-producers">1. Kafka topics, partitions and producers</h2>
+<p>Choose partition count from throughput, consumer parallelism, ordering requirements and growth. A key-based partitioner keeps events for one aggregate together within a topic under a stable partitioning scheme; adding partitions may remap keys, so plan migration. Define replication factor, <code>min.insync.replicas</code>, <code>acks=all</code>, producer idempotence, batching, compression and delivery timeouts. Kafka producer acknowledgment is not proof that a downstream business operation completed. Secure brokers with TLS, SASL/IAM as appropriate, ACLs and secret rotation.</p>
+<p>For production Python, use an actively maintained Kafka client (such as <code>confluent-kafka</code>) with explicit configuration, callbacks and bounded producer buffers. Do not hardcode secrets or blindly retry non-idempotent side effects.</p>
+<h2 id="2-consumers-offsets-and-ordering">2. Consumers, offsets and ordering</h2>
+<p>Consumer groups divide partitions among members. Each record has an offset within its partition. Offsets can have gaps. Commit the next position to resume from. The simulator uses consecutive positions and stores 1 after completing record 0. Commit offsets <strong>after</strong> durable processing and idempotency evidence; avoid committing ahead of effects. Handle rebalances, cooperative assignment, graceful shutdown and in-flight work. Distinguish consumer position, committed offset, end offset and consumer lag. Kafka ordering is per partition, not global. Concurrent processing of one partition requires a careful commit frontier and ordering policy.</p>
+<p>The offline consumer uses a single sequential loop per partition; it is not thread-safe or crash-durable. Its synthetic DLQ behavior advances past the failed record after recording an in-memory DLQ entry; <strong>production must durably publish the DLQ record or persist failure state before advancing the offset</strong>.</p>
+<h2 id="3-delivery-semantics-and-idempotency">3. Delivery semantics and idempotency</h2>
+<p>At-most-once can lose events; at-least-once can duplicate; exactly-once claims are scoped to particular Kafka transactional flows and do not automatically cover external PostgreSQL, Elasticsearch, MongoDB, Redis or HTTP side effects. Use event IDs, aggregate versions, unique constraints and idempotency records with the same transaction as effects where possible. Treat uncertain outcomes as a reconciliation problem rather than automatic replay.</p>
+<h2 id="4-transactional-outbox-and-cdc">4. Transactional outbox and CDC</h2>
+<p>Write business state and outbox row in one PostgreSQL transaction. A publisher or CDC connector streams committed outbox changes into Kafka, with retries, checkpointing and replay. Debezium/Kafka Connect are examples, subject to deployment/version-specific support. Design schema, <code>event_id</code>, <code>aggregate_id</code>, aggregate version, timestamps, tenant, correlation IDs and payload version. Maintain retention, cleanup, ordering, replication slot/WAL monitoring, connector restart and backfill plans. Avoid unsafe direct dual writes (DB then Kafka) without recovery logic.</p>
+<h2 id="5-python-worker-architecture">5. Python worker architecture</h2>
+<p>Separate polling, decoding, validation, domain processing, persistence and offset management. Use typed schemas, bounded concurrency, cooperative cancellation and graceful shutdown. Check the client and consumer group protocol first. With Kafka’s consumer group protocol, the broker controls heartbeat interval and session timeout. For the classic protocol configure those on the client. Review <code>max.poll.interval.ms</code>, heartbeat/session timeouts, fetch sizes and batch sizes to match processing time. Avoid CPU-bound work blocking heartbeats; isolate expensive transforms into worker pools. Use sequential processing per key or partition to preserve order. Bound queue length and message size to reduce memory pressure, and budget for in-flight work and client buffers.</p>
+<h2 id="6-backpressure-retry-and-dlq">6. Backpressure, retry and DLQ</h2>
+<p>Apply bounded in-flight messages, worker count, queue depth and retry budgets. Classify transient failures (broker unavailable, retryable DB timeout) separately from permanent errors (invalid schema, unauthorized tenant, poison message). Use exponential backoff with jitter and finite attempts; consider retry topics with delays while respecting partition-order semantics. A DLQ should include original topic/partition/offset, event ID, safe error category, attempt count and correlation ID, without secrets or sensitive payload leakage. Define DLQ ownership, retention, replay authorization and audit.</p>
+<p>The offline lab models deterministic capped exponential delays, not real timers/jitter or Kafka retry topics. Production jitter must be added.</p>
+<h2 id="7-schema-governance-and-data-consistency">7. Schema governance and data consistency</h2>
+<p>Version event schemas with compatibility policy, schema registry, validation and contract tests. Plan rolling producer/consumer upgrades, unknown fields, tombstones, deletions and replay/backfill. For PostgreSQL-&gt;Kafka-&gt;Elasticsearch, index using aggregate version checks and reconciliation; protect against late events. For MongoDB and Redis projections, define eventual consistency SLOs, cache invalidation and source-of-truth recovery.</p>
+<h2 id="8-observability-and-slos">8. Observability and SLOs</h2>
+<p>Emit producer errors/retries, send latency, broker request throttling, consumer lag and <strong>age of oldest unprocessed event</strong>, rebalance frequency, batch duration, processing error rate, DLQ growth, outbox backlog/age, CDC connector lag, PostgreSQL replication-slot WAL retention and worker CPU/memory. Correlate HTTP request traces with Kafka propagation using safe headers. Define low-cardinality metrics and privacy-safe logs. Example SLI: fraction of valid events processed within 60 seconds; measure eligible events and time windows explicitly. Use burn-rate alerting and distinguish traffic spikes from stalled consumers.</p>
+<h2 id="9-security-and-deployment">9. Security and deployment</h2>
+<p>Use separate producer/consumer identities and topic ACLs, encrypted broker connections, least-privilege database accounts, secret management, immutable image digests, Kubernetes resource requests/limits, HPA/KEDA based on justified lag signals, PDB and readiness. Limit aggregate DB connection pools as replicas scale. Review data classification before including patient/customer data in messages, traces or DLQ.</p>
+<h2 id="10-incident-response-runbooks">10. Incident response runbooks</h2>
+<p><strong>Consumer lag:</strong> inspect end offsets vs committed offsets, partition skew, processing CPU, DB pool waits, rebalance frequency and autoscaling; throttle producers or scale carefully within partition and DB limits.</p>
+<p><strong>Poison message:</strong> classify permanent failure, preserve safe evidence, durably quarantine before committing and define controlled replay.</p>
+<p><strong>Duplicate side effects:</strong> verify idempotency keys/unique constraints and offset commit ordering; reconcile external effects before retry.</p>
+<p><strong>Outbox backlog:</strong> inspect source DB locks, polling/CDC connector state, replication slot WAL retention and Kafka producer errors; preserve ordering.</p>
+<p><strong>Broker outage:</strong> inspect ISR, leader election, network/TLS, buffer limits and retry amplification; avoid unbounded producer queues.</p>
+<p><strong>Search projection drift:</strong> compare authoritative PostgreSQL aggregate revisions to search index versions, replay safely and verify alias state.</p>
+<p><strong>Kubernetes worker crash:</strong> inspect OOM, CPU throttling, shutdown/rebalance behavior and duplicate processing; validate recovery.</p>
+<h2 id="11-labs-and-acceptance">11. Labs and acceptance</h2>
+<p>The <a href="labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">full lab</a> and <a href="labs/113/index.html">executable project</a> implement schema checks, deterministic partition routing, in-memory outbox, broker offsets, consumer idempotency, synthetic DLQ, lag, admission/backpressure, retry delays, SLO budget and automated tests.</p>
+<p><strong>Validation boundary:</strong> The simulator has no real Kafka broker, PostgreSQL transaction, Debezium connector, Kubernetes workload, network, durable DLQ, transactional offset commit or production mutation. Offline tests passed locally. CI, live integration, security review and operational acceptance remain pending.</p>
+<hr>
+<p><a href="112-enterprise-python-api-services-contracts-data-access-integration.html">Previous · 112</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Next · 114</a></p>
+</article></main><aside aria-label="Page navigation"><a href="113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">Chapter overview</a><a href="labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Open the lab</a><a href="112-enterprise-python-api-services-contracts-data-access-integration.html">← Chapter 112</a><a href="114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Chapter 114 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#count-one-return-once">Count one return once</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-kafka-topics-partitions-and-producers">1. Kafka topics, partitions and producers</a><a href="#2-consumers-offsets-and-ordering">2. Consumers, offsets and ordering</a><a href="#3-delivery-semantics-and-idempotency">3. Delivery semantics and idempotency</a><a href="#4-transactional-outbox-and-cdc">4. Transactional outbox and CDC</a><a href="#5-python-worker-architecture">5. Python worker architecture</a><a href="#6-backpressure-retry-and-dlq">6. Backpressure, retry and DLQ</a><a href="#7-schema-governance-and-data-consistency">7. Schema governance and data consistency</a><a href="#8-observability-and-slos">8. Observability and SLOs</a><a href="#9-security-and-deployment">9. Security and deployment</a><a href="#10-incident-response-runbooks">10. Incident response runbooks</a><a href="#11-labs-and-acceptance">11. Labs and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

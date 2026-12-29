@@ -1,0 +1,298 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 119 — Production Readiness, Chaos Engineering and Reliability Acceptance SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 119 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 119 — Production Readiness, Chaos Engineering and Reliability Acceptance SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Return to Chapter 119</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="119/readiness_lab.py" download="">Offline simulator</a> · <a href="119/test_readiness_lab.py" download="">Automated tests</a> · <a href="119/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>A Python API and Kafka/CDC data platform is approaching launch. PostgreSQL pool pressure, Elasticsearch disk IOPS, MongoDB elections, Redis hot keys, Snowflake pipeline lag and Kubernetes resource pressure threaten its SLO. Run an evidence-based production readiness review, design a bounded chaos game day and decide whether to accept or hold the launch. All executable activities are offline.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/119
+python -m compileall -q readiness_lab.py test_readiness_lab.py
+python -m unittest -v test_readiness_lab.py
+python readiness_lab.py --dry-run
+python readiness_lab.py --failure
+</code></pre>
+<p>Record Python version, commit SHA, test output, decision, fingerprint and proof of no network calls or production mutations.</p>
+<h2 id="hands-on-labs">Hands-on labs</h2>
+<p><strong>Lab 1 — Architecture and evidence:</strong> map APIs, workers, data stores, secrets, IAM, queues, CDC, SLO ownership and DR. Populate typed evidence for architecture, deployment, observability, reliability, security, capacity, disaster recovery and operations.</p>
+<p><strong>Lab 2 — Acceptance score:</strong> calculate the 100-point PRR, require all critical controls, enforce a 90-point threshold, approval and tested rollback. Fail deployment while all other domains pass. The score is still 90 but a critical failure blocks readiness. Repeat with a future timestamp and with a record older than the 30-day exercise limit.</p>
+<p><strong>Lab 3 — SLOs:</strong> calculate availability, remaining event error budget, short/long burn rates and no-traffic unknown state. Design multiwindow alerts and pager routes.</p>
+<p><strong>Lab 4 — Performance gates:</strong> evaluate synthetic p99, 5xx, CPU, memory and PostgreSQL pool utilization. Design real staging load/soak tests with traffic limits.</p>
+<p><strong>Lab 5 — Chaos and incident response:</strong> plan bounded staging pod-kill/network partition/Kafka lag experiments, owner approval, abort triggers and UTC incident timeline. No fault injection is performed.</p>
+<p><strong>Lab 6 — Operational acceptance:</strong> assemble rollback, capacity, security, backup/DR, canary, communication and postmortem evidence for accountable sign-off.</p>
+<h2 id="forty-production-incident-simulations">Forty production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Missing architecture evidence</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid evidence owner</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Duplicate control</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Missing deployment gate</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Critical security failure</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Critical DR failure</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Reliability SLO failure</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Readiness score below 90</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Rollback untested</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Human approval missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>11</td>
+<td>No request traffic</td>
+<td>SLI unknown</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Availability breach</td>
+<td>Error-budget policy</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Fast error-budget burn</td>
+<td>Page</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Slow error-budget burn</td>
+<td>Investigate</td>
+</tr>
+<tr>
+<td>15</td>
+<td>API p99 regression</td>
+<td>Hold canary</td>
+</tr>
+<tr>
+<td>16</td>
+<td>API error rate regression</td>
+<td>Roll back</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Python CPU saturation</td>
+<td>Profile</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Python memory leak</td>
+<td>Soak test</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Kubernetes OOM</td>
+<td>Right-size</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Kubernetes HPA cap</td>
+<td>Protect dependencies</td>
+</tr>
+<tr>
+<td>21</td>
+<td>PostgreSQL pool exhaustion</td>
+<td>Bound pools</td>
+</tr>
+<tr>
+<td>22</td>
+<td>PostgreSQL lock contention</td>
+<td>Inspect blockers</td>
+</tr>
+<tr>
+<td>23</td>
+<td>MongoDB primary election</td>
+<td>Reconcile writes</td>
+</tr>
+<tr>
+<td>24</td>
+<td>MongoDB cache eviction</td>
+<td>Inspect working set</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Elasticsearch search rejection</td>
+<td>Reduce fanout</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Elasticsearch disk IOPS bottleneck</td>
+<td>Storage diagnosis</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Redis hot key</td>
+<td>Coalesce</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Redis cache stampede</td>
+<td>Protect origin</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Kafka consumer lag</td>
+<td>Inspect partitions</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Kafka duplicate replay</td>
+<td>Idempotency</td>
+</tr>
+<tr>
+<td>31</td>
+<td>CDC checkpoint gap</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Snowflake task lag</td>
+<td>Validate freshness</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Secret leaked to logs</td>
+<td>Contain/rotate</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Unverified supply-chain artifact</td>
+<td>Block</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Failed restore drill</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Multi-region split-brain risk</td>
+<td>Fence writers</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Chaos blast radius too large</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Chaos abort guard absent</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Incident owner missing</td>
+<td>Assign/escalate</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Telemetry outage during canary</td>
+<td>Hold/unknown</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>API and Python:</strong> inspect RED, traces, p99, CPU profiling, heap and timeouts; throttle or roll back.</p>
+<p><strong>PostgreSQL:</strong> inspect <code>pg_stat_activity</code>, locks, replication, connection budgets and WAL.</p>
+<p><strong>MongoDB:</strong> inspect elections, majority write concern, oplog and WiredTiger cache.</p>
+<p><strong>Elasticsearch:</strong> inspect shards, merge throttling, threadpool rejections, fetch latency and disk IOPS.</p>
+<p><strong>Redis:</strong> inspect hot keys, evictions and origin pressure; add coalescing/jitter.</p>
+<p><strong>Kafka/CDC:</strong> inspect offsets, lag, DLQ, source WAL/oplog and deduplication.</p>
+<p><strong>Snowflake:</strong> inspect tasks, COPY/MERGE, warehouse history, credits and freshness.</p>
+<p><strong>Kubernetes:</strong> inspect events, HPA, PDB, OOM, CPU throttling and node allocatable.</p>
+<p><strong>Security:</strong> isolate compromised workload, revoke/rotate, preserve audit evidence.</p>
+<p><strong>DR:</strong> confirm RPO/RTO, backups, fencing, isolated restore and data reconciliation.</p>
+<p><strong>Incident command:</strong> record SEV, commander, customer impact, UTC timeline, actions, communications and postmortem.</p>
+<h2 id="100-point-reliability-acceptance-assessment">100-point reliability acceptance assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture validation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Deployment and rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SLOs and reliability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security and compliance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Capacity and performance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Backup and disaster recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Operational ownership/runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90+, all critical controls pass, evidence and owners present, human approval and tested rollback. The offline score is advisory; production acceptance requires live evidence and sign-off.</p>
+<p><strong>Local checks</strong> · 46 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">← Chapter 119</a><a href="120-enterprise-final-platform-sre-dbre-assessment-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Return to chapter</a><a href="119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.html">Lab instructions</a><a href="../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">← Chapter 118</a><a href="../120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Chapter 120 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#execute">Execute</a><a href="#hands-on-labs">Hands-on labs</a><a href="#forty-production-incident-simulations">Forty production incident simulations</a><a href="#operational-runbooks">Operational runbooks</a><a href="#100-point-reliability-acceptance-assessment">100-point reliability acceptance assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 085 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 085 — Python Cloud Infrastructure Automation with AWS, Azure and GCP</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Represent two book suppliers with different field names. Write adapters so both return the same title and quantity for equivalent input.</p>
+<h2 id="compare-supplier-records">Compare supplier records</h2>
+<pre tabindex="0"><code class="language-python">from collections.abc import Mapping
+
+def unpack(row: Mapping, title_key, count_key):
+    if (not isinstance(row, Mapping) or not isinstance(row.get(title_key), str)
+            or count_key not in row):
+        raise ValueError("Missing or invalid field")
+    title = row[title_key].strip()
+    count = row[count_key]
+    if not title or type(count) is not int or count &lt; 0:
+        raise ValueError("Invalid record")
+    return title, count
+
+first = unpack({"title": "Atlas", "stock": 3}, "title", "stock")
+second = unpack({"name": " Atlas ", "copies": 3}, "name", "copies")
+print(first, first == second)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">('Atlas', 3) True
+</code></pre>
+<p>Each supplier uses its own column names. The rest of the program now sees one common pair. Try a negative count or the text <code>"3"</code> and decide where conversion belongs.</p>
+<p><a href="https://docs.python.org/3.12/library/collections.abc.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.html">Extended lab</a> · <a href="086-python-kubernetes-container-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation · Chapter 085/120 · Python 3.11+</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Implement safe, read-only multicloud inventory automation using AWS boto3, Azure Resource Management SDK, and Google Cloud Resource Manager SDK. Explain identity, API pagination, throttling, bounded retries, regional and project scope, idempotency, dry-run and operational auditing. Build and test a <strong>credential-free, mocked</strong> SRE/DBRE lab before opting into live inventory.</p>
+<p><a href="labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.html">Chapter 085 hands-on lab</a> | <a href="labs/085/index.html">Executable project directory</a></p>
+<h2 id="1-architecture">1. Architecture</h2>
+<pre tabindex="0"><code class="language-text">Operator / CI with least-privilege identity
+    -&gt; CLI (provider, scope, dry-run, page/record budgets)
+    -&gt; provider adapter (AWS / Azure / GCP)
+    -&gt; SDK credential chain + endpoint policy
+    -&gt; paginated, bounded inventory
+    -&gt; canonical normalized records + stable deduplication
+    -&gt; redacted structured report / metrics / change evidence
+    -&gt; approval-gated remediation (OUT OF SCOPE for lab)
+</code></pre>
+<p>Inventory is not remediation. Treat every account, subscription, project and region as an explicit scope boundary. Do not automatically delete, restart or mutate cloud resources based on inventory findings.</p>
+<h2 id="2-aws-boto3">2. AWS boto3</h2>
+<p><code>boto3.Session(profile_name=..., region_name=...)</code> uses the standard AWS credential-provider chain; in CI prefer role assumption or workload identity instead of long-lived static access keys. Use STS <code>GetCallerIdentity</code> to compare the active account and ARN with the approved scope. This call needs no IAM grant. For EC2 inventory, <code>ec2:DescribeInstances</code> uses <code>Resource: *</code>. Restrict the role, account and permitted regions separately. The lab does not enforce an account allowlist. EC2 <code>describe_instances</code> supports <code>NextToken</code> pagination and <code>MaxResults</code> with caveats depending on filters. The lab enumerates EC2 instance IDs using the <code>describe_instances</code> paginator. Real AWS quotas and throttling differ by API. Set <code>botocore.config.Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)</code> and understand that SDK retries are already enabled; avoid stacking unbounded application retries.</p>
+<p>In a botocore <code>Config</code> object, <code>total_max_attempts=3</code> allows the initial request and up to two retries for one SDK operation. In that same object <code>max_attempts=3</code> allows three retries after the initial request. The shared AWS configuration file and <code>AWS_MAX_ATTEMPTS</code> count the initial call. Each page can require another request, so budget the entire scan separately.</p>
+<h2 id="3-azure-sdk">3. Azure SDK</h2>
+<p>Use <code>DefaultAzureCredential</code> locally or in approved workloads; in production prefer a managed identity or federated workload identity with a narrow <code>Reader</code> assignment. <code>ResourceManagementClient(credential, subscription_id)</code> can enumerate resources through <code>resources.list()</code>, which returns a paged iterable. Azure <code>DefaultAzureCredential</code> can try multiple identities; configure and audit the intended identity rather than accidentally using a developer login in CI. Subscription and tenant boundaries must be verified separately. Respect <code>Retry-After</code>, SDK retry configuration and per-subscription throttling.</p>
+<h2 id="4-google-cloud-sdk">4. Google Cloud SDK</h2>
+<p>Use Application Default Credentials with Workload Identity Federation or attached workload identity; avoid exported service-account keys. The <code>google-cloud-resource-manager</code> v3 <code>ProjectsClient</code> uses <code>list_projects</code> with <code>parent="organizations/123456"</code> and an iterable pager. Grant <code>resourcemanager.projects.list</code> on the approved parent. This lists direct child projects only. Projects inside folders require a separate, authorized traversal. <strong>This lab uses project inventory rather than VM inventory on GCP</strong>; normalize record types accordingly. Use <code>google.auth.default()</code> for identity troubleshooting without printing tokens. Set per-call timeouts and API retry policies and test organization/folder visibility.</p>
+<p>The record cap limits distinct results kept in memory. Checking for an extra distinct result can fetch another page. Repeated records and SDK retries still consume time. Set a separate deadline for the whole job and treat any partial inventory as unsafe for removal decisions.</p>
+<h2 id="5-pagination-memory-and-consistency">5. Pagination, memory and consistency</h2>
+<p>Cloud inventory APIs are eventually consistent and pages may change during a scan. Use paginators or iterators; enforce a maximum record budget, not only a page budget. Deduplicate by a stable provider-qualified resource key and record scan start/end times. Avoid collecting an entire organization into memory. A <code>max_records</code> cap produces a <strong>partial</strong> result and must be clearly labeled as such; never present it as a complete inventory. For massive fleets stream normalized JSON Lines to an approved sink with bounded buffers and checkpointing.</p>
+<h2 id="6-retries-and-rate-limiting">6. Retries and rate limiting</h2>
+<p>Handle throttling, transient 5xx and connection timeouts with capped exponential backoff and jitter, a total request deadline, and respect provider <code>Retry-After</code> guidance. Avoid retrying invalid credentials, authorization failures, malformed scope, or schema errors. SDKs already retry some failures. Prefer a single coordinated retry budget across layers; track retries, throttling and latency by provider. Limit concurrency by account, subscription or project rather than globally assuming unlimited quotas.</p>
+<h2 id="7-idempotency-and-dry-run">7. Idempotency and dry-run</h2>
+<p>Read-only inventory is naturally non-mutating but not necessarily repeatable: resources change. Dry-run must describe intended provider, scope and record budget <strong>without making network calls</strong>. For future write automation, require a desired-state diff, explicit approval, immutable change ID, precondition checks, provider-native conditional operations, reconciliation after ambiguous timeouts and a rollback plan. Do not equate a retry-safe HTTP method with an exactly-once workflow.</p>
+<h2 id="8-security">8. Security</h2>
+<ul>
+<li>Never embed credentials in code, config files, CLI arguments, logs or GitHub Actions output.</li>
+<li>Restrict cloud roles to read-only inventory for this lab. Verify tenant/account/project scope.</li>
+<li>Use approved TLS trust roots, endpoint validation and workload identities.</li>
+<li>Do not print resource tags, metadata or names without checking sensitivity; this lab prints only selected identifiers.</li>
+<li>Do not enable broad organization discovery unless explicitly approved.</li>
+<li>Record who ran the scan, what scope was approved, what was returned, and whether results are partial.</li>
+</ul>
+<h2 id="9-sre-dbre-applications">9. SRE/DBRE applications</h2>
+<p><strong>AWS/EKS/RDS/MSK:</strong> inventory EC2 nodes, tags and account boundaries before maintenance; add service-specific adapters for RDS or MSK rather than treating EC2 enumeration as full infrastructure coverage.</p>
+<p><strong>Azure/AKS:</strong> enumerate scoped Azure Resource Manager resources, reconcile resource group ownership and planned maintenance windows.</p>
+<p><strong>GCP/GKE:</strong> enumerate visible projects before expanding to Compute Engine, GKE or Cloud SQL; project visibility does not imply access to every service.</p>
+<p><strong>FinOps:</strong> join normalized inventory with separately authorized billing exports, ownership metadata and retention policies. Do not infer cost solely from resource count.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS AccessDenied</td>
+<td>IAM policy, SCP, wrong role/account</td>
+<td>Check caller identity and approved role; do not bypass</td>
+</tr>
+<tr>
+<td>Azure 403</td>
+<td>Wrong tenant, subscription or RBAC</td>
+<td>Check token audience and Reader scope</td>
+</tr>
+<tr>
+<td>GCP PermissionDenied</td>
+<td>IAM role or hierarchy visibility</td>
+<td>Verify ADC identity and project list permissions on the parent</td>
+</tr>
+<tr>
+<td>Missing resources</td>
+<td>Pagination, filters, eventual consistency</td>
+<td>Check scan completeness and next tokens</td>
+</tr>
+<tr>
+<td>429/Throttling</td>
+<td>Too much concurrency</td>
+<td>Respect Retry-After, cap scan rate</td>
+</tr>
+<tr>
+<td>Expired token</td>
+<td>Identity provider/rotation</td>
+<td>Refresh credential through supported chain</td>
+</tr>
+<tr>
+<td>Partial inventory</td>
+<td>Record budget exhausted</td>
+<td>Mark partial; resume in approved window</td>
+</tr>
+<tr>
+<td>Duplicate records</td>
+<td>Page overlap or eventual consistency</td>
+<td>Deduplicate by provider-qualified ID</td>
+</tr>
+<tr>
+<td>Long scan</td>
+<td>Large fleet or slow API</td>
+<td>Use bounded timeouts, streaming and checkpoints</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-incident-simulations">11. Incident simulations</h2>
+<ol>
+<li>AWS wrong account; 2. Azure wrong subscription; 3. GCP missing project visibility; 4. expired credential; 5. permission denied; 6. AWS throttling; 7. Azure 429; 8. GCP 503; 9. connection timeout; 10. page overlap; 11. missing next token; 12. record budget exceeded; 13. partial result misreported as complete; 14. duplicate resource ID; 15. invalid region; 16. malformed resource object; 17. cloud API schema change; 18. SDK retry amplification; 19. secret leaked in exception; 20. unexpectedly large resource group; 21. IAM scope escalation; 22. concurrent scan overload; 23. API endpoint/TLS failure; 24. inventory drift during maintenance.</li>
+</ol>
+<h2 id="12-runbooks">12. Runbooks</h2>
+<p><strong>Preflight:</strong> identify account/subscription/project, approved identity, region and record budget. Run dry-run, then check caller identity and permission scope before live collection.</p>
+<p><strong>Throttling:</strong> stop parallel scans, inspect SDK retry metrics and provider headers, lower concurrency and reschedule.</p>
+<p><strong>Authorization:</strong> do not retry 401/403 indefinitely. Confirm identity, tenant and least-privilege role; escalate to resource owner.</p>
+<p><strong>Partial inventory:</strong> label output partial, retain scan scope/time and deduplication key, and request another authorized window.</p>
+<p><strong>Incident/rollback:</strong> disable automation, revoke compromised credentials, preserve sanitized audit evidence and revert only through approved infrastructure-as-code changes.</p>
+<h2 id="13-lab-validation-and-assessment">13. Lab, validation and assessment</h2>
+<p>The <a href="labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.html">lab</a> provides <strong>standalone</strong> Python modules, requirements, deterministic fake SDK clients, unit tests, a CLI and a 100-point assessment. It exercises real boto3/Azure/GCP adapter call shapes against mocked clients, without cloud credentials. Live provider integration is optional and not executed by publication. <strong>Next</strong> Chapter 086 — Python Kubernetes and Container Automation.</p>
+<hr>
+<p><a href="084-python-configuration-management-secrets-environment-automation.html">Previous · 084</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="086-python-kubernetes-container-automation.html">Next · 086</a></p>
+</article></main><aside aria-label="Page navigation"><a href="085-python-cloud-infrastructure-automation-aws-azure-gcp.html">Chapter overview</a><a href="labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.html">Open the lab</a><a href="084-python-configuration-management-secrets-environment-automation.html">← Chapter 084</a><a href="086-python-kubernetes-container-automation.html">Chapter 086 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#compare-supplier-records">Compare supplier records</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture">1. Architecture</a><a href="#2-aws-boto3">2. AWS boto3</a><a href="#3-azure-sdk">3. Azure SDK</a><a href="#4-google-cloud-sdk">4. Google Cloud SDK</a><a href="#5-pagination-memory-and-consistency">5. Pagination, memory and consistency</a><a href="#6-retries-and-rate-limiting">6. Retries and rate limiting</a><a href="#7-idempotency-and-dry-run">7. Idempotency and dry-run</a><a href="#8-security">8. Security</a><a href="#9-sre-dbre-applications">9. SRE/DBRE applications</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-incident-simulations">11. Incident simulations</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-lab-validation-and-assessment">13. Lab, validation and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/085-python-cloud-infrastructure-automation-aws-azure-gcp.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

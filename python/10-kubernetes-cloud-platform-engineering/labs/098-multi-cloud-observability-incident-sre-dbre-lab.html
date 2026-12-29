@@ -1,0 +1,258 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 098 — Multi-Cloud Observability and Incident Automation SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 098 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 098 — Multi-Cloud Observability and Incident Automation SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../098-python-multi-cloud-observability-incident-automation.html">Return to Chapter 098</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="098/index.html">Standalone project</a> · <a href="098/incident_lab.py" download="">Python source</a> · <a href="098/test_incident_lab.py" download="">Automated tests</a></p>
+<h2 id="mission-and-architecture">Mission and architecture</h2>
+<p>Build a safe, offline cross-cloud incident response pipeline for AWS CloudWatch, Azure Monitor, GCP Cloud Monitoring and OpenTelemetry-shaped trace data.</p>
+<pre tabindex="0"><code class="language-text">Synthetic AWS/Azure/GCP metrics + OTel trace ID
+   -&gt; normalize and validate freshness
+   -&gt; bounded pagination
+   -&gt; SLO/error-budget calculation
+   -&gt; deduplicate alerts and correlate by service/window
+   -&gt; incident evidence, no causality claim
+   -&gt; deterministic advisory plan and simulated approval
+   -&gt; JSON report, zero mutations
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/098
+python -m compileall -q incident_lab.py test_incident_lab.py
+python -m unittest -v test_incident_lab.py
+python incident_lab.py --dry-run
+</code></pre>
+<h2 id="lab-2-normalize-cloudwatch-azure-monitor-and-gcp-monitoring">Lab 2 — Normalize CloudWatch, Azure Monitor and GCP Monitoring</h2>
+<p>Compare provider identity, scope, service, metric, value, timestamp and severity. Reject stale/future/NaN samples and malformed trace IDs. Design live read-only collectors for boto3 CloudWatch GetMetricData, Azure Monitor <code>MetricsClient</code> from <code>azure.monitor.querymetrics</code> and Google Cloud Monitoring MetricServiceClient; <strong>the published code does not call these APIs</strong>.</p>
+<h2 id="lab-3-opentelemetry-traces-and-incident-correlation">Lab 3 — OpenTelemetry traces and incident correlation</h2>
+<p>Use a synthetic valid trace ID to connect provider alerts to the same service. Deduplicate identical signals. Group by service and 300-second buckets. Verify that the report explicitly says <code>causality: not-established</code>. In production, include tenant/environment and dependency topology to prevent false merges.</p>
+<h2 id="lab-4-slos-and-error-budgets">Lab 4 — SLOs and error budgets</h2>
+<p>Calculate availability from 9,980 good / 10,000 total requests at a 99.9% target. The allowed error budget is approximately 10 requests; 20 failures yield a 2.0 consumption ratio for the measured window. Design multi-window burn-rate alerts for production, with low-traffic safeguards.</p>
+<h2 id="lab-5-change-governance">Lab 5 — Change governance</h2>
+<p>Generate a canonical SHA-256 fingerprint for the <code>investigate</code> advisory action. Simulate owner approval, digest match and rollback evidence. Reject restart, failover and delete actions. Even with simulated approval, <strong>zero cloud writes</strong> are possible.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Valid AWS/Azure/GCP signals</td>
+<td>Normalize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Unsupported provider</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>NaN/negative telemetry</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid trace ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid severity</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale/future signal</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Malformed record</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Empty/paginated response</td>
+<td>Handle</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Page/item budget exceeded</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Repeated continuation token</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Healthy SLO</td>
+<td>Not breached</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Breached SLO</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid/empty SLO denominator</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Excess error budget consumption</td>
+<td>Burn ratio &gt;1</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Repeated alert</td>
+<td>Deduplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Multi-cloud same-service alert</td>
+<td>Correlate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Correlation vs causation</td>
+<td>Not established</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Different time buckets</td>
+<td>Separate incidents</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Different services</td>
+<td>Separate incidents</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Unstable plan ordering</td>
+<td>Stable digest</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Destructive remediation</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Wrong plan digest</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing rollback evidence</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Approved advisory action</td>
+<td>Zero writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>CloudWatch API 429</td>
+<td>Bounded retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Azure Monitor missing series</td>
+<td>Mark unknown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>GCP Monitoring quota</td>
+<td>Check quotas</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>OTel trace gap</td>
+<td>Check sampling/exporter</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Elasticsearch disk IOPS saturation</td>
+<td>Check queue/latency/shards</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL connection saturation</td>
+<td>Check pools/locks</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Multi-region outage</td>
+<td>Apply reviewed DR plan</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-runbooks">Troubleshooting runbooks</h2>
+<p><strong>Collector failures:</strong> validate provider identity, IAM/RBAC, API quota, time range, dimensions and completeness. Never silently treat absent metrics as zero.</p>
+<p><strong>SLO burn:</strong> confirm eligible requests, denominator, target, time window, deployments and customer impact. Escalate per error-budget policy.</p>
+<p><strong>Trace gaps:</strong> check instrumentation, context propagation, exporter backpressure, sampling, clock skew and PII redaction.</p>
+<p><strong>Cross-cloud correlation:</strong> inspect service topology and deployment history; do not claim root cause from timestamp coincidence.</p>
+<p><strong>DBRE incident:</strong> correlate PostgreSQL locks/connections, Elasticsearch query/shard pressure and cloud disk throughput before changes.</p>
+<p><strong>Change gate:</strong> require authenticated, expiring approval, owner, blast radius, tested rollback and immutable audit.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CloudWatch, Azure Monitor, GCP Monitoring architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Telemetry normalization and OpenTelemetry</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SLO/error-budget calculations</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Alert deduplication and incident correlation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Approval, dry-run and idempotency</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Tests, incident simulations and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100 plus independently executed offline tests, no-write evidence and reviewed incident runbooks.</p>
+<p><strong>Local checks</strong> · 38 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../098-python-multi-cloud-observability-incident-automation.html">← Chapter 098</a><a href="099-cloud-security-secrets-compliance-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../098-python-multi-cloud-observability-incident-automation.html">Return to chapter</a><a href="098-multi-cloud-observability-incident-sre-dbre-lab.html">Lab instructions</a><a href="../097-python-multi-cloud-infrastructure-inventory-governance.html">← Chapter 097</a><a href="../099-python-cloud-platform-security-secrets-compliance-automation.html">Chapter 099 →</a><details open><summary>On this page</summary><a href="#mission-and-architecture">Mission and architecture</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-normalize-cloudwatch-azure-monitor-and-gcp-monitoring">Lab 2 — Normalize CloudWatch, Azure Monitor and GCP Monitoring</a><a href="#lab-3-opentelemetry-traces-and-incident-correlation">Lab 3 — OpenTelemetry traces and incident correlation</a><a href="#lab-4-slos-and-error-budgets">Lab 4 — SLOs and error budgets</a><a href="#lab-5-change-governance">Lab 5 — Change governance</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-runbooks">Troubleshooting runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/098-multi-cloud-observability-incident-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,799 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Python programming · Python course</title><link rel="stylesheet" href="site.css"><script defer src="layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="index.html"><b>Py</b> Python programming</a><a href="index.html">Directory</a><a href="QUALITY.html">Validation</a><a href="../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="index.html">Python</a> / Course directory</div>
+<div class="layout"><main id="main"><article><h1>Python programming</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="QUALITY.html">Review limitations</a></div><p>Learn Python by building small programs, predicting their output and testing changes. Start with a reading log and finish with a <a href="12-enterprise-capstones/community-library/index.html">community library</a> that can recover its records from a backup. No experience in systems administration is required.</p>
+<h2 id="choose-a-route">Choose a route</h2>
+<ul>
+<li><strong>New to Python?</strong> <a href="01-python-fundamentals/001-introduction-to-python.html">Start your reading log</a> and <a href="01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.html">set up Python</a>. Use any text editor. Chapters 003–009 introduce page counts, decisions, loops, text, collections and input. Finish with the <a href="01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.html">reading report and five practice cases</a>.</li>
+<li><strong>General programming</strong> · Follow the opening examples in Chapters 003–120. For standalone examples, save each one separately as <code>practice.py</code>, run <code>python practice.py</code> and compare the output. Keep the named project files together for Chapters 025–030. Use Python 3.12 with pip and SQLite support. Chapter 027 reads pip’s package metadata. If <code>python -m pip --version</code> fails, return to the environment setup in Chapter 002. The Chapter 061–070 reading goal project uses pytest and lists its installation steps in the project folder. Later exercises introduce testing, concurrency and databases. The examples use fictional data.</li>
+<li><strong>Applied practice</strong> · Each chapter links to an optional extended lab. Many use site reliability engineering (SRE), database reliability engineering (DBRE) or software delivery (DevOps) scenarios. A health check classifies a measurement, telemetry means recorded observations, and a threshold is a boundary for a decision.</li>
+<li><strong>Specializations</strong> · Chapters 081–120 start with local exercises. Pick a topic or build the library project in Part 12. The longer labs have separate prerequisites. Use isolated environments for any real service, paid resource or operation that changes data.</li>
+</ul>
+<p>Part 1 uses syntax available since 3.10. That release has reached end of life. Choose a supported Python release for new installations. Use Python 3.12 for the full course. Chapter 057 uses <code>asyncio.TaskGroup</code>, introduced in Python 3.11.</p>
+<p>On Windows use <code>py -3</code> and on macOS or Linux use <code>python3</code> if needed outside a virtual environment. Within one, use its interpreter. Run examples as scripts with assertions enabled. See the <a href="https://docs.python.org/3.12/tutorial/">Python tutorial</a> and <a href="https://docs.python.org/3.12/library/venv.html">virtual environments guide</a>.</p>
+<h2 id="course-directory">Course directory</h2>
+<ul>
+<li><a href="#part-1">001–010 · Getting started</a></li>
+<li><a href="#part-2">011–020 · Collections and algorithms</a></li>
+<li><a href="#part-3">021–030 · Functions, modules and packages</a></li>
+<li><a href="#part-4">031–040 · Object-oriented design</a></li>
+<li><a href="#part-5">041–050 · Files, errors and configuration</a></li>
+<li><a href="#part-6">051–060 · Typing, iterators and concurrency</a></li>
+<li><a href="#part-7">061–070 · Testing and debugging</a></li>
+<li><a href="#part-8">071–080 · APIs, networking and databases</a></li>
+<li><a href="#part-9">081–090 · Automation and reliability</a></li>
+<li><a href="#part-10">091–100 · Kubernetes and cloud platforms</a></li>
+<li><a href="#part-11">101–110 · Security and performance</a></li>
+<li><a href="#part-12">111–120 · Applied projects</a></li>
+</ul>
+<h2 id="part-1">Part 1</h2>
+<p><strong>Getting started</strong></p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-python-fundamentals/001-introduction-to-python.html">001 · Introduction to Python</a></td>
+<td>Print a greeting</td>
+<td><a href="01-python-fundamentals/labs/001-introduction-lab.html">Lab 001</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.html">002 · Setup and virtual environments</a></td>
+<td>Check your interpreter</td>
+<td><a href="01-python-fundamentals/labs/002-python-development-environment-lab.html">Lab 002</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/003-python-syntax-variables-basic-data-types.html">003 · Syntax, Variables and Basic Data Types</a></td>
+<td>Count pages</td>
+<td><a href="01-python-fundamentals/labs/003-python-types-capacity-check-lab.html">Lab 003</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/004-operators-expressions-type-conversion.html">004 · Operators, Expressions and Type Conversion</a></td>
+<td>Pack boxes</td>
+<td><a href="01-python-fundamentals/labs/004-resource-headroom-calculator-lab.html">Lab 004</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/005-conditional-statements-decision-making.html">005 · Conditional Statements and Decision Making</a></td>
+<td>Choose a ticket</td>
+<td><a href="01-python-fundamentals/labs/005-alert-classification-engine-lab.html">Lab 005</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/006-loops-iteration-control-flow.html">006 · Loops, Iteration and Control Flow</a></td>
+<td>Total reading time</td>
+<td><a href="01-python-fundamentals/labs/006-multi-node-health-check-lab.html">Lab 006</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/007-strings-text-processing.html">007 · Strings and Text Processing</a></td>
+<td>Clean a title</td>
+<td><a href="01-python-fundamentals/labs/007-sre-log-parsing-lab.html">Lab 007</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/008-lists-tuples-sets-dictionaries.html">008 · Lists, Tuples, Sets and Dictionaries</a></td>
+<td>Count distinct choices</td>
+<td><a href="01-python-fundamentals/labs/008-sre-inventory-reconciliation-lab.html">Lab 008</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/009-user-input-output-formatting.html">009 · User Input, Output and Formatting</a></td>
+<td>Format a receipt</td>
+<td><a href="01-python-fundamentals/labs/009-sre-cli-report-generator-lab.html">Lab 009</a></td>
+</tr>
+<tr>
+<td><a href="01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.html">010 · Fundamentals project</a></td>
+<td>Build a reading report</td>
+<td><a href="01-python-fundamentals/labs/010-system-health-checker-capstone-lab.html">Lab 010</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-2">Part 2</h2>
+<p><strong>Collections and algorithms</strong></p>
+<p>Use the reading club examples in order or run each one independently. Save one Python block at a time as <code>club.py</code> and run <code>python club.py</code>. The text block below each program shows what to expect. The optional labs explore the same ideas with engineering data.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="02-data-types-algorithms/011-advanced-list-operations-comprehensions.html">011 · Advanced List Operations and Comprehensions</a></td>
+<td>Select reading days</td>
+<td><a href="02-data-types-algorithms/labs/011-fleet-metrics-transformation-lab.html">Lab 011</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.html">012 · Advanced Dictionaries, Sets and Data Modeling</a></td>
+<td>Compare book requests</td>
+<td><a href="02-data-types-algorithms/labs/012-configuration-drift-inventory-lab.html">Lab 012</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/013-tuples-namedtuples-dataclasses-structured-records.html">013 · Tuples, NamedTuples, Dataclasses and Structured Records</a></td>
+<td>Describe a loan</td>
+<td><a href="02-data-types-algorithms/labs/013-typed-infrastructure-inventory-lab.html">Lab 013</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/014-stacks-queues-deques-operational-workflows.html">014 · Stacks, Queues and Deques</a></td>
+<td>Undo a request</td>
+<td><a href="02-data-types-algorithms/labs/014-incident-queue-priority-dispatcher-lab.html">Lab 014</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.html">015 · Sorting, Searching and Algorithmic Complexity</a></td>
+<td>Find qualifying books</td>
+<td><a href="02-data-types-algorithms/labs/015-latency-sorting-search-lab.html">Lab 015</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.html">016 · Recursion, Iteration and Recursive Data Structures</a></td>
+<td>Visit nested shelves</td>
+<td><a href="02-data-types-algorithms/labs/016-configuration-tree-analyzer-lab.html">Lab 016</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/017-hashing-lookup-tables-deduplication.html">017 · Hashing, Lookup Tables and Deduplication</a></td>
+<td>Detect repeated requests</td>
+<td><a href="02-data-types-algorithms/labs/017-sre-event-deduplication-lab.html">Lab 017</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/018-iterators-generators-lazy-data-processing.html">018 · Iterators, Generators and Lazy Data Processing</a></td>
+<td>Read sessions lazily</td>
+<td><a href="02-data-types-algorithms/labs/018-sre-streaming-log-analyzer-lab.html">Lab 018</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/019-two-pointers-sliding-windows-frequency-maps.html">019 · Algorithmic Patterns: Two Pointers, Sliding Windows and Frequency Maps</a></td>
+<td>Track rolling totals</td>
+<td><a href="02-data-types-algorithms/labs/019-rolling-sre-error-rate-lab.html">Lab 019</a></td>
+</tr>
+<tr>
+<td><a href="02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">020 · Collections and algorithms project</a></td>
+<td>Choose the next book</td>
+<td><a href="02-data-types-algorithms/labs/020-sre-telemetry-analyzer-capstone-lab.html">Lab 020</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-3">Part 3</h2>
+<p><strong>Functions, modules and packages</strong></p>
+<p>Chapters 021–024 introduce functions through reading-club exercises. In Chapters 025–030, keep the same project folder as you turn a daily reading goal into an installed command. You can also <a href="03-functions-modules-packages/reading-project/index.html">run the completed planner</a> directly.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.html">021 · Functions as Reusable Interfaces: Parameters, Return Values and Contracts</a></td>
+<td>Plan a week of reading</td>
+<td><a href="03-functions-modules-packages/labs/021-sre-alert-classification-functions-lab.html">Lab 021</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/022-function-scope-closures-higher-order-functions.html">022 · Function Scope, Closures and Higher-Order Functions</a></td>
+<td>Make a goal checker</td>
+<td><a href="03-functions-modules-packages/labs/022-sre-policy-factory-callback-lab.html">Lab 022</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/023-lambda-map-filter-reduce-functional-composition.html">023 · Lambda Expressions, map, filter, reduce and Functional Composition</a></td>
+<td>Count words in titles</td>
+<td><a href="03-functions-modules-packages/labs/023-functional-sre-telemetry-pipeline-lab.html">Lab 023</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/024-decorators-functools-reusable-operational-instrumentation.html">024 · Decorators and functools</a></td>
+<td>Decorate a summary</td>
+<td><a href="03-functions-modules-packages/labs/024-instrumented-sre-probe-lab.html">Lab 024</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/025-python-modules-imports-package-organization.html">025 · Modules, Imports and Package Organization</a></td>
+<td>Create the readclub package</td>
+<td><a href="03-functions-modules-packages/labs/025-packaged-sre-health-classifier-lab.html">Lab 025</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/026-virtual-environments-dependency-management-reproducible-builds.html">026 · Virtual Environments, Dependency Management and Reproducible Builds</a></td>
+<td>Check your environment</td>
+<td><a href="03-functions-modules-packages/labs/026-reproducible-sre-wheel-build-lab.html">Lab 026</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/027-python-packaging-publishing-artifact-supply-chain-security.html">027 · Packaging, Publishing and Artifact Supply-Chain Security</a></td>
+<td>Build the first wheel</td>
+<td><a href="03-functions-modules-packages/labs/027-sre-artifact-provenance-packaging-lab.html">Lab 027</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/028-python-project-configuration-environment-variables-secrets-hygiene.html">028 · Project Configuration, Environment Variables and Secrets Hygiene</a></td>
+<td>Set a default duration</td>
+<td><a href="03-functions-modules-packages/labs/028-layered-sre-configuration-secrets-hygiene-lab.html">Lab 028</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.html">029 · Command-line interfaces with argparse</a></td>
+<td>Parse a command</td>
+<td><a href="03-functions-modules-packages/labs/029-operational-sre-cli-argparse-lab.html">Lab 029</a></td>
+</tr>
+<tr>
+<td><a href="03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">030 · Functions and packaging project</a></td>
+<td>Install the reading planner</td>
+<td><a href="03-functions-modules-packages/labs/030-production-ready-sre-cli-capstone-lab.html">Lab 030</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-4">Part 4</h2>
+<p><strong>Object-oriented design</strong></p>
+<p>Follow a library from its first book to a working lending system. Each chapter begins with an independent example. The <a href="04-object-oriented-programming/library-project/index.html">completed library project</a> includes a runnable program and 16 tests. The engineering labs are optional.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="04-object-oriented-programming/031-python-classes-objects-encapsulation.html">031 · Classes, Objects and Encapsulation</a></td>
+<td>Track a book’s state</td>
+<td><a href="04-object-oriented-programming/labs/031-object-oriented-sre-dbre-monitoring-lab.html">Lab 031</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.html">032 · Instance Methods, Class Methods, Static Methods and Object Lifecycle</a></td>
+<td>Create a library card</td>
+<td><a href="04-object-oriented-programming/labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Lab 032</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/033-inheritance-method-overriding-super.html">033 · Inheritance, Method Overriding and <code>super()</code></a></td>
+<td>Extend a loan</td>
+<td><a href="04-object-oriented-programming/labs/033-inheritance-sre-dbre-health-adapters-lab.html">Lab 033</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.html">034 · Polymorphism, Duck Typing and Protocol-Based Design</a></td>
+<td>Print different labels</td>
+<td><a href="04-object-oriented-programming/labs/034-protocol-based-sre-dbre-adapters-lab.html">Lab 034</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/035-abstract-base-classes-interfaces-composition-patterns.html">035 · Abstract Base Classes, Interfaces and Composition Patterns</a></td>
+<td>Choose a lending policy</td>
+<td><a href="04-object-oriented-programming/labs/035-composable-sre-dbre-health-service-lab.html">Lab 035</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/036-dataclasses-properties-python-object-models.html">036 · Dataclasses, Properties and Python Object Models</a></td>
+<td>Calculate pages remaining</td>
+<td><a href="04-object-oriented-programming/labs/036-immutable-sre-dbre-telemetry-object-models-lab.html">Lab 036</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.html">037 · Magic Methods, Dunder Protocols and Operator Overloading</a></td>
+<td>Combine two shelves</td>
+<td><a href="04-object-oriented-programming/labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Lab 037</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/038-iterators-generators-lazy-object-oriented-pipelines.html">038 · Iterators, Generators and Lazy Object-Oriented Pipelines</a></td>
+<td>Filter a catalog lazily</td>
+<td><a href="04-object-oriented-programming/labs/038-streaming-sre-dbre-telemetry-pipeline-lab.html">Lab 038</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/039-context-managers-resource-management-exception-safe-operations.html">039 · Context Managers, Resource Management and Exception-Safe Operations</a></td>
+<td>Return a reading-room loan</td>
+<td><a href="04-object-oriented-programming/labs/039-exception-safe-sre-dbre-resource-management-lab.html">Lab 039</a></td>
+</tr>
+<tr>
+<td><a href="04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.html">040 · Object-oriented project</a></td>
+<td>Build a lending library</td>
+<td><a href="04-object-oriented-programming/labs/040-object-oriented-sre-dbre-production-capstone-lab.html">Lab 040</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-5">Part 5</h2>
+<p><strong>Files, errors and configuration</strong></p>
+<p>Turn a CSV of current loans into a JSON report. Run the independent examples in order or <a href="05-files-exceptions-logging-configuration/loan-report/index.html">start with the project and its eight tests</a>. The engineering sections and labs are optional.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.html">041 · Files, Paths and Filesystem Operations</a></td>
+<td>Rename a draft on paper</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/041-safe-filesystem-atomic-sre-report-lab.html">Lab 041</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.html">042 · File Formats, CSV, JSON and Structured Data Processing</a></td>
+<td>Read quoted fields</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Lab 042</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/043-python-exceptions-custom-errors-resilient-failure-handling.html">043 · Exceptions, Custom Errors and Resilient Failure Handling</a></td>
+<td>Handle an invalid count</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/043-resilient-sre-dbre-probe-retry-lab.html">Lab 043</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/044-python-logging-structured-logs-operational-observability.html">044 · Logging, Structured Logs and Operational Observability</a></td>
+<td>Capture a log</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/044-structured-logging-correlation-sre-dbre-lab.html">Lab 044</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/045-python-configuration-management-environment-variables.html">045 · Configuration Management and Environment Variables</a></td>
+<td>Layer preferences</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/045-configuration-precedence-secrets-drift-sre-dbre-lab.html">Lab 045</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.html">046 · Command-Line Arguments and argparse for Operations</a></td>
+<td>Offer a switch</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/046-production-style-sre-dbre-argparse-cli-lab.html">Lab 046</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/047-python-regular-expressions-operational-text-parsing.html">047 · Regular Expressions and Operational Text Parsing</a></td>
+<td>Extract references</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/047-regex-operational-log-parser-sre-dbre-lab.html">Lab 047</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.html">048 · Dates, Times, Time Zones and Scheduling Fundamentals</a></td>
+<td>Calculate a return date</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Lab 048</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/049-python-serialization-data-validation-configuration-integration.html">049 · Serialization, Data Validation and Configuration Integration</a></td>
+<td>Check a record</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/049-safe-serialization-configuration-contract-sre-dbre-lab.html">Lab 049</a></td>
+</tr>
+<tr>
+<td><a href="05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">050 · File processing project</a></td>
+<td>Report overdue books</td>
+<td><a href="05-files-exceptions-logging-configuration/labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Lab 050</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-6">Part 6</h2>
+<p><strong>Typing, iterators and concurrency</strong></p>
+<p>Use Python 3.11 or later for this part. Save each example in its own script. Compare a simple loop with worker pools in the <a href="06-advanced-python-typing-concurrency/reading-lists/index.html">reading club project</a>. The optional labs use synthetic data.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">051 · Advanced Python Type Hints, Protocols and Static Analysis</a></td>
+<td>Annotate a function</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Lab 051</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/052-python-iterators-generators-streaming-data-pipelines.html">052 · Iterators, Generators and Streaming Data Pipelines</a></td>
+<td>Read a prefix</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/052-streaming-sre-dbre-telemetry-pipeline-lab.html">Lab 052</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/053-python-decorators-closures-operational-instrumentation.html">053 · Decorators, Closures and Operational Instrumentation</a></td>
+<td>Reuse calculated values</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/053-decorators-closures-instrumentation-sre-dbre-lab.html">Lab 053</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/054-python-context-managers-resource-lifecycle-management.html">054 · Context Managers and Resource Lifecycle Management</a></td>
+<td>Guarantee cleanup</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/054-context-managers-resource-lifecycle-sre-dbre-lab.html">Lab 054</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/055-python-threading-locks-concurrent-io.html">055 · Threading, Locks and Concurrent I/O</a></td>
+<td>Share a counter</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/055-threading-locks-concurrent-io-sre-dbre-lab.html">Lab 055</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/056-python-multiprocessing-process-pools.html">056 · Multiprocessing and Process Pools</a></td>
+<td>Map work across processes</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/056-multiprocessing-process-pools-sre-dbre-lab.html">Lab 056</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/057-python-asyncio-asynchronous-io.html">057 · AsyncIO and Asynchronous I/O</a></td>
+<td>Await two results</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/057-asyncio-asynchronous-io-sre-dbre-lab.html">Lab 057</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/058-python-asyncio-queues-backpressure-streaming-pipelines.html">058 · AsyncIO Queues, Backpressure and Streaming Pipelines</a></td>
+<td>Bound a queue</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.html">Lab 058</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/059-python-advanced-asyncio-synchronization-resilient-concurrency.html">059 · Advanced AsyncIO Synchronization and Resilient Concurrency</a></td>
+<td>Limit concurrency</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/059-advanced-asyncio-synchronization-sre-dbre-lab.html">Lab 059</a></td>
+</tr>
+<tr>
+<td><a href="06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.html">060 · Concurrency project</a></td>
+<td>Count titles across files</td>
+<td><a href="06-advanced-python-typing-concurrency/labs/060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Lab 060</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-7">Part 7</h2>
+<p><strong>Testing and debugging</strong></p>
+<p>Begin with the short examples. Use the <a href="07-testing-debugging-code-quality/reading-goal/index.html">reading goal project</a> for setup and eleven tests. Save each worked example separately. The optional engineering labs use their own directories and dependencies. The introductory SQLite exercise runs without Docker.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.html">061 · Testing Foundations with unittest and pytest</a></td>
+<td>Test a boundary</td>
+<td><a href="07-testing-debugging-code-quality/labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.html">Lab 061</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/062-python-mocking-test-doubles-dependency-injection.html">062 · Mocking, Test Doubles and Dependency Injection</a></td>
+<td>Replace an external call</td>
+<td><a href="07-testing-debugging-code-quality/labs/062-mocking-test-doubles-dependency-injection-sre-dbre-lab.html">Lab 062</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/063-python-test-fixtures-parameterization-coverage-engineering.html">063 · Test Fixtures, Parameterization and Coverage Engineering</a></td>
+<td>Check multiple inputs</td>
+<td><a href="07-testing-debugging-code-quality/labs/063-fixtures-parameterization-coverage-sre-dbre-lab.html">Lab 063</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/064-python-property-based-testing-hypothesis.html">064 · Property-Based Testing and Hypothesis</a></td>
+<td>Check a property</td>
+<td><a href="07-testing-debugging-code-quality/labs/064-property-based-testing-hypothesis-sre-dbre-lab.html">Lab 064</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/065-python-integration-testing-testcontainers.html">065 · Integration Testing and Testcontainers</a></td>
+<td>Test a database round trip</td>
+<td><a href="07-testing-debugging-code-quality/labs/065-integration-testing-testcontainers-sre-dbre-lab.html">Lab 065</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/066-python-debugging-profiling-diagnostics.html">066 · Debugging, Profiling and Diagnostics</a></td>
+<td>Measure a function</td>
+<td><a href="07-testing-debugging-code-quality/labs/066-debugging-profiling-diagnostics-sre-dbre-lab.html">Lab 066</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/067-python-logging-structured-diagnostics-observability-testing.html">067 · Logging, Structured Diagnostics and Observability Testing</a></td>
+<td>Inspect diagnostics</td>
+<td><a href="07-testing-debugging-code-quality/labs/067-structured-logging-observability-sre-dbre-lab.html">Lab 067</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.html">068 · Static Analysis, Linting and Code Quality Automation</a></td>
+<td>Inspect syntax</td>
+<td><a href="07-testing-debugging-code-quality/labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Lab 068</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/069-python-security-testing-dependency-auditing.html">069 · Security Testing and Dependency Auditing</a></td>
+<td>Reject an unexpected value</td>
+<td><a href="07-testing-debugging-code-quality/labs/069-security-testing-dependency-auditing-sre-dbre-lab.html">Lab 069</a></td>
+</tr>
+<tr>
+<td><a href="07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.html">070 · Testing project</a></td>
+<td>Catch a reading goal bug</td>
+<td><a href="07-testing-debugging-code-quality/labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Lab 070</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-8">Part 8</h2>
+<p><strong>APIs, networking and databases</strong></p>
+<p>Use Python 3.11 or later. The introductory examples lead to a <a href="08-apis-networking-databases/catalog/index.html">local HTTP and SQLite catalog</a>. It uses only the standard library. Keep the advanced PostgreSQL exercises in separate disposable databases.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">071 · HTTP Fundamentals, REST APIs and Reliable API Clients</a></td>
+<td>Encode a query</td>
+<td><a href="08-apis-networking-databases/labs/071-reliable-http-api-client-sre-dbre-lab.html">Lab 071</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/072-python-http-authentication-api-security-production-client-patterns.html">072 · HTTP Authentication, API Security and Production Client Patterns</a></td>
+<td>Inspect request metadata</td>
+<td><a href="08-apis-networking-databases/labs/072-secure-http-authentication-api-client-sre-dbre-lab.html">Lab 072</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/073-python-http-requests-sessions-pagination-resilient-api-integrations.html">073 · HTTP Requests, Sessions, Pagination and Resilient API Integrations</a></td>
+<td>Combine pages</td>
+<td><a href="08-apis-networking-databases/labs/073-resilient-http-sessions-pagination-sre-dbre-lab.html">Lab 073</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/074-python-async-http-clients-concurrent-api-operations.html">074 · Async HTTP Clients and Concurrent API Operations</a></td>
+<td>Simulate two responses</td>
+<td><a href="08-apis-networking-databases/labs/074-async-http-concurrency-sre-dbre-lab.html">Lab 074</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/075-python-socket-programming-dns-network-troubleshooting.html">075 · Socket Programming, DNS and Network Troubleshooting</a></td>
+<td>Interpret an address</td>
+<td><a href="08-apis-networking-databases/labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Lab 075</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/076-python-database-connectivity-connection-pooling-fundamentals.html">076 · Database Connectivity and Connection Pooling Fundamentals</a></td>
+<td>Bind a parameter</td>
+<td><a href="08-apis-networking-databases/labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.html">Lab 076</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/077-python-postgresql-transactions-isolation-reliable-database-operations.html">077 · PostgreSQL Transactions, Isolation and Reliable Database Operations</a></td>
+<td>Undo a change</td>
+<td><a href="08-apis-networking-databases/labs/077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Lab 077</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/078-python-database-query-performance-batching-streaming-results.html">078 · Database Query Performance, Batching and Streaming Results</a></td>
+<td>Read a batch</td>
+<td><a href="08-apis-networking-databases/labs/078-postgresql-query-performance-batching-streaming-sre-dbre-lab.html">Lab 078</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/079-python-database-migrations-schema-evolution-operational-automation.html">079 · Database Migrations, Schema Evolution and Operational Automation</a></td>
+<td>Evolve a schema</td>
+<td><a href="08-apis-networking-databases/labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.html">Lab 079</a></td>
+</tr>
+<tr>
+<td><a href="08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.html">080 · APIs, Networking and Databases Production Integration Capstone</a></td>
+<td>Import a catalog</td>
+<td><a href="08-apis-networking-databases/labs/080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.html">Lab 080</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-9">Part 9</h2>
+<p><strong>Automation and reliability</strong></p>
+<p>Work with local data before exploring the optional engineering labs. Finish with a <a href="09-devops-sre-automation/photo-plan/index.html">photo organizer</a> that previews changes without moving files.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.html">081 · Infrastructure Automation, CLI Design and Operational Workflows</a></td>
+<td>Preview a rename</td>
+<td><a href="09-devops-sre-automation/labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Lab 081</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/082-python-operating-system-process-service-automation.html">082 · Operating System, Process and Service Automation</a></td>
+<td>Check a child process</td>
+<td><a href="09-devops-sre-automation/labs/082-os-process-service-automation-sre-devops-dbre-lab.html">Lab 082</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/083-python-scheduling-background-jobs-reliable-task-automation.html">083 · Scheduling, Background Jobs and Reliable Task Automation</a></td>
+<td>Avoid duplicate reminders</td>
+<td><a href="09-devops-sre-automation/labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.html">Lab 083</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/084-python-configuration-management-secrets-environment-automation.html">084 · Configuration Management, Secrets and Environment Automation</a></td>
+<td>Choose a language</td>
+<td><a href="09-devops-sre-automation/labs/084-configuration-secrets-environment-automation-sre-dbre-lab.html">Lab 084</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/085-python-cloud-infrastructure-automation-aws-azure-gcp.html">085 · Cloud Infrastructure Automation with AWS, Azure and GCP</a></td>
+<td>Compare supplier records</td>
+<td><a href="09-devops-sre-automation/labs/085-multicloud-inventory-automation-sre-devops-dbre-lab.html">Lab 085</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/086-python-kubernetes-container-automation.html">086 · Kubernetes and Container Automation</a></td>
+<td>Print only missing copies</td>
+<td><a href="09-devops-sre-automation/labs/086-kubernetes-container-automation-sre-devops-dbre-lab.html">Lab 086</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/087-python-infrastructure-monitoring-metrics-alert-automation.html">087 · Infrastructure Monitoring, Metrics and Alert Automation</a></td>
+<td>Count late returns</td>
+<td><a href="09-devops-sre-automation/labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Lab 087</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.html">088 · Incident Response, Diagnostics and Automated Remediation</a></td>
+<td>Suggest a recovery step</td>
+<td><a href="09-devops-sre-automation/labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Lab 088</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/089-python-reliability-engineering-slo-automation-operational-readiness.html">089 · Reliability Engineering, SLO Automation and Operational Readiness</a></td>
+<td>Measure on-time delivery</td>
+<td><a href="09-devops-sre-automation/labs/089-slo-reliability-operational-readiness-sre-dbre-lab.html">Lab 089</a></td>
+</tr>
+<tr>
+<td><a href="09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.html">090 · DevOps/SRE Automation Production Capstone</a></td>
+<td>Group photos by month</td>
+<td><a href="09-devops-sre-automation/labs/090-devops-sre-automation-production-capstone-lab.html">Lab 090</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-10">Part 10</h2>
+<p><strong>Kubernetes and cloud platforms</strong></p>
+<p>Practice with local lists and dictionaries. The <a href="10-kubernetes-cloud-platform-engineering/stock-report/index.html">stock report</a> combines records from two simulated suppliers. Cloud access is optional.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.html">091 · Kubernetes API and Cloud-Native Platform Engineering</a></td>
+<td>Find open courses</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">Lab 091</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/092-python-kubernetes-controllers-operators-reconciliation-automation.html">092 · Kubernetes Controllers, Operators and Reconciliation Automation</a></td>
+<td>Reconcile a mailing list</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Lab 092</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/093-python-kubernetes-deployment-gitops-release-automation.html">093 · Kubernetes Deployment, GitOps and Release Automation</a></td>
+<td>Keep the last good draft</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Lab 093</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/094-python-aws-infrastructure-cloud-operations-automation.html">094 · AWS Infrastructure and Cloud Operations Automation</a></td>
+<td>Follow a page token</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Lab 094</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/095-python-azure-infrastructure-cloud-operations-automation.html">095 · Azure Infrastructure and Cloud Operations Automation</a></td>
+<td>Check calendar permissions</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Lab 095</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/096-python-google-cloud-infrastructure-operations-automation.html">096 · Google Cloud Infrastructure and Operations Automation</a></td>
+<td>Keep scanning after an empty page</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/096-gcp-infrastructure-operations-sre-dbre-lab.html">Lab 096</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/097-python-multi-cloud-infrastructure-inventory-governance.html">097 · Multi-Cloud Infrastructure Inventory and Governance</a></td>
+<td>Keep both stores’ records</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/097-multi-cloud-inventory-governance-sre-dbre-lab.html">Lab 097</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/098-python-multi-cloud-observability-incident-automation.html">098 · Multi-Cloud Observability and Incident Automation</a></td>
+<td>Compare delivery times</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/098-multi-cloud-observability-incident-sre-dbre-lab.html">Lab 098</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/099-python-cloud-platform-security-secrets-compliance-automation.html">099 · Cloud Platform Security, Secrets and Compliance Automation</a></td>
+<td>Check article visibility</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/099-cloud-security-secrets-compliance-sre-dbre-lab.html">Lab 099</a></td>
+</tr>
+<tr>
+<td><a href="10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">100 · Cloud-Native Platform Engineering Production Capstone</a></td>
+<td>Report missing stock</td>
+<td><a href="10-kubernetes-cloud-platform-engineering/labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Lab 100</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-11">Part 11</h2>
+<p><strong>Security and performance</strong></p>
+<p>Work with invented data and the standard library. The <a href="11-production-security-performance/text-import/index.html">text importer</a> measures word counting while keeping the message out of its output.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="11-production-security-performance/101-python-production-security-architecture-secure-coding.html">101 · Production Security Architecture and Secure Coding</a></td>
+<td>Validate an export choice</td>
+<td><a href="11-production-security-performance/labs/101-production-security-secure-coding-sre-dbre-lab.html">Lab 101</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/102-python-identity-authentication-authorization-production-systems.html">102 · Identity, Authentication and Authorization for Production Systems</a></td>
+<td>Decide who may edit</td>
+<td><a href="11-production-security-performance/labs/102-identity-authentication-authorization-sre-dbre-lab.html">Lab 102</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/103-python-secrets-management-encryption-key-lifecycle-automation.html">103 · Secrets Management, Encryption and Key Lifecycle Automation</a></td>
+<td>Keep a placeholder out of messages</td>
+<td><a href="11-production-security-performance/labs/103-secrets-encryption-key-lifecycle-sre-dbre-lab.html">Lab 103</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/104-python-security-auditing-compliance-automation-policy-as-code.html">104 · Security Auditing, Compliance Automation and Policy-as-Code</a></td>
+<td>Distinguish refusal from missing consent</td>
+<td><a href="11-production-security-performance/labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Lab 104</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/105-python-secure-software-supply-chain-dependency-risk-automation.html">105 · Secure Software Supply Chain and Dependency Risk Automation</a></td>
+<td>Compare package versions</td>
+<td><a href="11-production-security-performance/labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Lab 105</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/106-python-application-performance-profiling-optimization.html">106 · Application Performance Profiling and Optimization</a></td>
+<td>Measure equivalent work</td>
+<td><a href="11-production-security-performance/labs/106-application-performance-profiling-optimization-sre-dbre-lab.html">Lab 106</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/107-python-high-performance-concurrency-async-parallel-processing.html">107 · High-Performance Concurrency, Async and Parallel Processing</a></td>
+<td>Preserve message order</td>
+<td><a href="11-production-security-performance/labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.html">Lab 107</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/108-python-production-observability-tracing-reliability-engineering.html">108 · Production Observability, Tracing and Reliability Engineering</a></td>
+<td>Find an unfinished checkout</td>
+<td><a href="11-production-security-performance/labs/108-production-observability-tracing-reliability-sre-dbre-lab.html">Lab 108</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/109-python-resilience-engineering-fault-injection-chaos-testing.html">109 · Resilience Engineering, Fault Injection and Chaos Testing</a></td>
+<td>Stop after three attempts</td>
+<td><a href="11-production-security-performance/labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.html">Lab 109</a></td>
+</tr>
+<tr>
+<td><a href="11-production-security-performance/110-python-production-security-performance-reliability-capstone.html">110 · Production Security, Performance and Reliability Capstone</a></td>
+<td>Count without printing content</td>
+<td><a href="11-production-security-performance/labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Lab 110</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="part-12">Part 12</h2>
+<p><strong>Applied projects</strong></p>
+<p>Build a <a href="12-enterprise-capstones/community-library/index.html">community library</a> with Python and SQLite. The opening examples are independent. The final project includes a runnable demonstration and 12 tests. The engineering capstones are optional.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Practice</th>
+<th>Extended lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">111 · Enterprise Python SRE/DBRE Capstone Architecture and Project Foundations</a></td>
+<td>Separate a rule from the catalog</td>
+<td><a href="12-enterprise-capstones/labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.html">Lab 111</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/112-enterprise-python-api-services-contracts-data-access-integration.html">112 · Enterprise Python API Services, Contracts and Data Access Integration</a></td>
+<td>Validate a reservation</td>
+<td><a href="12-enterprise-capstones/labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">Lab 112</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">113 · Enterprise Python Event-Driven Workers, Kafka Integration and Reliable Data Pipelines</a></td>
+<td>Count one return once</td>
+<td><a href="12-enterprise-capstones/labs/113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Lab 113</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">114 · Enterprise Python Data Pipeline Orchestration, CDC Reconciliation and Recovery</a></td>
+<td>Resume a catalog update</td>
+<td><a href="12-enterprise-capstones/labs/114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.html">Lab 114</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/115-enterprise-python-observability-slos-incident-response-reliability-operations.html">115 · Enterprise Python Observability, SLOs, Incident Response and Reliability Operations</a></td>
+<td>Measure successful reservations</td>
+<td><a href="12-enterprise-capstones/labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Lab 115</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/116-enterprise-python-security-compliance-disaster-recovery-operations.html">116 · Enterprise Python Security, Compliance and Disaster Recovery Operations</a></td>
+<td>Restore and compare every record</td>
+<td><a href="12-enterprise-capstones/labs/116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.html">Lab 116</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/117-enterprise-python-capacity-planning-performance-finops-capstone.html">117 · Enterprise Python Capacity Planning, Performance Engineering and FinOps Capstone</a></td>
+<td>Estimate storage growth</td>
+<td><a href="12-enterprise-capstones/labs/117-capacity-performance-finops-sre-dbre-lab.html">Lab 117</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">118 · Enterprise Python Multi-Region High Availability, Failover and Recovery Capstone</a></td>
+<td>Check the second branch</td>
+<td><a href="12-enterprise-capstones/labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Lab 118</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">119 · Enterprise Python Production Readiness, Chaos Engineering and Reliability Acceptance Capstone</a></td>
+<td>Keep the reservation on failure</td>
+<td><a href="12-enterprise-capstones/labs/119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.html">Lab 119</a></td>
+</tr>
+<tr>
+<td><a href="12-enterprise-capstones/120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">120 · Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion</a></td>
+<td>Recover a return history</td>
+<td><a href="12-enterprise-capstones/labs/120-enterprise-final-platform-sre-dbre-assessment-lab.html">Lab 120</a></td>
+</tr>
+</tbody>
+</table>
+</div><p>See the <a href="QUALITY.html">quality report</a> for the checks and limitations of this edition and the <a href="STATUS.html">publication history</a> for the original milestones. Publication and live integration testing are separate.</p>
+</article></main><aside aria-label="Page navigation"><a href="01-python-fundamentals/001-introduction-to-python.html">Start with Chapter 001 →</a><a href="12-enterprise-capstones/community-library/index.html">Community library</a><details open><summary>On this page</summary><a href="#choose-a-route">Choose a route</a><a href="#course-directory">Course directory</a><a href="#part-1">Part 1</a><a href="#part-2">Part 2</a><a href="#part-3">Part 3</a><a href="#part-4">Part 4</a><a href="#part-5">Part 5</a><a href="#part-6">Part 6</a><a href="#part-7">Part 7</a><a href="#part-8">Part 8</a><a href="#part-9">Part 9</a><a href="#part-10">Part 10</a><a href="#part-11">Part 11</a><a href="#part-12">Part 12</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/README.md">Markdown source</a><a href="STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

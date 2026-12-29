@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 002 — Installing Python and creating a virtual environment · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 002 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 002 — Installing Python and creating a virtual environment</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><p><strong>Part 01 — Python Fundamentals | Level: Beginner | Lab: 45–75 minutes</strong></p>
+<h2 id="use-the-same-python-each-time">Use the same Python each time</h2>
+<p>If Chapter 001 ran successfully on a supported interpreter such as Python 3.12, keep that installation for Part 1. If you need to install Python, follow section 1 first. Create reading.py from Chapter 001 before running it. For the reading project, work in the existing <code>reading</code> folder and skip the commands that create and enter <code>python-ch02</code>. The separate health-check lab uses that second folder.</p>
+<p>A virtual environment gives a project its own installed packages. Create it once in your project folder. No additional packages are needed for the reading log.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Windows PowerShell</th>
+<th>macOS or Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create</td>
+<td><code>py -3 -m venv .venv</code></td>
+<td><code>python3 -m venv .venv</code></td>
+</tr>
+<tr>
+<td>Run the log</td>
+<td><code>.\.venv\Scripts\python.exe reading.py</code></td>
+<td><code>./.venv/bin/python reading.py</code></td>
+</tr>
+<tr>
+<td>Check isolation</td>
+<td><code>.\.venv\Scripts\python.exe -c "import sys; print(sys.prefix != sys.base_prefix)"</code></td>
+<td><code>./.venv/bin/python -c "import sys; print(sys.prefix != sys.base_prefix)"</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Expect <code>My reading log</code> and <code>True</code>. These paths are relative to the project folder. After reopening the terminal, return to that folder first. In later examples, replace <code>python</code> with that path if you have not activated the environment. You can now continue to Chapter 003 with any editor.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/library/venv.html">Python reference</a> · <a href="003-python-syntax-variables-basic-data-types.html">Next chapter</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Install and verify a supported Python 3 interpreter; distinguish interpreter, pip, and virtual environments; optionally configure an editor and version control; create a reproducible local project; diagnose PATH, activation, and dependency problems.</p>
+<h2 id="optional-lab-layout">Optional lab layout</h2>
+<pre tabindex="0"><code class="language-text">Terminal or editor
+       |
+       v
+Project directory -- .venv/ (local, untracked)
+       |               |
+       |               +-- Python interpreter
+       |               +-- pip + installed packages
+       |
+       +-- src/healthcheck.py
+       +-- tests/test_healthcheck.py
+       +-- pyproject.toml
+       +-- .gitignore
+       +-- README.md
+</code></pre>
+<p>The layout shows the finished project. The lab creates only the files it needs. The README and project metadata are optional.</p>
+<p>A virtual environment isolates Python packages for one project. It is not a security boundary, a container, or a replacement for an OS-level dependency manager.</p>
+<h2 id="1-install-python">1. Install Python</h2>
+<p>Use an organization-approved supported Python 3 release. Python 3.10 is the syntax minimum for Part 1 and has reached end of life. A version check alone cannot establish support status. Choose <strong>Python 3.12</strong> for the full route because later lessons require 3.11+; check package compatibility and security support before choosing a release.</p>
+<h3>Windows 11 / PowerShell</h3>
+<p>Download Python from <a href="https://www.python.org/downloads/">Python.org</a> or use an approved Windows package manager. During installation, select the launcher and PATH integration when offered. Reopen PowerShell.</p>
+<pre tabindex="0"><code class="language-powershell">py -0p
+py -3 --version
+py -3 -m pip --version
+Get-Command py, python -ErrorAction SilentlyContinue
+</code></pre>
+<p>The listing shows installed interpreters. <code>py -3</code> may select a different minor version. With 3.12 installed, use <code>py -3.12 -m venv .venv</code> to select it explicitly. On macOS or Linux, use <code>python3.12 -m venv .venv</code> if available.</p>
+<p>The Windows launcher <code>py</code> is optional on some installations; if absent, use the installed <code>python</code> command. If <code>python</code> opens the Microsoft Store, check Windows App Execution Aliases and your PATH configuration.</p>
+<h3>Ubuntu / Debian</h3>
+<pre tabindex="0"><code class="language-bash">sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git
+python3 --version
+python3 -m pip --version
+</code></pre>
+<p>Other Linux distributions have different package names and package managers. Avoid replacing the distribution's system Python.</p>
+<h3>macOS</h3>
+<p>Install Python 3 via an approved package manager or python.org. Verify with <code>python3 --version</code>. Do not overwrite Apple's system-managed Python.</p>
+<h2 id="2-create-an-isolated-project">2. Create an isolated project</h2>
+<pre tabindex="0"><code class="language-powershell"># PowerShell, from a writable workspace
+mkdir python-ch02
+cd python-ch02
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip --version
+</code></pre>
+<p>PowerShell activation (optional): <code>.\.venv\Scripts\Activate.ps1</code>. If execution policy blocks activation, <strong>do not weaken machine-wide policy</strong>; invoke the virtual environment interpreter by its full path.</p>
+<p>Linux/macOS:</p>
+<pre tabindex="0"><code class="language-bash">mkdir python-ch02 &amp;&amp; cd python-ch02
+python3 -m venv .venv
+./.venv/bin/python --version
+./.venv/bin/python -m pip --version
+source .venv/bin/activate  # optional
+</code></pre>
+<p>Prefer <code>python -m pip</code> with the intended interpreter to prevent installing into the wrong environment. Avoid <code>sudo pip install</code>.</p>
+<h2 id="3-optional-vs-code-configuration">3. Optional VS Code configuration</h2>
+<p>Install Visual Studio Code and the official Python extension. Open the <strong>project directory</strong> in VS Code. Run <strong>Python: Select Interpreter</strong> from the command palette and choose <code>.venv</code>'s Python. Start Python in the integrated terminal, then enter the following at its interactive prompt.</p>
+<pre tabindex="0"><code class="language-python">import sys
+print(sys.executable)
+</code></pre>
+<p>The interpreter path should point to your project's <code>.venv</code>. VS Code debugger and terminal can use different interpreters if configured separately; verify both.</p>
+<h2 id="4-optional-git-setup">4. Optional Git setup</h2>
+<pre tabindex="0"><code class="language-bash">git --version
+git init
+</code></pre>
+<p>Create <code>.gitignore</code>:</p>
+<pre tabindex="0"><code class="language-gitignore">.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.vscode/
+</code></pre>
+<p>Never commit access tokens, passwords, service-account keys or <code>.env</code> files. A virtual environment should be recreated from dependency metadata, not committed.</p>
+<h2 id="5-dependencies-and-reproducibility">5. Dependencies and reproducibility</h2>
+<p>For this chapter, the example uses <strong>only Python's standard library</strong>. No third-party dependencies are required. For a real application, document supported Python versions in <code>pyproject.toml</code>, use lockfiles or fully resolved constraints appropriate to your dependency manager, scan dependencies, and test upgrades in CI. A <code>requirements.txt</code> containing unpinned ranges is not a complete reproducibility guarantee.</p>
+<p>Example minimal <code>pyproject.toml</code>:</p>
+<pre tabindex="0"><code class="language-toml">[project]
+name = "python-ch02-healthcheck"
+version = "0.1.0"
+requires-python = "&gt;=3.10"
+description = "Read-only Python environment verification lab"
+</code></pre>
+<h2 id="6-interpreter-pip-and-import-diagnostics">6. Interpreter, pip and import diagnostics</h2>
+<pre tabindex="0"><code class="language-python">import sys
+import site
+print("Executable:", sys.executable)
+print("Version:", sys.version)
+print("Site packages:", site.getsitepackages())
+</code></pre>
+<p><code>sys.executable</code> identifies the running interpreter. If VS Code and the shell disagree, reselect the interpreter and reopen the terminal.</p>
+<h2 id="7-common-troubleshooting">7. Common troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>py</code> not recognized</td>
+<td>Launcher not installed</td>
+<td>Use <code>python</code> or install launcher</td>
+</tr>
+<tr>
+<td><code>python</code> not found</td>
+<td>PATH missing</td>
+<td>Reopen shell; verify installation</td>
+</tr>
+<tr>
+<td><code>ensurepip</code> or <code>venv</code> missing</td>
+<td>Distro package missing</td>
+<td>Install <code>python3-venv</code></td>
+</tr>
+<tr>
+<td>Activation blocked on Windows</td>
+<td>PowerShell policy</td>
+<td>Run <code>.venv\Scripts\python.exe</code> directly</td>
+</tr>
+<tr>
+<td>Module not found</td>
+<td>Wrong interpreter</td>
+<td>Inspect <code>sys.executable</code>; install with <code>-m pip</code></td>
+</tr>
+<tr>
+<td>Permission denied</td>
+<td>Protected directory</td>
+<td>Work in user-owned directory</td>
+</tr>
+<tr>
+<td>Git author identity missing</td>
+<td>Local Git config unset</td>
+<td>In the project, run <code>git config user.name "Your Name"</code> and <code>git config user.email "you@example.org"</code> with your own details</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-optional-production-considerations">8. Optional production considerations</h2>
+<ul>
+<li>Pin and audit third-party dependencies; keep runtime versions supported.</li>
+<li>Use CI to run tests across supported Python versions.</li>
+<li>Avoid global package installation and privilege escalation.</li>
+<li>Store credentials in approved secret managers, never in source.</li>
+<li>Use least-privilege automation identities.</li>
+<li>Verify package origin and integrity when introducing dependencies.</li>
+</ul>
+<h2 id="9-optional-hands-on-lab">9. Optional hands-on lab</h2>
+<p>Complete <a href="labs/002-python-development-environment-lab.html">Chapter 002 Lab</a> and record command output without secrets.</p>
+<h2 id="acceptance-criteria">Acceptance criteria</h2>
+<ol>
+<li>Interpreter is a supported Python release such as 3.12.</li>
+<li><code>.venv</code> exists and <code>sys.executable</code> points into it.</li>
+<li>If used, VS Code selects the project interpreter.</li>
+<li>If you chose the lab, the standard-library health check and unit test pass.</li>
+<li>If used, Git ignores <code>.venv</code> and <code>.env</code>.</li>
+</ol>
+<hr>
+<p><a href="001-introduction-to-python.html">Previous · 001</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="003-python-syntax-variables-basic-data-types.html">Next · 003</a></p>
+</article></main><aside aria-label="Page navigation"><a href="002-python-installation-vscode-git-virtual-environments.html">Chapter overview</a><a href="labs/002-python-development-environment-lab.html">Open the lab</a><a href="001-introduction-to-python.html">← Chapter 001</a><a href="003-python-syntax-variables-basic-data-types.html">Chapter 003 →</a><details open><summary>On this page</summary><a href="#use-the-same-python-each-time">Use the same Python each time</a><a href="#learning-objectives">Learning objectives</a><a href="#optional-lab-layout">Optional lab layout</a><a href="#1-install-python">1. Install Python</a><a href="#2-create-an-isolated-project">2. Create an isolated project</a><a href="#3-optional-vs-code-configuration">3. Optional VS Code configuration</a><a href="#4-optional-git-setup">4. Optional Git setup</a><a href="#5-dependencies-and-reproducibility">5. Dependencies and reproducibility</a><a href="#6-interpreter-pip-and-import-diagnostics">6. Interpreter, pip and import diagnostics</a><a href="#7-common-troubleshooting">7. Common troubleshooting</a><a href="#8-optional-production-considerations">8. Optional production considerations</a><a href="#9-optional-hands-on-lab">9. Optional hands-on lab</a><a href="#acceptance-criteria">Acceptance criteria</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/002-python-installation-vscode-git-virtual-environments.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

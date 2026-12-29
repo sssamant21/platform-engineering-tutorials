@@ -1,0 +1,335 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 105 — Secure Software Supply Chain and Dependency Risk SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 105 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 105 — Secure Software Supply Chain and Dependency Risk SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../105-python-secure-software-supply-chain-dependency-risk-automation.html">Return to Chapter 105</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="105/supply_chain_lab.py" download="">Python simulator</a> · <a href="105/test_supply_chain_lab.py" download="">Automated tests</a> · <a href="105/index.html">Project README</a></p>
+<h2 id="mission">Mission</h2>
+<p>Your platform team is preparing a Python automation release that can manage Kubernetes workloads and PostgreSQL/Elasticsearch maintenance. A transitive dependency receives a critical advisory, an artifact hash changes unexpectedly, and CI provenance is incomplete. Build a safe supply-chain assessment and advisory release gate.</p>
+<pre tabindex="0"><code class="language-text">Synthetic PyPI lock metadata -&gt; normalized dependency inventory
+          -&gt; educational JSON SBOM (NOT CycloneDX/SPDX)
+          -&gt; synthetic advisory matching and completeness
+          -&gt; artifact SHA-256 comparison + dependency drift
+          -&gt; immutable commit/artifact/SBOM release fingerprint
+          -&gt; independent approval, expiry, rollback evidence
+          -&gt; advisory JSON / zero installs, scans, signing or writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/105
+python -m compileall -q supply_chain_lab.py test_supply_chain_lab.py
+python -m unittest -v test_supply_chain_lab.py
+python supply_chain_lab.py --dry-run
+python supply_chain_lab.py --partial
+</code></pre>
+<h2 id="lab-2-python-dependency-and-sbom-governance">Lab 2 — Python dependency and SBOM governance</h2>
+<p>Inspect direct and transitive synthetic packages, normalized PyPI names, pinned versions and digest fields. Explain fully hashed <code>requirements.lock</code> workflows, isolated builds and dependency confusion. Compare educational inventory fields with actual CycloneDX/SPDX schemas. Do not treat sample hashes as real package digests.</p>
+<h2 id="lab-3-vulnerability-and-provenance-risk">Lab 3 — Vulnerability and provenance risk</h2>
+<p>Match a synthetic advisory to a package/version. Demonstrate why incomplete inventory or stale advisory feeds invalidate a clean result. Validate local byte hash comparison, then design a trusted SLSA provenance attestation and Sigstore signing/verification workflow. The lab does <strong>not</strong> verify signatures.</p>
+<h2 id="lab-4-github-actions-and-ci-cd-hardening">Lab 4 — GitHub Actions and CI/CD hardening</h2>
+<p>Design a GitHub Actions pipeline with least-privilege <code>GITHUB_TOKEN</code>, pinned actions, untrusted PR isolation, protected environments, OIDC federation, dependency scanning, SBOM generation, signed provenance and immutable release promotion. Include Kubernetes/GitOps deployment gates and DBRE rollback.</p>
+<p>Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.</p>
+<h2 id="lab-5-approval-and-incident-response">Lab 5 — Approval and incident response</h2>
+<p>Bind release plan to repository, immutable commit, artifact SHA-256, SBOM digest and change ticket. Require separate approver, expiry and rollback evidence. Reject mismatches and produce an advisory-only result with no writes.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid pinned dependency</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid package name</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Mutable version</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Malformed digest</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Invalid direct/source field</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Normalized name collision</td>
+<td>Reject duplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Invalid inventory record</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>SBOM deterministic ordering</td>
+<td>Stable</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Educational SBOM format</td>
+<td>Clearly labeled</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Incomplete inventory</td>
+<td>Risk unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Synthetic vulnerable version</td>
+<td>Review</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>No advisory match</td>
+<td>Synthetic feed only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Invalid advisory severity</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Removed dependency</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Changed dependency</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Partial inventory drift</td>
+<td>Unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Artifact digest match</td>
+<td>Verify bytes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Artifact tampering</td>
+<td>Reject match</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Invalid artifact input</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Pagination normal</td>
+<td>Collect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Page/item budget exceeded</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Pagination loop/bad page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Release fingerprint stable</td>
+<td>Deterministic</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Changed SBOM digest</td>
+<td>Fingerprint changes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Invalid commit digest</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>No approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Valid independent approval</td>
+<td>Advisory only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Expired/self approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Wrong digest/no rollback</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Approved dry_run=false</td>
+<td>Zero writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Dependency confusion</td>
+<td>Restrict indexes/namespace</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Typosquatted package</td>
+<td>Quarantine and investigate</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Compromised GitHub Action</td>
+<td>Revoke and isolate runner</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Poisoned build artifact</td>
+<td>Verify provenance/signature</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Stale CVE feed</td>
+<td>Mark unknown and refresh</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Missing SBOM in release</td>
+<td>Block promotion</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>SLSA builder identity mismatch</td>
+<td>Block release</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Sigstore issuer mismatch</td>
+<td>Block release</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>PostgreSQL migration dependency risk</td>
+<td>Test rollback and backups</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Elasticsearch maintenance tool compromise</td>
+<td>Contain API keys and audit</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-operational-runbooks">Troubleshooting and operational runbooks</h2>
+<p><strong>Dependency compromise:</strong> identify affected versions and lockfiles, quarantine artifacts, revoke CI credentials, rebuild from reviewed source and verify downstream deployment.</p>
+<p><strong>Critical CVE:</strong> assess actual affected versions, exposure, reachability, mitigation, fix and SLO risk. Stage patch and rollback.</p>
+<p><strong>Signature/provenance mismatch:</strong> stop promotion, verify expected identity, issuer, builder, commit, artifact digest and trust roots.</p>
+<p><strong>CI runner breach:</strong> isolate runner, freeze releases, revoke credentials, preserve logs and rebuild trusted artifacts.</p>
+<p><strong>DBRE deployment rollback:</strong> validate database schema compatibility, PostgreSQL backups, Elasticsearch indices, app SLO and safe recovery.</p>
+<p><strong>SBOM missing or incomplete:</strong> regenerate from the actual artifact/build environment, validate CycloneDX/SPDX schema and re-scan.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python dependency pinning, hashes and packaging</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SBOM and vulnerability risk management</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SLSA, signing and provenance architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>GitHub Actions/CI/CD hardening</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Release approvals and incident response</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, runbooks and DBRE rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, local tests executed, no-write evidence, reviewed release trust chain, valid production SBOM/signature design and independently reviewed CI policy.</p>
+<p><strong>Local checks</strong> · 46 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../105-python-secure-software-supply-chain-dependency-risk-automation.html">← Chapter 105</a><a href="106-application-performance-profiling-optimization-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../105-python-secure-software-supply-chain-dependency-risk-automation.html">Return to chapter</a><a href="105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Lab instructions</a><a href="../104-python-security-auditing-compliance-automation-policy-as-code.html">← Chapter 104</a><a href="../106-python-application-performance-profiling-optimization.html">Chapter 106 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-python-dependency-and-sbom-governance">Lab 2 — Python dependency and SBOM governance</a><a href="#lab-3-vulnerability-and-provenance-risk">Lab 3 — Vulnerability and provenance risk</a><a href="#lab-4-github-actions-and-ci-cd-hardening">Lab 4 — GitHub Actions and CI/CD hardening</a><a href="#lab-5-approval-and-incident-response">Lab 5 — Approval and incident response</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-and-operational-runbooks">Troubleshooting and operational runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

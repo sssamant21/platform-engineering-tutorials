@@ -1,0 +1,211 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 033 — Inheritance, Method Overriding and super() · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 033 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 033 — Inheritance, Method Overriding and <code>super()</code></h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="extend-a-message">Extend a message</h2>
+<pre tabindex="0"><code class="language-python">class Card:
+    def text(self):
+        return "Welcome"
+
+class PartyCard(Card):
+    def text(self):
+        return super().text() + "!"
+
+print(PartyCard().text())
+</code></pre>
+<p>Expected output is <code>Welcome!</code>.</p>
+<p>super() delegates to the next implementation. Change the base message.</p>
+<h2 id="extend-a-loan-with-inheritance">Extend a loan with inheritance</h2>
+<p>A standard loan lasts fourteen days. A member with an extension gets seven more. The subclass overrides one method and reuses the date calculation.</p>
+<pre tabindex="0"><code class="language-python">from datetime import date, timedelta
+
+class StandardLoan:
+    def days(self):
+        return 14
+
+    def due_date(self, start):
+        return start + timedelta(days=self.days())
+
+class ExtendedLoan(StandardLoan):
+    def days(self):
+        return super().days() + 7
+
+start = date(2026, 5, 1)
+print(StandardLoan().due_date(start))
+print(ExtendedLoan().due_date(start))
+</code></pre>
+<pre tabindex="0"><code class="language-text">2026-05-15
+2026-05-22
+</code></pre>
+<p>Both objects use the inherited due_date method. Inside it, self.days() selects the implementation on the current object. In ExtendedLoan, super() continues method lookup after ExtendedLoan in the method resolution order. In this example that finds StandardLoan.</p>
+<p>Try changing fourteen to ten in StandardLoan. Both dates move. Would you want that coupling for a fixed three-day loan?</p>
+<p><a href="https://docs.python.org/3.12/library/functions.html#super">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="034-polymorphism-duck-typing-protocol-based-design.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Explain base and derived classes, inherited state and behavior, method overriding, <code>super()</code>, method resolution order (MRO), cooperative multiple inheritance, substitutability, and composition tradeoffs. Build safe read-only SRE/DBRE diagnostic adapters and verify behavior with automated tests.</p>
+<h2 id="1-why-inheritance-matters-in-operational-tooling">1. Why inheritance matters in operational tooling</h2>
+<p>An SRE fleet may share a validation/reporting contract while applying different health policies for PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. A base class can own shared invariants; subclasses can implement domain-specific classification. Inheritance is appropriate only when subclasses truly satisfy the base contract. Otherwise use composition and explicit strategy objects.</p>
+<pre tabindex="0"><code class="language-text">                   BaseHealthCheck
+                   /      |      \
+                  /       |       \
+       PostgreSQLLag  Elasticsearch  KafkaLag
+          Check          Check       Check
+</code></pre>
+<p>The lab uses <strong>synthetic metrics only</strong>; no database or cluster is contacted.</p>
+<h2 id="2-base-and-derived-classes">2. Base and derived classes</h2>
+<pre tabindex="0"><code class="language-python">class BaseCheck:
+    def __init__(self, service):
+        self.service = service
+
+    def describe(self):
+        return {"service": self.service}
+
+class PostgreSQLCheck(BaseCheck):
+    def describe(self):
+        result = super().describe()
+        return {**result, "engine": "postgresql"}
+</code></pre>
+<p>The subclass inherits the base constructor unless it overrides it. <code>super()</code> delegates to the next implementation in the class's MRO; it is <strong>not always equivalent to calling the direct parent by name</strong>.</p>
+<p>If a subclass defines its own <code>__init__</code>, Python does not automatically call the base initializer. In a cooperative hierarchy, each participating initializer passes the remaining arguments to <code>super()</code>. By the time the chain reaches <code>object.__init__</code>, there should be no extra arguments.</p>
+<h2 id="3-method-overriding-and-contracts">3. Method overriding and contracts</h2>
+<p>An override replaces inherited behavior for instances of the subclass. Preserve input and output contracts, exception behavior, safety guarantees and the base class's documented invariants. Do not make a subclass require unexpected credentials, perform mutations, or change JSON field types.</p>
+<p><strong>Liskov substitution principle:</strong> code that expects a base check should be able to use a derived check without breaking assumptions. Keep all adapters read-only, deterministic, and bounded.</p>
+<h2 id="4-abstract-base-classes">4. Abstract base classes</h2>
+<p><code>abc.ABC</code> and <code>@abstractmethod</code> can enforce implementation of a required method:</p>
+<pre tabindex="0"><code class="language-python">from abc import ABC, abstractmethod
+
+class BaseCheck(ABC):
+    @abstractmethod
+    def classify(self, value):
+        raise NotImplementedError
+</code></pre>
+<p>Instantiating an abstract class before implementing required methods raises <code>TypeError</code>. Python tracks unresolved abstract names. Replacing an abstract method with a noncallable value can make the class instantiable even though calling the method then fails. Check the signature with a type checker and exercise each override with contract tests. Tests must validate behavioral contracts.</p>
+<h2 id="5-super-and-method-resolution-order">5. <code>super()</code> and method resolution order</h2>
+<p>Python uses C3 linearization to determine MRO. Inspect <code>SomeClass.__mro__</code> or <code>SomeClass.mro()</code>. Cooperative mixins should call <code>super()</code> when their chain is designed for it, and avoid directly invoking a named parent, which can skip or duplicate work in diamond inheritance.</p>
+<pre tabindex="0"><code class="language-python">class Root:
+    def tags(self):
+        return ["root"]
+
+class AuditMixin(Root):
+    def tags(self):
+        return ["audit", *super().tags()]
+
+class RetryMixin(Root):
+    def tags(self):
+        return ["retry", *super().tags()]
+
+class Tool(AuditMixin, RetryMixin):
+    pass
+
+assert Tool().tags() == ["audit", "retry", "root"]
+</code></pre>
+<p>MRO for <code>Tool</code>: <code>Tool → AuditMixin → RetryMixin → Root → object</code>. Be cautious with multiple inheritance and incompatible constructor signatures.</p>
+<h2 id="6-architecture-and-safety">6. Architecture and safety</h2>
+<pre tabindex="0"><code class="language-text">JSON fixture → strict input validation → BaseHealthCheck contract
+                                          |
+                              +-----------+-----------+
+                              |           |           |
+                            PG lag       ES query     Kafka lag
+                              |           |           |
+                              +-----------+-----------+
+                                          |
+                                 Fleet report + JSON
+</code></pre>
+<p>Base class owns service identity, threshold validation, sanitized report schema and severity ordering. Derived classes supply domain names and units; overriding classification is permitted only within a documented contract. Do not allow subclasses to bypass validation.</p>
+<h2 id="7-production-sre-dbre-scenarios">7. Production SRE/DBRE scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Adapter</th>
+<th>Synthetic metric</th>
+<th>Example operational policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication lag seconds</td>
+<td>warning 30 s, critical 120 s</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>query latency milliseconds</td>
+<td>warning 200 ms, critical 500 ms</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer lag messages</td>
+<td>warning 1,000, critical 10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These thresholds are <strong>illustrative</strong>, not universal production SLOs. Actual values require workload-specific baselines and service-owner approval.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TypeError: abstract class</code></td>
+<td>Required method not implemented</td>
+<td>Implement override</td>
+</tr>
+<tr>
+<td>Unexpected method selected</td>
+<td>MRO misunderstanding</td>
+<td>Inspect <code>__mro__</code></td>
+</tr>
+<tr>
+<td>Base initialization skipped</td>
+<td>Missing <code>super().__init__</code></td>
+<td>Call cooperative constructor</td>
+</tr>
+<tr>
+<td>Duplicate initialization</td>
+<td>Explicit parent calls in diamond</td>
+<td>Use consistent <code>super()</code> chain</td>
+</tr>
+<tr>
+<td>Derived class breaks JSON</td>
+<td>Incompatible override</td>
+<td>Add contract tests</td>
+</tr>
+<tr>
+<td>Unsafe subclass mutation</td>
+<td>Inheritance used as privilege boundary</td>
+<td>Enforce auth at adapter boundary</td>
+</tr>
+<tr>
+<td>Class explosion</td>
+<td>Overusing inheritance</td>
+<td>Prefer composition/strategy</td>
+</tr>
+<tr>
+<td>Shared mutable class state</td>
+<td>Mutable class attribute</td>
+<td>Use per-instance state</td>
+</tr>
+<tr>
+<td>Wrong severity at boundary</td>
+<td>Inclusive threshold mismatch</td>
+<td>Test exact warning/critical limits</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-runbooks">9. Runbooks</h2>
+<p><strong>Preflight:</strong> confirm adapter type, approved thresholds, source schema, read-only mode, Python version and test results.</p>
+<p><strong>Incorrect classification:</strong> reproduce with synthetic boundary values, inspect MRO and override, compare base contract, revert unsafe subclass changes.</p>
+<p><strong>Unexpected initialization error:</strong> inspect constructor chain and verify every required base invariant was initialized.</p>
+<p><strong>Incident response:</strong> stop automated action on schema drift, preserve sanitized JSON and package version, roll back the adapter, and escalate to service owners. Never infer production health from a synthetic fixture.</p>
+<h2 id="10-hands-on-lab-and-assessment">10. Hands-on lab and assessment</h2>
+<p><a href="labs/033-inheritance-sre-dbre-health-adapters-lab.html">Chapter 033 — Inheritance and Health Adapter Lab</a> includes complete code, executable synthetic fixtures, 32 unit tests, failure injection, operational runbooks and acceptance criteria.</p>
+<hr>
+<p><a href="032-instance-class-static-methods-object-lifecycle.html">Previous · 032</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="034-polymorphism-duck-typing-protocol-based-design.html">Next · 034</a></p>
+</article></main><aside aria-label="Page navigation"><a href="033-inheritance-method-overriding-super.html">Chapter overview</a><a href="labs/033-inheritance-sre-dbre-health-adapters-lab.html">Open the lab</a><a href="032-instance-class-static-methods-object-lifecycle.html">← Chapter 032</a><a href="034-polymorphism-duck-typing-protocol-based-design.html">Chapter 034 →</a><details open><summary>On this page</summary><a href="#extend-a-message">Extend a message</a><a href="#extend-a-loan-with-inheritance">Extend a loan with inheritance</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-why-inheritance-matters-in-operational-tooling">1. Why inheritance matters in operational tooling</a><a href="#2-base-and-derived-classes">2. Base and derived classes</a><a href="#3-method-overriding-and-contracts">3. Method overriding and contracts</a><a href="#4-abstract-base-classes">4. Abstract base classes</a><a href="#5-super-and-method-resolution-order">5. super() and method resolution order</a><a href="#6-architecture-and-safety">6. Architecture and safety</a><a href="#7-production-sre-dbre-scenarios">7. Production SRE/DBRE scenarios</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-runbooks">9. Runbooks</a><a href="#10-hands-on-lab-and-assessment">10. Hands-on lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/033-inheritance-method-overriding-super.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

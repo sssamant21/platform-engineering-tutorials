@@ -1,0 +1,170 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 011 — Hands-on Lab: SRE Fleet Metrics Transformation · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 011 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 011 — Hands-on Lab: SRE Fleet Metrics Transformation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../011-advanced-list-operations-comprehensions.html">Chapter 011</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="goal">Goal</h2>
+<p>Read synthetic node CPU metrics from local JSON, validate data, filter by threshold, rank nodes by CPU usage and emit a deterministic JSON report. No cloud or Kubernetes API access.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+; standard library only.</p>
+<h2 id="step-1-create-fleet-json">Step 1 — Create <code>fleet.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"node": "node-c", "cpu_pct": 96},
+  {"node": "node-a", "cpu_pct": 45},
+  {"node": "node-b", "cpu_pct": 88},
+  {"node": "node-d", "cpu_pct": 88}
+]
+</code></pre>
+<h2 id="step-2-create-fleet-rank-py">Step 2 — Create <code>fleet_rank.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only ranking of simulated CPU metrics."""
+import argparse
+import json
+from pathlib import Path
+
+
+def percentage(raw: str) -&gt; float:
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected numeric percentage") from exc
+    if not 0 &lt;= value &lt;= 100:
+        raise argparse.ArgumentTypeError("percentage must be finite and in [0,100]")
+    return value
+
+
+def validate(records: object) -&gt; list[dict]:
+    if not isinstance(records, list) or not records:
+        raise ValueError("expected a nonempty JSON array")
+    clean = []
+    seen = set()
+    for index, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            raise ValueError(f"entry {index} must be an object")
+        name, cpu = record.get("node"), record.get("cpu_pct")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"entry {index}: invalid node")
+        if name in seen:
+            raise ValueError(f"duplicate node: {name}")
+        if isinstance(cpu, bool) or not isinstance(cpu, (int, float)):
+            raise ValueError(f"{name}: invalid cpu_pct")
+        if not 0 &lt;= cpu &lt;= 100:
+            raise ValueError(f"{name}: cpu_pct must be finite and in [0,100]")
+        seen.add(name)
+        clean.append({"node": name, "cpu_pct": cpu})
+    return clean
+
+
+def analyze(records: object, threshold: float = 80) -&gt; dict:
+    if not isinstance(threshold, (int, float)) or isinstance(threshold, bool):
+        raise ValueError("invalid threshold")
+    if not 0 &lt;= threshold &lt;= 100:
+        raise ValueError("invalid threshold")
+    nodes = validate(records)
+    ranked = sorted(nodes, key=lambda item: (-item["cpu_pct"], item["node"]))
+    high = [item for item in ranked if item["cpu_pct"] &gt;= threshold]
+    return {
+        "node_count": len(nodes),
+        "threshold_pct": threshold,
+        "above_threshold_count": len(high),
+        "above_threshold": high,
+        "ranked_nodes": ranked,
+        "average_cpu_pct": round(sum(item["cpu_pct"] for item in nodes) / len(nodes), 2),
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only fleet CPU ranking")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--threshold", type=percentage, default=80)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        report = analyze(records, args.threshold)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-fleet-rank-py">Step 3 — Create <code>test_fleet_rank.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import unittest
+from fleet_rank import analyze, percentage, validate
+
+def node(name="a", cpu=50):
+    return {"node": name, "cpu_pct": cpu}
+
+class FleetRankTests(unittest.TestCase):
+    def test_sort_descending(self):
+        report = analyze([node("a", 30), node("b", 90)])
+        self.assertEqual(report["ranked_nodes"][0]["node"], "b")
+    def test_tie_breaker(self):
+        report = analyze([node("z", 80), node("a", 80)])
+        self.assertEqual(report["ranked_nodes"][0]["node"], "a")
+    def test_threshold_inclusive(self):
+        self.assertEqual(analyze([node(cpu=80)])["above_threshold_count"], 1)
+    def test_average(self):
+        self.assertEqual(analyze([node("a", 20), node("b", 40)])["average_cpu_pct"], 30)
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            validate([node(), node()])
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            validate([])
+    def test_nan(self):
+        with self.assertRaises(ValueError):
+            validate([node(cpu=float("nan"))])
+    def test_bool(self):
+        with self.assertRaises(ValueError):
+            validate([node(cpu=True)])
+    def test_missing(self):
+        with self.assertRaises(ValueError):
+            validate([{"node": "a"}])
+    def test_out_of_range(self):
+        with self.assertRaises(ValueError):
+            validate([node(cpu=101)])
+    def test_invalid_threshold(self):
+        with self.assertRaises(ValueError):
+            analyze([node()], threshold=-1)
+    def test_parser_nan(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            percentage("nan")
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-execute">Step 4 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python fleet_rank.py --input fleet.json
+python fleet_rank.py --input fleet.json --threshold 90
+python -m unittest -v test_fleet_rank.py
+python -m py_compile fleet_rank.py
+</code></pre>
+<p>Expected: four nodes, three at or above 80%, one at or above 90%, average CPU 79.25%, descending ranking with node-b before node-d for the tie. Twelve unit tests should pass.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Duplicate a node name: reject input.</li>
+<li>Set <code>cpu_pct</code> to 101 or null: reject input.</li>
+<li>Use an empty list: reject input.</li>
+<li>Supply <code>--threshold nan</code>: reject CLI argument.</li>
+<li>Use a missing file path: show a readable error.</li>
+</ol>
+<h2 id="interpretation">Interpretation</h2>
+<p>These are <strong>synthetic instantaneous CPU percentages</strong>; they are not observed live utilization and do not demonstrate sustained overload. The tool does not change any infrastructure.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Correct descending rank and stable tie breaker</li>
+<li>[ ] Inclusive threshold filtering</li>
+<li>[ ] Correct average</li>
+<li>[ ] Twelve tests pass</li>
+<li>[ ] Invalid inputs rejected</li>
+<li>[ ] No production access required</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only lab files created locally.</p>
+</article><div class="pager"><a href="../011-advanced-list-operations-comprehensions.html">← Chapter 011</a><a href="012-configuration-drift-inventory-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../011-advanced-list-operations-comprehensions.html">Return to chapter</a><a href="011-fleet-metrics-transformation-lab.html">Lab instructions</a><a href="../../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.html">← Chapter 010</a><a href="../012-advanced-dictionaries-sets-data-modeling.html">Chapter 012 →</a><details open><summary>On this page</summary><a href="#goal">Goal</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-fleet-json">Step 1 — Create fleet.json</a><a href="#step-2-create-fleet-rank-py">Step 2 — Create fleet_rank.py</a><a href="#step-3-create-test-fleet-rank-py">Step 3 — Create test_fleet_rank.py</a><a href="#step-4-execute">Step 4 — Execute</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#interpretation">Interpretation</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/011-fleet-metrics-transformation-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

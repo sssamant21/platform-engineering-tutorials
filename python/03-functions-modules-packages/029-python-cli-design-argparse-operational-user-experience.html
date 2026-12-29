@@ -1,0 +1,189 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 029 — Command-line Interfaces with argparse · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-3">Part 3</a> / Chapter 029 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 029 — Command-line Interfaces with argparse</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="parse-arguments">Parse arguments</h2>
+<pre tabindex="0"><code class="language-python">import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--copies", type=int)
+print(parser.parse_args(["--copies", "3"]).copies)
+</code></pre>
+<p>Expected output is <code>3</code>.</p>
+<p>Supplying an argument list makes the parser testable. Try a nonnumeric value.</p>
+<h2 id="parse-a-command-without-changing-the-terminal">Parse a command without changing the terminal</h2>
+<p>A command-line interface (CLI) turns text typed after the program name into values. Save as <code>readclub/arguments.py</code>. The pages argument is required. The days option is optional.</p>
+<pre tabindex="0"><code class="language-python">import argparse
+
+def make_parser():
+    parser = argparse.ArgumentParser(
+        prog="readclub", description="Calculate a daily reading goal",
+        allow_abbrev=False,
+    )
+    parser.add_argument("pages", type=int, help="pages remaining")
+    parser.add_argument("--days", type=int, help="number of reading days")
+    return parser
+</code></pre>
+<p>Save as <code>check_args.py</code> in the project root. Run <code>python check_args.py</code>.</p>
+<pre tabindex="0"><code class="language-python">from readclub.arguments import make_parser
+
+parser = make_parser()
+first = parser.parse_args(["31"])
+second = parser.parse_args(["31", "--days", "5"])
+print(first.pages, first.days)
+print(second.pages, second.days)
+</code></pre>
+<pre tabindex="0"><code class="language-text">31 None
+31 5
+</code></pre>
+<p>Passing a list lets you test several commands in one script. With no list, parse_args reads arguments from the running process. Try "five" in place of "5". The parser prints usage and exits with code 2. The integer 0 parses successfully. The settings function checks whether that integer is allowed.</p>
+<p><a href="https://docs.python.org/3.12/library/argparse.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 2–3 hours</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Design an operational CLI with <code>argparse</code>, subcommands, validated options, stable machine-readable JSON, human-readable output, clear exit codes, dry-run and confirmation safeguards, predictable stderr/stdout contracts, offline unit tests, and release/runbook guidance.</p>
+<h2 id="1-cli-is-an-operational-api">1. CLI is an operational API</h2>
+<p>A command-line interface is an API for humans, cron jobs, GitLab pipelines and incident automation. Changing exit codes or JSON field names can break downstream alerting. Design contracts before implementation.</p>
+<pre tabindex="0"><code class="language-text">operator/CI → argparse → strict validation → policy decision → read-only adapter
+                                    |
+                                    +→ stdout: JSON result
+                                    +→ stderr: diagnostics
+                                    +→ exit status: machine contract
+</code></pre>
+<p>Never let <code>--help</code> import cloud clients or contact a production cluster.</p>
+<h2 id="2-argparse-fundamentals">2. argparse fundamentals</h2>
+<pre tabindex="0"><code class="language-python">import argparse
+parser = argparse.ArgumentParser(prog="srectl")
+sub = parser.add_subparsers(dest="command", required=True)
+check = sub.add_parser("check", help="classify synthetic latency")
+check.add_argument("--latency-ms", type=float, required=True)
+args = parser.parse_args(["check", "--latency-ms", "300"])
+</code></pre>
+<p>Prefer named flags for high-risk inputs. Add descriptions, examples and meaningful validation errors. <code>argparse</code> normally exits 0 for <code>--help</code> and 2 for usage errors.</p>
+<p>By default <code>argparse</code> accepts unambiguous long-option prefixes. The planner disables this so <code>--da 5</code> fails even when <code>--days</code> is the only match. Each subparser has its own setting. The labs disable abbreviations on the main parser and every subparser to keep the accepted spellings stable.</p>
+<h2 id="3-subcommands-and-discoverability">3. Subcommands and discoverability</h2>
+<p>Subcommands separate actions with different contracts: <code>check</code>, <code>batch</code>, <code>config</code> and <code>version</code>. Keep names consistent and support <code>--help</code> at the root and subcommand levels. A CLI should not silently infer an environment or target.</p>
+<h2 id="4-stdout-stderr-and-json">4. stdout, stderr and JSON</h2>
+<p>Send successful structured results to stdout, errors to stderr, and avoid progress messages in JSON output. Use <code>json.dumps(..., sort_keys=True, allow_nan=False)</code> and a documented schema version. Never serialize secrets, environment dumps or raw credentials. Deterministic key and record ordering supports testing and reproducible incident artifacts.</p>
+<h2 id="5-exit-codes">5. Exit codes</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>Automation response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Command completed; status healthy or dry-run plan produced</td>
+<td>Continue</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid usage or input</td>
+<td>Correct invocation</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Valid data, but health threshold breached</td>
+<td>Investigate</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Approved action blocked by safety policy</td>
+<td>Request review</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Read or parsing failure</td>
+<td>Investigate data source</td>
+</tr>
+</tbody>
+</table>
+</div><p>Document exit codes rather than relying on an exception's string. Keep exit semantics stable across versions. <code>argparse</code> uses 2 for usage errors; the lab maps file failures to 5.</p>
+<h2 id="6-dry-run-and-safety">6. Dry-run and safety</h2>
+<p><code>--dry-run</code> must show the intended operation without performing a mutation. It is not a guarantee unless <strong>every side-effecting adapter</strong> honors it. Prefer a pure planner and a separate executor. This lab contains no executor: <code>plan</code> is always non-mutating and explicitly rejects requests to execute.</p>
+<p>For production changes, require independent authorization, least-privilege identity, explicit environment/cluster selection, idempotency and rollback. Do not rely solely on a confirmation prompt in CI.</p>
+<h2 id="7-input-validation">7. Input validation</h2>
+<p>Reject negative latency, booleans passed through APIs, NaN/infinity, invalid thresholds, malformed JSON, duplicate service IDs and unknown keys. Validate <strong>before</strong> filtering or planning. Avoid accepting arbitrary code, shell snippets or paths with unclear semantics.</p>
+<h2 id="8-cli-ux-guidelines">8. CLI UX guidelines</h2>
+<ul>
+<li>Show units in flags: <code>--latency-ms</code>, <code>--timeout-seconds</code>.</li>
+<li>Use explicit environment and action flags.</li>
+<li>Provide examples in <code>--help</code>.</li>
+<li>Offer a stable JSON mode for automation.</li>
+<li>Avoid interactive prompts in CI; fail with actionable errors.</li>
+<li>Make dry-run plans visible and deterministic.</li>
+<li>Ensure terminal output is safe to paste into tickets.</li>
+</ul>
+<h2 id="9-production-sre-dbre-examples">9. Production SRE/DBRE examples</h2>
+<ul>
+<li><code>srectl check --service api --latency-ms 350</code>: offline classification.</li>
+<li><code>srectl batch --input metrics.json</code>: synthetic multi-service report.</li>
+<li><code>srectl plan --environment staging --target elasticsearch</code>: non-mutating maintenance preview.</li>
+<li>Similar patterns extend to PostgreSQL diagnostics, Kafka consumer checks, Kubernetes inventory and Snowflake metadata audit.</li>
+</ul>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exit 0 despite threshold breach</td>
+<td>Health state conflated with execution success</td>
+<td>Define distinct code 3</td>
+</tr>
+<tr>
+<td>JSON cannot be parsed</td>
+<td>Progress output mixed into stdout</td>
+<td>Send diagnostics to stderr</td>
+</tr>
+<tr>
+<td>NaN accepted</td>
+<td>Float parser without finite validation</td>
+<td>Validate with <code>math.isfinite</code></td>
+</tr>
+<tr>
+<td>Dry-run accidentally mutates</td>
+<td>Shared execution path</td>
+<td>Separate pure planner from executor</td>
+</tr>
+<tr>
+<td>CLI blocks CI</td>
+<td>Interactive confirmation</td>
+<td>Fail closed; use approved noninteractive workflow</td>
+</tr>
+<tr>
+<td>Wrong subcommand</td>
+<td>Parser design ambiguity</td>
+<td>Required subparsers and help</td>
+</tr>
+<tr>
+<td>Secrets in logs</td>
+<td>Raw exception/config printing</td>
+<td>Sanitize and allowlist fields</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-runbook">11. Runbook</h2>
+<ol>
+<li>Verify command version and <code>--help</code>.</li>
+<li>Confirm input units and target environment.</li>
+<li>Run <code>plan</code> for any potentially mutating workflow.</li>
+<li>Capture stdout JSON and exit code separately.</li>
+<li>Treat exit 3 as a health signal, not a parser error.</li>
+<li>Preserve sanitized results for audit.</li>
+<li>On unexpected behavior, stop automation, pin the known-good CLI artifact, and investigate schema/exit-code changes.</li>
+</ol>
+<h2 id="12-lab-and-acceptance">12. Lab and acceptance</h2>
+<p><a href="labs/029-operational-sre-cli-argparse-lab.html">Chapter 029 — Operational SRE CLI Lab</a> provides a complete single-file CLI, fixture, 30 unit tests, failure injection and operational guidance. It is entirely offline and read-only.</p>
+<hr>
+<p><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">Previous · 028</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Next · 030</a></p>
+</article></main><aside aria-label="Page navigation"><a href="029-python-cli-design-argparse-operational-user-experience.html">Chapter overview</a><a href="labs/029-operational-sre-cli-argparse-lab.html">Open the lab</a><a href="028-python-project-configuration-environment-variables-secrets-hygiene.html">← Chapter 028</a><a href="030-functions-modules-packaging-production-ready-sre-cli-capstone.html">Chapter 030 →</a><details open><summary>On this page</summary><a href="#parse-arguments">Parse arguments</a><a href="#parse-a-command-without-changing-the-terminal">Parse a command without changing the terminal</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-cli-is-an-operational-api">1. CLI is an operational API</a><a href="#2-argparse-fundamentals">2. argparse fundamentals</a><a href="#3-subcommands-and-discoverability">3. Subcommands and discoverability</a><a href="#4-stdout-stderr-and-json">4. stdout, stderr and JSON</a><a href="#5-exit-codes">5. Exit codes</a><a href="#6-dry-run-and-safety">6. Dry-run and safety</a><a href="#7-input-validation">7. Input validation</a><a href="#8-cli-ux-guidelines">8. CLI UX guidelines</a><a href="#9-production-sre-dbre-examples">9. Production SRE/DBRE examples</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-runbook">11. Runbook</a><a href="#12-lab-and-acceptance">12. Lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/029-python-cli-design-argparse-operational-user-experience.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,286 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 118 — Multi-Region HA, Failover and Recovery SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 118 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 118 — Multi-Region HA, Failover and Recovery SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Return to Chapter 118</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="118/failover_lab.py" download="">Offline simulator</a> · <a href="118/test_failover_lab.py" download="">Tests</a> · <a href="118/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>A primary region suffers a network partition while standby PostgreSQL/MongoDB replicas lag, Kafka cross-region replication is behind, Elasticsearch search projections are stale and Redis/Snowflake require recovery. Prevent split-brain, quantify RPO/RTO and plan a controlled failover without production actions.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/118
+python -m compileall -q failover_lab.py test_failover_lab.py
+python -m unittest -v test_failover_lab.py
+python failover_lab.py --dry-run
+python failover_lab.py --failure
+</code></pre>
+<h2 id="hands-on-labs">Hands-on labs</h2>
+<p><strong>Lab 1 — Topology:</strong> compare active-passive and active-active; define writer ownership, traffic routing, read consistency and failure domains.</p>
+<p><strong>Lab 2 — Fencing/quorum:</strong> simulate lease epochs and quorum decisions; reject stale writers. Explain why real fencing must be enforced by the datastore and why a vote tally is not a consensus algorithm.</p>
+<p><strong>Lab 3 — DR gates:</strong> evaluate target health, replication lag/RPO, restore time/RTO, old-writer fencing, quorum, approval and reconciliation. Exercise failure holds.</p>
+<p><strong>Lab 4 — Recovery DAG:</strong> order identity, networking, PostgreSQL, Kafka, API and derived services; reject cycles/missing prerequisites.</p>
+<p><strong>Lab 5 — Chaos and reconciliation:</strong> label synthetic region outage/partition, compare source-target records, design staged fault injection and compare measured data loss and elapsed recovery time with the RPO and RTO.</p>
+<h2 id="forty-production-incident-simulations">Forty production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Required response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Region health probe fails</td>
+<td>Corroborate</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Primary region outage</td>
+<td>Declare incident</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Partial network partition</td>
+<td>Prevent dual writes</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Expired lease</td>
+<td>Reject writer</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Stale epoch</td>
+<td>Fence</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Conflicting leaders</td>
+<td>Halt promotion</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Quorum lost</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Standby unhealthy</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Replication lag exceeds RPO</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Restore exceeds RTO</td>
+<td>Escalate</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Old writer not fenced</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Missing approval</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Data verification missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Recovery DAG cycle</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Recovery dependency missing</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>16</td>
+<td>PostgreSQL WAL replay lag</td>
+<td>Inspect LSN</td>
+</tr>
+<tr>
+<td>17</td>
+<td>PostgreSQL timeline divergence</td>
+<td>Rebuild/reconcile</td>
+</tr>
+<tr>
+<td>18</td>
+<td>PostgreSQL split brain</td>
+<td>Fence old primary</td>
+</tr>
+<tr>
+<td>19</td>
+<td>MongoDB election storm</td>
+<td>Inspect majority</td>
+</tr>
+<tr>
+<td>20</td>
+<td>MongoDB rollback risk</td>
+<td>Validate writes</td>
+</tr>
+<tr>
+<td>21</td>
+<td>MongoDB oplog gap</td>
+<td>Restore snapshot</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Kafka DR replication lag</td>
+<td>Inspect mirroring</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Kafka offset translation error</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Kafka duplicate replay</td>
+<td>Deduplicate</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Elasticsearch CCR lag</td>
+<td>Validate freshness</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Elasticsearch snapshot mismatch</td>
+<td>Restore safely</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Elasticsearch alias drift</td>
+<td>Validate aliases</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Redis cache cold start</td>
+<td>Protect origin</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Redis data loss</td>
+<td>Validate persistence</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Snowflake refresh lag</td>
+<td>Verify replication</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Snowflake failover object missing</td>
+<td>Validate roles/integrations</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Kubernetes node pool unavailable</td>
+<td>Rebuild capacity</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Cloud IAM unavailable</td>
+<td>Restore identity</td>
+</tr>
+<tr>
+<td>34</td>
+<td>KMS key inaccessible</td>
+<td>Hold restore</td>
+</tr>
+<tr>
+<td>35</td>
+<td>DNS propagation delayed</td>
+<td>Validate routing</td>
+</tr>
+<tr>
+<td>36</td>
+<td>API error-budget burn</td>
+<td>Roll back/mitigate</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Missing target record</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Mismatched target record</td>
+<td>Reconcile</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Staging chaos abort threshold</td>
+<td>Stop experiment</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Region repatriation</td>
+<td>Fence/rebuild/verify</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>Failover command:</strong> establish commander, UTC timeline, customer impact, decision authority, region health, quorum and fencing evidence.</p>
+<p><strong>PostgreSQL:</strong> inspect WAL/timeline, replication slots and PITR; use approved HA promotion, reconcile old primary.</p>
+<p><strong>MongoDB:</strong> inspect replica voting majority, write concern, lag and rollback; verify post-election writes.</p>
+<p><strong>Kafka:</strong> inspect cross-region replication, schemas/ACLs, consumer offset translation and replay duplicates.</p>
+<p><strong>Elasticsearch:</strong> inspect CCR/snapshot, mapping, alias and index freshness; rebuild derived search as needed.</p>
+<p><strong>Redis:</strong> verify persistence or safe cache rebuild, TTL and origin protection.</p>
+<p><strong>Snowflake:</strong> validate replication/failover groups, refreshed objects, roles and analytical freshness.</p>
+<p><strong>Traffic cutover:</strong> confirm application SLO, DNS/load-balancer routing, client retries, data reconciliation and rollback.</p>
+<p><strong>Repatriation:</strong> rebuild former primary from authoritative state, test, schedule approved failback and audit.</p>
+<h2 id="final-assessment-100-points">Final assessment — 100 points</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-region architecture and failure domains</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Quorum, fencing and split-brain prevention</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>PostgreSQL/MongoDB/Kafka/Elasticsearch/Redis/Snowflake DR</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>RPO/RTO, recovery DAG and reconciliation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Chaos testing, observability and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and reproducibility</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with locally executed tests, a reviewed fencing plan, measurable RPO/RTO, staged chaos plan, owner approval and rollback evidence.</p>
+<p><strong>Local checks</strong> · 43 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">← Chapter 118</a><a href="119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Return to chapter</a><a href="118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Lab instructions</a><a href="../117-enterprise-python-capacity-planning-performance-finops-capstone.html">← Chapter 117</a><a href="../119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Chapter 119 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#execute">Execute</a><a href="#hands-on-labs">Hands-on labs</a><a href="#forty-production-incident-simulations">Forty production incident simulations</a><a href="#operational-runbooks">Operational runbooks</a><a href="#final-assessment-100-points">Final assessment — 100 points</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/118-multi-region-ha-failover-recovery-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

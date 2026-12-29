@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 110 — Production Security, Performance and Reliability: SRE/DBRE Capstone Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 110 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 110 — Production Security, Performance and Reliability: SRE/DBRE Capstone Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../110-python-production-security-performance-reliability-capstone.html">Return to Chapter 110</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="110/capstone.py" download="">Python evaluator</a> · <a href="110/test_capstone.py" download="">Automated tests</a> · <a href="110/index.html">Project guide</a></p>
+<h2 id="scenario">Scenario</h2>
+<p>An enterprise Python service on Kubernetes serves API requests and background jobs. It depends on PostgreSQL, Elasticsearch, MongoDB, Redis and Kafka. A new release must pass security, identity, secrets, compliance, dependency trust, latency and reliability checks before an independently approved staging rollout. The local lab evaluates synthetic evidence only.</p>
+<h2 id="lab-1-baseline">Lab 1 — Baseline</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/110
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --partial
+</code></pre>
+<p>Confirm zero network calls, zero mutations and an advisory release decision. Record report SHA-256, source revision, timestamp and Python version for your own validation notes.</p>
+<h2 id="lab-2-security-and-supply-chain">Lab 2 — Security and supply chain</h2>
+<p>Exercise role-based authorization and least-privilege checks, secret rotation metadata, compliance pass/fail/unknown, dependency package version and hash-format checks. Explain what additional production validation is needed: real signature/provenance verification, SBOM completeness, vulnerability triage, OIDC trust, key custody and compliance exception approvals.</p>
+<h2 id="lab-3-performance-and-concurrency">Lab 3 — Performance and concurrency</h2>
+<p>Compute p50/p95/p99 and compare with a synthetic p99 budget. Model bounded inflight work, queue length and rejection. Write a real staging benchmark design with representative dataset, CPU quota, memory, downstream pool limits, throughput and rollback criteria.</p>
+<h2 id="lab-4-observability-and-reliability">Lab 4 — Observability and reliability</h2>
+<p>Compute availability SLI, remaining error budget and retry classification. Design real OpenTelemetry trace context, structured log privacy controls, Prometheus RED/USE dashboards and multi-window burn alerts. Missing evidence must hold the release.</p>
+<p>Remove one evidence section or replace a Boolean approval-related field with the string <code>"false"</code>. The evaluator must hold the release. Check that <code>demo-lib</code> and <code>demo_lib</code> count as the same package identity.</p>
+<h2 id="lab-5-production-incident-simulation-workshop">Lab 5 — Production incident simulation workshop</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Expected investigation and response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Overprivileged service identity</td>
+<td>Deny action; reduce roles</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Missing role</td>
+<td>Fail authorization</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Stale secret</td>
+<td>Require approved rotation</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Unknown compliance control</td>
+<td>Hold release and collect evidence</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Failed compliance control</td>
+<td>Remediate and reassess</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Untrusted dependency</td>
+<td>Quarantine artifact</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Duplicate package</td>
+<td>Reject manifest</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Invalid package digest</td>
+<td>Reject metadata</td>
+</tr>
+<tr>
+<td>9</td>
+<td>p99 regression</td>
+<td>Halt canary</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Unbounded queue pressure</td>
+<td>Shed load and cap inflight</td>
+</tr>
+<tr>
+<td>11</td>
+<td>SLO budget breach</td>
+<td>Block promotion</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Non-idempotent retry</td>
+<td>Block automatic replay</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Sensitive log field</td>
+<td>Redact and investigate privacy risk</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Missing release approval</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>15</td>
+<td>PostgreSQL pool exhaustion</td>
+<td>Inspect pool wait, locks and aggregate replicas</td>
+</tr>
+<tr>
+<td>16</td>
+<td>PostgreSQL uncertain commit</td>
+<td>Verify transaction outcome</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Elasticsearch search rejection</td>
+<td>Bound fanout and retries</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Elasticsearch storage saturation</td>
+<td>Inspect IOPS and queue depth</td>
+</tr>
+<tr>
+<td>19</td>
+<td>MongoDB primary transition</td>
+<td>Verify write semantics and read preference</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Redis cache outage</td>
+<td>Protect origin from stampede</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Kafka consumer lag</td>
+<td>Inspect partition order and processing CPU</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Kubernetes OOMKilled</td>
+<td>Inspect RSS, limits and rollout</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Kubernetes CPU throttling</td>
+<td>Tune worker budget</td>
+</tr>
+<tr>
+<td>24</td>
+<td>OTel exporter outage</td>
+<td>Preserve app health and mark coverage unknown</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Credential compromise</td>
+<td>Contain, rotate and audit</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Dependency compromise</td>
+<td>Verify provenance, rebuild and revoke</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Retry storm</td>
+<td>Apply jitter, attempt caps and load shedding</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Circuit breaker flapping</td>
+<td>Validate probes and dependency health</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Cross-region failover</td>
+<td>Verify fencing and consistency</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Failed canary</td>
+<td>Roll back and validate SLO recovery</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-runbooks">Troubleshooting runbooks</h2>
+<p><strong>Identity/secret failure:</strong> confirm affected principal, permissions, rotation metadata and access logs; never expose raw secret values in incident tickets.</p>
+<p><strong>Supply-chain compromise:</strong> stop artifact promotion, inspect verified SBOM and signatures, rebuild from trusted sources, assess affected deployments and preserve evidence.</p>
+<p><strong>Performance regression:</strong> correlate p99, CPU/memory profiling, Kubernetes throttling and database query/queue latency; restore previous release if gates fail.</p>
+<p><strong>Data-store incident:</strong> inspect PostgreSQL locks and pool wait, Elasticsearch shard/disk pressure, MongoDB connection waits and Kafka lag; avoid multiplying retry traffic.</p>
+<p><strong>SLO burn:</strong> validate good/eligible event definitions and telemetry completeness, mitigate user impact, preserve incident timeline and verify recovery.</p>
+<p><strong>Rollback:</strong> identify immutable prior release, confirm migration compatibility, restore traffic gradually, verify data consistency and capture approval/audit records.</p>
+<h2 id="final-assessment-100-points">Final assessment — 100 points</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Secure architecture, threat model and least privilege</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Secrets, compliance and evidence governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Supply-chain controls and release provenance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Profiling, latency and concurrency design</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Observability, SLOs and error budgets</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Resilience, incidents and operational runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, validation and evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass: at least 90 points, local tests executed, no-write evidence, documented security/privacy limitations, and independently reviewed staging/production rollout and rollback plans.</p>
+<p><strong>Local checks</strong> · 49 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../110-python-production-security-performance-reliability-capstone.html">← Chapter 110</a><a href="../../12-enterprise-capstones/labs/111-enterprise-python-architecture-project-foundations-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../110-python-production-security-performance-reliability-capstone.html">Return to chapter</a><a href="110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Lab instructions</a><a href="../109-python-resilience-engineering-fault-injection-chaos-testing.html">← Chapter 109</a><a href="../../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">Chapter 111 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#lab-1-baseline">Lab 1 — Baseline</a><a href="#lab-2-security-and-supply-chain">Lab 2 — Security and supply chain</a><a href="#lab-3-performance-and-concurrency">Lab 3 — Performance and concurrency</a><a href="#lab-4-observability-and-reliability">Lab 4 — Observability and reliability</a><a href="#lab-5-production-incident-simulation-workshop">Lab 5 — Production incident simulation workshop</a><a href="#troubleshooting-runbooks">Troubleshooting runbooks</a><a href="#final-assessment-100-points">Final assessment — 100 points</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

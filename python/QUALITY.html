@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Python course quality report · Python course</title><link rel="stylesheet" href="site.css"><script defer src="layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="index.html"><b>Py</b> Python programming</a><a href="index.html">Directory</a><a href="QUALITY.html">Validation</a><a href="../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Python course quality report</h1>
+<div class="notice"><strong>Prepublication report.</strong> The review below describes the Markdown source before deployment. Live operational qualification remains open.</div><p>Reviewed December 29, 2026 · <a href="index.html">Course directory</a> · <a href="quality/references.csv" download="">Reference inventory</a></p>
+<p><strong>Ready for Markdown publication review with the limitations below.</strong> The beginner route can be followed from Chapter 001 through Chapter 120. The optional engineering labs include simulations and procedures that need their own environments. This review covers the Python track and its entry in the repository directory.</p>
+<h2 id="evidence">Evidence</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Course structure</td>
+<td>All 12 parts, 120 chapters and 120 lab guides appear in the directory. All 119 consecutive chapter pairs have working forward and backward links. Every footer returns to the correct part. Each chapter links to its lab and each lab links back.</td>
+</tr>
+<tr>
+<td>Markdown</td>
+<td>Rendered 289 pages locally with one top-level heading each. All 2,019 local link occurrences resolve, including the part anchors.</td>
+</tr>
+<tr>
+<td>Markdown references</td>
+<td>127 linked citations, 85 distinct URLs. All 85 pages were retrieved. The target topics for all 11 Markdown fragments were located.</td>
+</tr>
+<tr>
+<td>Syntax</td>
+<td>Compiled 104 Python files including the checker and 646 Python code blocks.</td>
+</tr>
+<tr>
+<td>Worked examples</td>
+<td>Ran each opening program in Chapters 003–120 in a fresh temporary directory. All 118 matched the printed result after trimming outer whitespace. Also ran all three Chapter 001 programs and checked Chapter 002 virtual environment isolation on Linux.</td>
+</tr>
+<tr>
+<td>Regression</td>
+<td>The rerun on Linux with CPython 3.12.16 passed 3,931 lab tests across 120 chapters and 90 tests across ten general projects. Five Docker tests were skipped. The community library demonstration also matched its transcript.</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="consolidated-reference-and-navigation-audit">Consolidated reference and navigation audit</h2>
+<p>The <a href="quality/source-audit.csv" download="">source audit</a> covers 619 distinct URLs across Markdown citations, the claim register and all 12 part registers. The three count columns record occurrences in each source. Some URLs appear in multiple inventories. Examples of API endpoints, package indexes in installation commands and URLs used as test data are outside this citation count.</p>
+<ul>
+<li>Retrieved 615 destinations through web retrieval, including one PDF. Verified four CPython implementation files at the 3.12 branch through GitHub. Located the intended topics for all 13 fragment references across the combined inventories. The audit did not test browser scrolling.</li>
+<li>Replaced a redirect with the direct SPDX 2.3.1 page and used the accessible English UK version of Microsoft Learn’s circuit breaker guidance. Retrieval establishes access at review time. It does not establish support for every sentence.</li>
+<li>Matched 3,189 register entries against file paths, line numbers and section or function names. Verified coverage of every second-level lesson and lab heading. A register entry can cover multiple technical statements.</li>
+<li>Rendered all 289 pages locally with Markdown tables enabled. Checked 120 chapter and lab pairings in directory rows, both directions across part boundaries, all footer destinations and reachability from the course directory. The local preview does not simulate the final website theme, browser layout or mobile behavior.</li>
+</ul>
+<h2 id="claim-review-and-runtime-evidence">Claim review and runtime evidence</h2>
+<p>The <a href="quality/claims.csv" download="">claim register</a> contains <strong>263 checks across all 120 chapters</strong>, with 103 distinct source URLs. Filter by chapter and use the last column to locate the relevant section or term. Every chapter has an example check and a boundary or procedure check. Additional rows document specific corrections. The source explains the underlying behavior. Project policies and local test observations are identified through the examples and regression results. The URL counts for the register and Markdown overlap.</p>
+<p>This is a targeted review. A chapter with two checks can contain many more statements. Source coverage remains incomplete for specialist sections, including provider configuration, access policies, recovery and incident procedures. A successful parse or local test does not verify those claims.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Test group</th>
+<th style="text-align:right">Passed</th>
+<th style="text-align:right">Skipped</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Extracted lab suites 001–084</td>
+<td style="text-align:right">2,458</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Standalone lab suites 085–120</td>
+<td style="text-align:right">1,473</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>General projects</td>
+<td style="text-align:right">90</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>4,021</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>See the <a href="quality/lab-results.csv" download="">lab results</a> for the runner and count per chapter. Counts use test cases, excluding subtests and duplicate runs. They overlap prior reviews. The extracted lab suites ran in separate directories. Project tests used temporary copies. The five Chapter 065 Docker tests for PostgreSQL and Redis were skipped. Chapters 077–079 include 23 successful PostgreSQL cases against a disposable PostgreSQL 16.2 instance on loopback. The Chapter 080 migration smoke test also returned its expected canary row.</p>
+<h3>Configuration and procedure checks</h3>
+<ul>
+<li>Parsed 62 YAML, 48 JSON, 9 JSON Lines, 12 TOML and 7 INI blocks. All 209 Bash and eight sh blocks passed <code>bash -n</code>. Six PromQL expressions parsed without querying a server. These checks leave command execution and platform schema validation separate.</li>
+<li>Inspected 56 workflow templates. The 36 with working directories resolved against the checkout. The other 20 assume materialized lab sources. The 180 Python filename references resolved in those respective locations. Some templates deliberately stop until adapted. No workflow was enabled.</li>
+<li>An earlier review checked 1,893 standard-library import occurrences and bound arguments for 2,289 statically resolvable calls against local Python signatures. This excludes dynamic calls and unsupported signatures. Binding does not check argument values or return types. The final regression reran the suites and did not recount the signature sample.</li>
+<li>Chapter 076 used SQLAlchemy 2.1.10 and SQLite with a forced QueuePool. Holding seven connections exhausted a five-plus-two pool. An eighth timed out using a shortened test wait, then all seven were returned. Chapter 085 used a mocked AWS session and a real botocore Config. No provider requests were sent.</li>
+</ul>
+<h2 id="corrections">Corrections</h2>
+<ul>
+<li>
+<p>Distinguished per-lookup space from index storage, tuple immutability from nested object state, and JSON Lines from a single JSON document. Corrected three sample file labels.</p>
+</li>
+<li>
+<p>Fixed Chapter 046 so list and object values supplied as engine names yield the documented input error instead of an unhandled exception. Added the missing fiftieth test.</p>
+</li>
+<li>
+<p>Corrected coroutine creation, cancellation, grouped failures and queue limits in Chapters 057–059 and 074.</p>
+</li>
+<li>
+<p>Corrected SQLAlchemy engine option names, made the AWS three-attempt limit explicit, and clarified when cloud calls may be replayed. Replaced invalid Bash PID placeholders in the profiling lab.</p>
+</li>
+<li>
+<p>Restored two shadowed tests by giving distinct names to the rollout and reconciliation checks in Chapter 093 and to negative-cost and total-cost checks in Chapter 100. The checker now detects repeated test names within a class or module.</p>
+</li>
+<li>
+<p>Added the Python track to the repository directory, continued the example sequence after Chapter 079 and restored missing return links in Labs 041–119.</p>
+</li>
+<li>
+<p>Aligned introductory links with Python 3.12 and clarified the runtime needed for structured concurrency.</p>
+</li>
+<li>
+<p>Linked Chapter 072 to the RFC Editor copy of RFC 6750 after an automated request to the IETF page returned 403. The original opened via a second route.</p>
+</li>
+<li>
+<p>Matched the references in Chapters 084, 094, 100, 101, 105 and 108 to the dictionary, set and exception behavior used in the exercises.</p>
+</li>
+</ul>
+<h2 id="repeat-the-offline-check">Repeat the offline check</h2>
+<p>In a fresh Python 3.12 virtual environment, run these commands from the repository root.</p>
+<pre tabindex="0"><code class="language-sh">python -m pip install markdown-it-py==4.4.0
+python python/quality/check_course.py
+</code></pre>
+<p>The script checks chapter coverage, duplicate test names, structure, two-way navigation, page reachability, Python syntax, register locations and URL usage counts. It does not execute lesson code or contact external sites. To refresh the inventory, retrieve each linked page, confirm the title and any fragment against the response, review its relevance and record the destination and usage count in the CSV. The Markdown inventory covers explicit links. Update the combined audit when citations change in any register. Sample endpoints and tool configuration values are outside that count.</p>
+<h2 id="before-release">Before release</h2>
+<ul>
+<li>Review the draft changes and preview navigation on the intended publishing platform. No Python site was deployed or tested in a live browser.</li>
+<li>Check setup instructions on native Windows and macOS before claiming cross-platform validation.</li>
+<li>Treat source relevance as spot-checked. Reachability alone cannot establish every technical claim in the specialist material. Verify provider-specific steps against the chosen versions and run integration, recovery and load exercises in authorized environments before relying on them operationally.</li>
+</ul>
+</article></main><aside aria-label="Page navigation"><a href="index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#evidence">Evidence</a><a href="#consolidated-reference-and-navigation-audit">Consolidated reference and navigation audit</a><a href="#claim-review-and-runtime-evidence">Claim review and runtime evidence</a><a href="#corrections">Corrections</a><a href="#repeat-the-offline-check">Repeat the offline check</a><a href="#before-release">Before release</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/QUALITY.md">Markdown source</a><a href="STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

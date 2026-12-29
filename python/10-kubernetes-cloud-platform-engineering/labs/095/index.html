@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 095 — Executable Azure Cloud Operations Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 095 — Executable Azure Cloud Operations Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="azure_lab.py" download="">Offline simulator</a> · <a href="test_azure_lab.py" download="">Unit tests</a> · <a href="live_inventory.py" download="">Read-only Azure SDK adapter</a></p>
+<h2 id="run-offline-python-3-11">Run offline (Python 3.11+)</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/095
+python -m compileall -q azure_lab.py live_inventory.py test_azure_lab.py
+python -m unittest -v test_azure_lab.py
+python azure_lab.py --dry-run
+python azure_lab.py --pressure
+</code></pre>
+<p>No Azure credentials or third-party dependencies are needed. The offline lab exercises subscription/resource-group validation, paginated VM/AKS/PostgreSQL-shaped inventory, metric freshness, capacity, cost proxy, simulated approval, idempotent plan hashes and dry-run. <strong>Zero Azure API calls and mutations.</strong></p>
+<h2 id="optional-approved-staging-inventory">Optional approved staging inventory</h2>
+<pre tabindex="0"><code class="language-bash">python -m pip install azure-identity azure-mgmt-compute azure-mgmt-containerservice
+az login
+az account set --subscription YOUR_STAGING_SUBSCRIPTION_UUID
+az account show --query '{subscription:id,tenant:tenantId}' -o json
+python live_inventory.py --allow-live --subscription YOUR_STAGING_SUBSCRIPTION_UUID --resource-group YOUR_STAGING_RG --max-items 100
+</code></pre>
+<p>The live adapter uses <code>AzureCliCredential</code> and read-only VM and AKS list APIs only. It does not query PostgreSQL, Azure Monitor or Cost Management. Verify tenant/subscription and scoped Azure Reader permissions independently. Never use an unapproved production subscription.</p>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Reject invalid subscription and resource group.</li>
+<li>Detect wrong-subscription IDs and duplicates.</li>
+<li>Enforce page and inventory limits.</li>
+<li>Reject stale, future and NaN metrics.</li>
+<li>Simulate high CPU and low free-storage percentage.</li>
+<li>Estimate hourly cost as a planning proxy.</li>
+<li>Reject destructive action names.</li>
+<li>Verify deterministic SHA-256 plan fingerprints.</li>
+<li>Hold when approval, owner or rollback evidence is absent.</li>
+<li>Verify all modes produce zero mutations.</li>
+<li>Design PostgreSQL Flexible Server and Azure Monitor SDK integrations.</li>
+<li>Optionally inventory VM and AKS resources in staging.</li>
+</ol>
+<h2 id="production-extensions">Production extensions</h2>
+<p>Implement PostgreSQL Flexible Server SDK inventory, Azure Monitor Metrics Query, Cost Management, managed identities, tenant allowlists, robust retries/deadlines, authenticated expiring approvals, resource-level audit and integration tests. Live mutations are intentionally not implemented.</p>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-095-azure-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/10-kubernetes-cloud-platform-engineering/labs/095
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q azure_lab.py live_inventory.py test_azure_lab.py
+      - run: python -m unittest -v test_azure_lab.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. <strong>Local checks</strong> · 37 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-offline-python-3-11">Run offline (Python 3.11+)</a><a href="#optional-approved-staging-inventory">Optional approved staging inventory</a><a href="#exercises">Exercises</a><a href="#production-extensions">Production extensions</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/095/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

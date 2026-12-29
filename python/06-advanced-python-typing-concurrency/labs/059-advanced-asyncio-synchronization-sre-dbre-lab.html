@@ -1,0 +1,384 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-6">Part 6</a> / Lab 059 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Return to Chapter 059</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Standard library | Offline and non-destructive</strong></p>
+<h2 id="layout">Layout</h2>
+<pre tabindex="0"><code class="language-text">ch059/
+  async_sync_ops.py
+  test_async_sync_ops.py
+</code></pre>
+<h2 id="complete-source-async-sync-ops-py">Complete source: async_sync_ops.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 059 — offline asyncio synchronization and resilient polling. Python 3.11+."""
+from __future__ import annotations
+import argparse
+import asyncio
+from collections import Counter
+from dataclasses import dataclass
+import json
+import math
+import re
+import sys
+
+POLICY = {
+    "postgresql": ("replication_lag", "seconds", 30, 120),
+    "elasticsearch": ("search_latency", "milliseconds", 200, 500),
+    "kafka": ("consumer_lag", "messages", 1000, 10000),
+}
+class TelemetryError(ValueError): pass
+class TransientError(RuntimeError): pass
+
+@dataclass(frozen=True)
+class Target:
+    service: str
+    engine: str
+    value: float
+    transient_failures: int = 0
+
+@dataclass(frozen=True)
+class Reading:
+    service: str
+    engine: str
+    severity: str
+    attempts: int
+
+class Metrics:
+    def __init__(self) -&gt; None:
+        self._lock = asyncio.Lock()
+        self.started = 0
+        self.finished = 0
+        self.retried = 0
+    async def add(self, name: str) -&gt; None:
+        if name not in ("started", "finished", "retried"):
+            raise TelemetryError("unknown counter")
+        async with self._lock:
+            setattr(self, name, getattr(self, name) + 1)
+    async def snapshot(self) -&gt; dict[str, int]:
+        async with self._lock:
+            return {"started": self.started, "finished": self.finished, "retried": self.retried}
+
+class Readiness:
+    """Event + Condition illustrate distinct notification contracts."""
+    def __init__(self) -&gt; None:
+        self.ready = asyncio.Event()
+        self.condition = asyncio.Condition()
+        self.version = 0
+    async def publish(self) -&gt; None:
+        async with self.condition:
+            self.version += 1
+            self.ready.set()
+            self.condition.notify_all()
+    async def wait_version(self, minimum: int) -&gt; int:
+        async with self.condition:
+            await self.condition.wait_for(lambda: self.version &gt;= minimum)
+            return self.version
+
+def validate(raw: object) -&gt; Target:
+    if not isinstance(raw, dict) or set(raw) != {"service", "engine", "metric", "unit", "value", "transient_failures"}:
+        raise TelemetryError("invalid schema")
+    service, engine = raw["service"], raw["engine"]
+    if not isinstance(service, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", service):
+        raise TelemetryError("invalid service")
+    if not isinstance(engine, str) or engine not in POLICY:
+        raise TelemetryError("invalid engine")
+    metric, unit, _, _ = POLICY[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise TelemetryError("metric/unit mismatch")
+    value, failures = raw["value"], raw["transient_failures"]
+    if type(value) not in (int, float) or type(failures) is not int:
+        raise TelemetryError("invalid numeric type")
+    try: value = float(value)
+    except (OverflowError, ValueError) as exc: raise TelemetryError("invalid metric") from exc
+    if not math.isfinite(value) or value &lt; 0 or not 0 &lt;= failures &lt;= 3:
+        raise TelemetryError("invalid value or failure budget")
+    return Target(service, engine, value, failures)
+
+async def poll(target: Target, gate: asyncio.Semaphore, metrics: Metrics,
+               *, attempts: int = 3, backoff: float = 0.001) -&gt; Reading:
+    if type(attempts) is not int or not 1 &lt;= attempts &lt;= 4:
+        raise TelemetryError("invalid attempt budget")
+    if type(backoff) not in (int, float) or not 0 &lt;= backoff &lt;= 0.1:
+        raise TelemetryError("invalid backoff")
+    await metrics.add("started")
+    # Limit each simulated I/O operation; never hold semaphore during backoff.
+    try:
+        for index in range(attempts):
+            try:
+                async with gate:
+                    await asyncio.sleep(0)
+                    if index &lt; target.transient_failures:
+                        raise TransientError("synthetic transient read failure")
+                    _, _, warn, critical = POLICY[target.engine]
+                    severity = "critical" if target.value &gt;= critical else "warning" if target.value &gt;= warn else "healthy"
+                    return Reading(target.service, target.engine, severity, index + 1)
+            except TransientError:
+                if index + 1 &gt;= attempts:
+                    raise
+                await metrics.add("retried")
+                await asyncio.sleep(backoff * (2 ** index))
+        raise AssertionError("unreachable")
+    finally:
+        await metrics.add("finished")
+
+def report(readings: list[Reading], counters: dict[str, int]) -&gt; dict[str, object]:
+    counts = Counter(r.severity for r in readings)
+    return {"schema_version": 1, "dry_run": True, "total": len(readings),
+            "counts": {k: counts[k] for k in ("healthy", "warning", "critical")},
+            "counters": counters,
+            "results": [{"service": r.service, "engine": r.engine,
+                         "severity": r.severity, "attempts": r.attempts}
+                        for r in sorted(readings, key=lambda x: (x.engine, x.service))]}
+
+async def run(targets: list[Target], *, concurrency: int = 3,
+              timeout: float = 2.0, attempts: int = 3) -&gt; dict[str, object]:
+    if type(concurrency) is not int or not 1 &lt;= concurrency &lt;= 8:
+        raise TelemetryError("concurrency must be 1..8")
+    if type(timeout) not in (int, float) or not 0 &lt; timeout &lt;= 30:
+        raise TelemetryError("timeout must be finite in (0,30]")
+    if type(attempts) is not int or not 1 &lt;= attempts &lt;= 4:
+        raise TelemetryError("attempts must be 1..4")
+    if len(targets) &gt; 100 or len({(t.engine, t.service) for t in targets}) != len(targets):
+        raise TelemetryError("too many or duplicate targets")
+    gate = asyncio.Semaphore(concurrency)
+    metrics = Metrics()
+    async with asyncio.timeout(timeout):
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(poll(t, gate, metrics, attempts=attempts)) for t in targets]
+        results = [task.result() for task in tasks]
+    return report(results, await metrics.snapshot())
+
+def fixtures() -&gt; list[Target]:
+    return [Target("pg-replica", "postgresql", 45, 1),
+            Target("es-search", "elasticsearch", 650),
+            Target("kafka-worker", "kafka", 10000)]
+
+def main(argv: list[str] | None = None) -&gt; int:
+    p = argparse.ArgumentParser(description="Offline asyncio synchronization lab")
+    p.add_argument("--concurrency", type=int, default=3)
+    p.add_argument("--timeout", type=float, default=2)
+    p.add_argument("--attempts", type=int, default=3)
+    args = p.parse_args(argv)
+    try:
+        result = asyncio.run(run(fixtures(), concurrency=args.concurrency,
+                                 timeout=args.timeout, attempts=args.attempts))
+    except (TelemetryError, TimeoutError, ExceptionGroup):
+        print("operation failed: sanitized error", file=sys.stderr)
+        return 3
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+</code></pre>
+<h2 id="automated-tests-test-async-sync-ops-py">Automated tests: test_async_sync_ops.py</h2>
+<pre tabindex="0"><code class="language-python">import asyncio
+import json
+import unittest
+from async_sync_ops import (
+    Target, Reading, TelemetryError, TransientError, Metrics, Readiness,
+    validate, poll, report, run, fixtures, main
+)
+
+PG={"service":"pg-replica","engine":"postgresql","metric":"replication_lag",
+    "unit":"seconds","value":45,"transient_failures":1}
+
+class ValidationTests(unittest.TestCase):
+    def bad(self, **updates):
+        with self.assertRaises(TelemetryError): validate({**PG,**updates})
+    def test_valid(self): self.assertEqual(validate(PG).transient_failures,1)
+    def test_engine(self): self.bad(engine="mysql")
+    def test_metric(self): self.bad(metric="latency")
+    def test_unit(self): self.bad(unit="ms")
+    def test_service(self): self.bad(service="=cmd")
+    def test_boolean(self): self.bad(value=True)
+    def test_string(self): self.bad(value="45")
+    def test_nan(self): self.bad(value=float("nan"))
+    def test_inf(self): self.bad(value=float("inf"))
+    def test_negative(self): self.bad(value=-1)
+    def test_failure_budget(self): self.bad(transient_failures=4)
+    def test_failure_boolean(self): self.bad(transient_failures=True)
+    def test_extra(self): self.bad(password="secret")
+    def test_missing(self):
+        d=dict(PG); del d["unit"]
+        with self.assertRaises(TelemetryError): validate(d)
+    def test_nonobject(self):
+        with self.assertRaises(TelemetryError): validate([])
+    def test_report(self):
+        self.assertEqual(report([Reading("a","postgresql","healthy",1)],{})["total"],1)
+    def test_report_empty(self): self.assertEqual(report([],{})["total"],0)
+    def test_fixture(self): self.assertEqual(len(fixtures()),3)
+    def test_main(self): self.assertEqual(main([]),0)
+    def test_main_bad(self): self.assertEqual(main(["--attempts","0"]),3)
+
+class AsyncTests(unittest.IsolatedAsyncioTestCase):
+    async def test_metrics(self):
+        m=Metrics()
+        await m.add("started"); await m.add("finished"); await m.add("retried")
+        self.assertEqual((await m.snapshot())["retried"],1)
+    async def test_metrics_invalid(self):
+        with self.assertRaises(TelemetryError): await Metrics().add("bad")
+    async def test_metrics_concurrent(self):
+        m=Metrics()
+        await asyncio.gather(*(m.add("started") for _ in range(1000)))
+        self.assertEqual((await m.snapshot())["started"],1000)
+    async def test_readiness_event(self):
+        r=Readiness()
+        await r.publish()
+        await asyncio.wait_for(r.ready.wait(),1)
+        self.assertEqual(r.version,1)
+    async def test_readiness_condition(self):
+        r=Readiness()
+        waiter=asyncio.create_task(r.wait_version(2))
+        await asyncio.sleep(0)
+        await r.publish(); await r.publish()
+        self.assertEqual(await asyncio.wait_for(waiter,1),2)
+    async def test_readiness_wait_timeout(self):
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(Readiness().wait_version(1),0.001)
+    async def test_poll_retry(self):
+        m=Metrics()
+        r=await poll(fixtures()[0],asyncio.Semaphore(1),m)
+        self.assertEqual(r.attempts,2)
+        self.assertEqual((await m.snapshot())["retried"],1)
+    async def test_poll_success(self):
+        r=await poll(fixtures()[1],asyncio.Semaphore(1),Metrics())
+        self.assertEqual(r.severity,"critical")
+    async def test_poll_exhausted(self):
+        with self.assertRaises(TransientError):
+            await poll(Target("pg","postgresql",1,3),asyncio.Semaphore(1),Metrics(),attempts=2)
+    async def test_poll_bad_attempts(self):
+        with self.assertRaises(TelemetryError):
+            await poll(fixtures()[0],asyncio.Semaphore(1),Metrics(),attempts=0)
+    async def test_poll_bad_backoff(self):
+        with self.assertRaises(TelemetryError):
+            await poll(fixtures()[0],asyncio.Semaphore(1),Metrics(),backoff=-1)
+    async def test_run(self): self.assertEqual((await run(fixtures()))["total"],3)
+    async def test_run_counts(self):
+        self.assertEqual((await run(fixtures()))["counts"],{"healthy":0,"warning":1,"critical":2})
+    async def test_run_counters(self):
+        self.assertEqual((await run(fixtures()))["counters"],{"started":3,"finished":3,"retried":1})
+    async def test_run_empty(self): self.assertEqual((await run([]))["total"],0)
+    async def test_run_single(self): self.assertEqual((await run(fixtures(),concurrency=1))["total"],3)
+    async def test_run_eight(self): self.assertEqual((await run(fixtures(),concurrency=8))["total"],3)
+    async def test_run_zero_workers(self):
+        with self.assertRaises(TelemetryError): await run([],concurrency=0)
+    async def test_run_many_workers(self):
+        with self.assertRaises(TelemetryError): await run([],concurrency=9)
+    async def test_run_bool_workers(self):
+        with self.assertRaises(TelemetryError): await run([],concurrency=True)
+    async def test_run_zero_timeout(self):
+        with self.assertRaises(TelemetryError): await run([],timeout=0)
+        with self.assertRaises(TelemetryError): await run([],timeout=10**400)
+    async def test_run_nan_timeout(self):
+        with self.assertRaises(TelemetryError): await run([],timeout=float("nan"))
+    async def test_run_bool_timeout(self):
+        with self.assertRaises(TelemetryError): await run([],timeout=True)
+    async def test_run_bad_attempts(self):
+        with self.assertRaises(TelemetryError): await run([],attempts=0)
+    async def test_run_duplicate(self):
+        with self.assertRaises(TelemetryError): await run([fixtures()[0],fixtures()[0]])
+    async def test_run_too_many(self):
+        with self.assertRaises(TelemetryError):
+            await run([Target(f"pg{i}","postgresql",1) for i in range(101)])
+    async def test_run_exhausted_group(self):
+        with self.assertRaises(ExceptionGroup):
+            await run([Target("pg","postgresql",1,3)],attempts=2)
+    async def test_run_timeout(self):
+        with self.assertRaises(TimeoutError):
+            await run([Target("pg","postgresql",1,2)],timeout=0.00001)
+    async def test_run_sorted(self):
+        a=await run(fixtures(),concurrency=1)
+        b=await run(fixtures(),concurrency=8)
+        self.assertEqual(a["results"],b["results"])
+    async def test_no_secrets(self):
+        self.assertNotIn("password",json.dumps(await run(fixtures())))
+    async def test_barrier(self):
+        incomplete = asyncio.Barrier(2)
+        waiter = asyncio.create_task(incomplete.wait())
+        await asyncio.sleep(0)
+        self.assertEqual(incomplete.n_waiting, 1)
+        waiter.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await waiter
+        self.assertEqual(incomplete.n_waiting, 0)
+        self.assertFalse(incomplete.broken)
+        await incomplete.abort()
+        with self.assertRaises(asyncio.BrokenBarrierError):
+            await incomplete.wait()
+        barrier=asyncio.Barrier(3)
+        async def participant():
+            await barrier.wait()
+            return True
+        self.assertEqual(await asyncio.gather(*(participant() for _ in range(3))),[True]*3)
+
+if __name__=="__main__":
+    unittest.main()
+
+</code></pre>
+<h2 id="run">Run</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m py_compile async_sync_ops.py test_async_sync_ops.py
+python3 -m unittest -v test_async_sync_ops.py
+python3 async_sync_ops.py --concurrency 3 --timeout 2 --attempts 3
+</code></pre>
+<p>Windows PowerShell: replace <code>python3</code> with <code>py -3</code>. Requires Python 3.11+ for <code>TaskGroup</code> and <code>asyncio.Barrier</code>.</p>
+<p>Expected synthetic results: three events, one warning, two critical, three started and finished, one retry. Exit code zero means offline computation succeeded, not that infrastructure is healthy.</p>
+<h2 id="failure-injection">Failure injection</h2>
+<ol>
+<li>Run 1,000 concurrent Lock-protected counter updates.</li>
+<li>Demonstrate a read–await–write race in a disposable copy without locking.</li>
+<li>Wait for Event readiness and Condition version two.</li>
+<li>Time out a Condition predicate that never becomes true.</li>
+<li>Synchronize three Barrier participants.</li>
+<li>Start one waiter on a two-party barrier. Cancel the waiter, await its cancellation and check that <code>n_waiting</code> returns to zero. Call <code>await barrier.abort()</code> and verify that the next <code>wait()</code> raises <code>BrokenBarrierError</code>.</li>
+<li>Inject one transient failure and verify a successful retry.</li>
+<li>Exhaust the retry budget and inspect TaskGroup ExceptionGroup.</li>
+<li>Set an overall deadline shorter than retry backoff.</li>
+<li>Compare one and eight concurrent tasks for deterministic results.</li>
+<li>Inject invalid units, NaN, Infinity, boolean and negative values.</li>
+<li>Confirm sanitized output and absence of production side effects.</li>
+</ol>
+<h2 id="runbooks">Runbooks</h2>
+<p><strong>Synchronization hang:</strong> inspect task stacks, condition predicates and lock ownership; restore correct signal ordering.</p>
+<p><strong>Retry overload:</strong> lower attempt budget, increase bounded backoff, introduce jitter for real adapters, and halt unsafe write retries.</p>
+<p><strong>Deadline exceeded:</strong> distinguish I/O timeout from overall deadline and verify cancellation cleanup.</p>
+<p><strong>Rollback:</strong> restore prior async synchronization logic, replay fixtures and rerun tests.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Syntax and automated tests</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Lock, Event and Condition correctness</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Semaphore and Barrier safety</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Retry, timeout and TaskGroup handling</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Failure injection</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p>Target 90/100 with all safety checks passing. Test execution must be verified independently.</p>
+</article><div class="pager"><a href="../059-python-advanced-asyncio-synchronization-resilient-concurrency.html">← Chapter 059</a><a href="060-advanced-python-concurrency-capstone-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Return to chapter</a><a href="059-advanced-asyncio-synchronization-sre-dbre-lab.html">Lab instructions</a><a href="../058-python-asyncio-queues-backpressure-streaming-pipelines.html">← Chapter 058</a><a href="../060-advanced-python-concurrency-capstone.html">Chapter 060 →</a><details open><summary>On this page</summary><a href="#layout">Layout</a><a href="#complete-source-async-sync-ops-py">Complete source: async_sync_ops.py</a><a href="#automated-tests-test-async-sync-ops-py">Automated tests: test_async_sync_ops.py</a><a href="#run">Run</a><a href="#failure-injection">Failure injection</a><a href="#runbooks">Runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/labs/059-advanced-asyncio-synchronization-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 003 — Hands-on Lab: Disk Capacity Alert CLI · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 003 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 003 — Hands-on Lab: Disk Capacity Alert CLI</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../003-python-syntax-variables-basic-data-types.html">Return to Chapter 003</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Create a dependency-free, read-only Python CLI that accepts disk usage values, classifies them, emits JSON, and uses meaningful exit codes. This lab does not access actual production disks.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+ and a local workspace. Use the virtual environment created in Chapter 002 when available.</p>
+<h2 id="step-1-create-capacity-check-py">Step 1 — Create <code>capacity_check.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only disk capacity classification exercise."""
+import argparse
+import json
+import math
+
+
+def finite_number(raw: str) -&gt; float:
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be numeric") from exc
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("must be finite")
+    return value
+
+
+def classify(used: float, total: float, warning: float = 80.0,
+             critical: float = 90.0) -&gt; dict[str, float | str]:
+    if not all(math.isfinite(x) for x in (used, total, warning, critical)):
+        raise ValueError("all values must be finite")
+    if total &lt;= 0 or used &lt; 0 or used &gt; total:
+        raise ValueError("require 0 &lt;= used &lt;= total and total &gt; 0")
+    if not 0 &lt;= warning &lt; critical &lt;= 100:
+        raise ValueError("require 0 &lt;= warning &lt; critical &lt;= 100")
+    # Classify before rounding the displayed percentage.
+    pct = used / total * 100
+    status = "critical" if pct &gt;= critical else "warning" if pct &gt;= warning else "healthy"
+    return {"used": used, "total": total, "percent": round(pct, 2), "status": status}
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Simulated disk capacity alert")
+    parser.add_argument("--used", type=finite_number, required=True)
+    parser.add_argument("--total", type=finite_number, required=True)
+    parser.add_argument("--warning", type=finite_number, default=80.0)
+    parser.add_argument("--critical", type=finite_number, default=90.0)
+    args = parser.parse_args()
+    try:
+        result = classify(args.used, args.total, args.warning, args.critical)
+    except ValueError as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, sort_keys=True))
+    return {"healthy": 0, "warning": 1, "critical": 2}[str(result["status"])]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-2-create-test-capacity-check-py">Step 2 — Create <code>test_capacity_check.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from capacity_check import classify, finite_number
+import argparse
+
+
+class CapacityCheckTests(unittest.TestCase):
+    def test_healthy(self):
+        self.assertEqual(classify(40, 100)["status"], "healthy")
+
+    def test_warning_boundary(self):
+        self.assertEqual(classify(80, 100)["status"], "warning")
+
+    def test_critical_boundary(self):
+        self.assertEqual(classify(90, 100)["status"], "critical")
+
+    def test_invalid_total(self):
+        with self.assertRaises(ValueError):
+            classify(1, 0)
+
+    def test_over_capacity(self):
+        with self.assertRaises(ValueError):
+            classify(101, 100)
+
+    def test_nan_rejected(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            finite_number("nan")
+
+    def test_bad_thresholds(self):
+        with self.assertRaises(ValueError):
+            classify(50, 100, 95, 90)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-3-execute-and-validate">Step 3 — Execute and validate</h2>
+<p>Run:</p>
+<pre tabindex="0"><code class="language-bash">python capacity_check.py --used 40 --total 100
+python capacity_check.py --used 80 --total 100
+python capacity_check.py --used 90 --total 100
+python -m unittest -v test_capacity_check.py
+python -m py_compile capacity_check.py
+</code></pre>
+<p>Expected CLI classifications are <code>healthy</code>, <code>warning</code>, and <code>critical</code>. Exit codes are 0, 1, and 2 respectively; nonzero codes are intentional alert states. Run commands separately so your shell doesn't treat an alert state as an unexpected pipeline failure.</p>
+<p>The status uses the unrounded floating-point ratio. For example, 89.999 out of 100 displays as 90.0 but stays below a critical threshold of 90. A usage error also exits with 2. It sends diagnostics to stderr and produces no JSON report. Check both the exit code and the report.</p>
+<h2 id="step-4-negative-testing">Step 4 — Negative testing</h2>
+<pre tabindex="0"><code class="language-bash">python capacity_check.py --used 101 --total 100
+python capacity_check.py --used nan --total 100
+python capacity_check.py --used 5 --total 0
+python capacity_check.py --used 10 --total 100 --warning 95 --critical 90
+</code></pre>
+<p>Each should reject input with a clear usage error and nonzero exit status. The lab is intentionally simulation-only.</p>
+<h2 id="step-5-exercises">Step 5 — Exercises</h2>
+<ol>
+<li>Change thresholds to 75 and 85 and repeat boundary tests.</li>
+<li>Add a <code>--volume</code> label that is safe for logs.</li>
+<li>Explain why percentages are computed from numeric types, not strings.</li>
+<li>Add a test for negative usage.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><code>python</code> not found: invoke the Chapter 002 virtual environment interpreter.</li>
+<li><code>ValueError</code> for bad inputs: expected defensive validation.</li>
+<li>A warning/critical command returns nonzero: expected classification behavior, not a Python crash.</li>
+<li>Unit test import failure: run from the directory containing both files.</li>
+</ul>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Python 3.10+ confirmed</li>
+<li>[ ] Healthy, warning, critical outputs verified</li>
+<li>[ ] Seven unit tests pass</li>
+<li>[ ] Invalid inputs rejected</li>
+<li>[ ] Exit codes checked</li>
+<li>[ ] Exercises completed</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Remove only the local lab files you created. Do not run this simulated checker as a production alert source without additional design and testing.</p>
+</article><div class="pager"><a href="../003-python-syntax-variables-basic-data-types.html">← Chapter 003</a><a href="004-resource-headroom-calculator-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../003-python-syntax-variables-basic-data-types.html">Return to chapter</a><a href="003-python-types-capacity-check-lab.html">Lab instructions</a><a href="../002-python-installation-vscode-git-virtual-environments.html">← Chapter 002</a><a href="../004-operators-expressions-type-conversion.html">Chapter 004 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-capacity-check-py">Step 1 — Create capacity_check.py</a><a href="#step-2-create-test-capacity-check-py">Step 2 — Create test_capacity_check.py</a><a href="#step-3-execute-and-validate">Step 3 — Execute and validate</a><a href="#step-4-negative-testing">Step 4 — Negative testing</a><a href="#step-5-exercises">Step 5 — Exercises</a><a href="#troubleshooting">Troubleshooting</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/003-python-types-capacity-check-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

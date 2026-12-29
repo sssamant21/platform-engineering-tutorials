@@ -1,0 +1,220 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 015 — Hands-on Lab: SRE Latency Sorting and Search · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 015 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 015 — Hands-on Lab: SRE Latency Sorting and Search</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../015-sorting-searching-algorithmic-complexity.html">Chapter 015</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="mission">Mission</h2>
+<p>Analyze synthetic latency samples from a local JSON file. Validate all records, rank the slowest requests, calculate nearest-rank percentiles and count samples at or above a configurable threshold using <code>bisect_left</code>. No production telemetry or cloud access.</p>
+<h2 id="step-1-create-latencies-json">Step 1 — Create <code>latencies.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"id":"req-003","service":"api","latency_ms":250},
+  {"id":"req-001","service":"api","latency_ms":40},
+  {"id":"req-004","service":"db","latency_ms":800},
+  {"id":"req-002","service":"db","latency_ms":100},
+  {"id":"req-005","service":"api","latency_ms":250}
+]
+</code></pre>
+<h2 id="step-2-create-latency-report-py">Step 2 — Create <code>latency_report.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only deterministic latency analysis using sorting and bisect."""
+import argparse
+from bisect import bisect_left
+import json
+import math
+import sys
+from pathlib import Path
+
+
+def nonnegative_number(raw: str) -&gt; float:
+    try:
+        number = float(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a number") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise argparse.ArgumentTypeError("value must be finite and nonnegative")
+    return number
+
+
+def positive_integer(raw: str) -&gt; int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected an integer") from exc
+    if value &lt; 1:
+        raise argparse.ArgumentTypeError("value must be positive")
+    return value
+
+
+def validate(records: object) -&gt; list[dict]:
+    if not isinstance(records, list) or not records:
+        raise ValueError("expected a nonempty JSON array")
+    seen = set()
+    clean = []
+    for position, record in enumerate(records, 1):
+        if not isinstance(record, dict) or set(record) != {"id", "service", "latency_ms"}:
+            raise ValueError(f"record {position}: expected id, service and latency_ms")
+        identifier = record["id"]
+        service = record["service"]
+        latency = record["latency_ms"]
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"record {position}: invalid id")
+        if identifier in seen:
+            raise ValueError(f"duplicate id: {identifier}")
+        if not isinstance(service, str) or not service.strip():
+            raise ValueError(f"record {position}: invalid service")
+        if isinstance(latency, bool) or not isinstance(latency, (int, float)):
+            raise ValueError(f"record {position}: latency must be numeric")
+        if not 0 &lt;= latency &lt;= sys.float_info.max:
+            raise ValueError(f"record {position}: latency must be finite and nonnegative")
+        seen.add(identifier)
+        clean.append({"id": identifier, "service": service, "latency_ms": latency})
+    return clean
+
+
+def nearest_rank(sorted_values: list[float], percentile: int) -&gt; float:
+    """Use ascending input. The zero-based index is ceil(p*n/100) minus one."""
+    if not sorted_values or type(percentile) is not int or not 1 &lt;= percentile &lt;= 100:
+        raise ValueError("invalid percentile input")
+    index = (percentile * len(sorted_values) - 1) // 100
+    return sorted_values[index]
+
+
+def analyze(records: object, threshold: float = 200, top: int = 3) -&gt; dict:
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
+        raise ValueError("invalid threshold")
+    if not 0 &lt;= threshold &lt;= sys.float_info.max:
+        raise ValueError("invalid threshold")
+    if isinstance(top, bool) or not isinstance(top, int) or top &lt; 1:
+        raise ValueError("invalid top")
+    rows = validate(records)
+    values = sorted(row["latency_ms"] for row in rows)
+    ranked = sorted(rows, key=lambda row: (-row["latency_ms"], row["id"]))
+    return {
+        "sample_count": len(rows),
+        "threshold_ms": threshold,
+        "at_or_above_threshold": len(values) - bisect_left(values, threshold),
+        "percentile_method": "nearest_rank",
+        "p50_ms": nearest_rank(values, 50),
+        "p95_ms": nearest_rank(values, 95),
+        "p99_ms": nearest_rank(values, 99),
+        "top_slowest": ranked[:top],
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only SRE latency report")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--threshold", type=nonnegative_number, default=200)
+    parser.add_argument("--top", type=positive_integer, default=3)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            rows = json.load(source)
+        report = analyze(rows, args.threshold, args.top)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-latency-report-py">Step 3 — Create <code>test_latency_report.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import unittest
+from latency_report import analyze, nearest_rank, nonnegative_number, positive_integer, validate
+
+def row(identifier="r1", latency=100, service="api"):
+    return {"id": identifier, "service": service, "latency_ms": latency}
+
+class LatencyTests(unittest.TestCase):
+    def test_sorted_top(self):
+        report = analyze([row("a", 20), row("b", 90)])
+        self.assertEqual(report["top_slowest"][0]["id"], "b")
+    def test_tie_break(self):
+        report = analyze([row("z", 90), row("a", 90)])
+        self.assertEqual(report["top_slowest"][0]["id"], "a")
+    def test_inclusive_threshold(self):
+        self.assertEqual(analyze([row(latency=200)])["at_or_above_threshold"], 1)
+    def test_threshold_above_all(self):
+        self.assertEqual(analyze([row(latency=5)], threshold=6)["at_or_above_threshold"], 0)
+    def test_percentile(self):
+        self.assertEqual(nearest_rank([1, 2, 3, 4, 5], 50), 3)
+    def test_p95_small_sample(self):
+        self.assertEqual(analyze([row("a", 10), row("b", 100)])["p95_ms"], 100)
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            validate([row(), row()])
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            validate([])
+    def test_missing_field(self):
+        with self.assertRaises(ValueError):
+            validate([{"id": "a", "latency_ms": 10}])
+    def test_bool(self):
+        with self.assertRaises(ValueError):
+            validate([row(latency=True)])
+    def test_nan(self):
+        with self.assertRaises(ValueError):
+            validate([row(latency=float("nan"))])
+    def test_negative(self):
+        with self.assertRaises(ValueError):
+            validate([row(latency=-1)])
+    def test_bad_threshold(self):
+        with self.assertRaises(ValueError):
+            analyze([row()], threshold=-1)
+    def test_bad_top(self):
+        with self.assertRaises(ValueError):
+            analyze([row()], top=0)
+    def test_parser_nan(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            nonnegative_number("nan")
+    def test_parser_top(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            positive_integer("0")
+    def test_invalid_percentile(self):
+        with self.assertRaises(ValueError):
+            nearest_rank([1, 2], 101)
+    def test_input_unchanged(self):
+        records = [row()]
+        analyze(records)
+        self.assertEqual(records[0]["latency_ms"], 100)
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-execute">Step 4 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python latency_report.py --input latencies.json --threshold 200 --top 3
+python -m unittest -v test_latency_report.py
+python -m py_compile latency_report.py
+</code></pre>
+<p>Expected: five samples, three at or above 200 ms, p50=250 ms, p95=800 ms, p99=800 ms, top slowest req-004 followed by req-003 then req-005. <strong>18 unit tests</strong> are provided.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Duplicate an ID: reject input.</li>
+<li>Set latency to <code>-1</code>, <code>true</code> or <code>null</code>: reject input.</li>
+<li>Use <code>--threshold nan</code>: reject argument.</li>
+<li>Use an empty array: reject input.</li>
+<li>Use malformed JSON: reject input.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li>Different p95 from your monitoring system: verify its percentile algorithm and sampling method.</li>
+<li>Unexpected threshold count: comparison is inclusive (<code>&gt;=</code>).</li>
+<li>Incorrect tie order: sort by negative latency then request ID.</li>
+<li>Invalid file: verify UTF-8 and strict JSON syntax.</li>
+</ul>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Correct stable ranking</li>
+<li>[ ] Binary-search threshold counts</li>
+<li>[ ] Documented nearest-rank quantiles</li>
+<li>[ ] All 18 tests pass</li>
+<li>[ ] Invalid telemetry rejected</li>
+<li>[ ] No live infrastructure changes</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only the files created for this lab.</p>
+</article><div class="pager"><a href="../015-sorting-searching-algorithmic-complexity.html">← Chapter 015</a><a href="016-configuration-tree-analyzer-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../015-sorting-searching-algorithmic-complexity.html">Return to chapter</a><a href="015-latency-sorting-search-lab.html">Lab instructions</a><a href="../014-stacks-queues-deques-operational-workflows.html">← Chapter 014</a><a href="../016-recursion-iteration-recursive-data-structures.html">Chapter 016 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#step-1-create-latencies-json">Step 1 — Create latencies.json</a><a href="#step-2-create-latency-report-py">Step 2 — Create latency_report.py</a><a href="#step-3-create-test-latency-report-py">Step 3 — Create test_latency_report.py</a><a href="#step-4-execute">Step 4 — Execute</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#troubleshooting">Troubleshooting</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/015-latency-sorting-search-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

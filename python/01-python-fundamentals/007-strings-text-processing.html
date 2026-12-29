@@ -1,0 +1,149 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 007 — Strings and Text Processing · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 007 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 007 — Strings and Text Processing</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="clean-a-title">Clean a title</h2>
+<pre tabindex="0"><code class="language-python">title = "  the long walk  "
+print(title.strip().title())
+</code></pre>
+<p>Expected output is <code>The Long Walk</code>.</p>
+<p>Both methods return strings. Print the original using repr(title) to see the spaces.</p>
+<h2 id="clean-a-book-title">Clean a book title</h2>
+<p>Whitespace can make two copies of the same title look different to Python. String methods return values. Assign a result to a name if you want to use it again.</p>
+<pre tabindex="0"><code class="language-python">raw = "  The   Long Walk  "
+title = " ".join(raw.split())
+print(title)
+print(title.casefold() == "the long walk")
+print(title[:3])
+</code></pre>
+<p>Expect <code>The Long Walk</code>, <code>True</code> and <code>The</code> on separate lines. Calling <code>split()</code> without a separator groups runs of whitespace. Joining inserts one space between words. The slice starts at the beginning and stops before index 3.</p>
+<p>Keep the cleaned spelling for display. Use <code>casefold()</code> for case-insensitive comparisons. Try <code>"iPhone"</code> with <code>title()</code> to see why automatic capitalization can change a name. Test spaces alone and decide whether an empty title is useful.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference</a> · <a href="008-lists-tuples-sets-dictionaries.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Estimated study: 60–90 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Understand immutable Unicode strings; use indexing, slicing, searching, splitting, joining, stripping, formatting and encoding; write bounded regular expressions; and parse structured text without leaking sensitive information.</p>
+<h2 id="1-string-fundamentals">1. String fundamentals</h2>
+<pre tabindex="0"><code class="language-python">service = "book-club"
+environment = 'staging'
+message = f"service={service} env={environment}"
+print(message)
+print(len(service), service[0], service[-3:])
+</code></pre>
+<p>Strings are immutable. Transformations leave the original unchanged. Some methods, such as startswith, return Booleans. Indexing and slicing operate on Unicode code points, not necessarily user-perceived grapheme clusters.</p>
+<h2 id="2-normalize-and-inspect-text">2. Normalize and inspect text</h2>
+<pre tabindex="0"><code class="language-python">raw = "  ERROR: disk full  "
+clean = raw.strip()
+print(clean.lower())
+print(clean.startswith("ERROR"))
+print(clean.replace("disk", "volume"))
+</code></pre>
+<p>Use <code>casefold()</code> for Unicode-aware caseless comparison, but do not blindly normalize security-sensitive identifiers. For internationalized text, Unicode normalization may matter:</p>
+<pre tabindex="0"><code class="language-python">import unicodedata
+normalized = unicodedata.normalize("NFC", "café")
+</code></pre>
+<h2 id="3-split-join-and-partition">3. Split, join and partition</h2>
+<pre tabindex="0"><code class="language-python">line = "status=503 latency_ms=1200"
+fields = line.split()
+print(fields)
+key, sep, value = fields[0].partition("=")
+print(key, value)
+print(",".join(["node-a", "node-b"]))
+</code></pre>
+<p>Prefer <code>partition("=")</code> over <code>split("=")</code> when values may contain equals signs. For actual CSV, use <code>csv</code>; for JSON, use <code>json</code>, not string splitting.</p>
+<h2 id="4-formatting-and-representation">4. Formatting and representation</h2>
+<pre tabindex="0"><code class="language-python">latency = 1234.567
+print(f"latency_ms={latency:.1f}")
+print(repr("line\nnext"))
+</code></pre>
+<p>Use <code>repr()</code> for debugging control characters. Do not log passwords, bearer tokens, private keys, or personal data.</p>
+<h2 id="5-unicode-bytes-and-encodings">5. Unicode, bytes and encodings</h2>
+<pre tabindex="0"><code class="language-python">text = "café"
+encoded = text.encode("utf-8")
+decoded = encoded.decode("utf-8")
+assert decoded == text
+</code></pre>
+<p>Files and network payloads are bytes; decoding requires an agreed encoding. Prefer explicit <code>encoding="utf-8"</code> when reading logs. Handle decoding failures according to a documented policy rather than silently discarding data.</p>
+<h2 id="6-regular-expressions">6. Regular expressions</h2>
+<pre tabindex="0"><code class="language-python">import re
+pattern = re.compile(r"\bstatus=([0-9]{3})\b")
+match = pattern.search("service=api status=503 latency_ms=1200")
+print(match.group(1) if match else None)
+</code></pre>
+<p>Use raw strings for patterns. Avoid catastrophic backtracking from nested ambiguous quantifiers on untrusted input. Prefer bounded, simple patterns or structured log formats. Python's built-in <code>re</code> has no general-purpose timeout parameter.</p>
+<h2 id="7-production-log-parsing-strategy">7. Production log parsing strategy</h2>
+<p>A robust parser should define the log schema, reject malformed records predictably, validate types and ranges, process input incrementally, cap line length, and avoid echoing raw sensitive lines. Structured JSON logs are preferable when you control the producer.</p>
+<p>Example:</p>
+<pre tabindex="0"><code class="language-text">2026-10-16T21:00:00Z level=ERROR service=api status=503 latency_ms=1200
+</code></pre>
+<p>The accompanying lab parses this exact fixed schema; it is not a generic log parser.</p>
+<h2 id="8-security-and-operational-considerations">8. Security and operational considerations</h2>
+<ul>
+<li>Treat logs as untrusted input; cap input sizes and memory use.</li>
+<li>Avoid interpolating log content into shell commands or SQL.</li>
+<li>Mask or omit secrets and regulated data.</li>
+<li>Use timezone-aware timestamps and validate timestamp formats.</li>
+<li>Preserve raw logs securely when incident forensics require them; sanitize output summaries.</li>
+<li>Differentiate malformed records from healthy events.</li>
+</ul>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UnicodeDecodeError</code></td>
+<td>Encoding mismatch</td>
+<td>Verify encoding and producer</td>
+</tr>
+<tr>
+<td><code>IndexError</code></td>
+<td>Missing field after split</td>
+<td>Validate field count</td>
+</tr>
+<tr>
+<td><code>ValueError</code></td>
+<td>Non-numeric metric</td>
+<td>Parse with guarded conversion</td>
+</tr>
+<tr>
+<td>Incorrect regex match</td>
+<td>Pattern too permissive</td>
+<td>Anchor and test boundaries</td>
+</tr>
+<tr>
+<td>Excessive memory</td>
+<td>Reading huge file at once</td>
+<td>Iterate line by line</td>
+</tr>
+<tr>
+<td>Missing events</td>
+<td>Silent skip of invalid lines</td>
+<td>Count and report rejects</td>
+</tr>
+<tr>
+<td>Sensitive values in output</td>
+<td>Raw-line echo</td>
+<td>Emit aggregates only</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-lab">10. Lab</h2>
+<p>Complete <a href="labs/007-sre-log-parsing-lab.html">Chapter 007 — SRE Log Parsing and Error Summary Lab</a>. It uses a local UTF-8 fixture, line-length caps, strict parsing, streaming aggregation, malformed-line counts and unit tests.</p>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Add <code>WARNING</code> as an accepted log level.</li>
+<li>Explain <code>str</code> versus <code>bytes</code>.</li>
+<li>Test a Unicode service identifier and discuss your policy.</li>
+<li>Compare regex parsing to <code>json.loads</code>.</li>
+<li>Explain why log line size limits matter.</li>
+</ol>
+<hr>
+<p><a href="006-loops-iteration-control-flow.html">Previous · 006</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="008-lists-tuples-sets-dictionaries.html">Next · 008</a></p>
+</article></main><aside aria-label="Page navigation"><a href="007-strings-text-processing.html">Chapter overview</a><a href="labs/007-sre-log-parsing-lab.html">Open the lab</a><a href="006-loops-iteration-control-flow.html">← Chapter 006</a><a href="008-lists-tuples-sets-dictionaries.html">Chapter 008 →</a><details open><summary>On this page</summary><a href="#clean-a-title">Clean a title</a><a href="#clean-a-book-title">Clean a book title</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-string-fundamentals">1. String fundamentals</a><a href="#2-normalize-and-inspect-text">2. Normalize and inspect text</a><a href="#3-split-join-and-partition">3. Split, join and partition</a><a href="#4-formatting-and-representation">4. Formatting and representation</a><a href="#5-unicode-bytes-and-encodings">5. Unicode, bytes and encodings</a><a href="#6-regular-expressions">6. Regular expressions</a><a href="#7-production-log-parsing-strategy">7. Production log parsing strategy</a><a href="#8-security-and-operational-considerations">8. Security and operational considerations</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-lab">10. Lab</a><a href="#exercises">Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/007-strings-text-processing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

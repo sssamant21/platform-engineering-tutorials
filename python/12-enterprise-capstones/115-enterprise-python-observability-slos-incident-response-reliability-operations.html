@@ -1,0 +1,92 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 115 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 115 — Enterprise Python Observability, SLOs, Incident Response and Reliability Operations</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Measure reservation success over 100 fake attempts. Report 98% for two failures and list only the failure categories.</p>
+<h2 id="measure-successful-reservations">Measure successful reservations</h2>
+<pre tabindex="0"><code class="language-python">from collections import Counter
+
+outcomes = ["ok"] * 98 + ["no copies", "timeout"]
+counts = Counter(outcomes)
+if outcomes:
+    print(f"{counts['ok'] / len(outcomes):.0%}")
+    print(sorted(set(counts) - {"ok"}))
+else:
+    print("No attempts")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">98%
+['no copies', 'timeout']
+</code></pre>
+<p>The denominator includes every attempt. No copies is a valid business outcome and a timeout may need investigation. Decide which categories belong in a service reliability measure. Try an empty list.</p>
+<p><a href="https://docs.python.org/3.12/library/collections.html">Python reference · collections</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Extended lab</a> · <a href="116-enterprise-python-security-compliance-disaster-recovery-operations.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 115/120 | Python 3.11+</strong></p>
+<p><a href="labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/115/index.html">Executable offline project</a></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Design production telemetry for Python APIs, workers and CDC pipelines spanning Kubernetes, PostgreSQL, Elasticsearch/OpenSearch, MongoDB, Redis, Kafka and Snowflake. Implement OpenTelemetry traces, Prometheus metrics, structured logs, RED/USE, SLI/SLO and error-budget governance, multiwindow burn-rate alerts, incident correlation, on-call escalation, postmortems and runbooks. Validate principles with a deterministic offline Python simulator.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">HTTP API -&gt; PostgreSQL / Redis / Elasticsearch
+   |                    |
+Kafka producer -&gt; consumer workers -&gt; MongoDB / Snowflake
+   |                    |
+ OTel SDK spans + W3C trace context + safe structured logs
+   |                    |
+ OTLP -&gt; Collector -&gt; trace backend / log backend
+                    -&gt; Prometheus scrape/remote write
+   |
+Grafana dashboards -&gt; SLO/burn-rate alerts -&gt; on-call
+   |
+incident timeline -&gt; mitigation -&gt; rollback -&gt; postmortem
+</code></pre>
+<p>Use explicit resource attributes (service.name, deployment.environment.name, service.version), propagate context over HTTP and Kafka headers, and link asynchronous batch spans to source events. Treat tracing, metrics and logs as complementary evidence; missing telemetry is unknown, not healthy.</p>
+<h2 id="1-opentelemetry-implementation">1. OpenTelemetry implementation</h2>
+<p>Instrument Python HTTP server/client, DB drivers and Kafka with supported OpenTelemetry SDK/instrumentation versions. Configure exporters to an OTel Collector using OTLP/gRPC or HTTP, with TLS, bounded queues, sampling and resource controls. Use W3C traceparent/tracestate where supported, preserve baggage only for approved low-risk fields and avoid PHI/PII, secrets or full SQL literals in span attributes. Monitor exporter failures and dropped spans. Use trace IDs to pivot from API 5xx to PostgreSQL pool wait, Elasticsearch search, MongoDB election, Redis miss and Kafka lag.</p>
+<p><strong>Offline distinction:</strong> The bundled <code>validate_trace</code> verifies a synthetic span graph. It does not install OTel, export spans, or verify live propagation.</p>
+<h2 id="2-structured-logging">2. Structured logging</h2>
+<p>Use JSON logs with timestamp, severity, service, environment, trace/span IDs, error class, retryable flag and operation. Avoid raw request bodies, credentials, patient identifiers, bearer tokens, high-cardinality labels and uncontrolled exception details. Set retention, RBAC, integrity and incident evidence preservation. The offline redactor allows a few fixed field and value pairs. It assumes trusted field names. In production, real privacy controls require schema-aware filtering and testing.</p>
+<h2 id="3-prometheus-and-red-use">3. Prometheus and RED/USE</h2>
+<p>RED for services: <strong>Rate</strong> (requests/second), <strong>Errors</strong> (eligible failure ratio) and <strong>Duration</strong> (histogram distributions, not average alone). USE for resources: <strong>Utilization</strong>, <strong>Saturation</strong> and <strong>Errors</strong>. Instrument <code>http_server_request_duration_seconds_bucket</code>, request totals, pool acquisition wait, PostgreSQL locks, Elasticsearch threadpool rejections, MongoDB connection checkout, Redis evictions, Kafka consumer lag and event age, Snowflake load latency and Kubernetes CPU throttling. Use bounded label cardinality; never label with request IDs, patient IDs or SQL strings.</p>
+<p>Run each expression separately. These examples assume a classic histogram, a status label and a service label. Inspect your exported series before using them.</p>
+<p>Requests per second</p>
+<pre tabindex="0"><code class="language-promql">sum(rate(http_server_request_duration_seconds_count{service_name="python-api"}[5m]))
+</code></pre>
+<p>Fraction of requests returning 5xx responses</p>
+<pre tabindex="0"><code class="language-promql">sum(rate(http_server_request_duration_seconds_count{service_name="python-api",http_response_status_code=~"5.."}[5m]))
+/
+(sum(rate(http_server_request_duration_seconds_count{service_name="python-api"}[5m])) &gt; 0)
+</code></pre>
+<p>The comparison filters out a zero denominator and preserves a positive rate. For example, 0.02 failures per second divided by 0.1 requests per second is 20%. A missing 5xx series can also produce no result. Check instrumentation and target health before treating an absent series as zero errors.</p>
+<p>Estimated p99 in seconds</p>
+<pre tabindex="0"><code class="language-promql">histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{service_name="python-api"}[5m])))
+</code></pre>
+<h2 id="4-sli-slo-and-error-budgets">4. SLI/SLO and error budgets</h2>
+<p>Define service ownership, eligible events, measurement windows, target, exclusions and no-traffic policy. Availability SLI = successful eligible requests / total eligible requests. For a 99.9% SLO, the allowed bad-event fraction is 0.1%; over 1,000 eligible requests, a single failure consumes the full fractional budget. Define separate latency and pipeline freshness SLIs; avoid mixing API requests with CDC events. Budget remaining = total × (1 − target) − bad. A zero-event window must be unknown rather than a fabricated 100% pass.</p>
+<h2 id="5-burn-rate-alerting">5. Burn-rate alerting</h2>
+<p>Burn rate = observed bad fraction / permitted bad fraction. A multiwindow, multi-burn policy pages only when both a short and a longer window breach a threshold, reducing false positives. For a 30-day budget, a sustained 14.4× burn for an hour consumes 2% of the budget under uniform traffic. For a 99.9% objective that rate means 1.44% bad requests. The example pages only above the threshold in both windows. Equality alone does not page. Check both five minutes and one hour for a fast page, then design a separate rule for slower burns. Real alert windows, budget consumption and page severity should follow an approved SLO policy. The offline <code>multiwindow</code> computes the simplified two-window decision and does not implement alert routing.</p>
+<h2 id="6-incident-correlation-and-triage">6. Incident correlation and triage</h2>
+<p>Correlate by incident ID, trace ID, deployment version, environment, dependency, timestamp and error class. Distinguish causation from co-occurrence. For example, API p99 + PostgreSQL pool wait + Kubernetes HPA scaling suggests connection amplification; Elasticsearch fetch latency + disk queueing suggests IOPS pressure; Kafka lag + MongoDB election suggests downstream retry backlog. Verify evidence, blast radius, and whether a recent change is involved before declaring root cause.</p>
+<h2 id="7-on-call-workflows">7. On-call workflows</h2>
+<p>Severity model: SEV1 for critical customer/data impact; SEV2 for significant degradation; SEV3 for limited impact (calibrate to organizational policy). Assign incident commander, communications lead and technical responders; start a timeline, establish customer impact, protect data integrity, mitigate first and preserve evidence. Escalate to DBRE/Infra/Security as appropriate. Announce status at agreed intervals, document commands, change IDs, rollback criteria and handoff. Do not automatically page or mutate production from the offline lab.</p>
+<h2 id="8-reliability-operations-and-release-gates">8. Reliability operations and release gates</h2>
+<p>Require service SLO health, minimum trace coverage, tested rollback, named owner and human approval before advisory promotion. Track error-budget policy, alert fatigue, runbook freshness, backup/restore drills and change windows. Use progressive rollout with canary comparisons and a reversible immutable artifact. Unknown telemetry or SLO state blocks release rather than silently passing.</p>
+<h2 id="9-postmortems-and-continuous-improvement">9. Postmortems and continuous improvement</h2>
+<p>Capture timeline (UTC), impact and duration, detection gap, contributing factors, what helped/hindered, remediation, owners, due dates and verification evidence. Separate trigger from systemic causes; avoid blame. Example action: reduce API replica connection pool, add aggregate connection budget alert, add HPA scaling guardrail and run a staging saturation test. Close actions only with measured evidence.</p>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>API latency/5xx:</strong> inspect RED dashboard, trace critical path, p99, pool waits, error class and recent deploy; roll back when regression is confirmed.</p>
+<p><strong>PostgreSQL pool saturation:</strong> inspect <code>pg_stat_activity</code>, locks, pool checkout and replicas × pool size; throttle traffic and reserve admin capacity.</p>
+<p><strong>Elasticsearch search degradation:</strong> inspect shard fanout, threadpool rejections, fetch latency, merges, IOPS and oversized pages; reduce load and verify recovery.</p>
+<p><strong>MongoDB failover:</strong> inspect elections, driver retries, write concern and uncertain commits; reconcile before replay.</p>
+<p><strong>Redis stampede:</strong> cap origin load, singleflight misses, TTL jitter and invalidation; avoid overwhelming PostgreSQL.</p>
+<p><strong>Kafka lag/CDC freshness:</strong> inspect end/committed offsets, event age, rebalances, connector lag, WAL/oplog retention and DLQ; bound catch-up.</p>
+<p><strong>Snowflake load failures:</strong> inspect stage manifests, <code>COPY INTO</code>, <code>MERGE</code>, rejected rows and warehouse availability; replay idempotently.</p>
+<p><strong>Telemetry outage:</strong> inspect Collector queues, credentials, exporter failures and sampling; flag SLI evidence unknown and protect application throughput.</p>
+<h2 id="11-labs-and-final-assessment">11. Labs and final assessment</h2>
+<p>The <a href="labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">full lab</a> and <a href="labs/115/index.html">offline project</a> cover trace graph validation, privacy-aware sample redaction, RED/USE, percentile latency, availability SLI/error budget, multiwindow burn rate, signal correlation and advisory release gates, with automated tests and 40 guided incident scenarios.</p>
+<p><strong>Validation boundary:</strong> No real OTel SDK/Collector, Prometheus server, Grafana, PagerDuty, cloud connection, database or production mutation is included. CI, live telemetry integration and production acceptance remain pending.</p>
+<hr>
+<p><a href="114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">Previous · 114</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="116-enterprise-python-security-compliance-disaster-recovery-operations.html">Next · 116</a></p>
+</article></main><aside aria-label="Page navigation"><a href="115-enterprise-python-observability-slos-incident-response-reliability-operations.html">Chapter overview</a><a href="labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Open the lab</a><a href="114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">← Chapter 114</a><a href="116-enterprise-python-security-compliance-disaster-recovery-operations.html">Chapter 116 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#measure-successful-reservations">Measure successful reservations</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#1-opentelemetry-implementation">1. OpenTelemetry implementation</a><a href="#2-structured-logging">2. Structured logging</a><a href="#3-prometheus-and-red-use">3. Prometheus and RED/USE</a><a href="#4-sli-slo-and-error-budgets">4. SLI/SLO and error budgets</a><a href="#5-burn-rate-alerting">5. Burn-rate alerting</a><a href="#6-incident-correlation-and-triage">6. Incident correlation and triage</a><a href="#7-on-call-workflows">7. On-call workflows</a><a href="#8-reliability-operations-and-release-gates">8. Reliability operations and release gates</a><a href="#9-postmortems-and-continuous-improvement">9. Postmortems and continuous improvement</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-labs-and-final-assessment">11. Labs and final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/115-enterprise-python-observability-slos-incident-response-reliability-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

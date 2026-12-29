@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 015 — Sorting, Searching and Algorithmic Complexity · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 015 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 015 — Sorting, Searching and Algorithmic Complexity</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="sort-by-length">Sort by length</h2>
+<pre tabindex="0"><code class="language-python">print(sorted(["pear", "fig", "plum"], key=len))
+</code></pre>
+<p>Expected output is <code>['fig', 'pear', 'plum']</code>.</p>
+<p>Equal lengths retain their original order. Swap pear and plum.</p>
+<h2 id="find-the-first-qualifying-book">Find the first qualifying book</h2>
+<p>A reader wants books with at least 100 pages. For one question you can scan the list. For many different thresholds on the same data, sorting once lets you use binary search.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+from bisect import bisect_left
+
+pages = [120, 80, 100, 100, 40]
+ordered = sorted(pages)
+cut = bisect_left(ordered, 100)
+print(ordered)
+print(cut, len(ordered) - cut)
+print(sum(1 for n in pages if n &gt;= 100))
+</code></pre>
+<pre tabindex="0"><code class="language-text">[40, 80, 100, 100, 120]
+2 3
+3
+</code></pre>
+<p>Index 2 is the first possible insertion point for 100. Subtracting it from 5 counts both 100s and 120. The scan finds the same answer. Try 101 and 121. Expect one match and zero matches. The insertion point can equal the length of the list.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Work for n items</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scan</td>
+<td>O(n)</td>
+<td>Visit every item</td>
+</tr>
+<tr>
+<td>Sort once</td>
+<td>O(n log n) worst case</td>
+<td>Put the items in order</td>
+</tr>
+<tr>
+<td>Search the sorted list</td>
+<td>O(log n)</td>
+<td>Halve the remaining search interval at each step</td>
+</tr>
+<tr>
+<td>Copy the matching suffix</td>
+<td>O(m)</td>
+<td>Copy m matching references</td>
+</tr>
+</tbody>
+</table>
+</div><p>These bounds assume constant-time comparisons and list indexing. Counting from the insertion point avoids copying a slice. Inserting into the middle of a Python list still shifts elements.</p>
+<p><a href="https://docs.python.org/3.12/library/bisect.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="016-recursion-iteration-recursive-data-structures.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Analyze algorithmic time and space complexity, distinguish linear and binary search, use stable sorting and multi-key ordering, apply <code>bisect</code> safely, benchmark without misleading conclusions, and build a deterministic SRE latency analysis tool.</p>
+<h2 id="1-big-o-and-scaling">1. Big O and scaling</h2>
+<p>Big O describes asymptotic upper bounds, not exact elapsed time. Common growth classes include O(1), O(log n), O(n), O(n log n), and O(n²). Real performance also depends on allocation, caching, input distribution, I/O, runtime and hardware.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Typical time</th>
+<th>Additional memory</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>List indexing</td>
+<td>O(1)</td>
+<td>O(1)</td>
+</tr>
+<tr>
+<td>Linear scan</td>
+<td>O(n)</td>
+<td>O(1)</td>
+</tr>
+<tr>
+<td>Dict/set membership with an existing index</td>
+<td>O(1) average</td>
+<td>O(1) per lookup, O(n) to store the index</td>
+</tr>
+<tr>
+<td>Iterative binary search on a sorted list without slicing</td>
+<td>O(log n)</td>
+<td>O(1)</td>
+</tr>
+<tr>
+<td>Python <code>sorted</code></td>
+<td>O(n log n) worst-case</td>
+<td>O(n) worst-case</td>
+</tr>
+<tr>
+<td>Nested all-pairs comparison</td>
+<td>O(n²)</td>
+<td>O(1) if streamed</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="2-linear-search">2. Linear search</h2>
+<pre tabindex="0"><code class="language-python">events = [{"id": "a", "ms": 40}, {"id": "b", "ms": 180}]
+match = next((row for row in events if row["id"] == "b"), None)
+</code></pre>
+<p>Linear search works without sorting and is often simplest for small datasets. If <code>None</code> could be a legitimate value, use a unique sentinel instead.</p>
+<h2 id="3-stable-sorting">3. Stable sorting</h2>
+<pre tabindex="0"><code class="language-python">events = [
+    {"service": "api", "latency_ms": 90},
+    {"service": "db", "latency_ms": 90},
+    {"service": "cache", "latency_ms": 150},
+]
+ranked = sorted(events, key=lambda row: (-row["latency_ms"], row["service"]))
+</code></pre>
+<p><code>sorted()</code> returns a new list; <code>list.sort()</code> mutates and returns <code>None</code>. Python sorting is stable: equal keys retain their original relative order. A secondary key makes the result independent of input order when it resolves every remaining tie.</p>
+<h2 id="4-binary-search-with-bisect">4. Binary search with bisect</h2>
+<pre tabindex="0"><code class="language-python">from bisect import bisect_left, bisect_right
+latencies = [12, 30, 30, 80, 200]
+assert bisect_left(latencies, 30) == 1
+assert bisect_right(latencies, 30) == 3
+</code></pre>
+<p>The input <strong>must already be sorted</strong> according to the same ordering. <code>bisect_left</code> returns an insertion point; check bounds and equality before treating it as an exact match.</p>
+<h2 id="5-range-counts-with-bisect">5. Range counts with bisect</h2>
+<pre tabindex="0"><code class="language-python">from bisect import bisect_left
+values = sorted([90, 10, 200, 50])
+count_at_or_above_90 = len(values) - bisect_left(values, 90)
+assert count_at_or_above_90 == 2
+</code></pre>
+<p>Sorting takes O(n log n) time in the worst case. Each later binary-search query on a list takes O(log n) time. With <code>bisect_left(records, target, key=...)</code>, the key is applied to records only. Supply a target already expressed in key units. For a single threshold scan, O(n) may be cheaper than sorting.</p>
+<h2 id="6-percentiles-and-interpretation">6. Percentiles and interpretation</h2>
+<p>Nearest-rank percentile for n &gt; 0 uses index <code>ceil(p*n)-1</code> for p in (0,1]. This is one valid quantile convention; other systems interpolate and can produce different answers. State the method in every report. A point-in-time p95 does not by itself establish an SLO violation.</p>
+<p>For the five sorted values <code>[10, 20, 30, 40, 50]</code>, nearest-rank p50 selects the third item and p95 selects the fifth. The lab accepts whole percentages P and uses <code>(P * n - 1) // 100</code> to compute the same zero-based index without float rounding. Python’s <code>statistics.quantiles</code> uses interpolation. Choose the convention before comparing reports.</p>
+<h2 id="7-benchmarking">7. Benchmarking</h2>
+<pre tabindex="0"><code class="language-python">from timeit import repeat
+data = list(range(10000))
+timings = repeat("9999 in data", globals={"data": data}, number=100, repeat=5)
+print(min(timings))
+</code></pre>
+<p>The printed minimum is seconds for 100 membership checks in the fastest of five batches. Divide by 100 for the average per check in that batch. Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.</p>
+<h2 id="8-choosing-a-data-structure">8. Choosing a data structure</h2>
+<p>For frequent exact lookup, build a dict keyed by validated unique ID. For membership checks, use a set. For ordered threshold queries, sort once and use bisect. For continuous streaming or memory-constrained processing, consider bounded aggregation rather than materializing all samples.</p>
+<h2 id="9-failure-modes">9. Failure modes</h2>
+<ul>
+<li>Binary search on unsorted data returns misleading results.</li>
+<li>NaN values can violate ordering assumptions; reject non-finite telemetry.</li>
+<li>Sorting string-form numbers produces lexicographic rather than numeric order.</li>
+<li><code>bool</code> is an <code>int</code> subclass; reject booleans for numeric metrics.</li>
+<li>Empty inputs make percentile calculations undefined.</li>
+<li>Ties require documented secondary ordering.</li>
+<li>Do not equate a latency spike with an incident without sustained windows and context.</li>
+</ul>
+<h2 id="10-hands-on-lab">10. Hands-on lab</h2>
+<p><a href="labs/015-latency-sorting-search-lab.html">Chapter 015 — SRE Latency Sorting and Search Lab</a> builds a local read-only JSON CLI that validates latency samples, ranks slow requests, computes nearest-rank p50/p95/p99, counts requests at or above a threshold using binary search and verifies results with automated tests.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong binary search index</td>
+<td>Unsorted data</td>
+<td>Sort first</td>
+</tr>
+<tr>
+<td><code>IndexError</code> in percentile</td>
+<td>Empty list</td>
+<td>Validate nonempty</td>
+</tr>
+<tr>
+<td>Unexpected ties</td>
+<td>No secondary sort key</td>
+<td>Sort by latency and ID</td>
+</tr>
+<tr>
+<td><code>TypeError</code> during sorting</td>
+<td>Mixed types</td>
+<td>Validate schema</td>
+</tr>
+<tr>
+<td>Wrong percentile</td>
+<td>Different quantile definition</td>
+<td>Document nearest-rank</td>
+</tr>
+<tr>
+<td>Slow repeated lookups</td>
+<td>Repeated O(n) scan</td>
+<td>Build index where justified</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="exercises">Exercises</h2>
+<ol>
+<li>Compare a one-off linear scan to sort-plus-bisect.</li>
+<li>Implement exact-match binary search with a bounds check.</li>
+<li>Explain the impact of repeated sorting on runtime.</li>
+<li>Compare nearest-rank p95 with interpolated p95.</li>
+<li>Design a bounded-memory strategy for a million samples.</li>
+</ol>
+<hr>
+<p><a href="014-stacks-queues-deques-operational-workflows.html">Previous · 014</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="016-recursion-iteration-recursive-data-structures.html">Next · 016</a></p>
+</article></main><aside aria-label="Page navigation"><a href="015-sorting-searching-algorithmic-complexity.html">Chapter overview</a><a href="labs/015-latency-sorting-search-lab.html">Open the lab</a><a href="014-stacks-queues-deques-operational-workflows.html">← Chapter 014</a><a href="016-recursion-iteration-recursive-data-structures.html">Chapter 016 →</a><details open><summary>On this page</summary><a href="#sort-by-length">Sort by length</a><a href="#find-the-first-qualifying-book">Find the first qualifying book</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-big-o-and-scaling">1. Big O and scaling</a><a href="#2-linear-search">2. Linear search</a><a href="#3-stable-sorting">3. Stable sorting</a><a href="#4-binary-search-with-bisect">4. Binary search with bisect</a><a href="#5-range-counts-with-bisect">5. Range counts with bisect</a><a href="#6-percentiles-and-interpretation">6. Percentiles and interpretation</a><a href="#7-benchmarking">7. Benchmarking</a><a href="#8-choosing-a-data-structure">8. Choosing a data structure</a><a href="#9-failure-modes">9. Failure modes</a><a href="#10-hands-on-lab">10. Hands-on lab</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#exercises">Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/015-sorting-searching-algorithmic-complexity.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

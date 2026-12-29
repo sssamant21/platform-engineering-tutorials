@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 068 — Python Static Analysis, Linting and Code Quality Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-7">Part 7</a> / Chapter 068 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 068 — Python Static Analysis, Linting and Code Quality Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="inspect-syntax">Inspect syntax</h2>
+<pre tabindex="0"><code class="language-python">import ast
+tree = ast.parse("total = 1 + 2")
+print(type(tree.body[0]).__name__)
+</code></pre>
+<p>Expected output is <code>Assign</code>.</p>
+<p>Parsing checks syntax without executing the program. Try an undefined variable.</p>
+<h2 id="separate-style-types-and-behavior">Separate style, types and behavior</h2>
+<p>A program can be formatted consistently, have valid types and still use the wrong comparison. Give each tool a question it can answer.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<pre tabindex="0"><code class="language-python">def reached(count: int, target: int) -&gt; bool:
+    return count &gt;= target
+
+
+def test_equal() -&gt; None:
+    assert reached(2, 2)
+</code></pre>
+<p>Run <code>python -m pip install ruff mypy</code> in the practice environment. Try <code>ruff check test_example.py</code> for lint rules, <code>ruff format --check test_example.py</code> for formatting and <code>python -m mypy --strict test_example.py</code> for types. Change <code>&gt;=</code> to <code>&gt;</code>. The tools can still pass. Run pytest to catch the change in behavior.</p>
+<p><a href="https://docs.astral.sh/ruff/formatter/">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="069-python-security-testing-dependency-auditing.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 07 — Testing, Debugging and Code Quality | Python 3.11+</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Build layered SRE/DBRE quality gates with Ruff lint/format, mypy strict typing, security linting, pre-commit hooks, runtime regression tests and trusted CI. Distinguish static guarantees from runtime validation.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">developer -&gt; pre-commit -&gt; Ruff check + format --check
+  -&gt; mypy --strict -&gt; unittest -&gt; security/dependency scans
+  -&gt; trusted CI -&gt; review/branch protection -&gt; production change gate
+</code></pre>
+<h2 id="theory">Theory</h2>
+<p><strong>Ruff:</strong> Fast linting and formatting. Select <code>E4,E7,E9,F,I,B,UP,SIM,S</code> to cover syntax, imports, common bug patterns, modernization and security heuristics. <code>ruff check --fix</code> may edit files; review the diff. <code>ruff format --check</code> is non-mutating. Ruff security rules do not replace security testing or dependency auditing.</p>
+<p><strong>mypy:</strong> Static analysis checks annotated contracts. Use <code>TypedDict</code> for wire schemas, <code>@dataclass(frozen=True)</code> to block ordinary field assignment after validation, <code>StrEnum</code> for constrained values, <code>Mapping</code> for read-only policy data, and <code>Final</code> for constants. <code>mypy --strict</code> detects missing annotations and type mismatches but cannot prove external input safety. Reject booleans as metrics, NaN, Infinity, negative values, invalid units and unknown engines at runtime.</p>
+<p><strong>Formatting:</strong> Separate formatting from linting and testing. Run <code>ruff format</code> locally and <code>ruff format --check</code> in CI. Enable import sorting with Ruff's <code>I</code> rules.</p>
+<p><strong>Security lint:</strong> Review unsafe subprocess calls, hardcoded credentials, dynamic evaluation, insecure deserialization and unsafe filesystem access. Pair heuristics with secrets scanning, SCA, threat modeling, safe parameterized SQL and runtime tests. Suppress narrowly with a reason, owner and expiration.</p>
+<p><strong>Pre-commit:</strong> Pin reviewed hook versions (prefer immutable commit SHAs), install locally and run <code>pre-commit run --all-files</code>. Hooks can be skipped, so branch protection and CI must enforce policy independently.</p>
+<p><strong>CI:</strong> Split independent gates for actionable feedback; use restricted token permissions, approved dependencies, action SHA pins, no production credentials and isolated runners. Do not execute untrusted PR code with privileged secrets.</p>
+<p><code>Mapping</code> exposes a read-only interface to the type checker. <code>Final</code> discourages rebinding. Neither freezes a dictionary. <code>ast.parse</code> can build a tree for code that later fails compilation or execution. Try <code>return 1</code> at module level.</p>
+<h2 id="sre-dbre-scenarios">SRE/DBRE scenarios</h2>
+<ol>
+<li>PostgreSQL replication-lag collector accepts boolean <code>True</code>: static type annotation is insufficient; reject at runtime.</li>
+<li>Elasticsearch latency units change from milliseconds to seconds: schema and tests must reject drift.</li>
+<li>Kafka lag collector admits NaN: prevent corrupt alert calculations.</li>
+<li>A subprocess helper introduces <code>shell=True</code>: review security finding and remove dangerous behavior.</li>
+<li>A developer bypasses pre-commit: protected CI must fail closed.</li>
+<li>A library upgrade changes typing stubs: pin versions, review compatibility and rerun gates.</li>
+<li>Toolchain drift produces local/CI disagreement: align interpreter and lockfile.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ruff F401</td>
+<td>Unused import</td>
+<td>Remove it or review safe fix</td>
+</tr>
+<tr>
+<td>Ruff I001</td>
+<td>Import ordering</td>
+<td>Apply Ruff import sorting</td>
+</tr>
+<tr>
+<td>Format gate fails</td>
+<td>Inconsistent formatting</td>
+<td>Run formatter and review diff</td>
+</tr>
+<tr>
+<td>mypy strict fails</td>
+<td>Missing annotations/unsafe Any</td>
+<td>Add explicit types and narrowing</td>
+</tr>
+<tr>
+<td>Security rule fires</td>
+<td>Potential unsafe operation</td>
+<td>Review exploitability, remediate</td>
+</tr>
+<tr>
+<td>Pre-commit fails install</td>
+<td>Network/version drift</td>
+<td>Use approved mirror and pin</td>
+</tr>
+<tr>
+<td>CI differs from laptop</td>
+<td>Python/tool drift</td>
+<td>Use same lockfile and versions</td>
+</tr>
+<tr>
+<td>Tests pass but typing fails</td>
+<td>Contract drift</td>
+<td>Repair interface and regression tests</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="runbooks">Runbooks</h2>
+<p><strong>Quality gate failure:</strong> capture exact tool versions and sanitized output, isolate change, repair and rerun all checks.</p>
+<p><strong>Security finding:</strong> block promotion, triage exploitability, remove dangerous behavior, add regression tests and obtain security approval.</p>
+<p><strong>Supply-chain issue:</strong> quarantine compromised dependencies, restore approved pins, rotate credentials if exposed and rebuild trusted artifacts.</p>
+<p><strong>Rollback:</strong> restore last approved revision, rerun lint/type/test/security gates, validate service SLOs and record change approval.</p>
+<h2 id="hands-on-lab">Hands-on lab</h2>
+<p><a href="labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Chapter 068 — Static Analysis and Code Quality SRE/DBRE Lab</a> provides executable code, test suite, Ruff/mypy/pre-commit/CI configuration, failure injection and a 100-point assessment.</p>
+<hr>
+<p><a href="067-python-logging-structured-diagnostics-observability-testing.html">Previous · 067</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="069-python-security-testing-dependency-auditing.html">Next · 069</a></p>
+</article></main><aside aria-label="Page navigation"><a href="068-python-static-analysis-linting-code-quality-automation.html">Chapter overview</a><a href="labs/068-static-analysis-linting-code-quality-sre-dbre-lab.html">Open the lab</a><a href="067-python-logging-structured-diagnostics-observability-testing.html">← Chapter 067</a><a href="069-python-security-testing-dependency-auditing.html">Chapter 069 →</a><details open><summary>On this page</summary><a href="#inspect-syntax">Inspect syntax</a><a href="#separate-style-types-and-behavior">Separate style, types and behavior</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#theory">Theory</a><a href="#sre-dbre-scenarios">SRE/DBRE scenarios</a><a href="#troubleshooting">Troubleshooting</a><a href="#runbooks">Runbooks</a><a href="#hands-on-lab">Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/068-python-static-analysis-linting-code-quality-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

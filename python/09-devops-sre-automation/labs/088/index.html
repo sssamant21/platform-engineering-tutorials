@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 088 — Executable Incident Response and Safe Remediation Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 088 — Executable Incident Response and Safe Remediation Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><strong>Files:</strong> <a href="incident.py" download="">incident.py</a> · <a href="test_incident.py" download="">test_incident.py</a>. Uses Python 3.11+ standard library only.</p>
+<h2 id="safety-boundary">Safety boundary</h2>
+<p>The only <code>--apply</code> operation creates an idempotent marker file in a local sandbox. No Kubernetes API, database, cloud service, network connection, subprocess, restart or deletion is performed. The approval flags <strong>simulate</strong> a gate and are <strong>not proof of identity or authorization</strong>. Do not adapt this directly to production writes.</p>
+<h2 id="lab-1-offline-tests-and-dry-run">Lab 1 — Offline tests and dry-run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/088
+python -m compileall -q incident.py test_incident.py
+python -m unittest -v test_incident.py
+python incident.py --incident INC-1001 --service postgres-health
+</code></pre>
+<p>The last command produces a JSON dry-run plan and plan digest. It does not write a marker or audit file.</p>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_incident.py</code>.</p>
+<h2 id="lab-2-controlled-sandbox-only-apply">Lab 2 — Controlled sandbox-only apply</h2>
+<p>Create an empty disposable directory first:</p>
+<pre tabindex="0"><code class="language-bash">mkdir -p sandbox
+python incident.py --sandbox sandbox
+</code></pre>
+<p>Inspect the <code>plan_digest</code> from the dry-run. Approval expiry must be a Unix timestamp within one hour of execution. In Bash, run the block below. In PowerShell save only the Python lines between the two shell delimiters as <code>demo.py</code> and run <code>py -3 demo.py</code>. The code recomputes the digest for the same plan.</p>
+<pre tabindex="0"><code class="language-bash">python - &lt;&lt;'PY'
+import time
+from pathlib import Path
+from incident import Plan,execute,ALLOWED_ACTION
+root=Path("sandbox")
+plan=Plan("INC-1001","postgres-health",ALLOWED_ACTION,"disk-pressure")
+result=execute(plan,root,apply=True,approval_digest=plan.digest(),
+               approver="oncall",approval_expires=time.time()+300)
+print(result)
+print(execute(plan,root,apply=True,approval_digest=plan.digest(),
+              approver="oncall",approval_expires=time.time()+300))
+PY
+</code></pre>
+<p>The first call creates a sandbox marker; the second returns <code>already-applied</code>. Inspect <code>sandbox/audit.jsonl</code> and the marker. Never point <code>--sandbox</code> at a sensitive or shared directory.</p>
+<h2 id="lab-3-approval-and-idempotency-failure-drills">Lab 3 — Approval and idempotency failure drills</h2>
+<ul>
+<li>Remove approval: apply must be rejected.</li>
+<li>Change one plan field after obtaining its digest: approval mismatch must be rejected.</li>
+<li>Expire approval: reject.</li>
+<li>Change the rationale but reuse incident/service marker: idempotency conflict.</li>
+<li>Corrupt the marker: fail closed rather than retry.</li>
+<li>Supply a path-like service name: reject.</li>
+<li>Supply stale diagnostic evidence: reject.</li>
+<li>Retry an identical approved operation: no duplicate marker.</li>
+</ul>
+<h2 id="lab-4-correlation-and-audit">Lab 4 — Correlation and audit</h2>
+<p>The synthetic diagnostics report disk 94%, error rate 1%, CPU 38%; the deterministic rule proposes <code>disk-pressure</code>. This is a hypothesis, not proof of causality. Audit logs include plan digest, incident ID, actor reference and action status, but no diagnostic secrets. A real implementation must use a tamper-evident centralized audit system.</p>
+<h2 id="production-extension-checklist">Production extension checklist</h2>
+<ul>
+<li>Authenticated approvals bound to signed plan digests, scope and expiry.</li>
+<li>Policy-as-code with service/environment/action allowlists and separation of duties.</li>
+<li>SQLite/PostgreSQL operation ledger with unique idempotency keys and transactional claims.</li>
+<li>Reconcile ambiguous external side effects before retry.</li>
+<li>Rate limits, bounded deadlines, fencing, distributed leases and emergency stop.</li>
+<li>Secret-safe diagnostic adapters for Kubernetes, PostgreSQL, Elasticsearch and cloud APIs.</li>
+<li>Immutable audit evidence, SLO-based postcondition checks, and rehearsed rollback.</li>
+<li>Test against disposable infrastructure only, with explicit owner authorization.</li>
+</ul>
+<h2 id="ci-template-not-installed">CI template (not installed)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-088-incident-safety
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/09-devops-sre-automation/labs/088
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q incident.py test_incident.py
+      - run: python -m unittest -v test_incident.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. Tests use only temporary directories.</p>
+<p>Local Linux checks passed 29 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#safety-boundary">Safety boundary</a><a href="#lab-1-offline-tests-and-dry-run">Lab 1 — Offline tests and dry-run</a><a href="#lab-2-controlled-sandbox-only-apply">Lab 2 — Controlled sandbox-only apply</a><a href="#lab-3-approval-and-idempotency-failure-drills">Lab 3 — Approval and idempotency failure drills</a><a href="#lab-4-correlation-and-audit">Lab 4 — Correlation and audit</a><a href="#production-extension-checklist">Production extension checklist</a><a href="#ci-template-not-installed">CI template (not installed)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/088/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

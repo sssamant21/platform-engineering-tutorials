@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-8">Part 8</a> / Chapter 080 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 080 — Python APIs, Networking and Databases Production Integration Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="import-a-catalog">Import a catalog</h2>
+<pre tabindex="0"><code class="language-python">import json, sqlite3
+from contextlib import closing
+items = json.loads('[{"title":"Atlas"},{"title":"Poems"}]')
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT UNIQUE)")
+    with db:
+        db.executemany("INSERT INTO books VALUES (?)", [(b["title"],) for b in items])
+    print(db.execute("SELECT count(*) FROM books").fetchone()[0])
+</code></pre>
+<p>Expected output is <code>2</code>.</p>
+<p>Try a duplicate title. Catch IntegrityError outside the transaction and confirm the batch rolls back.</p>
+<h2 id="recognize-a-replay">Recognize a replay</h2>
+<p>Two downloads can describe the same book. Use a stable ID so equal titles on different books remain possible.</p>
+<pre tabindex="0"><code class="language-python">books = {}
+for number, title in [(1, "Atlas"), (1, "Atlas"), (2, "Atlas")]:
+    if number in books and books[number] != title:
+        raise ValueError("Conflicting title")
+    books[number] = title
+print(len(books))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2
+</code></pre>
+<p>Change only the second title to Poems. The same ID now has conflicting data. <a href="catalog/index.html">Try the local catalog</a> to retrieve two HTTP pages, save them twice and check rollback in SQLite.</p>
+<p><a href="https://docs.python.org/3.12/library/sqlite3.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="../index.html#part-9">Choose a specialization</a> · <a href="../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 08 — APIs, Networking and Databases | Chapter 080 of 120 | SRE/DBRE Capstone</strong></p>
+<h2 id="mission">Mission</h2>
+<p>Build a reliable ingestion service that collects operational metrics from a secured HTTP endpoint, concurrently polls multiple services with bounded concurrency, validates and deduplicates observations, persists them through SQLAlchemy transactions, and exposes an auditable checkpoint. Rehearse PostgreSQL connectivity with psycopg 3, version the schema with Alembic, export results in bounded batches, instrument failures and recover safely from partial outages.</p>
+<p><strong>Production acceptance is not the same as publishing code.</strong> The companion lab supplies an executable SQLite default profile with loopback HTTP fixtures and optional disposable PostgreSQL integration. External production endpoints and databases are never contacted by default.</p>
+<h2 id="architecture-and-data-flow">Architecture and data flow</h2>
+<pre tabindex="0"><code class="language-text">          approved configuration / secret manager
+                          |
+asyncio task group -&gt; bounded semaphore -&gt; httpx.AsyncClient
+                          | TLS verify / Authorization bearer
+                          | per-attempt timeout + retry budget
+                    JSON validation
+                          |
+               deterministic idempotency key
+                          |
+          SQLAlchemy Engine + bounded QueuePool
+                          |
+          Alembic-managed observation table
+                          |
+              transactional UPSERT/insert
+                          |
+        PostgreSQL via psycopg 3 (optional)
+                          |
+       paginated exports / observability / SLOs
+</code></pre>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ol>
+<li>Separate transport errors from HTTP 429/5xx and permanent 4xx failures.</li>
+<li>Use <code>asyncio.Semaphore</code> and <code>httpx.AsyncClient</code> without unbounded fan-out.</li>
+<li>Keep bearer tokens out of logs and require TLS verification for remote endpoints.</li>
+<li>Apply JSON schema-like validation before SQL writes.</li>
+<li>Calculate stable idempotency keys across retries; never assume a timeout means no commit.</li>
+<li>Use SQLAlchemy transactions, bind parameters and explicit connection pool limits.</li>
+<li>Version the schema with Alembic; test upgrade and downgrade on disposable data.</li>
+<li>Compare SQLite smoke behavior with PostgreSQL/psycopg 3 semantics.</li>
+<li>Export records in bounded chunks and plan server-side PostgreSQL cursors for larger datasets.</li>
+<li>Emit structured operational metrics without leaking secrets or payloads.</li>
+<li>Diagnose DNS, TLS, connection, pool, lock, statement and job deadline failures separately.</li>
+<li>Produce an operational acceptance score and rollback decision.</li>
+</ol>
+<h2 id="1-http-client-and-concurrency">1. HTTP client and concurrency</h2>
+<p>Use one reusable <code>httpx.AsyncClient</code> per batch, with explicit connect/read/write/pool timeouts and finite connection limits. <code>asyncio.Semaphore</code> caps in-flight requests. Retry only transient transport failures and explicit 429/502/503/504 responses, with bounded exponential backoff and a small jitter. Respect <code>Retry-After</code> only after validating it and enforcing a maximum wait; do not allow arbitrary server delays to exceed the job deadline. An HTTP 401/403 is an authentication/authorization incident, not a retry signal. For production, integrate circuit breaking and a bounded input queue.</p>
+<p>The lab uses a task group and a semaphore, fixed exponential delays and phase timeouts. It has no overall job deadline or jitter. A worker reports expected HTTP and validation failures as outcomes. An unexpected error cancels sibling tasks, but individual writes already committed remain visible. Synchronous SQL can stall the event loop.</p>
+<h2 id="2-secure-networking">2. Secure networking</h2>
+<p>The executable fixture is restricted to <code>http://127.0.0.1</code> on ephemeral ports and uses a synthetic bearer token. Production requires <code>https://</code>, certificate-chain and hostname verification, approved CA roots, secret rotation, egress allowlists, DNS controls, audit logging and network policy. Do not use <code>verify=False</code> or log authorization headers. A valid TLS handshake does not prove application identity or authorization.</p>
+<h2 id="3-database-and-transactions">3. Database and transactions</h2>
+<p>The default integration uses SQLite with SQLAlchemy <code>QueuePool</code> for deterministic local tests. Production PostgreSQL uses the <code>postgresql+psycopg</code> dialect with finite <code>pool_size</code>, <code>max_overflow</code>, <code>pool_timeout</code>, <code>pool_pre_ping</code> and <code>connect_timeout</code>. Budget total connections as replicas × processes × (pool_size + max_overflow), including rollout overlap. The lab attempts an insert in one transaction. After a uniqueness failure it reads the existing payload on a new checkout. This assumes immutable rows that remain present during reconciliation. Prefer PostgreSQL <code>INSERT ... ON CONFLICT</code> for atomic deduplication under concurrency; an application-level SELECT-then-INSERT is race-prone. Retry SQLSTATE 40001/40P01 only by replaying the entire safe transaction with a bounded budget; reconcile ambiguous commits.</p>
+<h2 id="4-schema-lifecycle">4. Schema lifecycle</h2>
+<p>Use Alembic <code>revision</code>, <code>upgrade</code>, <code>current</code> and <code>downgrade</code> on a disposable database. Apply expand–backfill–cutover–contract across releases. Treat autogenerated diffs as drafts requiring review. A downgrade that drops a table destroys data and must never be used as a default production rollback. Concurrent migration runners must be prevented by deployment orchestration.</p>
+<h2 id="5-batching-and-streaming">5. Batching and streaming</h2>
+<p>Ingest small, bounded groups with clear commit boundaries. The capstone's default export iterates ordered rows with a fixed <code>LIMIT</code> and keyset cursor; this avoids unbounded <code>fetchall</code>. For large PostgreSQL reports, named server-side psycopg cursors allow incremental fetching but hold a transaction snapshot; bound cursor lifetime and consider checkpointed keyset pagination for long jobs. <code>COPY</code> can improve bulk load throughput but requires WAL/replication monitoring and reconciliation.</p>
+<p>The export starts a new read for each page. A new row with a key behind the cursor may be missed, while a later key can appear during the same export. Use a consistent snapshot when the report must represent one point in time.</p>
+<h2 id="6-observability-and-slos">6. Observability and SLOs</h2>
+<p>Collect counters for attempted/succeeded/failed polls, HTTP status classes, retries, validation failures, database write outcomes and duplicates. Record request duration, pool checkout wait, SQL latency, batch size, transaction age and backlog. Correlate with PostgreSQL <code>pg_stat_activity</code>, lock waits, WAL/replica lag and application logs. Never log token values, raw credentials or PII. Suggested acceptance targets are <strong>exercise targets</strong>, not universally appropriate production SLOs: 100% idempotent replay, zero secrets in logs, zero unbounded queues, successful controlled rollback, and all mandatory tests passing.</p>
+<h2 id="7-failure-matrix">7. Failure matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DNS resolution</td>
+<td><code>gaierror</code> / transport exception</td>
+<td>Verify resolver; bounded retry only</td>
+</tr>
+<tr>
+<td>TLS certificate</td>
+<td>verification error</td>
+<td>Restore trust/hostname; never bypass</td>
+</tr>
+<tr>
+<td>HTTP 429</td>
+<td>rate limited</td>
+<td>bounded retry/backoff</td>
+</tr>
+<tr>
+<td>HTTP 503</td>
+<td>upstream outage</td>
+<td>shed load, cap retries</td>
+</tr>
+<tr>
+<td>HTTP 401</td>
+<td>token invalid</td>
+<td>rotate credentials; no retry storm</td>
+</tr>
+<tr>
+<td>Bad JSON</td>
+<td>decode/validation failure</td>
+<td>quarantine/reject payload</td>
+</tr>
+<tr>
+<td>Duplicate event</td>
+<td>unique constraint</td>
+<td>idempotent no-op</td>
+</tr>
+<tr>
+<td>Pool exhausted</td>
+<td>SQLAlchemy QueuePool timeout</td>
+<td>bound workers, inspect leaked connections</td>
+</tr>
+<tr>
+<td>PostgreSQL 40001</td>
+<td>serialization conflict</td>
+<td>whole safe transaction retry</td>
+</tr>
+<tr>
+<td>PostgreSQL 40P01</td>
+<td>deadlock</td>
+<td>lock order, bounded retry</td>
+</tr>
+<tr>
+<td>COMMIT response lost</td>
+<td>ambiguous outcome</td>
+<td>reconcile by event key</td>
+</tr>
+<tr>
+<td>Migration blocked</td>
+<td><code>pg_locks</code> wait</td>
+<td>stop runners, inspect blockers</td>
+</tr>
+<tr>
+<td>Replica lag</td>
+<td>replay delay</td>
+<td>throttle ingest/COPY</td>
+</tr>
+<tr>
+<td>Memory growth</td>
+<td>unbounded result materialization</td>
+<td>keyset/stream batches</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-production-incident-game-days">8. Production incident game days</h2>
+<ol>
+<li>429 throttling and recovery.</li>
+<li>503 temporary outage.</li>
+<li>Persistent 503 exhausts retry budget.</li>
+<li>401 invalid token fails fast.</li>
+<li>Malformed JSON rejected.</li>
+<li>Oversized HTTP response rejected.</li>
+<li>Client timeout and cancellation.</li>
+<li>DNS/TLS failure diagnosis.</li>
+<li>Duplicate observation replay.</li>
+<li>Conflicting duplicate key payload.</li>
+<li>Database pool checkout exhaustion.</li>
+<li>Database restart/stale connection.</li>
+<li>PostgreSQL 40001 retry design.</li>
+<li>Deadlock and lock ordering.</li>
+<li>Ambiguous commit reconciliation.</li>
+<li>Schema expansion while old code runs.</li>
+<li>Alembic downgrade data-loss review.</li>
+<li>Large export with bounded memory.</li>
+<li>COPY/WAL pressure and replica lag.</li>
+<li>Credential exposure and rotation.</li>
+<li>Rolling deployment doubles DB connections.</li>
+<li>Backfill throttling and rollback.</li>
+</ol>
+<h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>API degradation:</strong> inspect HTTP error classes and concurrency, confirm upstream rate limits, reduce fan-out, disable unsafe retries, verify token/TLS and run synthetic canary.</p>
+<p><strong>Database pool exhaustion:</strong> inspect checked-out connections and active transactions, calculate aggregate pool budget, cap concurrency, repair leaks and validate p95 latency.</p>
+<p><strong>Duplicate or uncertain writes:</strong> use immutable event key to reconcile database state; do not blindly replay after ambiguous COMMIT.</p>
+<p><strong>Migration failure:</strong> stop parallel runners, inspect revision/locks and schema drift, favor compatible application rollback or forward-fix; restore from backup only through approved DR procedure.</p>
+<p><strong>Data export pressure:</strong> reduce batch size, checkpoint by primary key, monitor RSS and long transactions, pause if replica lag or WAL exceeds thresholds.</p>
+<p><strong>Incident closure:</strong> rerun tests, compare SLO baselines, verify no secret leakage, attach change/rollback evidence and identify owners.</p>
+<h2 id="10-capstone-acceptance">10. Capstone acceptance</h2>
+<p>The <a href="labs/080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.html">complete lab</a> includes project files, local HTTP fixture, asyncio client, SQLAlchemy repository, Alembic revisions, automated tests, optional psycopg PostgreSQL validation, incident exercises and a <strong>100-point final assessment</strong>.</p>
+<p><strong>Part 08 completion:</strong> Chapters 071–080 form the APIs, Networking and Databases learning path. Published chapter/lab files do not imply runtime acceptance or PostgreSQL production validation.</p>
+<hr>
+<p><a href="079-python-database-migrations-schema-evolution-operational-automation.html">Previous · 079</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.html">Next · 081</a></p>
+</article></main><aside aria-label="Page navigation"><a href="080-python-apis-networking-databases-production-integration-capstone.html">Chapter overview</a><a href="labs/080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.html">Open the lab</a><a href="079-python-database-migrations-schema-evolution-operational-automation.html">← Chapter 079</a><a href="../09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.html">Chapter 081 →</a><details open><summary>On this page</summary><a href="#import-a-catalog">Import a catalog</a><a href="#recognize-a-replay">Recognize a replay</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission">Mission</a><a href="#architecture-and-data-flow">Architecture and data flow</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-http-client-and-concurrency">1. HTTP client and concurrency</a><a href="#2-secure-networking">2. Secure networking</a><a href="#3-database-and-transactions">3. Database and transactions</a><a href="#4-schema-lifecycle">4. Schema lifecycle</a><a href="#5-batching-and-streaming">5. Batching and streaming</a><a href="#6-observability-and-slos">6. Observability and SLOs</a><a href="#7-failure-matrix">7. Failure matrix</a><a href="#8-production-incident-game-days">8. Production incident game days</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-capstone-acceptance">10. Capstone acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

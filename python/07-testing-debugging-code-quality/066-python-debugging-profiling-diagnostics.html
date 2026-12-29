@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 066 — Python Debugging, Profiling and Diagnostics · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-7">Part 7</a> / Chapter 066 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 066 — Python Debugging, Profiling and Diagnostics</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="measure-a-function">Measure a function</h2>
+<pre tabindex="0"><code class="language-python">from timeit import timeit
+elapsed = timeit(lambda: sum(range(100)), number=100)
+print(elapsed &gt;= 0)
+</code></pre>
+<p>Expected output is <code>True</code>.</p>
+<p>Print the measured duration and repeat. Compare equal workloads across runs.</p>
+<h2 id="count-calls-before-comparing-speed">Count calls before comparing speed</h2>
+<p>Suppose the count is too high. Inspect the blank line first. After the result is correct, use a profiler to see how often the helper runs.</p>
+<p>Save this block as <code>test_example.py</code>.</p>
+<pre tabindex="0"><code class="language-python">import cProfile
+import pstats
+
+def has_title(line):
+    return bool(line.strip())
+
+lines = ["Atlas", "  ", "Poems"]
+profile = cProfile.Profile()
+count = profile.runcall(lambda: sum(has_title(line) for line in lines))
+assert count == 2
+pstats.Stats(profile).sort_stats("cumulative").print_stats("has_title")
+</code></pre>
+<p>Run <code>python test_example.py</code>. Look for three calls to <code>has_title</code> even though only two titles count. Timings vary. Use <code>python -m pdb test_example.py</code>, enter <code>b 5</code> (the return line in this script), then <code>c</code> and <code>p line</code>. Repeat <code>c</code> and <code>p line</code> to see the spaces. Enter <code>q</code> to quit. Debuggers reveal values. Profilers help locate work.</p>
+<p><a href="https://docs.python.org/3.12/library/profile.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="067-python-logging-structured-diagnostics-observability-testing.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 7–9 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Diagnose SRE/DBRE Python incidents with <code>pdb</code>, <code>breakpoint()</code>, <code>traceback</code>, <code>faulthandler</code>, <code>cProfile</code>, <code>pstats</code> and <code>tracemalloc</code>; distinguish CPU from I/O bottlenecks; capture safe evidence; test diagnostic paths; and build incident runbooks.</p>
+<h2 id="1-debugging-discipline">1. Debugging discipline</h2>
+<p>Start with a reproducible symptom, expected behavior, a synthetic fixture and an incident timeline. Record interpreter version, resource limits, process model and configuration <em>without collecting credentials</em>. Form a hypothesis, collect the smallest useful evidence, make one change and rerun regression tests. Avoid live production debugging when it can pause critical services.</p>
+<h2 id="2-pdb-and-breakpoint">2. pdb and breakpoint()</h2>
+<p><code>python -m pdb script.py</code> starts interactive debugging. Commands: <code>l</code> list, <code>n</code> next, <code>s</code> step, <code>c</code> continue, <code>p expression</code> print, <code>bt</code> stack and <code>q</code> quit. <code>breakpoint()</code> invokes the configured debugger (normally pdb). It is safe in a disposable local lab but can block a production worker or reveal secrets; never leave unconditional breakpoints in deployed code. With the default <code>sys.breakpointhook</code>, <code>PYTHONBREAKPOINT=0</code> makes <code>breakpoint()</code> return immediately. It does not disable direct debugger calls.</p>
+<h2 id="3-traceback-and-exception-diagnostics">3. traceback and exception diagnostics</h2>
+<p><code>traceback.format_exception</code> captures exception type, message and frames. Frames and exception messages can expose file paths, SQL, query parameters, tokens or customer data. Capture raw traces only in restricted local debugging or approved incident storage. User-facing reports should emit sanitized error categories and correlation IDs instead.</p>
+<h2 id="4-faulthandler">4. faulthandler</h2>
+<p><code>faulthandler.enable()</code> enables traceback dumps for fatal Python faults. <code>faulthandler.dump_traceback(file=...)</code> captures thread stacks, and <code>dump_traceback_later(timeout, repeat=False)</code> can help diagnose hangs. Keep the target file open for the entire scheduled dump lifetime; call <code>cancel_dump_traceback_later()</code> in cleanup. Faulthandler output is low-level and may reveal paths, so store it in a protected location. It is not a substitute for OS crash dumps or native profilers.</p>
+<h2 id="5-cprofile-and-pstats">5. cProfile and pstats</h2>
+<p><code>cProfile.Profile</code> captures function-call statistics. Use <code>pstats.Stats(profile).sort_stats("cumulative")</code> for call chains or <code>sort_stats("tottime")</code> for time spent in each function itself. Profiling has overhead and can distort small workloads; measure a representative baseline and compare multiple runs. Call counts and profile paths may be sensitive.</p>
+<p>Cumulative time includes callees. The default profiler measures elapsed intervals, including waiting. A slow call alone cannot establish CPU saturation. In the opening <code>timeit</code> example, the result covers 100 runs together. Divide by 100 for the mean per run.</p>
+<h2 id="6-tracemalloc-and-memory-diagnostics">6. tracemalloc and memory diagnostics</h2>
+<p><code>tracemalloc.start()</code> tracks Python allocations; <code>get_traced_memory()</code> returns current and peak traced bytes. Snapshot diffs can identify allocation growth. <code>tracemalloc</code> does not represent total RSS, native extension allocations, mmap usage or all allocator fragmentation. Compare with OS/cgroup RSS metrics, GC activity and workload size. Ensure tracing is stopped only if your code started it.</p>
+<h2 id="7-diagnostic-architecture">7. Diagnostic architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka telemetry
+  -&gt; strict input validation
+  -&gt; deterministic classifier
+  -&gt; exception classification + sanitized JSON
+  -&gt; cProfile / pstats function timings
+  -&gt; tracemalloc Python allocation measurements
+  -&gt; optional local pdb / traceback / faulthandler
+  -&gt; incident runbooks and regression tests
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>All telemetry and thresholds are synthetic, not production SLO recommendations.</p>
+<h2 id="8-performance-and-production-safety">8. Performance and production safety</h2>
+<p>Do not enable verbose tracing on all production requests by default. Prefer bounded sampling, short profiling windows, restricted artifacts and explicit incident approval. Profile CPU, wall time, I/O wait and memory separately. If a process is unresponsive, inspect event-loop stalls, thread stacks, deadlocks and downstream service latency before increasing capacity. Use noninteractive tools on production hosts whenever possible.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Remedy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pdb blocks worker</td>
+<td>Interactive breakpoint</td>
+<td>Remove breakpoint, restart safely</td>
+</tr>
+<tr>
+<td>Traceback leaks secrets</td>
+<td>Unredacted exception</td>
+<td>Sanitize logs and rotate exposed secrets</td>
+</tr>
+<tr>
+<td>Profile results unstable</td>
+<td>Small sample / warmup</td>
+<td>Repeat representative workloads</td>
+</tr>
+<tr>
+<td>cProfile shows high cumulative time</td>
+<td>Downstream call chain</td>
+<td>Inspect callees and I/O</td>
+</tr>
+<tr>
+<td>tracemalloc flat but RSS rising</td>
+<td>Native memory / fragmentation</td>
+<td>Inspect OS/cgroup and native allocators</td>
+</tr>
+<tr>
+<td>faulthandler dump missing</td>
+<td>File closed or timer canceled</td>
+<td>Keep descriptor open; verify schedule</td>
+</tr>
+<tr>
+<td>Intermittent hang</td>
+<td>Lock, queue, I/O timeout</td>
+<td>Capture stacks and add bounded deadlines</td>
+</tr>
+<tr>
+<td>Profiling slows service</td>
+<td>Instrumentation overhead</td>
+<td>Sample and reduce collection window</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>CPU saturation:</strong> capture short CPU profile, compare cumulative vs total time, inspect hot paths, revert regressions and validate latency.</p>
+<p><strong>Memory growth:</strong> compare tracemalloc snapshots with RSS/cgroup metrics, isolate leak, cap workload and roll back.</p>
+<p><strong>Hung process:</strong> collect protected faulthandler stacks, inspect deadlocks and external I/O, recover using approved restart procedure.</p>
+<p><strong>Sensitive trace exposure:</strong> restrict access, remove leaked artifacts, rotate affected credentials and document incident.</p>
+<p><strong>Rollback:</strong> restore known-good implementation, rerun automated tests, compare baselines and close incident with evidence.</p>
+<h2 id="11-lab">11. Lab</h2>
+<p><a href="labs/066-debugging-profiling-diagnostics-sre-dbre-lab.html">Chapter 066 — Python Debugging and Profiling SRE/DBRE Lab</a> provides complete executable source, automated tests, incident simulations, diagnostic commands, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="065-python-integration-testing-testcontainers.html">Previous · 065</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="067-python-logging-structured-diagnostics-observability-testing.html">Next · 067</a></p>
+</article></main><aside aria-label="Page navigation"><a href="066-python-debugging-profiling-diagnostics.html">Chapter overview</a><a href="labs/066-debugging-profiling-diagnostics-sre-dbre-lab.html">Open the lab</a><a href="065-python-integration-testing-testcontainers.html">← Chapter 065</a><a href="067-python-logging-structured-diagnostics-observability-testing.html">Chapter 067 →</a><details open><summary>On this page</summary><a href="#measure-a-function">Measure a function</a><a href="#count-calls-before-comparing-speed">Count calls before comparing speed</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-debugging-discipline">1. Debugging discipline</a><a href="#2-pdb-and-breakpoint">2. pdb and breakpoint()</a><a href="#3-traceback-and-exception-diagnostics">3. traceback and exception diagnostics</a><a href="#4-faulthandler">4. faulthandler</a><a href="#5-cprofile-and-pstats">5. cProfile and pstats</a><a href="#6-tracemalloc-and-memory-diagnostics">6. tracemalloc and memory diagnostics</a><a href="#7-diagnostic-architecture">7. Diagnostic architecture</a><a href="#8-performance-and-production-safety">8. Performance and production safety</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/066-python-debugging-profiling-diagnostics.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,136 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 002 — Hands-on Lab: Reproducible Python Development Environment · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 002 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 002 — Hands-on Lab: Reproducible Python Development Environment</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../002-python-installation-vscode-git-virtual-environments.html">Return to Chapter 002</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Create a portable, read-only health-check project that a teammate can reproduce without elevated privileges or external packages.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+, a text editor, terminal access and a writable local workspace. No cloud credentials required.</p>
+<h2 id="step-1-create-the-environment">Step 1 — Create the environment</h2>
+<p>If you already created <code>python-ch02</code> in the lesson, enter that folder and skip the directory and environment creation commands. Run the last directory-creation line for your platform even if the environment already exists. The health check tests the 3.10 syntax floor and environment isolation. Use a supported release such as 3.12.</p>
+<p>Windows PowerShell:</p>
+<pre tabindex="0"><code class="language-powershell">mkdir python-ch02
+cd python-ch02
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe --version
+New-Item -ItemType Directory -Force src, tests
+</code></pre>
+<p>Linux/macOS:</p>
+<pre tabindex="0"><code class="language-bash">mkdir python-ch02 &amp;&amp; cd python-ch02
+python3 -m venv .venv
+./.venv/bin/python --version
+mkdir -p src tests
+</code></pre>
+<h2 id="step-2-create-src-healthcheck-py">Step 2 — Create <code>src/healthcheck.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only runtime health check with no external dependencies."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def check_runtime() -&gt; dict[str, object]:
+    return {
+        "python_ok": sys.version_info &gt;= (3, 10),
+        "virtualenv_active": sys.prefix != sys.base_prefix,
+        "interpreter": str(Path(sys.executable).absolute()),
+        "python_version": ".".join(map(str, sys.version_info[:3])),
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    result = check_runtime()
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        for key, value in result.items():
+            print(f"{key}: {value}")
+    return 0 if result["python_ok"] and result["virtualenv_active"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-tests-test-healthcheck-py">Step 3 — Create <code>tests/test_healthcheck.py</code></h2>
+<pre tabindex="0"><code class="language-python">import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from healthcheck import check_runtime
+
+
+class RuntimeTest(unittest.TestCase):
+    def test_runtime(self):
+        data = check_runtime()
+        self.assertTrue(data["python_ok"])
+        self.assertTrue(data["virtualenv_active"])
+        self.assertTrue(Path(data["interpreter"]).exists())
+        self.assertEqual(data["interpreter"], sys.executable)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-run-and-verify">Step 4 — Run and verify</h2>
+<p>Windows PowerShell:</p>
+<pre tabindex="0"><code class="language-powershell">.\.venv\Scripts\python.exe src\healthcheck.py --json
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m compileall -q src tests
+</code></pre>
+<p>Linux/macOS:</p>
+<pre tabindex="0"><code class="language-bash">./.venv/bin/python src/healthcheck.py --json
+./.venv/bin/python -m unittest discover -s tests -v
+./.venv/bin/python -m compileall -q src tests
+</code></pre>
+<p>The path keeps the virtual environment symlink. Resolving it may show the base interpreter instead. The prefix comparison tells you whether this process is using a virtual environment, even without shell activation.</p>
+<p>Expected: <code>python_ok: true</code>, <code>virtualenv_active: true</code>, and one passing unit test. Paths and versions depend on your machine.</p>
+<h2 id="step-5-optional-git-setup">Step 5 — Optional Git setup</h2>
+<p>Create <code>.gitignore</code>:</p>
+<pre tabindex="0"><code class="language-gitignore">.venv/
+__pycache__/
+*.py[cod]
+.env
+.pytest_cache/
+</code></pre>
+<p>Then:</p>
+<pre tabindex="0"><code class="language-bash">git init
+git add .gitignore src tests
+git status --short
+git status --ignored --short
+</code></pre>
+<p>Expect <code>!! .venv/</code> in the ignored listing. Ignore rules apply to untracked files. Review the staged paths before committing. Do not push this lab to a production repository without review.</p>
+<h2 id="step-6-failure-injection-and-recovery">Step 6 — Failure injection and recovery</h2>
+<ol>
+<li>Run the script with the <strong>system interpreter</strong> instead of the venv interpreter. It should return nonzero when no other venv is active. Restore the correct interpreter.</li>
+<li>If using VS Code, temporarily select the wrong interpreter. Observe <code>sys.executable</code> and restore <code>.venv</code>.</li>
+<li>Run an unknown flag, e.g. <code>--unknown</code>. Confirm argparse exits with a usage error.</li>
+<li>If using Git, verify <code>git check-ignore .venv</code> returns the ignored path.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><code>ModuleNotFoundError</code>: verify test discovery and project layout.</li>
+<li><code>virtualenv_active: false</code>: invoke <code>.venv</code>'s Python directly.</li>
+<li><code>PermissionError</code>: move the project to a writable directory.</li>
+<li>Missing <code>python3-venv</code>: install the OS package and recreate the environment.</li>
+</ul>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Python 3.10+ confirmed</li>
+<li>[ ] Virtual environment created</li>
+<li>[ ] Optional VS Code interpreter configured</li>
+<li>[ ] JSON health check succeeds</li>
+<li>[ ] Unit test passes</li>
+<li>[ ] Bytecode compilation succeeds</li>
+<li>[ ] Optional Git ignores environment and secret files</li>
+<li>[ ] Failure scenarios reproduced and recovered</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only the dedicated <code>python-ch02</code> lab directory if you no longer need it. Do not remove shared Python installations or modify global execution policies.</p>
+</article><div class="pager"><a href="../002-python-installation-vscode-git-virtual-environments.html">← Chapter 002</a><a href="003-python-types-capacity-check-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../002-python-installation-vscode-git-virtual-environments.html">Return to chapter</a><a href="002-python-development-environment-lab.html">Lab instructions</a><a href="../001-introduction-to-python.html">← Chapter 001</a><a href="../003-python-syntax-variables-basic-data-types.html">Chapter 003 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-the-environment">Step 1 — Create the environment</a><a href="#step-2-create-src-healthcheck-py">Step 2 — Create src/healthcheck.py</a><a href="#step-3-create-tests-test-healthcheck-py">Step 3 — Create tests/test_healthcheck.py</a><a href="#step-4-run-and-verify">Step 4 — Run and verify</a><a href="#step-5-optional-git-setup">Step 5 — Optional Git setup</a><a href="#step-6-failure-injection-and-recovery">Step 6 — Failure injection and recovery</a><a href="#troubleshooting">Troubleshooting</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/002-python-development-environment-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,143 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-11">Part 11</a> / Chapter 105 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 105 — Python Secure Software Supply Chain and Dependency Risk Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Compare a list of package names and versions to a reviewed manifest. Flag an unexpected version and a missing entry without installing anything.</p>
+<h2 id="compare-package-versions">Compare package versions</h2>
+<pre tabindex="0"><code class="language-python">reviewed = {"reader": "2", "writer": "1"}
+observed = {"reader": "3", "extra": "1"}
+for name in sorted(reviewed.keys() | observed.keys()):
+    if name not in reviewed:
+        print(name, "unexpected")
+    elif name not in observed:
+        print(name, "missing")
+    elif reviewed[name] != observed[name]:
+        print(name, "changed")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">extra unexpected
+reader changed
+writer missing
+</code></pre>
+<p>The union of keys catches missing and unexpected names. This is a comparison of invented names and exact strings. It does not install packages or establish whether a dependency is safe.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict">Python reference · dictionaries</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Extended lab</a> · <a href="106-python-application-performance-profiling-optimization.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 11 — Production Security and Performance | Chapter 105/120 | Python 3.11+</strong></p>
+<p><a href="labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/105/index.html">Executable offline project</a></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design and operate a defensible Python software supply chain: trusted source, reproducible dependency resolution, SBOM generation, vulnerability and license risk review, artifact signing and provenance, SLSA-aligned build controls, hardened GitHub Actions/CI/CD, promotion gates and incident response. Implement a safe offline dependency/SBOM <strong>teaching simulator</strong>, not a live vulnerability scanner or signature verifier.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Reviewed source + protected branches + signed reviews
+                         |
+       isolated build / trusted runner / least-privilege CI
+                         |
+    pinned lockfiles + hashes + dependency policy checks
+                         |
+    wheel/sdist build + SBOM + vulnerability/license scans
+                         |
+  artifact digest + signed provenance + signature verification
+                         |
+         risk/exception/approval + staged promotion
+                         |
+   immutable artifact registry -&gt; Kubernetes/GitOps deployment
+                         |
+       SLO/incident monitoring and rollback evidence
+</code></pre>
+<h2 id="1-threat-modeling-the-python-supply-chain">1. Threat modeling the Python supply chain</h2>
+<p>Threats include dependency confusion, typosquatting, malicious maintainers, compromised package indexes, poisoned build runners, stolen CI credentials, malicious pull requests, workflow injection, tampered artifacts and unreviewed transitive dependencies. Assess build-time code execution: <code>pip</code> installs and source builds can run untrusted code. Treat dependency installation as privileged execution and isolate it.</p>
+<p>Separate source trust, build trust, artifact integrity, vulnerability status and deployment authorization. A hash match proves bytes match an independently trusted digest; it does <strong>not</strong> prove the bytes are safe or authored by a trusted party.</p>
+<h2 id="2-python-packaging-and-dependency-pinning">2. Python packaging and dependency pinning</h2>
+<p>Use isolated virtual environments, trusted indexes, explicit versions and hashes, reviewed lockfiles and <code>pip install --require-hashes</code> with hashes for <strong>all</strong> installed transitive dependencies. Lock across supported Python versions/platforms or generate environment-specific locks. Avoid mutable <code>latest</code>, unreviewed direct URLs and dependency-confusion fallbacks to public indexes. Prefer wheels from reviewed sources, with build isolation and offline wheelhouses when appropriate.</p>
+<pre tabindex="0"><code class="language-bash">python -m venv .venv
+# Bash on Linux or macOS, after reviewing the lock file
+.venv/bin/python -m pip install --require-hashes -r requirements.lock
+</code></pre>
+<p>These commands require an approved <code>requirements.lock</code> supplied by your project. In PowerShell use <code>.\.venv\Scripts\python.exe</code> in place of <code>.venv/bin/python</code>. The offline simulator installs nothing.</p>
+<p>A hashed requirements file must cover every dependency, including transitive ones, with pinned selections and trusted hashes for each allowed distribution. Use <code>--only-binary :all:</code> when your reviewed environment requires wheels. A source build can execute build code. The lab uses a small version syntax and exact text matches. Use packaging tools for real version ordering and advisory ranges.</p>
+<h2 id="3-sbom-cyclonedx-and-spdx">3. SBOM: CycloneDX and SPDX</h2>
+<p>An SBOM inventories direct and transitive components, versions, package URLs, hashes, licenses and dependency relationships. CycloneDX and SPDX are standardized formats with schemas and tooling. Generate an SBOM from the resolved build environment/artifact, validate it against the chosen standard, and publish alongside artifact digest and build identity.</p>
+<p>The executable lab emits an explicitly labeled <strong>educational JSON inventory, not valid CycloneDX or SPDX</strong>. Its hashes are synthetic examples and must not be used as real package digests.</p>
+<h2 id="4-vulnerability-scanning-and-risk-triage">4. Vulnerability scanning and risk triage</h2>
+<p>Use maintained tools such as <code>pip-audit</code>, OSV-Scanner, Dependabot, GitHub code/dependency scanning or an approved enterprise service. Scan direct/transitive dependencies, base images, container layers and CI actions. Interpret CVEs/GHSAs/OSV advisories with version ranges, fix availability, exploitability, deployment exposure and reachability. Do not equate no scanner matches with absence of vulnerabilities. Track feed freshness, false positives, exceptions and SLAs.</p>
+<pre tabindex="0"><code class="language-bash"># Run in an isolated audit environment with pip-audit installed
+python -m pip_audit --requirement requirements.lock --require-hashes
+# Or use an approved OSV-Scanner workflow with reviewed configuration
+</code></pre>
+<p>Review the input first. Dependency resolution can execute build code, and online audit services may receive package names and versions. Use an approved service for private dependencies. The lab compares invented advisories with example versions. It makes no claim about current vulnerabilities.</p>
+<h2 id="5-slsa-and-build-provenance">5. SLSA and build provenance</h2>
+<p>SLSA provides a framework for increasing software supply-chain assurance through source/build requirements and provenance. Record builder identity, source repository and immutable commit, build parameters, dependencies, artifact digest and build environment. Select the applicable SLSA version and level based on verifiable controls; do not claim a level from a single JSON field.</p>
+<p>Provenance should be generated by a trusted build system and cryptographically authenticated, not self-asserted by an untrusted build script.</p>
+<p>The lab accepts full Git object IDs of 40 or 64 hexadecimal characters depending on repository format. The artifact and inventory use separate SHA-256 digests. The inventory digest covers the coverage flag too. No digest establishes who built the artifact. Verify the expected issuer, builder, repository and source revision against trusted policy.</p>
+<h2 id="6-artifact-signing-and-verification">6. Artifact signing and verification</h2>
+<p>Use reviewed signing solutions such as Sigstore/cosign with keyless OIDC identity or managed signing keys. Verify signature, trusted issuer/identity, artifact digest, transparency log/bundle as applicable and expected provenance policy before promotion. Understand trust roots, certificate validity, offline verification and key rotation. Do not confuse a SHA-256 fingerprint with a digital signature.</p>
+<p>The simulator only compares SHA-256 of local byte strings against a supplied expected digest. It <strong>does not sign or cryptographically verify software provenance</strong>.</p>
+<h2 id="7-github-actions-and-ci-cd-hardening">7. GitHub Actions and CI/CD hardening</h2>
+<p>Use <code>permissions: contents: read</code> by default, grant <code>id-token: write</code> only to specific OIDC federation jobs, pin third-party actions by reviewed full commit SHA, isolate untrusted pull requests from secrets and write tokens, protect environments, require reviews and avoid injecting attacker-controlled strings into shell scripts. Restrict runner egress, ephemeral runner credentials and artifact retention.</p>
+<p>Avoid privileged <code>pull_request_target</code> checkout of untrusted code. Use trusted artifact promotion and immutable image digests in GitOps. Store secrets in approved vaults and use cloud workload identity instead of static keys.</p>
+<h2 id="8-dependency-risk-and-change-approval">8. Dependency risk and change approval</h2>
+<p>Track dependency owner, criticality, vulnerability severity, exploitability, affected service, remediation version, change ticket, exception expiry and rollback. Require independent approval for critical exceptions or production releases. Bind approval to immutable commit, artifact digest, SBOM digest and ticket. The offline simulator produces advisory decisions only; no CI, package installation or deployment is performed.</p>
+<h2 id="9-sre-dbre-incidents-and-runbooks">9. SRE/DBRE incidents and runbooks</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Malicious package release</td>
+<td>Quarantine builds, revoke tokens, inspect installs and rebuild from trusted source</td>
+</tr>
+<tr>
+<td>Dependency confusion</td>
+<td>Restrict indexes, namespace ownership and reviewed locks</td>
+</tr>
+<tr>
+<td>Compromised GitHub Action</td>
+<td>Disable workflow, rotate credentials, audit run artifacts</td>
+</tr>
+<tr>
+<td>Missing SBOM</td>
+<td>Block promotion and regenerate from trusted artifact</td>
+</tr>
+<tr>
+<td>Critical vulnerability</td>
+<td>Validate reachability, exposure, fix and emergency mitigation</td>
+</tr>
+<tr>
+<td>Artifact digest mismatch</td>
+<td>Quarantine artifact, verify trusted provenance</td>
+</tr>
+<tr>
+<td>Signing identity mismatch</td>
+<td>Stop deployment, inspect OIDC trust policy</td>
+</tr>
+<tr>
+<td>CI runner compromise</td>
+<td>Revoke credentials, isolate runner and rebuild</td>
+</tr>
+<tr>
+<td>Stale vulnerability feed</td>
+<td>Mark assessment unknown and refresh feed</td>
+</tr>
+<tr>
+<td>Database migration dependency risk</td>
+<td>Stage, test rollback and protect backups</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Runbook — compromised dependency:</strong> identify affected lockfiles/builds, quarantine registry artifacts, review SBOM and runtime exposure, rotate compromised credentials, rebuild and redeploy with verified provenance.</p>
+<p><strong>Runbook — provenance failure:</strong> stop promotion, inspect builder identity, issuer, artifact digest, source commit, attestation and trust roots.</p>
+<p><strong>Runbook — critical CVE:</strong> evaluate affected versions, exploitability, reachable code, mitigation and SLO risk; patch, test and stage with rollback.</p>
+<p><strong>Runbook — CI compromise:</strong> freeze deployment, preserve logs, rotate runner/OIDC credentials, audit artifact registry and re-establish trusted build.</p>
+<p><strong>Runbook — DBRE release rollback:</strong> verify schema compatibility, backup/RPO, connection pools, migrations and observability before rollback.</p>
+<h2 id="10-hands-on-lab-and-validation">10. Hands-on lab and validation</h2>
+<p>The <a href="labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">complete lab</a> and <a href="labs/105/index.html">offline project</a> cover synthetic dependency inventory, normalized package names, exact pins, hash fields, educational SBOM, synthetic advisory matching, completeness-aware drift, artifact hash comparison, bounded pagination, immutable release fingerprints, independent approval, incident simulations and a 100-point assessment.</p>
+<p><strong>Validation boundary:</strong> No live package index, real vulnerability scan, standards-compliant SBOM, software signature verification, provenance attestation or CI execution is implemented. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.</p>
+<hr>
+<p><a href="104-python-security-auditing-compliance-automation-policy-as-code.html">Previous · 104</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="106-python-application-performance-profiling-optimization.html">Next · 106</a></p>
+</article></main><aside aria-label="Page navigation"><a href="105-python-secure-software-supply-chain-dependency-risk-automation.html">Chapter overview</a><a href="labs/105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Open the lab</a><a href="104-python-security-auditing-compliance-automation-policy-as-code.html">← Chapter 104</a><a href="106-python-application-performance-profiling-optimization.html">Chapter 106 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#compare-package-versions">Compare package versions</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-threat-modeling-the-python-supply-chain">1. Threat modeling the Python supply chain</a><a href="#2-python-packaging-and-dependency-pinning">2. Python packaging and dependency pinning</a><a href="#3-sbom-cyclonedx-and-spdx">3. SBOM: CycloneDX and SPDX</a><a href="#4-vulnerability-scanning-and-risk-triage">4. Vulnerability scanning and risk triage</a><a href="#5-slsa-and-build-provenance">5. SLSA and build provenance</a><a href="#6-artifact-signing-and-verification">6. Artifact signing and verification</a><a href="#7-github-actions-and-ci-cd-hardening">7. GitHub Actions and CI/CD hardening</a><a href="#8-dependency-risk-and-change-approval">8. Dependency risk and change approval</a><a href="#9-sre-dbre-incidents-and-runbooks">9. SRE/DBRE incidents and runbooks</a><a href="#10-hands-on-lab-and-validation">10. Hands-on lab and validation</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/105-python-secure-software-supply-chain-dependency-risk-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

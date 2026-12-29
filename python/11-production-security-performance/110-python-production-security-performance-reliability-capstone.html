@@ -1,0 +1,144 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 110 — Python Production Security, Performance and Reliability Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-11">Part 11</a> / Chapter 110 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 110 — Python Production Security, Performance and Reliability Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Build an offline text importer. Reject oversized input, omit private text from logs and measure processing time on two input sizes.</p>
+<h2 id="count-without-printing-content">Count without printing content</h2>
+<pre tabindex="0"><code class="language-python">from time import perf_counter_ns
+
+def measure(data):
+    if not isinstance(data, bytes):
+        raise TypeError("Expected bytes")
+    if len(data) &gt; 4096:
+        raise ValueError("Too large")
+    start = perf_counter_ns()
+    words = len(data.decode("utf-8").split())
+    elapsed = perf_counter_ns() - start
+    return words, elapsed
+
+for size in (1, 100):
+    words, elapsed = measure(b"one two " * size)
+    print(words, elapsed &gt;= 0)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2 True
+200 True
+</code></pre>
+<p>The clock measures decoding and splitting. The printed flag checks that elapsed time is nonnegative. <a href="text-import/index.html">Run the text importer</a> to test malformed data, the exact size limit and output that excludes the original text.</p>
+<p><a href="https://docs.python.org/3.12/library/time.html">Python reference · time</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Extended lab</a> · <a href="../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 11 — Production Security and Performance | Chapter 110/120 | Python 3.11+</strong></p>
+<p><a href="labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Complete SRE/DBRE capstone lab</a> · <a href="labs/110/index.html">Executable project</a></p>
+<h2 id="capstone-mission">Capstone mission</h2>
+<p>Integrate the controls and operational methods of Chapters 101–109 into a coherent Python production-readiness workflow for SRE, DevOps, DBRE and platform engineers. Evaluate a fictional Python API and worker stack backed by PostgreSQL, Elasticsearch/OpenSearch, MongoDB, Redis, Kafka and Kubernetes. The offline project produces evidence and a <strong>non-executing</strong> release decision; it does not deploy or change resources.</p>
+<h2 id="reference-architecture">Reference architecture</h2>
+<pre tabindex="0"><code class="language-text">Git commit -&gt; dependency manifest / SBOM / provenance / security checks
+                |
+       identity + least privilege + secret lifecycle
+                |
+       compliance evidence + policy-as-code gates
+                |
+   profiling + latency budgets + bounded concurrency
+                |
+     OTel traces + structured logs + Prometheus RED/USE
+                |
+       SLI/SLO + error budget + resilience controls
+                |
+       advisory release gate + independent approval
+                |
+   staging canary -&gt; progressive production release
+                |
+      monitoring, rollback, incident runbooks
+</code></pre>
+<h2 id="integration-map-chapters-101-109">Integration map: Chapters 101–109</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Capability</th>
+<th>Capstone acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>101</td>
+<td>Secure coding and threat modeling</td>
+<td>Input validation, data classification and risk register</td>
+</tr>
+<tr>
+<td>102</td>
+<td>Identity, authentication and authorization</td>
+<td>Least-privilege workload roles, denied unauthorized action</td>
+</tr>
+<tr>
+<td>103</td>
+<td>Secrets, encryption and key lifecycle</td>
+<td>Metadata-only rotation check; no secrets exported</td>
+</tr>
+<tr>
+<td>104</td>
+<td>Security auditing, compliance and policy-as-code</td>
+<td>Evidence completeness, fail/unknown control handling</td>
+</tr>
+<tr>
+<td>105</td>
+<td>Secure software supply chain</td>
+<td>Dependency metadata, hashes, SBOM/provenance review</td>
+</tr>
+<tr>
+<td>106</td>
+<td>Performance profiling and optimization</td>
+<td>p50/p95/p99, representative benchmark and regression budget</td>
+</tr>
+<tr>
+<td>107</td>
+<td>Async, threading and parallel processing</td>
+<td>Bounded workers/queues and overload rejection</td>
+</tr>
+<tr>
+<td>108</td>
+<td>Observability, tracing and reliability</td>
+<td>Structured logs, RED/USE, SLI/SLO and burn-rate alert design</td>
+</tr>
+<tr>
+<td>109</td>
+<td>Resilience and fault injection</td>
+<td>Bounded retries, circuit breakers, bulkheads and safe chaos gates</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="1-threat-model-and-security-boundaries">1. Threat model and security boundaries</h2>
+<p>Document trust boundaries: user -&gt; API -&gt; service identity -&gt; data stores; developer -&gt; source repository -&gt; CI runner -&gt; artifact registry -&gt; Kubernetes admission. Assess injection, privilege escalation, secrets exposure, dependency compromise, lateral movement, unsafe deserialization and audit-log tampering. Apply least privilege, authentication, authorization, network policy, TLS, encryption and immutable release artifacts. No single check proves security.</p>
+<h2 id="2-identity-secrets-and-key-management">2. Identity, secrets and key management</h2>
+<p>Use workload identities and short-lived tokens instead of static shared credentials. Validate role assignment and separation of duties; never treat possession of a service token as permission to perform arbitrary database administration. Store secrets in approved vaults, audit access, rotate based on risk and test rollback across versions. The executable simulator inspects metadata only; it never reads or rotates real secrets.</p>
+<h2 id="3-compliance-and-evidence-governance">3. Compliance and evidence governance</h2>
+<p>Map illustrative CIS, NIST SP 800-53 and SOC 2 controls to evidence owners, systems, collection timestamps, provenance and retention. Missing evidence is <strong>unknown</strong>, not pass. Track approved exceptions with scope, reason, expiry and compensating controls. A technical evidence report is not an audit certification; confirm mapping with compliance owners.</p>
+<h2 id="4-software-supply-chain">4. Software supply chain</h2>
+<p>Use pinned dependency versions and hashes, reviewed indexes, SBOMs (CycloneDX/SPDX), vulnerability scanning and SLSA-style provenance. Validate publisher identity, build provenance, signatures and release digest through approved tooling. A SHA-256 digest detects changes; it <strong>does not authenticate the publisher</strong>. The offline simulator validates hash syntax and trust flags only, not actual artifact bytes or cryptographic signatures.</p>
+<h2 id="5-performance-and-concurrency">5. Performance and concurrency</h2>
+<p>Baseline request classes, load, throughput, p95/p99 and errors. Use <code>cProfile</code>, <code>tracemalloc</code> and approved sampling profilers to isolate CPU/memory bottlenecks; do not mistake a microbenchmark for production proof. Size <code>asyncio</code> semaphores, thread/process pools and database connections within Kubernetes quotas and backend limits. Reject overload rather than creating unbounded queues.</p>
+<h2 id="6-observability-and-slos">6. Observability and SLOs</h2>
+<p>Instrument OpenTelemetry spans with safe context propagation; structured logs with redaction; Prometheus counters/histograms/gauges; RED/USE dashboards; and actionable SLO burn-rate alerts. Compare trace and resource evidence across PostgreSQL locks/pool waits, Elasticsearch search rejections/IOPS, MongoDB pool waits, Kafka consumer lag and Kubernetes CPU throttling. Never average per-pod p99 into fleet p99.</p>
+<h2 id="7-resilience-and-change-management">7. Resilience and change management</h2>
+<p>Apply deadlines, idempotent retries, bounded exponential backoff with jitter, circuit breakers, bulkheads, queue admission and graceful degradation. Define canary thresholds, rollback conditions, owner approval and data consistency checks. Fault injection belongs in approved isolated environments with explicit stop conditions. The capstone has no live chaos or release operations.</p>
+<h2 id="8-release-readiness-decision">8. Release-readiness decision</h2>
+<p>Treat identity, secrets, compliance, supply chain, latency and SLOs as separate gates. Unknown evidence blocks readiness. Approval is an independent requirement; no automatic deployment occurs even if the advisory gate is ready. Preserve immutable evidence, code commit, change ticket, environment, timestamps and human decision.</p>
+<p>The simulated decision uses six local summaries plus approval. Missing sections and invalid flags cause a hold. A package marked trusted is a fixture, and no signature is verified. The concurrency and retry outputs illustrate separate scenarios and do not affect this decision. A real release needs current evidence from authenticated sources. Define whether zero remaining budget pauses changes even when the measured target is exactly met.</p>
+<h2 id="9-production-incident-playbooks">9. Production incident playbooks</h2>
+<p><strong>Credential compromise:</strong> restrict access, rotate/revoke through approved workflows, preserve logs and verify workload recovery.</p>
+<p><strong>Dependency compromise:</strong> block artifact promotion, compare SBOM/provenance, rebuild from trusted sources and revoke affected credentials.</p>
+<p><strong>PostgreSQL pool exhaustion:</strong> inspect aggregate connections, locks, query latency and retry amplification; cap inflight work.</p>
+<p><strong>Elasticsearch latency:</strong> inspect search fanout, shard size, disk IOPS and rejections before changing concurrency.</p>
+<p><strong>MongoDB failover:</strong> validate retryable writes, driver behavior and data consistency.</p>
+<p><strong>Kafka lag:</strong> investigate CPU-bound consumers, partition ordering, rebalance and offset commits.</p>
+<p><strong>Kubernetes regression:</strong> inspect rollout, resource limits, OOM/throttling, readiness and revert if SLO gates fail.</p>
+<p><strong>Telemetry outage:</strong> classify evidence coverage as unknown; protect request path from exporter failures.</p>
+<h2 id="10-hands-on-assessment">10. Hands-on assessment</h2>
+<p>The <a href="labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.html">complete lab</a> and <a href="labs/110/index.html">executable project</a> include identity, secret metadata, compliance, package metadata, latency, bounded concurrency, SLO, retry, log redaction and release gate modules, automated tests, incident simulations, troubleshooting and a 100-point final assessment.</p>
+<p><strong>Limitations:</strong> The code is an educational offline simulator, not a production-grade security scanner, identity provider, cryptographic verifier, profiler, OTel SDK, CI pipeline or deployment controller. The local simulator tests passed on Linux. See the course status for remaining integration and independent review work.</p>
+<hr>
+<p><a href="109-python-resilience-engineering-fault-injection-chaos-testing.html">Previous · 109</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">Next · 111</a></p>
+</article></main><aside aria-label="Page navigation"><a href="110-python-production-security-performance-reliability-capstone.html">Chapter overview</a><a href="labs/110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Open the lab</a><a href="109-python-resilience-engineering-fault-injection-chaos-testing.html">← Chapter 109</a><a href="../12-enterprise-capstones/111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">Chapter 111 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#count-without-printing-content">Count without printing content</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#capstone-mission">Capstone mission</a><a href="#reference-architecture">Reference architecture</a><a href="#integration-map-chapters-101-109">Integration map: Chapters 101–109</a><a href="#1-threat-model-and-security-boundaries">1. Threat model and security boundaries</a><a href="#2-identity-secrets-and-key-management">2. Identity, secrets and key management</a><a href="#3-compliance-and-evidence-governance">3. Compliance and evidence governance</a><a href="#4-software-supply-chain">4. Software supply chain</a><a href="#5-performance-and-concurrency">5. Performance and concurrency</a><a href="#6-observability-and-slos">6. Observability and SLOs</a><a href="#7-resilience-and-change-management">7. Resilience and change management</a><a href="#8-release-readiness-decision">8. Release-readiness decision</a><a href="#9-production-incident-playbooks">9. Production incident playbooks</a><a href="#10-hands-on-assessment">10. Hands-on assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/110-python-production-security-performance-reliability-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

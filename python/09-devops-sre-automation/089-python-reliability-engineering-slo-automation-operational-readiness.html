@@ -1,0 +1,162 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 089 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 089 — Python Reliability Engineering, SLO Automation and Operational Readiness</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Calculate the fraction of orders delivered on time. For 19 of 20 expect 95%. For zero orders report insufficient data.</p>
+<h2 id="measure-on-time-delivery">Measure on-time delivery</h2>
+<pre tabindex="0"><code class="language-python">from statistics import mean
+
+def on_time(outcomes):
+    outcomes = list(outcomes)
+    if any(type(item) is not bool for item in outcomes):
+        raise ValueError("Use True or False")
+    if not outcomes:
+        return "insufficient data"
+    return f"{mean(outcomes):.0%}"
+
+print(on_time([True] * 19 + [False]))
+print(on_time([]))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">95%
+insufficient data
+</code></pre>
+<p>For this list, True contributes one and False contributes zero. The mean is 19 divided by 20. Empty input has no denominator. Rounding is for display only. Compare the original fraction when making a decision.</p>
+<p><a href="https://docs.python.org/3.12/library/statistics.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/089-slo-reliability-operational-readiness-sre-dbre-lab.html">Extended lab</a> · <a href="090-python-devops-sre-automation-production-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Chapter 089/120 | Python 3.11+</strong></p>
+<p><a href="labs/089-slo-reliability-operational-readiness-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/089/index.html">Executable Python project</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Define reliable SLIs and SLOs, compute error budgets, detect fast and slow burn, evaluate operational readiness, gate unsafe releases, test missing-data behavior, and respond to incidents using deterministic Python automation. The chapter emphasizes safe read-only evaluation and explicit human approval for operational changes.</p>
+<h2 id="1-reliability-engineering-architecture">1. Reliability engineering architecture</h2>
+<pre tabindex="0"><code class="language-text">requests / probes / telemetry -&gt; validated SLI events
+    -&gt; windowed availability and latency aggregators
+    -&gt; objective target + rolling error budget
+    -&gt; short/long window burn rates
+    -&gt; policy engine: readiness and deployment gate
+    -&gt; alert evidence / runbook / incident commander
+    -&gt; manual remediation / controlled rollout
+</code></pre>
+<p>An SLO is a user-centric objective, not a promise of zero failures. Define service boundary, eligible requests, exclusions, target, measurement window and ownership. Do not silently exclude failed requests from the denominator.</p>
+<h2 id="2-service-level-indicators">2. Service-level indicators</h2>
+<p><strong>Availability SLI</strong> = good eligible requests / total eligible requests. Classify eligible, good and bad outcomes using explicit policy. A 5xx response is generally bad; an intentional client 4xx may or may not be eligible depending on the service contract. Missing telemetry is unknown, <strong>not healthy</strong>.</p>
+<p><strong>Latency SLI</strong> = eligible requests that succeed within the latency threshold / all eligible requests. A percentile such as p99 is useful diagnostically but the threshold-based good-event ratio maps directly to error budgets. Select threshold based on user experience, not arbitrary infrastructure utilization.</p>
+<p><strong>Freshness SLI</strong> for pipelines = expected datasets/partitions delivered before deadline / eligible expected deliveries. For DBRE workloads, combine availability with data correctness, lag, recovery point and restore confidence.</p>
+<h2 id="3-error-budgets">3. Error budgets</h2>
+<p>For SLO target <code>T</code> and <code>N</code> eligible requests, permitted bad events = <code>N × (1 - T)</code>. Actual bad events = <code>N - good</code>. Remaining budget = permitted - actual. The fractional remaining budget = <code>(permitted - actual)/permitted</code>. A negative number indicates budget overspend. For <code>T=0.999</code> and <code>N=100000</code>, budget is about 100 bad requests. If 150 are bad, budget is exhausted by 50. In a low-traffic service, fractional budgets can be smaller than one event; establish minimum sample thresholds and time-based monitoring policies before paging.</p>
+<p><strong>Burn rate</strong> = observed bad-event fraction / allowed bad-event fraction. Burn rate 1 consumes the budget at the planned rate; burn rate 14.4 means roughly 14.4 times the allowed rate. The lab implements two-window burn evaluation with a minimum-event gate. It is an educational model, not a complete Prometheus multiwindow, multi-burn alert design.</p>
+<h2 id="4-alerting-and-operational-gates">4. Alerting and operational gates</h2>
+<p>A fast-burn alert should require a high burn rate in both a short and a longer corroborating window to avoid noise. A slow-burn alert uses lower burn thresholds across longer windows. Production systems commonly combine 1h/5m, 6h/30m, and 3d/6h windows; tune for SLO period, traffic and response capacity. Use Alertmanager grouping, routing and inhibition, not one alert per request.</p>
+<p>A release gate should evaluate: recent burn, remaining budget, monitoring health, rollback plan, deployment ownership, current incident severity and dependency status. Fail closed on missing evidence, but allow explicit, auditable emergency override by authorized personnel. A Python CLI flag is <strong>not</strong> an authentication mechanism.</p>
+<p>For a 30-day period with steady traffic, one hour at 14.4× uses about 14.4 ÷ 720 = 2% of the period budget. With uneven traffic, use actual event counts. The last five minutes are inside the hour, so never add the two windows. The lab uses [start, end) and the CLI sets a teaching threshold of 2×. One failure in 100 at 99% gives 1× and zero remaining budget. Chapter 089 checks fast burn, while Chapter 090 also blocks at zero budget.</p>
+<h2 id="5-readiness-dimensions">5. Readiness dimensions</h2>
+<ul>
+<li><strong>Observability:</strong> SLI source healthy, scrape freshness, traces, logs and paging route tested.</li>
+<li><strong>Resilience:</strong> tested backup/restore, HA and DR procedures with realistic RPO/RTO.</li>
+<li><strong>Capacity:</strong> headroom, workload baselines, storage growth, queue depth and autoscaling limits.</li>
+<li><strong>Change management:</strong> immutable artifacts, rollback plan, staged rollout, approval and audit.</li>
+<li><strong>Security:</strong> least-privilege identities, secrets, TLS and change permissions.</li>
+<li><strong>Operations:</strong> ownership, runbooks, escalation, incident response, maintenance windows and SLO review.</li>
+</ul>
+<p>Readiness is not the same as Kubernetes readiness probes. A green Pod can coexist with severe database lag or an exhausted error budget.</p>
+<h2 id="6-production-sre-dbre-scenarios">6. Production SRE/DBRE scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Relevant SLI and guardrails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>successful transactions, query latency, replica lag, restore tests, WAL growth</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>search success/latency, rejection rate, disk IOPS and shard allocation</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>read/write success, election stability, replication lag, restore point</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>produce/fetch success, consumer freshness, ISR and partition availability</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>pipeline freshness, task success, warehouse queueing, credits</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>workload availability, API error rate, Pod readiness, node pressure</td>
+</tr>
+</tbody>
+</table>
+</div><p>Do not use host CPU as a direct substitute for user-visible service reliability. Correlate infrastructure saturation with SLI degradation.</p>
+<h2 id="7-common-failure-modes">7. Common failure modes</h2>
+<ol>
+<li>Wrong denominator; 2. success-only instrumentation; 3. stale metrics; 4. missing telemetry treated as zero failures; 5. no-traffic window; 6. low-volume false alarms; 7. window boundary errors; 8. late-arriving events; 9. duplicated events; 10. counter resets; 11. 4xx classification mismatch; 12. latency threshold drift; 13. timezone confusion; 14. negative budget; 15. fast burn; 16. slow burn; 17. simultaneous alerts; 18. alert routing failure; 19. error-budget policy bypass; 20. rollback unavailable; 21. backup restore not tested; 22. database quorum risk; 23. storage IOPS saturation; 24. cross-region dependency failure; 25. maintenance exclusion misuse; 26. false green readiness; 27. capacity forecasting error; 28. unauthorized release override; 29. collector outage; 30. deployment-induced SLO regression.</li>
+</ol>
+<h2 id="8-troubleshooting-matrix">8. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SLO shows 100% during outage</td>
+<td>denominator and missing samples</td>
+<td>Correct instrumentation; fail closed</td>
+</tr>
+<tr>
+<td>Error budget unexpectedly negative</td>
+<td>eligibility, window, duplicate events</td>
+<td>Recompute from source of truth</td>
+</tr>
+<tr>
+<td>Fast burn after deployment</td>
+<td>release timeline, dependencies, 5xx</td>
+<td>Pause rollout; consider approved rollback</td>
+</tr>
+<tr>
+<td>Slow burn without incidents</td>
+<td>background failures, latency, retries</td>
+<td>Investigate systemic degradation</td>
+</tr>
+<tr>
+<td>Readiness green but restore untested</td>
+<td>backup/DR evidence</td>
+<td>Block high-risk change until tested</td>
+</tr>
+<tr>
+<td>High disk with good SLI</td>
+<td>storage trend, IOPS, capacity</td>
+<td>Plan capacity; avoid unnecessary paging</td>
+</tr>
+<tr>
+<td>Burn alert storm</td>
+<td>thresholds, dedup, routing</td>
+<td>Tune sustained windows and grouping</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>SLO breach:</strong> validate telemetry and eligibility, quantify impact, identify recent changes, assign incident commander, mitigate, record timeline and postmortem.</p>
+<p><strong>Release gate blocked:</strong> collect fresh evidence, confirm budget, investigate active incidents, verify rollback and escalate; never bypass via unreviewed script changes.</p>
+<p><strong>Missing telemetry:</strong> treat reliability as unknown, restore instrumentation and scrape health before declaring recovery.</p>
+<p><strong>Database saturation:</strong> check lag, quorum, storage latency, queue depth and backups; avoid blind restart or destructive cleanup.</p>
+<p><strong>Error-budget policy:</strong> slow or freeze nonessential releases while budget is exhausted; document exceptions with independent approval.</p>
+<h2 id="10-executable-lab-and-assessment">10. Executable lab and assessment</h2>
+<p>The <a href="labs/089-slo-reliability-operational-readiness-sre-dbre-lab.html">Chapter 089 lab</a> contains actual standalone Python code and offline tests for SLI windows, budgets, burn rates, readiness gates and incident scenarios. The 100-point assessment requires tests and an operator-reviewed runbook. No live cloud or database mutation is part of this chapter.</p>
+<hr>
+<p><a href="088-python-incident-response-diagnostics-automated-remediation.html">Previous · 088</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="090-python-devops-sre-automation-production-capstone.html">Next · 090</a></p>
+</article></main><aside aria-label="Page navigation"><a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Chapter overview</a><a href="labs/089-slo-reliability-operational-readiness-sre-dbre-lab.html">Open the lab</a><a href="088-python-incident-response-diagnostics-automated-remediation.html">← Chapter 088</a><a href="090-python-devops-sre-automation-production-capstone.html">Chapter 090 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#measure-on-time-delivery">Measure on-time delivery</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-reliability-engineering-architecture">1. Reliability engineering architecture</a><a href="#2-service-level-indicators">2. Service-level indicators</a><a href="#3-error-budgets">3. Error budgets</a><a href="#4-alerting-and-operational-gates">4. Alerting and operational gates</a><a href="#5-readiness-dimensions">5. Readiness dimensions</a><a href="#6-production-sre-dbre-scenarios">6. Production SRE/DBRE scenarios</a><a href="#7-common-failure-modes">7. Common failure modes</a><a href="#8-troubleshooting-matrix">8. Troubleshooting matrix</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-executable-lab-and-assessment">10. Executable lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/089-python-reliability-engineering-slo-automation-operational-readiness.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

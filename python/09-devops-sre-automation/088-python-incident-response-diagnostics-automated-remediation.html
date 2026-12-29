@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 088 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 088 — Python Incident Response, Diagnostics and Automated Remediation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Given a failed document conversion, collect the file type and error category. Produce a suggested action while preserving the original file.</p>
+<h2 id="suggest-a-recovery-step">Suggest a recovery step</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import PurePath
+
+def diagnose(filename, problem):
+    actions = {"unsupported": "Choose a different converter",
+               "busy": "Try again later"}
+    return PurePath(filename).suffix, problem, actions.get(problem, "Ask for help")
+
+print(diagnose("essay.odt", "unsupported"))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">('.odt', 'unsupported', 'Choose a different converter')
+</code></pre>
+<p>Only the extension and category appear alongside the suggested action. The function opens no file. Try an unknown category and check the fallback before considering any automatic action.</p>
+<p><a href="https://docs.python.org/3.12/library/pathlib.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Extended lab</a> · <a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Chapter 088 of 120 | Python 3.11+</strong></p>
+<h2 id="mission-and-learning-objectives">Mission and learning objectives</h2>
+<p>Build a safety-first incident-response pipeline that collects redacted diagnostics, correlates signals, proposes a remediation, requires explicit approval, verifies preconditions, applies a narrowly allowlisted <strong>lab-only</strong> action, records a durable audit trail, and supports idempotent retries and recovery. The project uses standard-library Python and synthetic incident fixtures. No production services are changed.</p>
+<p><a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/088/index.html">Standalone executable project</a>.</p>
+<h2 id="1-incident-automation-architecture">1. Incident automation architecture</h2>
+<pre tabindex="0"><code class="language-text">Alert / ticket / operator
+  -&gt; validated incident ID, service, scope, severity
+  -&gt; bounded diagnostic collection (redact credentials/PHI)
+  -&gt; correlation by service, incident window and evidence
+  -&gt; rule-based candidate action + confidence / blast radius
+  -&gt; policy: allowlist + approval + expiry + change window
+  -&gt; dry-run plan -&gt; explicit apply
+  -&gt; precondition recheck + durable idempotency key
+  -&gt; bounded action execution -&gt; postcondition verification
+  -&gt; append-only audit events + rollback/escalation
+</code></pre>
+<p><strong>Safety invariant:</strong> a diagnostic signal is never sufficient authorization to change a production system. The chapter lab's only automated action writes a marker into a sandbox directory, demonstrating the control plane without touching external systems.</p>
+<h2 id="2-diagnostic-collection">2. Diagnostic collection</h2>
+<p>Collect the minimum evidence needed to distinguish symptom from cause: service status, time window, deployment version, saturation, error rate, dependencies, database health, and recent changes. Use timeouts and record budgets. Preserve UTC timestamps, provenance, trace/incident IDs and explicit gaps in evidence. Redact tokens, authorization headers, DSNs, private keys and sensitive patient/customer data. A redaction regex is a teaching control, not a substitute for structured allowlisting and data classification.</p>
+<p>Python tooling:</p>
+<ul>
+<li><code>pathlib</code> for safe lab paths and evidence artifacts; <code>json</code> for structured events.</li>
+<li><code>subprocess.run(..., shell=False, timeout=..., check=...)</code> for narrowly allowlisted diagnostics only; never concatenate user-supplied shell commands.</li>
+<li><code>logging</code> or JSONL audit events for traceability; never log secret-bearing environment variables.</li>
+<li><code>psutil</code> and cloud SDKs can supply metrics, but permissions and resource budgets still apply.</li>
+</ul>
+<h2 id="3-correlation-and-causality">3. Correlation and causality</h2>
+<p>Correlate by service, incident ID, time window and dependency. A spike in disk usage alongside query latency is a <strong>hypothesis</strong>, not proof of storage root cause. Compare baseline and post-change data, check whether the signal precedes the symptom, and inspect confounders. For example, Elasticsearch search latency and queue depth may rise together due to storage IOPS pressure; a separate load change may drive both. Do not automate an index deletion from that correlation.</p>
+<p>A deterministic scoring function can rank candidate diagnoses. Scores are advisory; explain supporting evidence and missing data. Distinguish event correlation, root-cause hypothesis, approved remediation and verified recovery.</p>
+<h2 id="4-policy-and-approval-gates">4. Policy and approval gates</h2>
+<p>Each candidate action requires:</p>
+<ol>
+<li>A narrowly defined action name, service and environment.</li>
+<li>Explicit scope and blast-radius estimate.</li>
+<li>A change ticket or incident ID and authorized approver.</li>
+<li>A time-bounded approval bound to the <strong>exact plan digest</strong>.</li>
+<li>Fresh precondition checks immediately before apply.</li>
+<li>Idempotency and audit evidence.</li>
+<li>Verification and rollback/escalation.</li>
+</ol>
+<p>Never treat an approval flag supplied by an untrusted client as authentication. The lab's <code>--approval</code> string is a <strong>simulation</strong>; production requires independently authenticated identity, separation of duties, a signed/recorded approval and an authorization service.</p>
+<p>Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.</p>
+<h2 id="5-idempotency-and-durable-state">5. Idempotency and durable state</h2>
+<p>An idempotency key identifies a logical operation across retries. Persist the key and plan digest before executing; distinguish <code>planned</code>, <code>approved</code>, <code>running</code>, <code>succeeded</code>, <code>failed</code> and <code>unknown</code>. If a worker crashes after an external side effect but before recording success, a retry can duplicate the action unless the downstream system supports conditional writes or reconciliation. The lab uses exclusive marker-file creation as a local idempotent side effect; it is <strong>not</strong> a distributed exactly-once guarantee.</p>
+<p>Use SQLite/PostgreSQL with unique keys and transactional claims for a real coordinator; distributed workers need leases, fencing tokens and recovery of unknown outcomes.</p>
+<h2 id="6-dry-run-and-change-safety">6. Dry-run and change safety</h2>
+<p>Dry-run is the default. It validates the plan and emits a redacted JSON proposal without performing remediation. An explicit <code>--apply</code> must pass an approved plan digest and a scoped approval. All actions are allowlisted; arbitrary shell commands, Kubernetes deletion, database restart, cloud mutation and credential rotation are excluded from the lab. Enforce a hard execution budget and an emergency stop.</p>
+<h2 id="7-sre-dbre-production-scenarios">7. SRE/DBRE production scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Diagnostics</th>
+<th>Why remediation needs approval</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication lag, lock waits, connection saturation, WAL, disk</td>
+<td>Restart/failover can lose availability or data</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>search/fetch latency, rejections, shard allocation, IOPS</td>
+<td>Deleting indices or force-merging is irreversible or costly</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>replication lag, WiredTiger cache, elections, disk</td>
+<td>Stepdown and reconfig can affect quorum</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>ISR, under-replicated partitions, consumer lag</td>
+<td>Broker restart can amplify partition unavailability</td>
+</tr>
+<tr>
+<td>Kubernetes/EKS/AKS</td>
+<td>Pod events, probes, rollout, node pressure</td>
+<td>Blind restarts can worsen stateful incidents</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>queueing, warehouse usage, task failures</td>
+<td>Warehouse resizing and task changes affect costs/data freshness</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-retry-and-failure-classification">8. Retry and failure classification</h2>
+<p>Retry only transient, idempotent reads or actions with verified downstream idempotency. Use capped exponential backoff with jitter and total deadlines; honor Retry-After. Do <strong>not</strong> retry authorization errors, invalid scopes, schema failures or ambiguous external side effects blindly. A timeout during apply produces <code>unknown</code> until reconciliation proves whether the action occurred.</p>
+<h2 id="9-audit-logging-and-security">9. Audit logging and security</h2>
+<p>Audit each state transition with UTC time, incident ID, service, action, plan digest, actor reference, result and evidence checksum. Use append-only protected storage with restricted access and retention. JSONL on a local filesystem is educational; a production audit store needs tamper evidence, durable writes, access control, central retention and reconciliation. Never include raw secrets, kubeconfigs, DSNs, patient records or token contents.</p>
+<h2 id="10-incident-simulations">10. Incident simulations</h2>
+<ol>
+<li>Invalid incident ID; 2. invalid service; 3. unauthorized action; 4. stale diagnostic; 5. conflicting evidence; 6. missing diagnostic; 7. secret-bearing evidence; 8. dry-run side-effect check; 9. missing approval; 10. approval-plan mismatch; 11. expired approval; 12. precondition drift; 13. duplicate apply; 14. concurrent apply race; 15. process crash before marker; 16. process crash after marker; 17. audit-write failure; 18. disk full; 19. path traversal; 20. tampered marker; 21. false-positive correlation; 22. dependency outage; 23. rollback failure; 24. alert storm; 25. API 429; 26. PostgreSQL failover risk; 27. Elasticsearch index-deletion risk; 28. MongoDB quorum risk; 29. Kubernetes rollout regression; 30. Snowflake cost spike.</li>
+</ol>
+<h2 id="11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</h2>
+<p><strong>Triage:</strong> establish incident commander, impact and start time; collect sanitized evidence and verify alert freshness.</p>
+<p><strong>Approval failure:</strong> stop; confirm authenticated approver, exact plan digest, scope, expiry and separation of duties. Never bypass.</p>
+<p><strong>Duplicate action:</strong> inspect idempotency record and downstream state; do not blindly re-execute.</p>
+<p><strong>Ambiguous outcome:</strong> mark unknown, reconcile state, inspect durable audit and require human escalation before retry.</p>
+<p><strong>Unexpected side effect:</strong> stop automation, isolate credentials, invoke approved rollback, verify service SLO and document RCA.</p>
+<p><strong>Database incident:</strong> preserve backups and quorum; never automate destructive cleanup or primary restart from a single metric.</p>
+<h2 id="12-assessment">12. Assessment</h2>
+<p>The <a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">lab</a> provides real Python files, a JSONL audit trail, simulated approvals, a sandbox-only idempotent action, offline tests, incident drills and a 100-point final assessment. <strong>Publication is not runtime or production certification.</strong></p>
+<hr>
+<p><a href="087-python-infrastructure-monitoring-metrics-alert-automation.html">Previous · 087</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Next · 089</a></p>
+</article></main><aside aria-label="Page navigation"><a href="088-python-incident-response-diagnostics-automated-remediation.html">Chapter overview</a><a href="labs/088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Open the lab</a><a href="087-python-infrastructure-monitoring-metrics-alert-automation.html">← Chapter 087</a><a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Chapter 089 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#suggest-a-recovery-step">Suggest a recovery step</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission-and-learning-objectives">Mission and learning objectives</a><a href="#1-incident-automation-architecture">1. Incident automation architecture</a><a href="#2-diagnostic-collection">2. Diagnostic collection</a><a href="#3-correlation-and-causality">3. Correlation and causality</a><a href="#4-policy-and-approval-gates">4. Policy and approval gates</a><a href="#5-idempotency-and-durable-state">5. Idempotency and durable state</a><a href="#6-dry-run-and-change-safety">6. Dry-run and change safety</a><a href="#7-sre-dbre-production-scenarios">7. SRE/DBRE production scenarios</a><a href="#8-retry-and-failure-classification">8. Retry and failure classification</a><a href="#9-audit-logging-and-security">9. Audit logging and security</a><a href="#10-incident-simulations">10. Incident simulations</a><a href="#11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</a><a href="#12-assessment">12. Assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/088-python-incident-response-diagnostics-automated-remediation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

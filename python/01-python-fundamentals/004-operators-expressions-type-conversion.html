@@ -1,0 +1,213 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 004 — Operators, Expressions and Type Conversion · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 004 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 004 — Operators, Expressions and Type Conversion</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="pack-boxes">Pack boxes</h2>
+<pre tabindex="0"><code class="language-python">items = int("23")
+print(items // 5, items % 5)
+</code></pre>
+<p>Expected output is <code>4 3</code>.</p>
+<p>The quotient counts full boxes and the remainder counts loose items. Try exactly 20 items.</p>
+<h2 id="plan-the-next-session">Plan the next session</h2>
+<p>How many complete 10-page sessions fit into the pages left? Keep this and later examples in separate files, or replace the contents of <code>reading.py</code> each time.</p>
+<pre tabindex="0"><code class="language-python">length = 53
+read = 20
+remaining = length - read
+print(remaining // 10, remaining % 10)
+print(remaining / 10)
+</code></pre>
+<p>The first line is <code>3 3</code> because 33 pages make three full sessions with three pages left. The second line is <code>3.3</code>. Use <code>/</code> for ordinary division and <code>//</code> to round the quotient down. For example, <code>-3 // 2</code> gives <code>-2</code>. A session size of zero would cause <code>ZeroDivisionError</code>.</p>
+<p>Try <code>read = 53</code>. Both parts of the first line should be zero. What if someone enters 54? The next lesson handles this mistake.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/floatingpoint.html">Python reference</a> · <a href="005-conditional-statements-decision-making.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Level: Beginner</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Apply arithmetic, comparison, logical, membership, identity, bitwise and assignment operators; understand precedence and short-circuit evaluation; convert strings to numbers safely; avoid floating-point pitfalls; and implement a capacity calculation.</p>
+<h2 id="1-expressions-and-operators">1. Expressions and operators</h2>
+<p>An expression evaluates to a value. Statements perform actions such as assignment and control flow.</p>
+<pre tabindex="0"><code class="language-python">replicas = 3
+desired = replicas + 2
+print(desired)  # 5
+</code></pre>
+<h3>Arithmetic</h3>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Example</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+</code></td>
+<td><code>7 + 3</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>-</code></td>
+<td><code>7 - 3</code></td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>*</code></td>
+<td><code>7 * 3</code></td>
+<td>21</td>
+</tr>
+<tr>
+<td><code>/</code></td>
+<td><code>7 / 2</code></td>
+<td>3.5</td>
+</tr>
+<tr>
+<td><code>//</code></td>
+<td><code>7 // 2</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>%</code></td>
+<td><code>7 % 2</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>**</code></td>
+<td><code>2 ** 3</code></td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+</div><p>Floor division rounds toward negative infinity: <code>-7 // 2 == -4</code>. Modulo is useful for partitioning, but not a substitute for a cryptographic hash.</p>
+<h3>Comparison and logical operators</h3>
+<pre tabindex="0"><code class="language-python">cpu = 85
+memory = 72
+print(cpu &gt;= 80 and memory &gt;= 70)  # True
+print(cpu &gt; 90 or memory &gt; 90)     # False
+print(not (cpu &lt; 80))              # True
+</code></pre>
+<p>Comparisons can chain: <code>0 &lt;= cpu &lt;= 100</code>. <code>and</code> and <code>or</code> short-circuit and return an operand, not necessarily a Boolean:</p>
+<pre tabindex="0"><code class="language-python">name = "" or "unknown"
+print(name)  # unknown
+</code></pre>
+<h3>Membership and identity</h3>
+<pre tabindex="0"><code class="language-python">allowed = {"staging", "prod"}
+print("prod" in allowed)
+a = [1, 2]
+b = [1, 2]
+print(a == b)  # True: equal values
+print(a is b)  # False: distinct list objects
+</code></pre>
+<p>Use <code>is None</code> for sentinel checks, not <code>is</code> to compare strings or numbers.</p>
+<h3>Assignment and bitwise operators</h3>
+<pre tabindex="0"><code class="language-python">retries = 0
+retries += 1
+flags = 0b1010
+print(flags &amp; 0b0010)  # 2
+print(flags | 0b0001)  # 11
+</code></pre>
+<p>Bitwise operators (<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>) act on integer bits. Do not confuse them with logical <code>and</code>/<code>or</code>.</p>
+<h2 id="2-precedence-and-evaluation">2. Precedence and evaluation</h2>
+<pre tabindex="0"><code class="language-python">print(2 + 3 * 4)    # 14
+print((2 + 3) * 4)  # 20
+</code></pre>
+<p>Prefer parentheses where an expression could be misunderstood. Avoid side effects in complex conditions.</p>
+<h2 id="3-conversion-and-validation">3. Conversion and validation</h2>
+<pre tabindex="0"><code class="language-python">replicas = int("4")
+load = float("82.5")
+print(replicas, load)
+</code></pre>
+<p><code>int("4.5")</code> raises <code>ValueError</code>. <code>bool("False")</code> is True because the string is nonempty. For a CLI, use explicit accepted values:</p>
+<pre tabindex="0"><code class="language-python">def parse_bool(raw: str) -&gt; bool:
+    normalized = raw.strip().lower()
+    if normalized in {"true", "yes", "1"}:
+        return True
+    if normalized in {"false", "no", "0"}:
+        return False
+    raise ValueError("expected true/false, yes/no or 1/0")
+</code></pre>
+<h2 id="4-floating-point-and-exact-arithmetic">4. Floating-point and exact arithmetic</h2>
+<pre tabindex="0"><code class="language-python">print(0.1 + 0.2 == 0.3)  # False on typical binary floats
+import math
+print(math.isclose(0.1 + 0.2, 0.3))
+</code></pre>
+<p>Decimal constructed from text represents these inputs exactly. Arithmetic can still round according to the active precision and rounding mode.</p>
+<pre tabindex="0"><code class="language-python">from decimal import Decimal
+print(Decimal("0.1") + Decimal("0.2") == Decimal("0.3"))
+</code></pre>
+<p>Create <code>Decimal</code> from strings, not already-rounded float values. For byte counts use integers whenever possible.</p>
+<h2 id="5-applied-examples">5. Applied examples</h2>
+<h3>CPU capacity</h3>
+<pre tabindex="0"><code class="language-python">requested_millicores = 2400
+allocatable_millicores = 4000
+utilization_pct = requested_millicores / allocatable_millicores * 100
+print(f"Requested CPU: {utilization_pct:.1f}%")
+</code></pre>
+<p>This is <strong>requested-to-allocatable ratio</strong>, not observed CPU utilization.</p>
+<h3>Replicas and headroom</h3>
+<pre tabindex="0"><code class="language-python">current_replicas = 4
+desired_replicas = 6
+delta = desired_replicas - current_replicas
+print(f"Additional replicas: {max(0, delta)}")
+</code></pre>
+<h2 id="6-common-failures-and-recovery">6. Common failures and recovery</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ZeroDivisionError</code></td>
+<td>Total capacity zero</td>
+<td>Reject before division</td>
+</tr>
+<tr>
+<td><code>ValueError</code></td>
+<td>Invalid numeric string</td>
+<td>Validate user input</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td>Mixed incompatible types</td>
+<td>Convert explicitly</td>
+</tr>
+<tr>
+<td>Incorrect threshold</td>
+<td><code>&gt;</code> instead of <code>&gt;=</code></td>
+<td>Test boundary values</td>
+</tr>
+<tr>
+<td>Unexpected truthiness</td>
+<td><code>bool("False")</code></td>
+<td>Use explicit parser</td>
+</tr>
+<tr>
+<td><code>nan</code> bypasses comparisons</td>
+<td>Non-finite float</td>
+<td>Check <code>math.isfinite</code></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="7-hands-on-project">7. Hands-on project</h2>
+<p>Complete <a href="labs/004-resource-headroom-calculator-lab.html">Chapter 004 — Resource Headroom Calculator Lab</a>. It validates CPU requests against allocatable capacity, reports headroom, and returns clear exit codes without touching Kubernetes or cloud resources.</p>
+<h2 id="8-exercises">8. Exercises</h2>
+<ol>
+<li>Explain <code>//</code> for negative operands.</li>
+<li>Show the difference between <code>and</code> and <code>&amp;</code>.</li>
+<li>Add a threshold boundary test at exactly 80%.</li>
+<li>Add a test rejecting <code>NaN</code>.</li>
+<li>Explain why a capacity request ratio is not measured utilization.</li>
+</ol>
+<h2 id="extension-checklist">Extension checklist</h2>
+<ul>
+<li>All examples run on Python 3.10+.</li>
+<li>Input validation rejects zero, negative, and non-finite capacity.</li>
+<li>Tests cover healthy/warning/critical boundaries.</li>
+<li>No cloud credentials or destructive operations are needed.</li>
+</ul>
+<hr>
+<p><a href="003-python-syntax-variables-basic-data-types.html">Previous · 003</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="005-conditional-statements-decision-making.html">Next · 005</a></p>
+</article></main><aside aria-label="Page navigation"><a href="004-operators-expressions-type-conversion.html">Chapter overview</a><a href="labs/004-resource-headroom-calculator-lab.html">Open the lab</a><a href="003-python-syntax-variables-basic-data-types.html">← Chapter 003</a><a href="005-conditional-statements-decision-making.html">Chapter 005 →</a><details open><summary>On this page</summary><a href="#pack-boxes">Pack boxes</a><a href="#plan-the-next-session">Plan the next session</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-expressions-and-operators">1. Expressions and operators</a><a href="#2-precedence-and-evaluation">2. Precedence and evaluation</a><a href="#3-conversion-and-validation">3. Conversion and validation</a><a href="#4-floating-point-and-exact-arithmetic">4. Floating-point and exact arithmetic</a><a href="#5-applied-examples">5. Applied examples</a><a href="#6-common-failures-and-recovery">6. Common failures and recovery</a><a href="#7-hands-on-project">7. Hands-on project</a><a href="#8-exercises">8. Exercises</a><a href="#extension-checklist">Extension checklist</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/004-operators-expressions-type-conversion.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,331 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 093 — Kubernetes Deployment, GitOps and Release Automation SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 093 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 093 — Kubernetes Deployment, GitOps and Release Automation SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../093-python-kubernetes-deployment-gitops-release-automation.html">Return to Chapter 093</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="093/index.html">Standalone project</a> · <a href="093/release.py" download="">Executable Python</a> · <a href="093/test_release.py" download="">34 automated tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Integrate immutable image digests, desired/observed Deployment state, GitOps drift, canary telemetry, rollout health, approval gates and rollback proposals into a deterministic Python release-planning lab. The entire lab is <strong>offline, dry-run and read-only</strong>.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Git release revision -&gt; desired immutable image
+                               |
+Synthetic Kubernetes Deployment observed state
+                               |
+generation / available / updated / image / Git revision
+                               |
+Canary metrics -&gt; error rate + latency p95 + minimum requests
+                               |
+Simulated approval -&gt; exact SHA-256 plan digest + rollback evidence
+                               |
+           promote / hold / rollback proposal
+                               |
+                    JSON audit-ready report
+</code></pre>
+<h2 id="lab-1-execute-and-validate">Lab 1 — Execute and validate</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/093
+python -m compileall -q release.py test_release.py
+python -m unittest -v test_release.py
+python release.py --dry-run
+python release.py --fail-canary
+</code></pre>
+<p>Expected: healthy canary yields <code>propose-promotion</code>; failed canary yields <code>propose-rollback</code>. Both produce <strong>zero mutations and zero network calls</strong>.</p>
+<h2 id="lab-2-kubernetes-deployment-orchestration">Lab 2 — Kubernetes deployment orchestration</h2>
+<p>Inspect the <code>Release</code> and <code>Observed</code> models. Reject mutable image tags, invalid namespaces, invalid replica counts and unapproved Git revisions. Compare <code>metadata.generation</code> against <code>status.observed_generation</code>, then desired/updated/available replicas and image digest. Investigate stale rollout, image mismatch and Git drift.</p>
+<h2 id="lab-3-gitops-reconciliation">Lab 3 — GitOps reconciliation</h2>
+<p>Set the observed total replica count to three while two are desired. With matching image and revision, expect <code>synced</code> and <code>progressing</code> together. Use <code>reconcile_git</code> to detect synced versus out-of-sync state. Explain how Argo CD Applications and Flux Kustomizations/HelmReleases converge desired Git state, and why direct emergency Deployment edits may be reverted by the controller. Design a reviewed Git revert to a known-good immutable image digest.</p>
+<h2 id="lab-4-progressive-delivery-and-slos">Lab 4 — Progressive delivery and SLOs</h2>
+<p>The simulator requires at least 100 request samples, error rate no greater than 1%, and latency p95 no greater than 500 ms. These are <strong>illustrative</strong> thresholds, not production SLO defaults. Test error spikes, high latency, missing telemetry and low traffic. Discuss comparison with a baseline, time windows, error-budget burn and statistical confidence.</p>
+<p>The fixture assumes its samples belong to the desired revision and are fresh. The sample decision holds on drift or incomplete rollout, even with failing metrics. In a real incident, pause promotion and assess the current release before authorizing a rollback.</p>
+<h2 id="lab-5-approval-gates-dry-run-and-rollback">Lab 5 — Approval gates, dry-run and rollback</h2>
+<p>The release plan includes a SHA-256 digest and simulated approval checks. A missing approval, mismatched digest or untested rollback blocks promotion. A canary failure produces a rollback <em>proposal</em>, never an automatic deployment change. In production, require authenticated approval, separation of duties, protected Git branches and verified rollback compatibility.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid immutable image</td>
+<td>Accepted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Mutable image tag</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid namespace</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Invalid replica count</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Invalid Git revision</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Stable plan digest</td>
+<td>Deterministic</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Healthy rollout</td>
+<td>Healthy</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Stale observed generation</td>
+<td>Progressing</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Unavailable replicas</td>
+<td>Progressing</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Image digest drift</td>
+<td>Drift</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Git revision drift</td>
+<td>Drift</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Invalid rollout counters</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Missing telemetry</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Insufficient samples</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Healthy canary</td>
+<td>Promotion proposal</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Elevated errors</td>
+<td>Rollback proposal</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>High latency p95</td>
+<td>Rollback proposal</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Invalid request sample</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Missing latency values</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Invalid canary policy</td>
+<td>Rejected</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Valid simulated approval</td>
+<td>Proposal permitted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Missing approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Wrong plan digest</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Untested rollback</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Failed canary with approval</td>
+<td>Rollback proposal</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Failed canary without approval</td>
+<td>Hold for approval</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>GitOps synchronized</td>
+<td>No drift</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>GitOps drift</td>
+<td>Reconcile proposal</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Dry-run</td>
+<td>Zero mutations</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>CLI healthy/failure</td>
+<td>Structured JSON</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Argo CD Application OutOfSync</td>
+<td>Investigate Git revision</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Flux source-controller unavailable</td>
+<td>Diagnose source/credentials</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Kubernetes API 429</td>
+<td>Backoff and reduce concurrency</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Watch 410</td>
+<td>Relist from fresh resourceVersion</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>PostgreSQL migration regression</td>
+<td>Preserve data and rollback plan</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Elasticsearch search latency</td>
+<td>Correlate disk IOPS and rollout</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>MongoDB election during rollout</td>
+<td>Preserve quorum</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Kafka lag after release</td>
+<td>Check consumer and broker health</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-troubleshooting-runbooks">Production troubleshooting runbooks</h2>
+<p><strong>Stalled Deployment:</strong> inspect generations, updated/available replicas, probes, image pulls, quota, node pressure and PVCs.</p>
+<p><strong>GitOps drift:</strong> compare desired Git commit and observed resources; inspect Argo CD sync/health or Flux Kustomization conditions. Fix source-of-truth drift in Git.</p>
+<p><strong>Canary failure:</strong> validate metric freshness, eligible traffic and baseline; halt promotion, request reviewed Git revert and verify user-visible SLO recovery.</p>
+<p><strong>Approval failure:</strong> confirm signed/reviewed Git change, exact plan digest, owner, change window, rollback test and security policy.</p>
+<p><strong>DBRE regression:</strong> protect backups, replication, quorum and RPO/RTO; avoid destructive schema rollback or blind database restart.</p>
+<p><strong>API failure:</strong> distinguish RBAC 403, throttling 429, stale watch 410 and transient 5xx; use bounded retry and operator escalation.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes rollout health and immutable artifacts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Argo CD/Flux GitOps reconciliation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Progressive delivery, telemetry and SLO gates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Approval, dry-run, idempotency and rollback</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automated tests and incident simulations</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Troubleshooting, security and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100, independent test execution, correct failure simulations and operator-reviewed release/rollback runbooks.</p>
+<p><strong>Local checks</strong> · 34 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../093-python-kubernetes-deployment-gitops-release-automation.html">← Chapter 093</a><a href="094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../093-python-kubernetes-deployment-gitops-release-automation.html">Return to chapter</a><a href="093-kubernetes-gitops-release-sre-dbre-lab.html">Lab instructions</a><a href="../092-python-kubernetes-controllers-operators-reconciliation-automation.html">← Chapter 092</a><a href="../094-python-aws-infrastructure-cloud-operations-automation.html">Chapter 094 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#architecture">Architecture</a><a href="#lab-1-execute-and-validate">Lab 1 — Execute and validate</a><a href="#lab-2-kubernetes-deployment-orchestration">Lab 2 — Kubernetes deployment orchestration</a><a href="#lab-3-gitops-reconciliation">Lab 3 — GitOps reconciliation</a><a href="#lab-4-progressive-delivery-and-slos">Lab 4 — Progressive delivery and SLOs</a><a href="#lab-5-approval-gates-dry-run-and-rollback">Lab 5 — Approval gates, dry-run and rollback</a><a href="#incident-simulations">Incident simulations</a><a href="#production-troubleshooting-runbooks">Production troubleshooting runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/093-kubernetes-gitops-release-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

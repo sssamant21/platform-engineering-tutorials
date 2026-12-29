@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Count words without printing the message · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Count words without printing the message</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>Run <code>python3 importer.py</code> and <code>python3 -m unittest -v</code> from this directory. On Windows use <code>py -3</code> instead of <code>python3</code>. Python 3.11 or later is enough.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th style="text-align:right">Repetitions</th>
+<th style="text-align:right">UTF-8 bytes</th>
+<th style="text-align:right">Words</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">1</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right">800</td>
+<td style="text-align:right">200</td>
+</tr>
+</tbody>
+</table>
+</div><p>Trace <a href="importer.py" download="">importer.py</a>. The trailing space counts as a byte. It separates consecutive words when the sample repeats. The program measures decoding and splitting, then prints three numbers. The original message stays out of the output.</p>
+<ul>
+<li>Compare the counts with the table. Timing varies between runs. For a repeatable test, <a href="test_importer.py" download="">test_importer.py</a> supplies two clock readings and expects their difference.</li>
+<li>Try <code>"é".encode()</code>. One character occupies two UTF-8 bytes. The input limit is measured in bytes.</li>
+<li>Try 4,096 and 4,097 bytes. Only the latter exceeds the limit. A real file reader should limit its read to 4,097 bytes before calling this function.</li>
+</ul>
+<p>The eight tests use invented data. The exercise defines a word as a group of non-whitespace characters. It measures one local operation and gives no performance guarantee.</p>
+<p><a href="../110-python-production-security-performance-reliability-capstone.html">Chapter 110</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details><summary>Navigation</summary><a href="#main">Read this page</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/text-import/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

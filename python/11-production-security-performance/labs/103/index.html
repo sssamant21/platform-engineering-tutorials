@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 103 — Secrets, Encryption and Key Lifecycle Executable Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 103 — Secrets, Encryption and Key Lifecycle Executable Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="secrets_lab.py" download="">Offline Python engine</a> · <a href="test_secrets_lab.py" download="">Automated tests</a> · <a href="../103-secrets-encryption-key-lifecycle-sre-dbre-lab.html">Complete lab</a></p>
+<h2 id="run">Run</h2>
+<p>Python 3.11+ standard library only. No credentials, cloud SDKs, Kubernetes access, secret payloads or network connections.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/103
+python -m compileall -q secrets_lab.py test_secrets_lab.py
+python -m unittest -v test_secrets_lab.py
+python secrets_lab.py --dry-run
+python secrets_lab.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_secrets_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Four-provider synthetic secret metadata (AWS, Azure, GCP, Kubernetes).</li>
+<li>Scope, native resource ID, secret/key version, owner, age, rotation policy, encryption-at-rest flag, TLS requirement, workload identity and audit controls.</li>
+<li>Policy findings for overdue/unknown rotation, missing owner, at-rest/TLS gaps, static identity and audit gaps.</li>
+<li>Bounded pagination, duplicate detection and partial inventory status <strong>unknown</strong>.</li>
+<li>Canonical SHA-256 advisory plan bound to secret version, key version, scope and incident ticket.</li>
+<li>Simulated independent, expiring approval with rollback and consumer-verification requirements.</li>
+<li><strong>Zero secret reads, encryption operations, cloud calls or mutations. The lab hashes synthetic metadata locally.</strong></li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Inspect AWS Secrets Manager/KMS metadata, version and owner.</li>
+<li>Compare Azure Key Vault/Managed HSM identity and versioning.</li>
+<li>Compare GCP Secret Manager/Cloud KMS version lifecycles.</li>
+<li>Explain why Kubernetes Secret base64 is not encryption.</li>
+<li>Detect missing TLS, audit, at-rest encryption and workload identity.</li>
+<li>Detect overdue rotation and unknown secret age.</li>
+<li>Exercise bounded pagination and partial inventory.</li>
+<li>Compare secret version rotation vs KMS key rotation vs DEK rewrapping.</li>
+<li>Validate deterministic plan digest and version binding.</li>
+<li>Reject destructive key deletion, wrong digest and self-approval.</li>
+<li>Require consumer readiness and rollback before approval.</li>
+<li>Design PostgreSQL credential rotation and old-backup decrypt runbooks.</li>
+</ol>
+<h2 id="production-extension-blueprint-not-implemented">Production extension blueprint (NOT implemented)</h2>
+<ul>
+<li>AWS boto3: STS identity, KMS <code>describe_key</code>/<code>list_key_rotations</code> where applicable, Secrets Manager <code>describe_secret</code>/<code>list_secret_version_ids</code>; never fetch payloads for inventory.</li>
+<li>Azure SDK: <code>azure-identity</code>, Key Vault keys/secrets metadata and managed identity RBAC; avoid <code>get_secret</code> value access.</li>
+<li>GCP SDK: Cloud KMS key/version metadata, Secret Manager list/get secret metadata; avoid <code>access_secret_version</code>.</li>
+<li>Kubernetes API: namespace-scoped metadata-only inventory, encryption-at-rest configuration review, minimal RBAC and audit.</li>
+<li>For <strong>real cryptography</strong>, use KMS-backed envelope encryption or reviewed AEAD libraries, unique nonces, associated-data validation and key access controls. This project implements no encryption or key management.</li>
+<li>For <strong>real rotation</strong>, add authenticated change approvals, version compare-and-swap, consumer validation, rollback, idempotency, audit retention and staged provider tests.</li>
+</ul>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-103-secrets-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/103
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q secrets_lab.py test_secrets_lab.py
+      - run: python -m unittest -v test_secrets_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 44 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../103-secrets-encryption-key-lifecycle-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run">Run</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#production-extension-blueprint-not-implemented">Production extension blueprint (NOT implemented)</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/103/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,290 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-7">Part 7</a> / Lab 069 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 069 — Security Testing and Dependency Auditing SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../069-python-security-testing-dependency-auditing.html">Return to Chapter 069</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Offline synthetic PostgreSQL, Elasticsearch and Kafka telemetry | No live services</strong></p>
+<h2 id="1-architecture-and-files">1. Architecture and files</h2>
+<pre tabindex="0"><code class="language-text">ch069/
+  secure_ops.py
+  test_secure_ops.py
+  requirements-security.txt
+</code></pre>
+<p>Threats: untrusted ticket/telemetry fields, shell injection, leaked subprocess output, compromised dependencies and CI secrets. This lab runs only Python's interpreter with a fixed synthetic command.</p>
+<h2 id="2-complete-application-secure-ops-py">2. Complete application — secure_ops.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+from dataclasses import dataclass
+import json
+import math
+import re
+import subprocess
+import sys
+from typing import Callable
+
+class SecurityError(ValueError): pass
+class CommandError(RuntimeError): pass
+
+POLICY = {
+    "postgresql": ("replication_lag", "seconds", 30, 120),
+    "elasticsearch": ("search_latency", "milliseconds", 200, 500),
+    "kafka": ("consumer_lag", "messages", 1000, 10000),
+}
+IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+
+@dataclass(frozen=True)
+class Reading:
+    engine: str
+    service: str
+    value: float
+
+def validate(raw: object) -&gt; Reading:
+    if not isinstance(raw, dict) or set(raw) != {"engine","service","metric","unit","value"}:
+        raise SecurityError("invalid schema")
+    engine, service = raw["engine"], raw["service"]
+    if not isinstance(engine, str) or engine not in POLICY:
+        raise SecurityError("invalid engine")
+    if not isinstance(service, str) or IDENTIFIER.fullmatch(service) is None:
+        raise SecurityError("invalid service")
+    metric, unit, _, _ = POLICY[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise SecurityError("invalid metric or unit")
+    value = raw["value"]
+    if type(value) not in (int,float):
+        raise SecurityError("invalid numeric type")
+    try:
+        number = float(value)
+    except (ValueError, OverflowError) as exc:
+        raise SecurityError("invalid numeric value") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise SecurityError("invalid numeric value")
+    return Reading(engine,service,number)
+
+def severity(reading: Reading) -&gt; str:
+    _, _, warning, critical = POLICY[reading.engine]
+    return "critical" if reading.value &gt;= critical else "warning" if reading.value &gt;= warning else "healthy"
+
+def analyze(rows: object) -&gt; dict[str, object]:
+    if not isinstance(rows,list) or len(rows)&gt;100:
+        raise SecurityError("invalid batch")
+    parsed = [validate(row) for row in rows]
+    if len({(row.engine,row.service) for row in parsed}) != len(parsed):
+        raise SecurityError("duplicate source")
+    counts = {"healthy":0,"warning":0,"critical":0}
+    for row in parsed:
+        counts[severity(row)] += 1
+    return {"dry_run":True,"total":len(parsed),"counts":counts}
+
+def run_diagnostic(
+    command: str, *,
+    timeout: float = 2.0,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -&gt; str:
+    # Fixed executable and fixed argument list. Never accept arbitrary shell fragments.
+    if command not in ("version","demo"):
+        raise SecurityError("command not allowlisted")
+    if type(timeout) not in (int,float) or not 0 &lt; timeout &lt;= 10:
+        raise SecurityError("invalid timeout")
+    args = [sys.executable, "--version"] if command == "version" else [
+        sys.executable, "-c", "print('synthetic-ok')"]
+    try:
+        completed = runner(args, shell=False, check=True, capture_output=True,
+                           text=True, timeout=timeout)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, UnicodeError):
+        # Do not surface raw stderr, stdout, command output or exception details.
+        raise CommandError("sanitized subprocess failure") from None
+    if not isinstance(completed.stdout,str) or len(completed.stdout)&gt;4096:
+        raise CommandError("invalid output")
+    return completed.stdout.strip()
+
+def fixtures() -&gt; list[dict[str, object]]:
+    return [
+        {"engine":"postgresql","service":"pg-replica","metric":"replication_lag","unit":"seconds","value":45},
+        {"engine":"elasticsearch","service":"es-search","metric":"search_latency","unit":"milliseconds","value":650},
+        {"engine":"kafka","service":"kafka-worker","metric":"consumer_lag","unit":"messages","value":10000},
+    ]
+
+if __name__ == "__main__":
+    print(json.dumps(analyze(fixtures()),sort_keys=True))
+</code></pre>
+<h2 id="3-complete-tests-test-secure-ops-py">3. Complete tests — test_secure_ops.py</h2>
+<pre tabindex="0"><code class="language-python">import json
+import math
+import subprocess
+import sys
+import unittest
+from unittest.mock import Mock
+from secure_ops import (
+    CommandError, SecurityError, analyze, fixtures, run_diagnostic, severity, validate
+)
+PG={"engine":"postgresql","service":"pg-replica","metric":"replication_lag","unit":"seconds","value":45}
+
+class SecurityTests(unittest.TestCase):
+    def test_summary(self):
+        self.assertEqual(analyze(fixtures())["counts"],{"healthy":0,"warning":1,"critical":2})
+    def test_empty(self): self.assertEqual(analyze([])["total"],0)
+    def test_valid(self): self.assertEqual(validate(PG).value,45)
+    def test_schema(self):
+        with self.assertRaises(SecurityError): validate({"wrong":1})
+    def test_engine(self):
+        with self.assertRaises(SecurityError): validate({**PG,"engine":"mysql"})
+    def test_metric(self):
+        with self.assertRaises(SecurityError): validate({**PG,"metric":"wrong"})
+    def test_unit(self):
+        with self.assertRaises(SecurityError): validate({**PG,"unit":"ms"})
+    def test_identifier_injection(self):
+        for bad in ("../etc/passwd","node; rm -rf /","$(id)","node name"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(SecurityError): validate({**PG,"service":bad})
+    def test_bad_values(self):
+        for bad in (True,-1,math.nan,math.inf,"45"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(SecurityError): validate({**PG,"value":bad})
+    def test_duplicate(self):
+        with self.assertRaises(SecurityError): analyze([PG,PG])
+    def test_batch_limit(self):
+        with self.assertRaises(SecurityError): analyze([PG]*101)
+    def test_threshold(self):
+        self.assertEqual(severity(validate({**PG,"value":120})),"critical")
+    def test_allowlisted_argv(self):
+        runner=Mock(return_value=subprocess.CompletedProcess(["x"],0,"ok\n",""))
+        self.assertEqual(run_diagnostic("demo",runner=runner),"ok")
+        self.assertEqual(runner.call_args.args[0][0],sys.executable)
+        self.assertIs(runner.call_args.kwargs["shell"],False)
+        self.assertTrue(runner.call_args.kwargs["check"])
+    def test_injection_never_runs(self):
+        runner=Mock()
+        with self.assertRaises(SecurityError):
+            run_diagnostic("demo; rm -rf /",runner=runner)
+        runner.assert_not_called()
+    def test_bad_timeout(self):
+        for bad in (0,-1,11,math.nan,math.inf,True,10**400):
+            with self.assertRaises(SecurityError):
+                run_diagnostic("demo",timeout=bad,runner=Mock())
+        with self.assertRaises(CommandError):
+            run_diagnostic("demo", runner=Mock(side_effect=UnicodeError("synthetic")))
+    def test_timeout_redacted(self):
+        runner=Mock(side_effect=subprocess.TimeoutExpired(["secret"],1,output="TOKEN123"))
+        with self.assertRaises(CommandError) as cm:
+            run_diagnostic("demo",runner=runner)
+        self.assertNotIn("TOKEN123",str(cm.exception))
+    def test_error_redacted(self):
+        runner=Mock(side_effect=subprocess.CalledProcessError(1,["x"],stderr="password=SECRET"))
+        with self.assertRaises(CommandError) as cm:
+            run_diagnostic("demo",runner=runner)
+        self.assertNotIn("SECRET",str(cm.exception))
+    def test_large_output(self):
+        runner=Mock(return_value=subprocess.CompletedProcess(["x"],0,"x"*4097,""))
+        with self.assertRaises(CommandError): run_diagnostic("demo",runner=runner)
+    def test_real_offline_command(self):
+        self.assertEqual(run_diagnostic("demo"),"synthetic-ok")
+    def test_no_secrets(self):
+        self.assertNotIn("password",json.dumps(analyze(fixtures())))
+
+if __name__=="__main__": unittest.main()
+</code></pre>
+<h2 id="4-security-tooling">4. Security tooling</h2>
+<pre tabindex="0"><code class="language-text"># requirements-security.txt
+bandit&gt;=1.8,&lt;2
+pip-audit&gt;=2.8,&lt;3
+</code></pre>
+<p>Illustrative ranges, not a locked dependency set. Pin reviewed versions and hashes for enterprise CI.</p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-security.txt
+python -m unittest -v test_secure_ops.py
+python secure_ops.py
+bandit -r secure_ops.py -ll
+python -m pip_audit -r requirements-security.txt
+</code></pre>
+<p>Optional reviewed secrets scan: <code>gitleaks git --redact --exit-code 1 .</code> on a disposable or approved repository checkout. Validate flags against the pinned scanner version.</p>
+<p>On Windows, create the environment with <code>py -3 -m venv .venv</code> and activate it with <code>.\.venv\Scripts\Activate.ps1</code> before installing the requirements.</p>
+<h2 id="5-ci-quality-security-gate-template">5. CI quality/security gate (template)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-069-security
+on: workflow_dispatch
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify materialized sources
+        run: |
+          test -f secure_ops.py
+          test -f test_secure_ops.py
+          test -f requirements-security.txt
+      - name: Install
+        run: python -m pip install -r requirements-security.txt
+      - name: Unit tests
+        run: python -m unittest -v test_secure_ops.py
+      - name: SAST
+        run: bandit -r secure_ops.py -ll
+      - name: Dependency audit
+        run: python -m pip_audit -r requirements-security.txt
+</code></pre>
+<p>Not an active workflow. Extract source blocks, pin reviewed action SHAs, use approved dependency mirrors, add a dedicated secrets-scanning job and enforce branch protection before enabling.</p>
+<h2 id="6-incident-simulations">6. Incident simulations</h2>
+<ol>
+<li>Inject shell metacharacters into service identifiers.</li>
+<li>Attempt unallowlisted commands; verify runner never executes.</li>
+<li>Verify <code>shell=False</code> and argv lists.</li>
+<li>Inject subprocess timeout and sanitized error.</li>
+<li>Inject stderr containing a synthetic token and verify redaction.</li>
+<li>Simulate missing executable and large stdout.</li>
+<li>Inject NaN, Infinity, negative and boolean telemetry.</li>
+<li>Simulate duplicate sources and oversized batches.</li>
+<li>Add <code>shell=True</code> in a disposable throwaway file and run Bandit.</li>
+<li>Test secrets detection with <strong>fake</strong> canary values in a disposable repo.</li>
+<li>Simulate a critical dependency advisory and document a remediation.</li>
+<li>Simulate advisory network outage; fail closed rather than mark clean.</li>
+<li>Inspect least-privilege CI permissions and secret isolation.</li>
+<li>Restore clean code and rerun all gates.</li>
+</ol>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>Critical CVE:</strong> stop promotion, identify affected direct/transitive dependency, patch or obtain time-bound exception, rebuild and retest.</p>
+<p><strong>Credential exposure:</strong> revoke/rotate, restrict artifacts, investigate Git history, assess blast radius and document.</p>
+<p><strong>Injection suspicion:</strong> disable affected automation, remove shell construction, validate argv allowlist, rerun adversarial tests.</p>
+<p><strong>Scanner outage:</strong> block promotion, restore advisory connectivity and rerun.</p>
+<p><strong>Rollback:</strong> restore approved code/lockfile, rerun tests and scans, verify SLOs and record approval.</p>
+<h2 id="8-100-point-assessment">8. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runtime validation and injection prevention</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Subprocess controls and error redaction</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Bandit SAST</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>pip-audit SCA and dependency response</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Secrets scanning and CI gate safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Failure drills, runbooks and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90/100 with all mandatory security gates passing and independently verified execution. Publishing this Markdown is not evidence that scans were executed.</p>
+</article><div class="pager"><a href="../069-python-security-testing-dependency-auditing.html">← Chapter 069</a><a href="070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../069-python-security-testing-dependency-auditing.html">Return to chapter</a><a href="069-security-testing-dependency-auditing-sre-dbre-lab.html">Lab instructions</a><a href="../068-python-static-analysis-linting-code-quality-automation.html">← Chapter 068</a><a href="../070-testing-debugging-code-quality-capstone.html">Chapter 070 →</a><details open><summary>On this page</summary><a href="#1-architecture-and-files">1. Architecture and files</a><a href="#2-complete-application-secure-ops-py">2. Complete application — secure_ops.py</a><a href="#3-complete-tests-test-secure-ops-py">3. Complete tests — test_secure_ops.py</a><a href="#4-security-tooling">4. Security tooling</a><a href="#5-ci-quality-security-gate-template">5. CI quality/security gate (template)</a><a href="#6-incident-simulations">6. Incident simulations</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-100-point-assessment">8. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/labs/069-security-testing-dependency-auditing-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

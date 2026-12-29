@@ -1,0 +1,209 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 096 — Google Cloud Infrastructure and Operations SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 096 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 096 — Google Cloud Infrastructure and Operations SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../096-python-google-cloud-infrastructure-operations-automation.html">Return to Chapter 096</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="096/index.html">Executable project</a> · <a href="096/gcp_lab.py" download="">Offline simulator</a> · <a href="096/test_gcp_lab.py" download="">Automated tests</a> · <a href="096/live_inventory.py" download="">Optional GCP SDK inventory</a></p>
+<h2 id="objective">Objective</h2>
+<p>Build safe GCP SRE/DBRE infrastructure diagnostics across IAM/ADC, Workload Identity, Compute Engine, GKE, Cloud SQL, Cloud Monitoring, capacity, cost and change governance.</p>
+<pre tabindex="0"><code class="language-text">Approved project + zone -&gt; synthetic paginated inventory
+  -&gt; fresh metrics + capacity/cost policy
+  -&gt; SHA-256 change plan + simulated approval
+  -&gt; advisory JSON report / zero cloud writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/096
+python -m compileall -q gcp_lab.py live_inventory.py test_gcp_lab.py
+python -m unittest -v test_gcp_lab.py
+python gcp_lab.py --dry-run
+python gcp_lab.py --pressure
+</code></pre>
+<h2 id="lab-2-iam-and-workload-identity">Lab 2 — IAM and Workload Identity</h2>
+<p>Compare ADC, attached service accounts and Workload Identity Federation for GKE. Validate project, quota project, service principal and least-privilege Compute/GKE/Cloud SQL/Monitoring Viewer roles. Never store service-account JSON keys in the repository.</p>
+<h2 id="lab-3-compute-gke-cloud-sql-inventory">Lab 3 — Compute/GKE/Cloud SQL inventory</h2>
+<p>Paginate fake resource responses, reject malformed pages and duplicate IDs, enforce budgets. Optionally run approved staging read-only Compute and GKE SDK inventory; see project README. Design a Cloud SQL Admin API collector as an extension; no live Cloud SQL API calls are implemented.</p>
+<p>The adapter reads one zone. A GKE response with <code>missing_zones</code> stops the scan. A missing location cannot establish that its clusters are absent.</p>
+<h2 id="lab-4-cloud-monitoring-and-capacity">Lab 4 — Cloud Monitoring and capacity</h2>
+<p>Validate synthetic metric timestamps and values, simulate CPU pressure and storage headroom, and design Cloud Monitoring time-series queries for Compute CPU, GKE nodes and Cloud SQL storage/CPU. Missing data is unknown, not zero.</p>
+<h2 id="lab-5-finops">Lab 5 — FinOps</h2>
+<p>Calculate a synthetic hourly-rate planning proxy and identify exclusions: disks, backups, egress, commitments, logging, Cloud SQL HA. Design BigQuery Billing Export reconciliation.</p>
+<h2 id="lab-6-change-safety">Lab 6 — Change safety</h2>
+<p>Create a canonical SHA-256 advisory plan digest. Reject destructive action names; require simulated owner approval and rollback evidence. All modes make <strong>zero cloud mutations</strong>. Production authorization requires authenticated, expiring approvals.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid project or zone</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Paginated/empty inventory</td>
+<td>Correct list</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Page/item budget exceeded</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Repeated pagination token</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate or incomplete resource</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale/future/NaN metric</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>High CPU / low storage headroom</td>
+<td>Alert</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Invalid capacity or cost</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Destructive change action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing approval / wrong digest</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Untested rollback</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Approved advisory change</td>
+<td>No writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>ADC wrong project</td>
+<td>Stop</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Workload Identity failure</td>
+<td>Inspect IAM/federation</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Compute API 429</td>
+<td>Bounded retry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>GKE control-plane degradation</td>
+<td>Inspect node pools</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Cloud SQL storage pressure</td>
+<td>Validate backups/IOPS</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Cloud SQL failover</td>
+<td>Check HA and connections</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Cloud Monitoring missing series</td>
+<td>Mark unknown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Billing spike</td>
+<td>Reconcile export</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Regional outage</td>
+<td>Review DR/RPO/RTO</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Elasticsearch/PostgreSQL latency</td>
+<td>Correlate disk and workload</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>ADC/IAM:</strong> verify project, quota project, principal and federation; do not log credentials.</p>
+<p><strong>Compute:</strong> inspect VM status, serial logs, operations, quotas, disk and monitoring.</p>
+<p><strong>GKE:</strong> inspect cluster status, node pools, CNI, Pod events, autoscaling and workload identity.</p>
+<p><strong>Cloud SQL:</strong> inspect CPU, storage, connections, backups, HA, PITR and replication.</p>
+<p><strong>Cloud Monitoring:</strong> validate filter, resource labels, time interval, aggregation and freshness.</p>
+<p><strong>FinOps:</strong> verify Billing Export, commitments, labels, egress and delayed charges.</p>
+<p><strong>Change control:</strong> require independently authenticated approval, rollback, SLO evidence and audit before production writes.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IAM, ADC and Workload Identity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Compute/GKE/Cloud SQL inventory and pagination</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Monitoring, capacity and SLOs</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Cost governance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Approval, retries, idempotency and dry-run</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, incidents and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100 plus independent test execution, scope review and zero-write evidence.</p>
+<p><strong>Local checks</strong> · 37 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../096-python-google-cloud-infrastructure-operations-automation.html">← Chapter 096</a><a href="097-multi-cloud-inventory-governance-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../096-python-google-cloud-infrastructure-operations-automation.html">Return to chapter</a><a href="096-gcp-infrastructure-operations-sre-dbre-lab.html">Lab instructions</a><a href="../095-python-azure-infrastructure-cloud-operations-automation.html">← Chapter 095</a><a href="../097-python-multi-cloud-infrastructure-inventory-governance.html">Chapter 097 →</a><details open><summary>On this page</summary><a href="#objective">Objective</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-iam-and-workload-identity">Lab 2 — IAM and Workload Identity</a><a href="#lab-3-compute-gke-cloud-sql-inventory">Lab 3 — Compute/GKE/Cloud SQL inventory</a><a href="#lab-4-cloud-monitoring-and-capacity">Lab 4 — Cloud Monitoring and capacity</a><a href="#lab-5-finops">Lab 5 — FinOps</a><a href="#lab-6-change-safety">Lab 6 — Change safety</a><a href="#incident-simulations">Incident simulations</a><a href="#production-runbooks">Production runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/096-gcp-infrastructure-operations-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

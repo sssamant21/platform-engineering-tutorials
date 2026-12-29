@@ -1,0 +1,293 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 115 — Enterprise Observability, SLO and Incident Response Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 115 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 115 — Enterprise Observability, SLO and Incident Response Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../115-enterprise-python-observability-slos-incident-response-reliability-operations.html">Return to Chapter 115</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="115/observability_lab.py" download="">Offline simulator</a> · <a href="115/test_observability_lab.py" download="">Automated tests</a> · <a href="115/index.html">Project guide</a></p>
+<h2 id="scenario">Scenario</h2>
+<p>A Python API and Kafka/CDC workers on Kubernetes experience p99 regression, PostgreSQL pool pressure, Elasticsearch rejections, MongoDB elections, Redis stampedes and Snowflake lag. Use traces, RED/USE, SLOs and correlated signals to diagnose safely. This is offline simulation, not live monitoring.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/115
+python -m compileall -q observability_lab.py test_observability_lab.py
+python -m unittest -v test_observability_lab.py
+python observability_lab.py --dry-run
+python observability_lab.py --partial
+</code></pre>
+<h2 id="hands-on-sequence">Hands-on sequence</h2>
+<ol>
+<li>Validate parent/child spans, detect cycles, missing parents and duplicate IDs; design OTel propagation.</li>
+<li>Test that a nested value under <code>message</code> is masked. Design JSON logs, privacy controls and trace IDs.</li>
+<li>Calculate RED request/error/p99 and USE utilization/saturation/error signals.</li>
+<li>Compute availability SLI, remaining error budget and no-traffic unknown state.</li>
+<li>Evaluate multiwindow burn-rate page/observe decisions.</li>
+<li>Correlate traces, metrics, logs and change events by incident.</li>
+<li>Simulate missing telemetry and block advisory promotion.</li>
+<li>Draft a UTC incident timeline, on-call escalation, communications and rollback.</li>
+<li>Write a postmortem with detection gaps, owners and measurable actions.</li>
+<li>Define staging acceptance for OTel Collector, Prometheus and dashboards.</li>
+</ol>
+<h2 id="forty-production-incident-simulations">Forty production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Malformed span</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Duplicate span</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Orphan span</td>
+<td>Investigate propagation</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Trace cycle</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Negative duration</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>6</td>
+<td>OTel Collector outage</td>
+<td>Unknown coverage</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Exporter queue full</td>
+<td>Inspect drops</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Kafka trace broken</td>
+<td>Restore headers</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Sensitive logs</td>
+<td>Redact/contain</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Metrics cardinality</td>
+<td>Bound labels</td>
+</tr>
+<tr>
+<td>11</td>
+<td>API 5xx</td>
+<td>RED and trace correlation</td>
+</tr>
+<tr>
+<td>12</td>
+<td>API p99</td>
+<td>Critical-path diagnosis</td>
+</tr>
+<tr>
+<td>13</td>
+<td>PostgreSQL pool exhausted</td>
+<td>Connection budget</td>
+</tr>
+<tr>
+<td>14</td>
+<td>PostgreSQL locks</td>
+<td>Blocked sessions</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Elasticsearch 429</td>
+<td>Reduce fanout</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Elasticsearch IOPS</td>
+<td>Disk diagnosis</td>
+</tr>
+<tr>
+<td>17</td>
+<td>MongoDB election</td>
+<td>Reconcile writes</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Redis stampede</td>
+<td>Protect origin</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Kafka lag</td>
+<td>Inspect partitions</td>
+</tr>
+<tr>
+<td>20</td>
+<td>CDC WAL retention</td>
+<td>Inspect slots</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Snowflake load lag</td>
+<td>Inspect tasks</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Kubernetes CPU throttling</td>
+<td>Resource limits</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Kubernetes OOM</td>
+<td>Memory analysis</td>
+</tr>
+<tr>
+<td>24</td>
+<td>HPA pool amplification</td>
+<td>Bound replicas</td>
+</tr>
+<tr>
+<td>25</td>
+<td>SLO breach</td>
+<td>Error-budget policy</td>
+</tr>
+<tr>
+<td>26</td>
+<td>No traffic</td>
+<td>Unknown SLI</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Fast burn</td>
+<td>Page per policy</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Slow burn</td>
+<td>Ticket/escalate</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Short-window noise</td>
+<td>Require confirmation</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Trace coverage gap</td>
+<td>Hold release</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Rollback missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Owner missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Approval missing</td>
+<td>Hold</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Canary regression</td>
+<td>Roll back</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Correlated alarm flood</td>
+<td>Deduplicate</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Stale dashboard</td>
+<td>Verify freshness</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Alert fatigue</td>
+<td>Tune alerts</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Handoff failure</td>
+<td>Preserve timeline</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Postmortem action overdue</td>
+<td>Escalate</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Multi-region incident</td>
+<td>Validate RPO/RTO</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="runbooks">Runbooks</h2>
+<p><strong>API:</strong> Inspect RED, p99, traces, recent deployments and timeouts; roll back verified regressions.</p>
+<p><strong>PostgreSQL:</strong> Inspect <code>pg_stat_activity</code>, locks and aggregate pool limits; reserve admin access.</p>
+<p><strong>Elasticsearch:</strong> Inspect shard fanout, fetch latency, rejections and disk IOPS; reduce pressure.</p>
+<p><strong>MongoDB:</strong> Inspect election, replication lag, write concern and uncertain writes.</p>
+<p><strong>Redis:</strong> Inspect hot keys, evictions, TTL and origin pressure; prevent stampedes.</p>
+<p><strong>Kafka/CDC:</strong> Inspect offsets, event age, DLQ, connector lag and WAL/oplog retention.</p>
+<p><strong>Snowflake:</strong> Inspect load history, stage manifests, <code>MERGE</code>, task failures and cost.</p>
+<p><strong>Telemetry:</strong> Inspect Collector, TLS, queue drops and sampling; mark missing evidence unknown.</p>
+<p><strong>On-call:</strong> Record severity, customer impact, incident commander, UTC timeline, mitigations, communications and follow-up.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OTel tracing and structured logging</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Prometheus RED/USE</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SLOs, error budgets and burn rates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Incident correlation and on-call</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Runbooks, postmortems and gates</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with executed tests, no-live-write evidence, an SLO specification, incident timeline and rollback design.</p>
+<p><strong>Local checks</strong> · 52 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../115-enterprise-python-observability-slos-incident-response-reliability-operations.html">← Chapter 115</a><a href="116-enterprise-security-compliance-disaster-recovery-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../115-enterprise-python-observability-slos-incident-response-reliability-operations.html">Return to chapter</a><a href="115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Lab instructions</a><a href="../114-enterprise-python-data-pipeline-orchestration-cdc-reconciliation-recovery.html">← Chapter 114</a><a href="../116-enterprise-python-security-compliance-disaster-recovery-operations.html">Chapter 116 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#execute">Execute</a><a href="#hands-on-sequence">Hands-on sequence</a><a href="#forty-production-incident-simulations">Forty production incident simulations</a><a href="#runbooks">Runbooks</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/115-enterprise-observability-slo-incident-response-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

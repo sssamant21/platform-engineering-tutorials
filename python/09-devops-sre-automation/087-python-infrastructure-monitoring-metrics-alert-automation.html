@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 087 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 087 — Python Infrastructure Monitoring, Metrics and Alert Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Count late library returns per day. Trigger a notice at three returns and test counts of two, three and four.</p>
+<h2 id="count-late-returns">Count late returns</h2>
+<pre tabindex="0"><code class="language-python">from collections import Counter
+
+days = ["Mon"] * 2 + ["Tue"] * 3 + ["Wed"] * 4
+counts = Counter(days)
+for day in ("Mon", "Tue", "Wed"):
+    print(day, counts[day], counts[day] &gt;= 3)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Mon 2 False
+Tue 3 True
+Wed 4 True
+</code></pre>
+<p>Tuesday is the boundary case. Change <code>&gt;=</code> to <code>&gt;</code> and observe which row changes. Use actual dates for a log spanning more than one week.</p>
+<p><a href="https://docs.python.org/3.12/library/collections.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Extended lab</a> · <a href="088-python-incident-response-diagnostics-automated-remediation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Chapter 087/120 | Python 3.11+</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design and implement a safe host monitoring pipeline with psutil, the Prometheus Python client, OpenTelemetry SDK concepts, metric exporters, threshold/hysteresis alerting, alert deduplication, SLO/error-budget calculations, automated tests and incident runbooks. Distinguish host signals from application golden signals and prevent alert storms.</p>
+<p><strong>Lab:</strong> <a href="labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Chapter 087 hands-on lab</a> · <a href="labs/087/index.html">Standalone Python project</a>.</p>
+<h2 id="1-monitoring-architecture">1. Monitoring architecture</h2>
+<pre tabindex="0"><code class="language-text">CPU / memory / disk / HTTP request outcomes
+      -&gt; bounded sampler + input validation
+      -&gt; metric registry (Prometheus) + OTEL instruments
+      -&gt; /metrics scrape endpoint or approved collector
+      -&gt; Prometheus / OTEL Collector -&gt; TSDB
+      -&gt; SLO recording rules + alert evaluation
+      -&gt; dedup/group/inhibit/routing -&gt; on-call
+      -&gt; runbook / incident / remediation approval
+</code></pre>
+<p>Telemetry must be observational: avoid destructive actions or automatic restart loops. Exporters are not monitoring systems by themselves. Prometheus pulls metric endpoints; OpenTelemetry supports instrumentation and export through an SDK and collector. The chapter lab demonstrates both a Prometheus exposition endpoint and OTEL metric instruments; deployment to a real collector is opt-in.</p>
+<h2 id="2-host-metrics">2. Host metrics</h2>
+<p><code>psutil.cpu_percent(interval=0.1)</code> measures CPU usage over an interval; a nonblocking first call may be meaningless. <code>psutil.virtual_memory().percent</code> reports memory pressure at host level, while container cgroup limits can differ. <code>psutil.disk_usage(path).percent</code> measures filesystem space, <strong>not disk IOPS, throughput, or latency</strong>. For production storage monitoring, add node-exporter disk I/O metrics, filesystem inode utilization, and cloud volume metrics. Avoid assuming host metrics represent a Pod's resources.</p>
+<p>Use <code>time.monotonic()</code> for intervals/cooldowns and wall time only for timestamps. Validate NaN, infinities, negative values and percentage bounds. Rate-limit sampling to prevent CPU-intensive collectors.</p>
+<h2 id="3-prometheus-python-client">3. Prometheus Python client</h2>
+<p>Create <code>Gauge</code> instruments for CPU, memory and disk percent; <code>Counter</code> for sampling failures; <code>Histogram</code> for scrape/operation duration. Expose a dedicated <code>/metrics</code> endpoint via <code>start_http_server</code> only on approved interfaces, with network policy, authentication gateway if required and scrape timeout. Keep labels bounded (e.g., service, environment); <strong>never label with user IDs, resource IDs, raw error messages, secrets or dynamic Pod names</strong>. Multi-process Gunicorn deployments require Prometheus client multiprocess handling rather than sharing ordinary process-local gauges.</p>
+<p>Metric names should include units: <code>sre_host_cpu_usage_percent</code>, <code>sre_host_disk_usage_percent</code>, <code>sre_monitor_sample_errors_total</code>. Avoid exporting values from a previous failed scrape as though fresh; track last successful sample time.</p>
+<h2 id="4-opentelemetry">4. OpenTelemetry</h2>
+<p>OpenTelemetry Python uses <code>opentelemetry-api</code> for instrument interfaces and <code>opentelemetry-sdk</code> for providers/readers/exporters. A <code>MeterProvider</code> can create observable gauges or counters, with an <code>OTLPMetricExporter</code> configured through the exporter package and collector endpoint. Use resource attributes such as <code>service.name</code>, explicit histogram buckets and controlled sampling/cardinality. Do not double-count by instrumenting the same event through multiple exporters. OTEL semantic conventions evolve; pin compatible package versions. The standalone lab includes an optional SDK demonstration without remote export.</p>
+<h2 id="5-thresholds-hysteresis-and-deduplication">5. Thresholds, hysteresis and deduplication</h2>
+<p>Single-sample CPU thresholds cause noisy paging. Use warning/critical thresholds, sustained windows, hysteresis, cooldown and deduplication. Example: warning at 75%, critical at 90%, clear at or below 70%. The lab's in-process alert engine sends a state-change event immediately, suppresses repeats during a cooldown, and sends a recovery event on clear. This is <strong>not durable distributed alert routing</strong>; production deduplication should be handled by Alertmanager or an incident-management platform with persisted state and grouping.</p>
+<p>Correlate metrics before paging: high CPU with normal latency might be expected; elevated error rate and burn rate should generally be higher priority.</p>
+<p>Try CPU samples of 95%, 72% and 70% in time order. The lab moves from critical to warning to OK. A fresh 72% reading from OK stays OK. The cooldown suppresses repeats only. The exporter retains its last values after a failed sample, so check the last-success timestamp and sample error counter before trusting a gauge.</p>
+<h2 id="6-slos-and-error-budgets">6. SLOs and error budgets</h2>
+<p>Availability SLI: <code>successful_requests / eligible_requests</code>. For an SLO target <code>T</code>, error budget fraction is <code>1 - T</code>. Over a window of <code>N</code> requests, allowed failures <code>N(1-T)</code>; remaining budget is <code>(allowed - observed_failures) / allowed</code>. A negative result means exhausted budget. Example: 99.9% target permits about 0.1% failures. Define eligible traffic, exclusions, minimum sample sizes, rolling windows and missing-data behavior. Prefer multiwindow/multiburn alerts over instantaneous availability thresholds.</p>
+<p>The lab includes a bounded in-memory request window as a teaching aid, <strong>not</strong> a distributed production SLO evaluator.</p>
+<h2 id="7-production-sre-dbre-examples">7. Production SRE/DBRE examples</h2>
+<ul>
+<li><strong>PostgreSQL:</strong> connection saturation, replication lag, transaction age, lock waits, storage growth, checkpoints and query latency.</li>
+<li><strong>Elasticsearch/OpenSearch:</strong> query/fetch latency, threadpool rejections, shard sizes, disk IOPS, JVM pressure and cluster health.</li>
+<li><strong>MongoDB:</strong> WiredTiger cache eviction, replication lag, journal/checkpoint latency and disk space.</li>
+<li><strong>Kafka/MSK:</strong> consumer lag, under-replicated partitions, request queue time and broker disk utilization.</li>
+<li><strong>Kubernetes:</strong> Pod readiness, restart rate, CPU throttling, PVC pressure, API latency and node conditions.</li>
+<li><strong>Snowflake:</strong> query queue time, warehouse credits, failed queries and ingestion freshness.</li>
+</ul>
+<p>Host CPU/disk alone cannot diagnose these systems. Use service-level telemetry and traces alongside infrastructure signals.</p>
+<h2 id="8-incident-simulations">8. Incident simulations</h2>
+<ol>
+<li>CPU spike; 2. memory pressure; 3. disk fullness; 4. filesystem inode exhaustion; 5. disk IOPS bottleneck; 6. exporter unavailable; 7. stale scrape; 8. NaN sample; 9. negative sample; 10. warning-to-critical escalation; 11. flapping threshold; 12. duplicate alert storm; 13. cooldown expiry; 14. recovery event; 15. alert routing outage; 16. missing Prometheus target; 17. high-cardinality label explosion; 18. OTLP exporter failure; 19. SLO budget exhaustion; 20. no-traffic SLI; 21. clock skew; 22. counter reset; 23. host/container scope mismatch; 24. production incident during deployment.</li>
+</ol>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing metrics</td>
+<td>scrape target, port, RBAC/network policy</td>
+<td>Restore scrape path and exporter health</td>
+</tr>
+<tr>
+<td>CPU 100%</td>
+<td>load average, throttling, process profile</td>
+<td>Correlate latency, saturation and workload</td>
+</tr>
+<tr>
+<td>Memory &gt;90%</td>
+<td>RSS, cgroup limit, page cache, OOM</td>
+<td>Review pressure and capacity</td>
+</tr>
+<tr>
+<td>Disk &gt;90%</td>
+<td>mount path, inodes, retention, IOPS</td>
+<td>Follow approved cleanup/expansion plan</td>
+</tr>
+<tr>
+<td>Repeated pages</td>
+<td>alert state, grouping, cooldown</td>
+<td>Fix rule and route; do not silence blindly</td>
+</tr>
+<tr>
+<td>No alerts</td>
+<td>missing data, thresholds, pipeline</td>
+<td>Test alert rule and notification route</td>
+</tr>
+<tr>
+<td>OTEL export failure</td>
+<td>collector, TLS, credentials, queue</td>
+<td>Repair exporter and inspect dropped data</td>
+</tr>
+<tr>
+<td>Error budget negative</td>
+<td>SLI definition, sample volume</td>
+<td>Freeze risky changes and mitigate impact</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-runbooks">10. Runbooks</h2>
+<p><strong>Exporter outage:</strong> confirm target reachability, process health, scrape duration, TLS and metric freshness; restore telemetry before interpreting absence as health.</p>
+<p><strong>CPU/memory pressure:</strong> correlate host and container metrics, inspect top processes, application latency, workload change and autoscaler behavior; do not restart stateful DBs without failover analysis.</p>
+<p><strong>Disk pressure:</strong> inspect mount/inodes, growth rate and I/O latency; escalate retention or capacity changes to data owner.</p>
+<p><strong>Alert storm:</strong> verify active incident, suppress duplicates through routing, apply bounded inhibition and preserve critical signal.</p>
+<p><strong>SLO burn:</strong> validate SLI and traffic eligibility, check deployments and dependencies, initiate incident response and stop risky rollouts.</p>
+<h2 id="11-lab-tests-and-assessment">11. Lab, tests and assessment</h2>
+<p>The <a href="labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">executable lab</a> includes actual Python source, offline unit tests, Prometheus and OTEL examples, incident drills and a 100-point assessment. Runtime validation is separately recorded; no production exporter is started during publication.</p>
+<hr>
+<p><a href="086-python-kubernetes-container-automation.html">Previous · 086</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="088-python-incident-response-diagnostics-automated-remediation.html">Next · 088</a></p>
+</article></main><aside aria-label="Page navigation"><a href="087-python-infrastructure-monitoring-metrics-alert-automation.html">Chapter overview</a><a href="labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Open the lab</a><a href="086-python-kubernetes-container-automation.html">← Chapter 086</a><a href="088-python-incident-response-diagnostics-automated-remediation.html">Chapter 088 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#count-late-returns">Count late returns</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-monitoring-architecture">1. Monitoring architecture</a><a href="#2-host-metrics">2. Host metrics</a><a href="#3-prometheus-python-client">3. Prometheus Python client</a><a href="#4-opentelemetry">4. OpenTelemetry</a><a href="#5-thresholds-hysteresis-and-deduplication">5. Thresholds, hysteresis and deduplication</a><a href="#6-slos-and-error-budgets">6. SLOs and error budgets</a><a href="#7-production-sre-dbre-examples">7. Production SRE/DBRE examples</a><a href="#8-incident-simulations">8. Incident simulations</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-lab-tests-and-assessment">11. Lab, tests and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/087-python-infrastructure-monitoring-metrics-alert-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

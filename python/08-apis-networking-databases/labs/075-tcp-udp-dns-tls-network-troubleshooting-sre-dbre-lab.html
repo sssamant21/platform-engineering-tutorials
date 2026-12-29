@@ -1,0 +1,384 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 075 — TCP, UDP, DNS and TLS Network Troubleshooting SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 075 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 075 — TCP, UDP, DNS and TLS Network Troubleshooting SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../075-python-socket-programming-dns-network-troubleshooting.html">Return to Chapter 075</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Standard library only | Disposable loopback servers | No production access</strong></p>
+<h2 id="1-topology">1. Topology</h2>
+<pre tabindex="0"><code class="language-text">test runner -&gt; 127.0.0.1 ephemeral TCP echo server -&gt; framed response
+            -&gt; 127.0.0.1 ephemeral UDP echo server -&gt; datagram response
+            -&gt; getaddrinfo("localhost", ...) -&gt; resolver checks
+            -&gt; ssl.create_default_context() -&gt; TLS policy checks
+</code></pre>
+<p>No network scanning, packet sniffing, cloud credentials or external requests are performed. The TLS lab validates context policy, not a live TLS handshake.</p>
+<h2 id="2-complete-probe-library-network-probe-py">2. Complete probe library — network_probe.py</h2>
+<pre tabindex="0"><code class="language-python">"""Safe bounded network probes for disposable local TCP/UDP fixtures."""
+from __future__ import annotations
+
+from ipaddress import ip_address
+import socket
+import ssl
+import struct
+import time
+from dataclasses import dataclass
+
+MAX_FRAME = 4096
+MAX_DATAGRAM = 1200
+
+class ProbeError(RuntimeError):
+    pass
+
+@dataclass(frozen=True)
+class ProbeResult:
+    protocol: str
+    received: bytes
+    elapsed_ms: float
+
+def _validate_target(host: str, port: int, timeout: float) -&gt; None:
+    if host != "127.0.0.1":
+        raise ValueError("only IPv4 loopback is allowed in lab")
+    if type(port) is not int or not 1 &lt;= port &lt;= 65535:
+        raise ValueError("invalid port")
+    if type(timeout) not in (int, float) or not 0 &lt; timeout &lt;= 5:
+        raise ValueError("invalid timeout")
+
+def read_exact(sock: socket.socket, length: int) -&gt; bytes:
+    if type(length) is not int or not 0 &lt;= length &lt;= MAX_FRAME:
+        raise ProbeError("invalid frame length")
+    data = bytearray()
+    while len(data) &lt; length:
+        chunk = sock.recv(length - len(data))
+        if not chunk:
+            raise ProbeError("truncated TCP frame")
+        data.extend(chunk)
+    return bytes(data)
+
+def tcp_echo(host: str, port: int, payload: bytes, *, timeout: float = 1.0) -&gt; ProbeResult:
+    _validate_target(host, port, timeout)
+    if not isinstance(payload, bytes) or len(payload) &gt; MAX_FRAME:
+        raise ValueError("invalid TCP payload")
+    start = time.monotonic()
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(struct.pack("!I", len(payload)) + payload)
+            length = struct.unpack("!I", read_exact(sock, 4))[0]
+            result = read_exact(sock, length)
+    except (OSError, TimeoutError) as exc:
+        raise ProbeError("TCP transport failure") from exc
+    return ProbeResult("tcp", result, (time.monotonic() - start) * 1000)
+
+def udp_echo(host: str, port: int, payload: bytes, *, timeout: float = 1.0) -&gt; ProbeResult:
+    _validate_target(host, port, timeout)
+    if not isinstance(payload, bytes) or len(payload) &gt; MAX_DATAGRAM:
+        raise ValueError("invalid UDP payload")
+    start = time.monotonic()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(timeout)
+            sent = sock.sendto(payload, (host, port))
+            if sent != len(payload):
+                raise ProbeError("short UDP send")
+            result, peer = sock.recvfrom(MAX_DATAGRAM + 1)
+            if peer != (host, port) or len(result) &gt; MAX_DATAGRAM:
+                raise ProbeError("invalid UDP response")
+    except (OSError, TimeoutError) as exc:
+        raise ProbeError("UDP transport failure") from exc
+    return ProbeResult("udp", result, (time.monotonic() - start) * 1000)
+
+def resolve_loopback() -&gt; list[tuple[int, str]]:
+    """Ask the configured system resolver for localhost and verify the result."""
+    try:
+        records = socket.getaddrinfo("localhost", 0, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ProbeError("local resolver failure") from exc
+    addresses = sorted({(family, sockaddr[0]) for family, _, _, _, sockaddr in records})
+    if not addresses or any(not ip_address(address).is_loopback for _, address in addresses):
+        raise ProbeError("no loopback addresses")
+    return addresses
+
+def tls_client_context() -&gt; ssl.SSLContext:
+    """Create a certificate-verifying context; do not disable verification."""
+    return ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+</code></pre>
+<h2 id="3-complete-integration-tests-test-network-probe-py">3. Complete integration tests — test_network_probe.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+from contextlib import contextmanager
+import socket
+import ssl
+import struct
+from threading import Event, Thread
+import time
+import unittest
+
+from network_probe import (
+    MAX_FRAME, ProbeError, read_exact, resolve_loopback,
+    tcp_echo, tls_client_context, udp_echo,
+)
+
+@contextmanager
+def tcp_server(*, truncate=False, delay=0.0):
+    ready = Event()
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        listener.settimeout(1.0)
+        port = listener.getsockname()[1]
+        def serve():
+            ready.set()
+            try:
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(1.0)
+                    if delay:
+                        time.sleep(delay)
+                    if truncate:
+                        conn.sendall(struct.pack("!I", 10) + b"short")
+                        return
+                    length = struct.unpack("!I", read_exact(conn, 4))[0]
+                    payload = read_exact(conn, length)
+                    response = struct.pack("!I", len(payload)) + payload
+                    # Separate writes can still arrive together on a TCP stream.
+                    conn.sendall(response[:2])
+                    conn.sendall(response[2:])
+            except (OSError, ProbeError):
+                pass
+        thread = Thread(target=serve, daemon=True)
+        thread.start()
+        ready.wait(timeout=1)
+        try:
+            yield port
+        finally:
+            thread.join(timeout=2)
+
+@contextmanager
+def udp_server(*, drop=False):
+    ready = Event()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.settimeout(1.0)
+        port = sock.getsockname()[1]
+        def serve():
+            ready.set()
+            try:
+                payload, peer = sock.recvfrom(1201)
+                if not drop:
+                    sock.sendto(payload, peer)
+            except OSError:
+                pass
+        thread = Thread(target=serve, daemon=True)
+        thread.start()
+        ready.wait(timeout=1)
+        try:
+            yield port
+        finally:
+            thread.join(timeout=2)
+
+class TCPTests(unittest.TestCase):
+    def test_tcp_echo(self):
+        with tcp_server() as port:
+            result = tcp_echo("127.0.0.1", port, b"postgresql-lag")
+            self.assertEqual(result.protocol, "tcp")
+            self.assertEqual(result.received, b"postgresql-lag")
+
+    def test_empty_frame(self):
+        with tcp_server() as port:
+            self.assertEqual(tcp_echo("127.0.0.1", port, b"").received, b"")
+
+    def test_partial_tcp_frame(self):
+        with tcp_server(truncate=True) as port:
+            with self.assertRaises(ProbeError):
+                tcp_echo("127.0.0.1", port, b"request")
+
+    def test_read_exact_bad_length(self):
+        from unittest.mock import Mock
+        stream = Mock()
+        stream.recv.side_effect = [b"A", b"tl", b"as"]
+        self.assertEqual(read_exact(stream, 5), b"Atlas")
+        with socket.socket() as sock:
+            for length in (-1, MAX_FRAME + 1, True):
+                with self.assertRaises(ProbeError):
+                    read_exact(sock, length)
+
+    def test_invalid_target(self):
+        with self.assertRaises(ValueError):
+            tcp_echo("example.com", 5432, b"data")
+
+    def test_invalid_port(self):
+        with self.assertRaises(ValueError):
+            tcp_echo("127.0.0.1", 0, b"data")
+
+    def test_oversized_frame(self):
+        with self.assertRaises(ValueError):
+            tcp_echo("127.0.0.1", 1234, b"x" * (MAX_FRAME + 1))
+
+    def test_connection_refused(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        with self.assertRaises(ProbeError):
+            tcp_echo("127.0.0.1", port, b"probe", timeout=0.1)
+
+    def test_read_timeout(self):
+        with tcp_server(delay=0.3) as port:
+            with self.assertRaises(ProbeError):
+                tcp_echo("127.0.0.1", port, b"probe", timeout=0.05)
+
+class UDPTests(unittest.TestCase):
+    def test_udp_echo(self):
+        with udp_server() as port:
+            result = udp_echo("127.0.0.1", port, b"kafka-lag")
+            self.assertEqual(result.protocol, "udp")
+            self.assertEqual(result.received, b"kafka-lag")
+
+    def test_udp_empty_datagram(self):
+        with udp_server() as port:
+            self.assertEqual(udp_echo("127.0.0.1", port, b"").received, b"")
+
+    def test_udp_drop_timeout(self):
+        with udp_server(drop=True) as port:
+            with self.assertRaises(ProbeError):
+                udp_echo("127.0.0.1", port, b"probe", timeout=0.05)
+
+    def test_udp_bad_target(self):
+        with self.assertRaises(ValueError):
+            udp_echo("8.8.8.8", 53, b"probe")
+
+    def test_udp_oversized(self):
+        with self.assertRaises(ValueError):
+            udp_echo("127.0.0.1", 1234, b"x" * 1201)
+
+class DNSTLSTests(unittest.TestCase):
+    def test_localhost_resolves(self):
+        from unittest.mock import patch
+        bad = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0))]
+        with patch("network_probe.socket.getaddrinfo", return_value=bad):
+            with self.assertRaises(ProbeError):
+                resolve_loopback()
+        addresses = resolve_loopback()
+        self.assertTrue(addresses)
+        self.assertTrue(any(address in ("127.0.0.1", "::1") for _, address in addresses))
+
+    def test_tls_verification(self):
+        context = tls_client_context()
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    def test_invalid_timeout(self):
+        with self.assertRaises(ValueError):
+            tcp_echo("127.0.0.1", 1, b"x", timeout=0)
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="4-execute">4. Execute</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m compileall -q network_probe.py test_network_probe.py
+python -m unittest -v test_network_probe.py
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.\.venv\Scripts\Activate.ps1</code>, <code>python -m unittest -v test_network_probe.py</code>. Local sockets must be permitted.</p>
+<h2 id="5-packet-level-troubleshooting-exercises">5. Packet-level troubleshooting exercises</h2>
+<p>Use only authorized captures in a disposable environment. Interpret the sequence:</p>
+<pre tabindex="0"><code class="language-text">TCP: client SYN -&gt; server SYN-ACK -&gt; client ACK -&gt; application frame
+RST: peer/proxy aborts connection; FIN: orderly half-close
+Retransmissions: packet loss/congestion/MTU/host saturation candidates
+TLS: ClientHello -&gt; ServerHello/certificate -&gt; validation -&gt; encrypted traffic
+UDP: datagram sent -&gt; optional application reply; no transport acknowledgement
+</code></pre>
+<p>Optional local commands (not run by the lab):</p>
+<pre tabindex="0"><code class="language-bash">ss -tnp
+nslookup localhost
+openssl version
+# Linux, only if authorized:
+# sudo tcpdump -i lo -nn 'tcp or udp' -c 50
+</code></pre>
+<p>Never capture sensitive production payloads without approval.</p>
+<h2 id="6-ci-template">6. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-075-network
+on: workflow_dispatch
+jobs:
+  loopback:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted source
+        run: |
+          test -f network_probe.py
+          test -f test_network_probe.py
+      - name: Local socket tests
+        run: python -m unittest -v test_network_probe.py
+</code></pre>
+<p>Template only. Extract Markdown source into files, pin reviewed action SHAs and enable only after validating runner permissions.</p>
+<h2 id="7-incident-drills">7. Incident drills</h2>
+<ol>
+<li>TCP echo and partial framing.</li>
+<li>Early peer close/truncated frame.</li>
+<li>TCP connection refused.</li>
+<li>TCP read timeout.</li>
+<li>Oversized TCP frame rejected.</li>
+<li>UDP echo success.</li>
+<li>UDP datagram drop/timeout.</li>
+<li>Oversized UDP payload rejected.</li>
+<li>Localhost DNS lookup.</li>
+<li>IPv4/IPv6 result comparison.</li>
+<li>TLS context certificate validation policy.</li>
+<li>Wrong TLS hostname (conceptual extension with a certificate-backed fixture).</li>
+<li>SYN/SYN-ACK absence and routing hypotheses.</li>
+<li>TCP RST versus FIN interpretation.</li>
+<li>Kubernetes NetworkPolicy deny scenario (runbook only).</li>
+<li>Connection churn/TIME_WAIT investigation.</li>
+<li>MTU/packet loss/retransmission diagnosis.</li>
+<li>Safe rollback and post-incident verification.</li>
+</ol>
+<h2 id="8-runbooks">8. Runbooks</h2>
+<p><strong>DNS:</strong> compare resolver settings, record TTLs and addresses, verify CoreDNS or VPC DNS health and restore approved configuration.</p>
+<p><strong>TCP:</strong> inspect listener and endpoint, network policy, firewall, routing, backlog and saturation; correlate timestamps.</p>
+<p><strong>UDP:</strong> validate application acknowledgements, datagram sizes and filtering; do not assume delivery.</p>
+<p><strong>TLS:</strong> validate certificate chain, SAN, SNI and trust store; never disable verification.</p>
+<p><strong>Rollback:</strong> revert approved networking changes, rerun probes and verify application SLO.</p>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TCP sockets, framing and timeouts</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>UDP datagrams and failure semantics</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>DNS and dual-stack troubleshooting</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>TLS trust and certificate validation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Integration tests and fault injection</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Runbooks, packet diagnostics and CI</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90/100 and independently executed mandatory tests. The lab does not implement a real TLS handshake or packet capture; those are explicitly documented extension exercises. Publication is not execution evidence.</p>
+</article><div class="pager"><a href="../075-python-socket-programming-dns-network-troubleshooting.html">← Chapter 075</a><a href="076-database-connectivity-pooling-transactions-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../075-python-socket-programming-dns-network-troubleshooting.html">Return to chapter</a><a href="075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Lab instructions</a><a href="../074-python-async-http-clients-concurrent-api-operations.html">← Chapter 074</a><a href="../076-python-database-connectivity-connection-pooling-fundamentals.html">Chapter 076 →</a><details open><summary>On this page</summary><a href="#1-topology">1. Topology</a><a href="#2-complete-probe-library-network-probe-py">2. Complete probe library — network_probe.py</a><a href="#3-complete-integration-tests-test-network-probe-py">3. Complete integration tests — test_network_probe.py</a><a href="#4-execute">4. Execute</a><a href="#5-packet-level-troubleshooting-exercises">5. Packet-level troubleshooting exercises</a><a href="#6-ci-template">6. CI template</a><a href="#7-incident-drills">7. Incident drills</a><a href="#8-runbooks">8. Runbooks</a><a href="#9-100-point-assessment">9. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 110 — Integrated Production Security, Performance and Reliability Capstone · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 110 — Integrated Production Security, Performance and Reliability Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="capstone.py" download="">Executable Python evaluator</a> · <a href="test_capstone.py" download="">Automated tests</a> · <a href="../110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Complete SRE/DBRE lab</a></p>
+<h2 id="run-locally">Run locally</h2>
+<p>Python 3.11+ standard library only. No cloud credentials, third-party packages, network connections, database writes or deployments.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/110
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_capstone.py</code>.</p>
+<h2 id="modules">Modules</h2>
+<ul>
+<li><code>identity</code>: the demo action needs exactly one permission. An extra permission blocks readiness.</li>
+<li><code>secrets</code>: metadata-only rotation due flag.</li>
+<li><code>compliance</code>: pass/fail/unknown evidence gate.</li>
+<li><code>supply_chain</code>: package metadata/hash-format and trust-flag checks (no real signature verification).</li>
+<li><code>performance</code>: validated p50/p95/p99 and latency budget.</li>
+<li><code>concurrency</code>: bounded active, queue and rejected workload model.</li>
+<li><code>slo</code>: availability and remaining error budget.</li>
+<li><code>retry</code>: idempotency-aware retry attempt classification.</li>
+<li><code>redact</code>: only the fixed service label <code>api</code> and redaction markers for known keys are emitted. All other fields are omitted.</li>
+<li><code>release</code>: <strong>advisory-only</strong> decision; never deploys.</li>
+<li><code>demo</code>: synthetic evidence and canonical SHA-256 report digest.</li>
+</ul>
+<p><code>--partial</code> marks a compliance control unknown and demonstrates fail-closed release gating.</p>
+<h2 id="operational-exercises">Operational exercises</h2>
+<ol>
+<li>Run tests and inspect synthetic evidence.</li>
+<li>Verify role authorization and least-privilege failure.</li>
+<li>Test overdue secret rotation without reading secrets.</li>
+<li>Change compliance from pass to fail/unknown.</li>
+<li>Flag an untrusted dependency and invalid digest metadata.</li>
+<li>Calculate p99 and reject performance regression.</li>
+<li>Model queue overload and connection pool pressure.</li>
+<li>Calculate SLO breach and block release.</li>
+<li>Block retries for non-idempotent operations.</li>
+<li>Verify sensitive log keys are redacted; document limitations.</li>
+<li>Test release gate with missing independent approval.</li>
+<li>Build a change ticket with rollback and evidence retention.</li>
+</ol>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-110-capstone-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q capstone.py test_capstone.py
+      - run: python -m unittest -v test_capstone.py
+</code></pre>
+<p>Pin reviewed GitHub Action commit SHAs before enabling. This is a CI example, not a committed workflow.</p>
+<p><strong>Local checks</strong> · 49 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-locally">Run locally</a><a href="#modules">Modules</a><a href="#operational-exercises">Operational exercises</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/110/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,495 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 050 — Integrated Files, Exceptions, Logging and Configuration SRE/DBRE Capstone Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-5">Part 5</a> / Lab 050 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 050 — Integrated Files, Exceptions, Logging and Configuration SRE/DBRE Capstone Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../050-files-exceptions-logging-configuration-production-capstone.html">Return to Chapter 050</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.10+ | Standard library | Offline, no infrastructure mutation</strong></p>
+<h2 id="layout">Layout</h2>
+<pre tabindex="0"><code class="language-text">ch050/
+  capstone.py
+  test_capstone.py
+  config.json
+  events.json
+  output/
+</code></pre>
+<p>Create an empty <code>output/</code> directory before execution.</p>
+<h2 id="1-capstone-py">1. capstone.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 050 offline, read-only SRE/DBRE operations capstone. Python 3.10+."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import logging
+from logging.handlers import RotatingFileHandler
+import math
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+import time
+
+MAX_BYTES=65536
+POLICY={"postgresql":("replication_lag","seconds",30,120),
+        "elasticsearch":("search_latency","milliseconds",200,500),
+        "kafka":("consumer_lag","messages",1000,10000)}
+
+class OpsError(Exception): pass
+class InputFailure(OpsError): pass
+class TransientFailure(OpsError): pass
+class PermanentFailure(OpsError): pass
+
+def pairs_unique(pairs):
+    out={}
+    for key,value in pairs:
+        if key in out: raise InputFailure("duplicate JSON key")
+        out[key]=value
+    return out
+
+def invalid_constant(value):
+    raise InputFailure("nonfinite JSON number")
+
+def load_json(path):
+    path=Path(path)
+    if not path.is_file() or path.is_symlink():
+        raise InputFailure("expected regular non-symlink file")
+    if path.stat().st_size&gt;MAX_BYTES:
+        raise InputFailure("file exceeds size limit")
+    with path.open("rb") as stream:
+        raw=stream.read(MAX_BYTES+1)
+    if len(raw)&gt;MAX_BYTES: raise InputFailure("file exceeds size limit")
+    try:
+        return json.loads(raw.decode("utf-8-sig"),object_pairs_hook=pairs_unique,
+                          parse_constant=invalid_constant)
+    except (ValueError, RecursionError) as exc:
+        raise InputFailure("invalid UTF-8 or JSON") from exc
+
+def exact(value,fields):
+    if not isinstance(value,dict) or set(value)!=set(fields):
+        raise InputFailure("missing or unknown schema fields")
+
+def config_from(data):
+    exact(data,("schema_version","environment","max_attempts","secret_ref"))
+    if type(data["schema_version"]) is not int or data["schema_version"]!=1:
+        raise InputFailure("unsupported schema")
+    if data["environment"] not in ("dev","staging","prod"):
+        raise InputFailure("invalid environment")
+    if type(data["max_attempts"]) is not int or not 1&lt;=data["max_attempts"]&lt;=4:
+        raise InputFailure("invalid retry count")
+    ref=data["secret_ref"]
+    if not isinstance(ref,str) or len(ref)&gt;128 or (ref and not re.fullmatch(
+        r"(vault|aws-sm|azure-kv):[A-Za-z0-9/_-]+",ref)):
+        raise InputFailure("invalid secret reference")
+    return {"schema_version":1,"environment":data["environment"],
+            "max_attempts":data["max_attempts"],"secret_configured":bool(ref)}
+
+def validate_rows(rows):
+    if not isinstance(rows,list) or len(rows)&gt;1000:
+        raise InputFailure("invalid event list")
+    result=[]
+    for row in rows:
+        exact(row,("service","engine","metric","unit","value","timestamp"))
+        service=row["service"]
+        if not isinstance(service,str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}",service):
+            raise InputFailure("invalid service")
+        engine=row["engine"]
+        if not isinstance(engine,str) or engine not in POLICY:
+            raise InputFailure("invalid engine")
+        metric,unit,warn,critical=POLICY[engine]
+        if row["metric"]!=metric or row["unit"]!=unit:
+            raise InputFailure("metric/unit mismatch")
+        value=row["value"]
+        if type(value) not in (int,float):
+            raise InputFailure("invalid metric type")
+        try: value=float(value)
+        except (OverflowError,ValueError) as exc: raise InputFailure("invalid metric") from exc
+        if not math.isfinite(value) or value&lt;0: raise InputFailure("invalid metric")
+        stamp=row["timestamp"]
+        if not isinstance(stamp,str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",stamp):
+            raise InputFailure("invalid timestamp")
+        try: datetime.strptime(stamp,"%Y-%m-%dT%H:%M:%SZ")
+        except ValueError as exc: raise InputFailure("invalid timestamp") from exc
+        severity="critical" if value&gt;=critical else "warning" if value&gt;=warn else "healthy"
+        result.append({**row,"value":value,"severity":severity})
+    return sorted(result,key=lambda r:(r["timestamp"],r["engine"],r["service"]))
+
+def retry_readonly(action,attempts,sleep=lambda _:None):
+    if type(attempts) is not int or not 1&lt;=attempts&lt;=4:
+        raise InputFailure("invalid retry count")
+    for index in range(attempts):
+        try: return action()
+        except TransientFailure:
+            if index+1==attempts: raise
+            sleep(min(0.05*(2**index),0.2))
+    raise AssertionError("unreachable")
+
+def canonical(data):
+    return json.dumps(data,sort_keys=True,separators=(",",":"),allow_nan=False)
+
+def report(config,rows):
+    items=validate_rows(rows)
+    counts={level:sum(item["severity"]==level for item in items)
+            for level in ("healthy","warning","critical")}
+    return {"schema_version":1,"dry_run":True,"configuration":config,
+            "counts":counts,"total":len(items),"events":items}
+
+def safe_output_path(root,filename):
+    root=Path(root)
+    if not root.is_dir() or root.is_symlink():
+        raise InputFailure("expected trusted non-symlink output directory")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.json",filename):
+        raise InputFailure("invalid output filename")
+    target=root/filename
+    if target.is_symlink():
+        raise InputFailure("symlink output refused")
+    return target
+
+def atomic_write(root,filename,payload):
+    target=safe_output_path(root,filename)
+    temp=None
+    try:
+        with tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=target.parent,
+                                         prefix=".tmp-",delete=False) as stream:
+            temp=Path(stream.name)
+            if os.name == "posix":
+                os.fchmod(stream.fileno(), 0o600)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp,target)
+        temp=None
+        return target
+    finally:
+        if temp is not None:
+            try: temp.unlink()
+            except FileNotFoundError: pass
+
+class JsonFormatter(logging.Formatter):
+    def format(self,record):
+        return canonical({"level":record.levelname,"event":record.getMessage(),
+                          "component":"ch050-capstone"})
+
+def build_logger(log_file=None):
+    logger=logging.getLogger("ch050-capstone")
+    for old in list(logger.handlers):
+        logger.removeHandler(old)
+        old.close()
+    logger.propagate=False
+    logger.setLevel(logging.INFO)
+    handler=(RotatingFileHandler(log_file,maxBytes=32768,backupCount=2,encoding="utf-8")
+             if log_file else logging.NullHandler())
+    handler.setFormatter(JsonFormatter())
+    logger.addHandler(handler)
+    return logger
+
+def execute(config_path,events_path,output_dir,logger=None):
+    logger=logger or build_logger()
+    try:
+        destination = safe_output_path(output_dir, "report.json")
+        for source in (config_path, events_path):
+            if destination.exists() and destination.samefile(source):
+                raise InputFailure("output would replace an input")
+        config=config_from(load_json(config_path))
+        rows=retry_readonly(lambda:load_json(events_path),config["max_attempts"])
+        result=report(config,rows)
+        fingerprint=hashlib.sha256(canonical(result).encode("utf-8")).hexdigest()
+        payload=canonical({"report":result,"sha256":fingerprint})+"\n"
+        target=atomic_write(output_dir,"report.json",payload)
+        logger.info("report_written")
+        return result,target
+    except (OpsError,OSError) as exc:
+        logger.error("operation_failed")
+        raise OpsError("capstone execution failed; see sanitized error category") from exc
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description="Offline SRE/DBRE operational report")
+    parser.add_argument("--config",required=True)
+    parser.add_argument("--events",required=True)
+    parser.add_argument("--output-dir",required=True)
+    args=parser.parse_args(argv)
+    try:
+        result,target=execute(args.config,args.events,args.output_dir)
+    except OpsError:
+        print("operation failed: check inputs, permissions and schema",file=sys.stderr)
+        return 3
+    print(canonical({"path":str(target),"total":result["total"],"counts":result["counts"]}))
+    return 0
+
+if __name__=="__main__": raise SystemExit(main())
+</code></pre>
+<h2 id="2-config-json">2. config.json</h2>
+<pre tabindex="0"><code class="language-json">{"schema_version":1,"environment":"staging","max_attempts":3,"secret_ref":"vault:synthetic/read-only"}
+</code></pre>
+<h2 id="3-events-json">3. events.json</h2>
+<pre tabindex="0"><code class="language-json">[
+ {"service":"pg-replica","engine":"postgresql","metric":"replication_lag","unit":"seconds","value":45,"timestamp":"2026-10-17T12:00:00Z"},
+ {"service":"es-search","engine":"elasticsearch","metric":"search_latency","unit":"milliseconds","value":650,"timestamp":"2026-10-17T12:01:00Z"},
+ {"service":"kafka-worker","engine":"kafka","metric":"consumer_lag","unit":"messages","value":10000,"timestamp":"2026-10-17T12:02:00Z"}
+]
+</code></pre>
+<h2 id="4-test-capstone-py-automated-tests">4. test_capstone.py — automated tests</h2>
+<pre tabindex="0"><code class="language-python">import json
+import logging
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from capstone import (InputFailure,TransientFailure,PermanentFailure,OpsError,
+    pairs_unique,load_json,config_from,validate_rows,retry_readonly,canonical,report,
+    safe_output_path,atomic_write,JsonFormatter,build_logger,execute,main,MAX_BYTES)
+
+CONFIG={"schema_version":1,"environment":"staging","max_attempts":3,
+        "secret_ref":"vault:synthetic/read-only"}
+EVENT={"service":"pg-replica","engine":"postgresql","metric":"replication_lag",
+       "unit":"seconds","value":45,"timestamp":"2026-10-17T12:00:00Z"}
+
+class CapstoneTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        self.config=self.root/"config.json"
+        self.events=self.root/"events.json"
+        self.config.write_text(json.dumps(CONFIG))
+        self.events.write_text(json.dumps([EVENT]))
+    def bad_config(self,**changes):
+        d={**CONFIG,**changes}
+        with self.assertRaises(InputFailure): config_from(d)
+    def bad_event(self,**changes):
+        d={**EVENT,**changes}
+        with self.assertRaises(InputFailure): validate_rows([d])
+    def test_pairs(self): self.assertEqual(pairs_unique([("a",1)]),{"a":1})
+    def test_duplicate(self):
+        with self.assertRaises(InputFailure): pairs_unique([("a",1),("a",2)])
+    def test_json(self): self.assertEqual(load_json(self.config),CONFIG)
+    def test_bad_json(self):
+        self.config.write_text("{bad")
+        with self.assertRaises(InputFailure): load_json(self.config)
+    def test_json_nan(self):
+        self.config.write_text('{"a":NaN}')
+        with self.assertRaises(InputFailure): load_json(self.config)
+    def test_json_duplicate(self):
+        self.config.write_text('{"a":1,"a":2}')
+        with self.assertRaises(InputFailure): load_json(self.config)
+    def test_json_utf8(self):
+        self.config.write_bytes(b"\xff")
+        with self.assertRaises(InputFailure): load_json(self.config)
+    def test_json_large(self):
+        self.config.write_bytes(b" "*(MAX_BYTES+1))
+        with self.assertRaises(InputFailure): load_json(self.config)
+    def test_json_missing(self):
+        with self.assertRaises(InputFailure): load_json(self.root/"missing")
+    def test_json_symlink(self):
+        link=self.root/"link"
+        try: link.symlink_to(self.config)
+        except OSError: self.skipTest("symlink unsupported")
+        with self.assertRaises(InputFailure): load_json(link)
+    def test_config(self): self.assertEqual(config_from(CONFIG)["environment"],"staging")
+    def test_config_redaction(self): self.assertNotIn("vault:",canonical(config_from(CONFIG)))
+    def test_config_schema(self): self.bad_config(schema_version=2)
+    def test_config_schema_bool(self): self.bad_config(schema_version=True)
+    def test_config_env(self): self.bad_config(environment="production")
+    def test_config_attempt_zero(self): self.bad_config(max_attempts=0)
+    def test_config_attempt_high(self): self.bad_config(max_attempts=5)
+    def test_config_attempt_bool(self): self.bad_config(max_attempts=True)
+    def test_config_secret(self): self.bad_config(secret_ref="plaintext:secret")
+    def test_config_extra(self): self.bad_config(password="unsafe")
+    def test_config_missing(self):
+        d=dict(CONFIG);d.pop("environment")
+        with self.assertRaises(InputFailure): config_from(d)
+    def test_event(self): self.assertEqual(validate_rows([EVENT])[0]["severity"],"warning")
+    def test_event_healthy(self): self.assertEqual(validate_rows([{**EVENT,"value":5}])[0]["severity"],"healthy")
+    def test_event_critical(self): self.assertEqual(validate_rows([{**EVENT,"value":120}])[0]["severity"],"critical")
+    def test_event_engine(self): self.bad_event(engine="mysql")
+    def test_event_metric(self): self.bad_event(metric="wrong")
+    def test_event_unit(self): self.bad_event(unit="milliseconds")
+    def test_event_service(self): self.bad_event(service="=1+1")
+    def test_event_negative(self): self.bad_event(value=-1)
+    def test_event_bool(self): self.bad_event(value=True)
+    def test_event_nan(self): self.bad_event(value=float("nan"))
+    def test_event_inf(self): self.bad_event(value=float("inf"))
+    def test_event_string(self): self.bad_event(value="45")
+    def test_event_date(self): self.bad_event(timestamp="2026-02-30T12:00:00Z")
+    def test_event_naive(self): self.bad_event(timestamp="2026-10-17T12:00:00")
+    def test_event_extra(self): self.bad_event(secret="x")
+    def test_event_root(self):
+        with self.assertRaises(InputFailure): validate_rows({})
+    def test_event_es(self):
+        e={**EVENT,"engine":"elasticsearch","metric":"search_latency","unit":"milliseconds","value":500}
+        self.assertEqual(validate_rows([e])[0]["severity"],"critical")
+    def test_event_kafka(self):
+        e={**EVENT,"engine":"kafka","metric":"consumer_lag","unit":"messages","value":10000}
+        self.assertEqual(validate_rows([e])[0]["severity"],"critical")
+    def test_retry_success(self): self.assertEqual(retry_readonly(lambda:42,3),42)
+    def test_retry_transient(self):
+        action=Mock(side_effect=[TransientFailure(),42])
+        self.assertEqual(retry_readonly(action,3),42)
+        self.assertEqual(action.call_count,2)
+    def test_retry_exhausted(self):
+        with self.assertRaises(TransientFailure):
+            retry_readonly(Mock(side_effect=TransientFailure()), 2)
+        attempts = CONFIG["max_attempts"]
+        failure = TransientFailure("temporary")
+        with patch("capstone.load_json", side_effect=[CONFIG] + [failure] * attempts) as read:
+            with self.assertRaises(OpsError) as caught:
+                execute(self.config, self.events, self.root)
+        self.assertIs(caught.exception.__cause__, failure)
+        self.assertEqual(read.call_count, 1 + attempts)
+    def test_retry_permanent(self):
+        action=Mock(side_effect=PermanentFailure())
+        with self.assertRaises(PermanentFailure): retry_readonly(action,3)
+        self.assertEqual(action.call_count,1)
+    def test_retry_invalid(self):
+        with self.assertRaises(InputFailure): retry_readonly(lambda:42,0)
+    def test_retry_backoff(self):
+        sleep=Mock()
+        retry_readonly(Mock(side_effect=[TransientFailure(),TransientFailure(),1]),3,sleep)
+        self.assertEqual(sleep.call_count,2)
+    def test_report(self): self.assertEqual(report(config_from(CONFIG),[EVENT])["total"],1)
+    def test_report_counts(self): self.assertEqual(report(config_from(CONFIG),[EVENT])["counts"]["warning"],1)
+    def test_report_dry_run(self): self.assertTrue(report(config_from(CONFIG),[])["dry_run"])
+    def test_canonical(self): self.assertEqual(canonical({"b":2,"a":1}),'{"a":1,"b":2}')
+    def test_output_path(self): self.assertEqual(safe_output_path(self.root,"report.json"),self.root/"report.json")
+    def test_output_traversal(self):
+        with self.assertRaises(InputFailure): safe_output_path(self.root,"../bad.json")
+    def test_output_extension(self):
+        with self.assertRaises(InputFailure): safe_output_path(self.root,"bad.txt")
+    def test_output_missing_dir(self):
+        with self.assertRaises(InputFailure): safe_output_path(self.root/"missing","report.json")
+    def test_output_symlink(self):
+        link=self.root/"report.json"
+        try: link.symlink_to(self.config)
+        except OSError: self.skipTest("symlink unsupported")
+        with self.assertRaises(InputFailure): safe_output_path(self.root,"report.json")
+    def test_atomic(self):
+        path=atomic_write(self.root,"report.json",'{"ok":true}\n')
+        self.assertEqual(path.read_text(),'{"ok":true}\n')
+    def test_atomic_overwrite(self):
+        target = self.root / "report.json"
+        target.write_text("previous", encoding="utf-8")
+        with patch("capstone.os.replace", side_effect=PermissionError("denied")):
+            with self.assertRaises(OpsError):
+                execute(self.config, self.events, self.root)
+        self.assertEqual(target.read_text(encoding="utf-8"), "previous")
+        self.assertEqual(list(self.root.glob(".tmp-*")), [])
+        atomic_write(self.root,"report.json","old")
+        atomic_write(self.root,"report.json","new")
+        self.assertEqual((self.root/"report.json").read_text(),"new")
+    def test_formatter(self):
+        record=logging.LogRecord("x",logging.INFO,"x",1,"report_written",(),None)
+        self.assertEqual(json.loads(JsonFormatter().format(record))["event"],"report_written")
+    def test_logger(self):
+        logger = build_logger(self.root / "events.log")
+        old = logger.handlers[0]
+        self.assertFalse(build_logger().propagate)
+        self.assertIsNone(old.stream)
+    def test_execute(self):
+        source = self.root / "report.json"
+        original = self.events.read_bytes()
+        source.write_bytes(original)
+        with self.assertRaises(OpsError):
+            execute(self.config, source, self.root)
+        self.assertEqual(source.read_bytes(), original)
+        result,path=execute(self.config,self.events,self.root)
+        self.assertEqual(result["total"],1)
+        self.assertTrue(path.is_file())
+    def test_execute_digest(self):
+        execute(self.config,self.events,self.root)
+        self.assertEqual(len(json.loads((self.root/"report.json").read_text())["sha256"]),64)
+    def test_execute_secret(self):
+        execute(self.config,self.events,self.root)
+        self.assertNotIn("vault:",(self.root/"report.json").read_text())
+    def test_execute_input_unchanged(self):
+        before=self.config.read_bytes(),self.events.read_bytes()
+        execute(self.config,self.events,self.root)
+        self.assertEqual(before,(self.config.read_bytes(),self.events.read_bytes()))
+    def test_execute_error_chain(self):
+        self.events.write_text("{bad")
+        with self.assertRaises(OpsError) as ctx: execute(self.config,self.events,self.root)
+        self.assertIsNotNone(ctx.exception.__cause__)
+    def test_cli(self): self.assertEqual(main(["--config",str(self.config),"--events",str(self.events),"--output-dir",str(self.root)]),0)
+    def test_cli_error(self):
+        self.events.write_text("{bad")
+        self.assertEqual(main(["--config",str(self.config),"--events",str(self.events),"--output-dir",str(self.root)]),3)
+
+if __name__=="__main__": unittest.main()
+</code></pre>
+<h2 id="5-execute">5. Execute</h2>
+<p>Linux/macOS/WSL:</p>
+<pre tabindex="0"><code class="language-bash">mkdir -p output
+python3 -m py_compile capstone.py test_capstone.py
+python3 -m unittest -v test_capstone.py
+python3 capstone.py --config config.json --events events.json --output-dir output
+python3 -m json.tool output/report.json
+</code></pre>
+<p>Windows PowerShell:</p>
+<pre tabindex="0"><code class="language-powershell">New-Item -ItemType Directory -Force output
+py -3 -m unittest -v test_capstone.py
+py -3 capstone.py --config config.json --events events.json --output-dir output
+Get-Content output/report.json
+</code></pre>
+<p>Expected synthetic results: 3 records, 0 healthy, 1 warning, 2 critical; exit code 0 indicates a successfully written report, <strong>not healthy infrastructure</strong>.</p>
+<h2 id="6-incident-simulations">6. Incident simulations</h2>
+<ol>
+<li>Inject malformed JSON, duplicate keys, NaN and invalid UTF-8.</li>
+<li>Supply an unknown schema field, invalid version or plaintext secret value.</li>
+<li>Inject a negative or boolean metric, wrong unit or invalid timestamp.</li>
+<li>Point to a symlink input or output path.</li>
+<li>Simulate a permission failure during replacement as in <code>test_atomic_overwrite</code>. Check that the previous report survives and no temporary file remains.</li>
+<li>Verify permanent failures are never retried.</li>
+<li>Simulate two transient failures followed by a successful read-only call.</li>
+<li>Use <code>test_retry_exhausted</code> to simulate persistent transient errors. The helper re-raises the final failure. The outer <code>execute</code> function chains it as the cause of <code>OpsError</code>.</li>
+<li>Compare canonical SHA-256 fingerprints for unchanged and modified data.</li>
+<li>Verify secret references never appear in report JSON or structured logs.</li>
+<li>Verify atomic replacement does not leave a temporary file on success.</li>
+<li>Confirm the input files remain byte-for-byte unchanged. Repeat with a copy of the events file at the output location. Expect exit 3 and an unchanged file.</li>
+</ol>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>Input contract incident:</strong> stop ingestion, identify sanitized schema category, fix producer and rerun tests.</p>
+<p><strong>Retry storm:</strong> suspend retries, inspect rate limits, use deadlines and jitter for real transports.</p>
+<p><strong>Report corruption:</strong> restore known-good source snapshot, rerun deterministic generation and verify the output.</p>
+<p><strong>Credential exposure:</strong> contain logs/artifacts, rotate secrets and review redaction policy.</p>
+<p><strong>Rollback:</strong> disable scheduled execution, restore previous CLI version, replay fixtures and verify dashboards.</p>
+<h2 id="8-final-100-point-assessment">8. Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automated tests and syntax validation</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Safe filesystem and atomic output</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Strict JSON/configuration/metric validation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Exception taxonomy and retry safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>JSON logs, redaction and report fingerprint</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Incident simulations and troubleshooting</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Production runbooks and rollback demonstration</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Passing target:</strong> 90/100, with all safety controls passing. The tests are supplied for independent execution; no authoring-environment test result is claimed here.</p>
+</article><div class="pager"><a href="../050-files-exceptions-logging-configuration-production-capstone.html">← Chapter 050</a><a href="../../06-advanced-python-typing-concurrency/labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../050-files-exceptions-logging-configuration-production-capstone.html">Return to chapter</a><a href="050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Lab instructions</a><a href="../049-python-serialization-data-validation-configuration-integration.html">← Chapter 049</a><a href="../../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Chapter 051 →</a><details open><summary>On this page</summary><a href="#layout">Layout</a><a href="#1-capstone-py">1. capstone.py</a><a href="#2-config-json">2. config.json</a><a href="#3-events-json">3. events.json</a><a href="#4-test-capstone-py-automated-tests">4. test_capstone.py — automated tests</a><a href="#5-execute">5. Execute</a><a href="#6-incident-simulations">6. Incident simulations</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-final-100-point-assessment">8. Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

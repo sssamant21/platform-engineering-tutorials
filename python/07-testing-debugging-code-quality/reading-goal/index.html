@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>When does a reader reach a goal? · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>When does a reader reach a goal?</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>A reader finishes two books. Their goal is two. Should they receive a message? The rule is <strong>at least</strong> the target. Each nonblank line counts once, including repeated titles. Each successful check calls the supplied function once. The tests supply a mock, so no message leaves your computer.</p>
+<h2 id="run-the-working-version">Run the working version</h2>
+<p>Use Python 3.11 or later. Open a terminal in this directory. Create a virtual environment once.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Create</th>
+<th>Activate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows PowerShell</td>
+<td><code>py -3 -m venv .venv</code></td>
+<td><code>.\.venv\Scripts\Activate.ps1</code></td>
+</tr>
+<tr>
+<td>macOS or Linux</td>
+<td><code>python3 -m venv .venv</code></td>
+<td><code>source .venv/bin/activate</code></td>
+</tr>
+</tbody>
+</table>
+</div><pre tabindex="0"><code class="language-sh">python -m pip install -r requirements.txt
+python -m pytest -q
+</code></pre>
+<p>Expect 11 passing tests. Start with <code>test_boundary</code> in <a href="test_goal.py" download="">test_goal.py</a>. Each pair supplies a count and its expected answer. Then find the comparison in <a href="goal.py" download="">goal.py</a>.</p>
+<h2 id="reproduce-a-bug-and-fix-it">Reproduce a bug and fix it</h2>
+<ol>
+<li>In a practice copy, change <code>count &gt;= target</code> to <code>count &gt; target</code>. Keep the tests unchanged.</li>
+<li>Run <code>python -m pytest -q -k boundary</code>. Exactly one of the three cases should fail. For two books, the actual result is False and the expected result is True.</li>
+<li>Inspect the values with <code>python -m pytest -x --pdb -k boundary</code>. Enter <code>p count</code> and <code>p expected</code>, then <code>q</code> to leave the debugger.</li>
+<li>Restore <code>&gt;=</code>. Run the whole suite with the coverage command below. The equality case now protects against this bug returning.</li>
+</ol>
+<pre tabindex="0"><code class="language-sh">python -m pytest -q --cov=goal --cov-branch --cov-report=term-missing
+</code></pre>
+<h2 id="read-the-evidence">Read the evidence</h2>
+<ul>
+<li>The parameterized tests check the boundary and reject invalid counts. Python treats Booleans as a kind of integer, so the explicit type check matters.</li>
+<li>Hypothesis generates targets and extra books. Finishing more books should never undo success. Keep the exact equality example even with generated data.</li>
+<li>The fixture creates a real temporary file. The mock records calls, and <code>caplog</code> captures a count without logging titles. Try a file containing only spaces. Expect no notification.</li>
+<li>Coverage reports which statements and branches ran. A test can execute a comparison and still miss a wrong answer. The deliberate bug checks whether the assertions notice.</li>
+</ul>
+<p><a href="../070-testing-debugging-code-quality-capstone.html">Return to Chapter 070</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#run-the-working-version">Run the working version</a><a href="#reproduce-a-bug-and-fix-it">Reproduce a bug and fix it</a><a href="#read-the-evidence">Read the evidence</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/reading-goal/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

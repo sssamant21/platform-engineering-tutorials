@@ -1,0 +1,86 @@
+url,uses,retrieved_page,page_title,fragment_check
+https://alembic.sqlalchemy.org/en/latest/tutorial.html,1,https://alembic.sqlalchemy.org/en/latest/tutorial.html,Tutorial — Alembic 1.20.1 documentation,n/a
+https://coverage.readthedocs.io/en/latest/branch.html,1,https://coverage.readthedocs.io/en/latest/branch.html,Branch coverage measurement — Coverage.py 7.18.1 documentation,n/a
+https://docs.astral.sh/ruff/formatter/,1,https://docs.astral.sh/ruff/formatter/,The Ruff Formatter | Ruff,n/a
+https://docs.pytest.org/en/stable/how-to/logging.html,1,https://docs.pytest.org/en/stable/how-to/logging.html,How to manage logging - pytest documentation,n/a
+https://docs.pytest.org/en/stable/how-to/parametrize.html,1,https://docs.pytest.org/en/stable/how-to/parametrize.html,How to parametrize fixtures and test functions - pytest documentation,n/a
+https://docs.python.org/3.12/glossary.html,1,https://docs.python.org/3.12/glossary.html,Glossary — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/howto/functional.html,2,https://docs.python.org/3.12/howto/functional.html,Functional Programming HOWTO — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/__main__.html,1,https://docs.python.org/3.12/library/__main__.html,__main__ — Top-level code environment — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/abc.html,1,https://docs.python.org/3.12/library/abc.html,abc — Abstract Base Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/argparse.html,2,https://docs.python.org/3.12/library/argparse.html,"argparse — Parser for command-line options, arguments and subcommands — Python 3.12.16 documentation",n/a
+https://docs.python.org/3.12/library/asyncio-queue.html,1,https://docs.python.org/3.12/library/asyncio-queue.html,Queues — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-sync.html,1,https://docs.python.org/3.12/library/asyncio-sync.html,Synchronization Primitives — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/asyncio-task.html,1,https://docs.python.org/3.12/library/asyncio-task.html,Coroutines and Tasks — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/bisect.html,1,https://docs.python.org/3.12/library/bisect.html,bisect — Array bisection algorithm — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/collections.abc.html,1,https://docs.python.org/3.12/library/collections.abc.html,collections.abc — Abstract Base Classes for Containers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/collections.html,4,https://docs.python.org/3.12/library/collections.html,collections — Container datatypes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/concurrent.futures.html,3,https://docs.python.org/3.12/library/concurrent.futures.html,concurrent.futures — Launching parallel tasks — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/contextlib.html,1,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack,1,https://docs.python.org/3.12/library/contextlib.html,contextlib — Utilities for with-statement contexts — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/copy.html,2,https://docs.python.org/3.12/library/copy.html,copy — Shallow and deep copy operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/csv.html,1,https://docs.python.org/3.12/library/csv.html,csv — CSV File Reading and Writing — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/dataclasses.html,3,https://docs.python.org/3.12/library/dataclasses.html,dataclasses — Data Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/datetime.html,4,https://docs.python.org/3.12/library/datetime.html,datetime — Basic date and time types — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/decimal.html,2,https://docs.python.org/3.12/library/decimal.html,decimal — Decimal fixed-point and floating-point arithmetic — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/enum.html,1,https://docs.python.org/3.12/library/enum.html,enum — Support for enumerations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/exceptions.html,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/exceptions.html#TimeoutError,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/exceptions.html#ValueError,1,https://docs.python.org/3.12/library/exceptions.html,Built-in Exceptions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/functions.html,4,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/functions.html#max,1,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/functions.html#super,1,https://docs.python.org/3.12/library/functions.html,Built-in Functions — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/functools.html,2,https://docs.python.org/3.12/library/functools.html,functools — Higher-order functions and operations on callable objects — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/importlib.metadata.html,1,https://docs.python.org/3.12/library/importlib.metadata.html,importlib.metadata – Accessing package metadata — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/itertools.html,2,https://docs.python.org/3.12/library/itertools.html,itertools — Functions creating iterators for efficient looping — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/json.html,4,https://docs.python.org/3.12/library/json.html,json — JSON encoder and decoder — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/logging.html,1,https://docs.python.org/3.12/library/logging.html,logging — Logging facility for Python — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/os.html,2,https://docs.python.org/3.12/library/os.html,os — Miscellaneous operating system interfaces — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/pathlib.html,3,https://docs.python.org/3.12/library/pathlib.html,pathlib — Object-oriented filesystem paths — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/profile.html,1,https://docs.python.org/3.12/library/profile.html,The Python Profilers — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/re.html,1,https://docs.python.org/3.12/library/re.html,re — Regular expression operations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/socket.html,1,https://docs.python.org/3.12/library/socket.html,socket — Low-level networking interface — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/sqlite3.html,3,https://docs.python.org/3.12/library/sqlite3.html,sqlite3 — DB-API 2.0 interface for SQLite databases — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/statistics.html,1,https://docs.python.org/3.12/library/statistics.html,statistics — Mathematical statistics functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/stdtypes.html,6,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/stdtypes.html#iterator-types,1,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/stdtypes.html#mapping-types-dict,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset,2,https://docs.python.org/3.12/library/stdtypes.html,Built-in Types — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/subprocess.html,1,https://docs.python.org/3.12/library/subprocess.html,subprocess — Subprocess management — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/sys.html,1,https://docs.python.org/3.12/library/sys.html,sys — System-specific parameters and functions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/tempfile.html,1,https://docs.python.org/3.12/library/tempfile.html,tempfile — Generate temporary files and directories — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/threading.html,1,https://docs.python.org/3.12/library/threading.html,threading — Thread-based parallelism — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/time.html,1,https://docs.python.org/3.12/library/time.html,time — Time access and conversions — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/timeit.html,1,https://docs.python.org/3.12/library/timeit.html,timeit — Measure execution time of small code snippets — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/typing.html,2,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/typing.html#typing.Protocol,1,https://docs.python.org/3.12/library/typing.html,typing — Support for type hints — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/library/unittest.html,1,https://docs.python.org/3.12/library/unittest.html,unittest — Unit testing framework — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/unittest.mock.html,4,https://docs.python.org/3.12/library/unittest.mock.html,unittest.mock — mock object library — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/urllib.parse.html,1,https://docs.python.org/3.12/library/urllib.parse.html,urllib.parse — Parse URLs into components — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/uuid.html,1,https://docs.python.org/3.12/library/uuid.html,uuid — UUID objects according to RFC 4122 — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/library/venv.html,3,https://docs.python.org/3.12/library/venv.html,venv — Creation of virtual environments — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement,1,https://docs.python.org/3.12/reference/compound_stmts.html,8. Compound statements — Python 3.12.16 documentation,passed
+https://docs.python.org/3.12/reference/datamodel.html,1,https://docs.python.org/3.12/reference/datamodel.html,3. Data model — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/reference/executionmodel.html,1,https://docs.python.org/3.12/reference/executionmodel.html,4. Execution model — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/,1,https://docs.python.org/3.12/tutorial/,The Python Tutorial — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/classes.html,1,https://docs.python.org/3.12/tutorial/classes.html,9. Classes — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/controlflow.html,2,https://docs.python.org/3.12/tutorial/controlflow.html,4. More Control Flow Tools — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/datastructures.html,2,https://docs.python.org/3.12/tutorial/datastructures.html,5. Data Structures — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/floatingpoint.html,1,https://docs.python.org/3.12/tutorial/floatingpoint.html,15. Floating-Point Arithmetic: Issues and Limitations — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/inputoutput.html,1,https://docs.python.org/3.12/tutorial/inputoutput.html,7. Input and Output — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/interpreter.html,1,https://docs.python.org/3.12/tutorial/interpreter.html,2. Using the Python Interpreter — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/introduction.html,1,https://docs.python.org/3.12/tutorial/introduction.html,3. An Informal Introduction to Python — Python 3.12.16 documentation,n/a
+https://docs.python.org/3.12/tutorial/modules.html,1,https://docs.python.org/3.12/tutorial/modules.html,6. Modules — Python 3.12.16 documentation,n/a
+https://docs.sqlalchemy.org/en/20/core/pooling.html,1,https://docs.sqlalchemy.org/en/20/core/pooling.html,Connection Pooling — SQLAlchemy 2.0 Documentation,n/a
+https://hypothesis.readthedocs.io/en/latest/quickstart.html,1,https://hypothesis.readthedocs.io/en/latest/quickstart.html,Quickstart - Hypothesis 6.183.1 documentation,n/a
+https://packaging.python.org/en/latest/specifications/binary-distribution-format/,1,https://packaging.python.org/en/latest/specifications/binary-distribution-format/,Wheel distribution format - Python Packaging User Guide,n/a
+https://packaging.python.org/en/latest/tutorials/packaging-projects/,1,https://packaging.python.org/en/latest/tutorials/packaging-projects/,Packaging Python Projects - Python Packaging User Guide,n/a
+https://pip.pypa.io/en/stable/cli/pip_wheel/,1,https://pip.pypa.io/en/stable/cli/pip_wheel/,pip wheel - pip documentation v26.3.1,n/a
+https://pypi.org/project/pip-audit/,1,https://pypi.org/project/pip-audit/,pip-audit · PyPI,n/a
+https://requests.readthedocs.io/en/latest/user/advanced/,1,https://requests.readthedocs.io/en/latest/user/advanced/,Advanced Usage — Requests 2.34.2 documentation,n/a
+https://www.postgresql.org/docs/current/transaction-iso.html,1,https://www.postgresql.org/docs/current/transaction-iso.html,PostgreSQL: Documentation: 19: 13.2. Transaction Isolation,n/a
+https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,1,https://www.psycopg.org/psycopg3/docs/advanced/cursors.html,Cursor types - psycopg 3.4.0.dev2 documentation,n/a
+https://www.python-httpx.org/async/,1,https://www.python-httpx.org/async/,Async Support - HTTPX,n/a
+https://www.python.org/downloads/,1,https://www.python.org/downloads/,Download Python | Python.org,n/a
+https://www.rfc-editor.org/rfc/rfc6750.html,1,https://www.rfc-editor.org/rfc/rfc6750.html,RFC 6750 – Bearer Token Usage,n/a
+https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2,1,https://www.rfc-editor.org/rfc/rfc9110.html,RFC 9110: HTTP Semantics,passed

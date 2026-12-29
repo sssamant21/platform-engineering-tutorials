@@ -1,0 +1,374 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-5">Part 5</a> / Lab 042 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../042-file-formats-csv-json-structured-data-processing.html">Return to Chapter 042</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.10+ | Standard library | Offline, synthetic, read-only</strong></p>
+<h2 id="goal">Goal</h2>
+<p>Implement a unified, strictly validated CSV/JSON/JSONL ingestion pipeline that produces deterministic datastore health reports. Input is synthetic; no network access, credentials or infrastructure changes.</p>
+<h2 id="project-layout">Project layout</h2>
+<pre tabindex="0"><code class="language-text">ch042/
+  ingest.py
+  cli.py
+  telemetry.csv
+  telemetry.json
+  telemetry.jsonl
+  test_ingest.py
+</code></pre>
+<h2 id="1-ingest-py">1. ingest.py</h2>
+<pre tabindex="0"><code class="language-python">"""Strict streaming CSV/JSON/JSONL ingestion for synthetic SRE telemetry."""
+import csv
+from dataclasses import dataclass
+import json
+import sys
+from pathlib import Path
+
+MAX_LINE = 4096
+MAX_JSON_BYTES = 1024 * 1024
+MAX_PREVIEW = 10
+SCHEMA = ("service", "kind", "unit", "value")
+POLICIES = {
+    "postgresql_lag": ("seconds", 30.0, 120.0),
+    "elasticsearch_latency": ("milliseconds", 200.0, 500.0),
+    "kafka_lag": ("messages", 1000.0, 10000.0),
+}
+
+
+class DataQualityError(ValueError):
+    pass
+
+
+def unique_pairs(pairs):
+    output = {}
+    for key, value in pairs:
+        if key in output:
+            raise DataQualityError("duplicate JSON key")
+        output[key] = value
+    return output
+
+
+def strict_json(text):
+    try:
+        return json.loads(
+            text,
+            object_pairs_hook=unique_pairs,
+            parse_constant=lambda _: (_ for _ in ()).throw(DataQualityError("nonfinite JSON number")),
+        )
+    except DataQualityError:
+        raise
+    except (ValueError, RecursionError) as exc:
+        raise DataQualityError("malformed JSON") from exc
+
+
+def number(value):
+    if isinstance(value, bool):
+        raise DataQualityError("boolean is not a metric")
+    if isinstance(value, str):
+        if not value.strip():
+            raise DataQualityError("empty numeric field")
+        try:
+            value = float(value)
+        except ValueError as exc:
+            raise DataQualityError("invalid numeric field") from exc
+    if not isinstance(value, (int, float)) or not 0 &lt;= value &lt;= sys.float_info.max:
+        raise DataQualityError("metric must be finite and nonnegative")
+    return float(value)
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    service: str
+    kind: str
+    unit: str
+    value: float
+
+
+def normalize(row):
+    if not isinstance(row, dict) or set(row) != set(SCHEMA):
+        raise DataQualityError("invalid record schema")
+    service, kind, unit = row["service"], row["kind"], row["unit"]
+    if not isinstance(service, str) or not service.strip() or len(service) &gt; 64:
+        raise DataQualityError("invalid service")
+    if not isinstance(kind, str) or kind not in POLICIES:
+        raise DataQualityError("unknown metric kind")
+    if unit != POLICIES[kind][0]:
+        raise DataQualityError("invalid metric unit")
+    return Observation(service, kind, unit, number(row["value"]))
+
+
+def from_csv(handle):
+    reader = csv.DictReader(handle, strict=True)
+    if reader.fieldnames is None or tuple(reader.fieldnames) != SCHEMA:
+        raise DataQualityError("invalid CSV header")
+    for line, row in enumerate(reader, 2):
+        if any(value is None for value in row.values()) or None in row:
+            raise DataQualityError(f"CSV record {line}: missing or extra columns")
+        yield normalize(row)
+
+
+def from_jsonl(handle):
+    # The CLI supplies a text stream. Tests may supply pre-split lines.
+    lines = iter(lambda: handle.readline(MAX_LINE + 1), "") if hasattr(handle, "readline") else handle
+    for line, raw in enumerate(lines, 1):
+        if len(raw) &gt; MAX_LINE:
+            raise DataQualityError(f"JSONL line {line}: oversized")
+        if raw.strip():
+            yield normalize(strict_json(raw))
+
+
+def from_json(path):
+    path = Path(path)
+    if path.stat().st_size &gt; MAX_JSON_BYTES:
+        raise DataQualityError("JSON document too large")
+    with path.open("r", encoding="utf-8-sig") as handle:
+        payload = handle.read(MAX_JSON_BYTES + 1)
+    if len(payload.encode("utf-8")) &gt; MAX_JSON_BYTES:
+        raise DataQualityError("JSON document too large")
+    rows = strict_json(payload)
+    if not isinstance(rows, list):
+        raise DataQualityError("JSON document must be an array")
+    for row in rows:
+        yield normalize(row)
+
+
+def classify(item):
+    _, warning, critical = POLICIES[item.kind]
+    return "critical" if item.value &gt;= critical else "warning" if item.value &gt;= warning else "healthy"
+
+
+def summarize(items, preview_limit=5):
+    if isinstance(preview_limit, bool) or not isinstance(preview_limit, int) or not 0 &lt;= preview_limit &lt;= MAX_PREVIEW:
+        raise DataQualityError("invalid preview limit")
+    counts = {"healthy": 0, "warning": 0, "critical": 0}
+    preview: list[dict] = []
+    total = 0
+    for item in items:
+        status = classify(item)
+        counts[status] += 1
+        total += 1
+        if status != "healthy" and len(preview) &lt; preview_limit:
+            preview.append({"service": item.service, "kind": item.kind, "unit": item.unit, "value": item.value, "status": status})
+    return {"schema_version": 1, "total": total, "counts": counts, "preview": preview}
+
+
+def run(path, fmt, preview_limit=5):
+    if fmt not in ("csv", "json", "jsonl"):
+        raise DataQualityError("unsupported input format")
+    if fmt == "json":
+        return summarize(from_json(path), preview_limit)
+    with Path(path).open("r", encoding="utf-8-sig", newline="") as handle:
+        items = from_csv(handle) if fmt == "csv" else from_jsonl(handle)
+        return summarize(items, preview_limit)
+</code></pre>
+<h2 id="2-cli-py">2. cli.py</h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import json
+from pathlib import Path
+import csv
+from ingest import DataQualityError, run
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Offline structured telemetry ingestion")
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--format", choices=("csv", "json", "jsonl"), required=True)
+    parser.add_argument("--preview", type=int, default=5)
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.input, args.format, args.preview)
+    except (OSError, UnicodeError, DataQualityError, csv.Error) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, sort_keys=True, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="3-telemetry-csv">3. telemetry.csv</h2>
+<pre tabindex="0"><code class="language-csv">service,kind,unit,value
+pg-replica,postgresql_lag,seconds,5
+pg-replica,postgresql_lag,seconds,45
+search-api,elasticsearch_latency,milliseconds,650
+consumer-a,kafka_lag,messages,100
+consumer-a,kafka_lag,messages,10000
+</code></pre>
+<h2 id="4-telemetry-json">4. telemetry.json</h2>
+<pre tabindex="0"><code class="language-json">[
+  {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":5},
+  {"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45},
+  {"service":"search-api","kind":"elasticsearch_latency","unit":"milliseconds","value":650},
+  {"service":"consumer-a","kind":"kafka_lag","unit":"messages","value":100},
+  {"service":"consumer-a","kind":"kafka_lag","unit":"messages","value":10000}
+]
+</code></pre>
+<h2 id="5-telemetry-jsonl">5. telemetry.jsonl</h2>
+<pre tabindex="0"><code class="language-jsonl">{"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":5}
+{"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
+{"service":"search-api","kind":"elasticsearch_latency","unit":"milliseconds","value":650}
+{"service":"consumer-a","kind":"kafka_lag","unit":"messages","value":100}
+{"service":"consumer-a","kind":"kafka_lag","unit":"messages","value":10000}
+</code></pre>
+<h2 id="6-test-ingest-py-automated-tests">6. test_ingest.py — automated tests</h2>
+<pre tabindex="0"><code class="language-python">import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from ingest import (
+    DataQualityError, Observation, normalize, number, unique_pairs,
+    strict_json, from_csv, from_jsonl, from_json, classify, summarize, run, MAX_LINE,
+)
+from cli import main
+
+
+def row(**changes):
+    result={"service":"pg","kind":"postgresql_lag","unit":"seconds","value":1}
+    result.update(changes)
+    return result
+
+
+class IngestTests(unittest.TestCase):
+    def test_normalize(self): self.assertEqual(normalize(row()).value,1.0)
+    def test_number_string(self): self.assertEqual(number("12.5"),12.5)
+    def test_number_empty(self):
+        with self.assertRaises(DataQualityError): number("")
+    def test_number_bool(self):
+        with self.assertRaises(DataQualityError): number(True)
+    def test_number_negative(self):
+        with self.assertRaises(DataQualityError): number(-1)
+    def test_number_nan(self):
+        with self.assertRaises(DataQualityError): number(float("nan"))
+    def test_number_inf(self):
+        with self.assertRaises(DataQualityError): number(float("inf"))
+    def test_unknown_kind(self):
+        with self.assertRaises(DataQualityError): normalize(row(kind="unknown"))
+    def test_wrong_unit(self):
+        with self.assertRaises(DataQualityError): normalize(row(unit="milliseconds"))
+    def test_missing_field(self):
+        value=row(); del value["value"]
+        with self.assertRaises(DataQualityError): normalize(value)
+    def test_extra_field(self):
+        with self.assertRaises(DataQualityError): normalize(row(secret="x"))
+    def test_bad_service(self):
+        with self.assertRaises(DataQualityError): normalize(row(service=""))
+    def test_duplicate_key(self):
+        with self.assertRaises(DataQualityError): strict_json('{"x":1,"x":2}')
+    def test_bad_json(self):
+        with self.assertRaises(DataQualityError): strict_json("{bad")
+    def test_json_nan(self):
+        with self.assertRaises(DataQualityError): strict_json('{"x":NaN}')
+    def test_json_infinity(self):
+        with self.assertRaises(DataQualityError): strict_json('{"x":Infinity}')
+    def test_csv(self):
+        source=io.StringIO("service,kind,unit,value\npg,postgresql_lag,seconds,30\n")
+        self.assertEqual(len(list(from_csv(source))),1)
+    def test_csv_header(self):
+        with self.assertRaises(DataQualityError): list(from_csv(io.StringIO("wrong,value\nx,1\n")))
+    def test_csv_extra(self):
+        with self.assertRaises(DataQualityError): list(from_csv(io.StringIO("service,kind,unit,value\npg,postgresql_lag,seconds,1,extra\n")))
+    def test_csv_missing(self):
+        with self.assertRaises(DataQualityError): list(from_csv(io.StringIO("service,kind,unit,value\npg,postgresql_lag,seconds\n")))
+    def test_csv_quoted(self):
+        source=io.StringIO('service,kind,unit,value\n"pg,cluster",postgresql_lag,seconds,1\n')
+        self.assertEqual(next(from_csv(source)).service,"pg,cluster")
+    def test_jsonl(self):
+        self.assertEqual(len(list(from_jsonl([json.dumps(row())+"\n"]))),1)
+    def test_jsonl_blank(self):
+        self.assertEqual(len(list(from_jsonl(["\n",json.dumps(row())]))),1)
+    def test_jsonl_large(self):
+        stream = io.StringIO("x" * (MAX_LINE * 4))
+        with self.assertRaises(DataQualityError):
+            list(from_jsonl(stream))
+        self.assertEqual(stream.tell(), MAX_LINE + 1)
+        with self.assertRaises(DataQualityError):
+            number(10**400)
+        with self.assertRaises(DataQualityError): list(from_jsonl(["x"*(MAX_LINE+1)]))
+    def test_pg_warning(self): self.assertEqual(classify(normalize(row(value=30))),"warning")
+    def test_pg_critical(self): self.assertEqual(classify(normalize(row(value=120))),"critical")
+    def test_es_critical(self): self.assertEqual(classify(normalize(row(kind="elasticsearch_latency",unit="milliseconds",value=500))),"critical")
+    def test_kafka_warning(self): self.assertEqual(classify(normalize(row(kind="kafka_lag",unit="messages",value=1000))),"warning")
+    def test_summary(self):
+        result=summarize([normalize(row(value=1)),normalize(row(value=30)),normalize(row(value=120))])
+        self.assertEqual(result["counts"],{"healthy":1,"warning":1,"critical":1})
+    def test_preview_limit(self):
+        result=summarize([normalize(row(value=120))]*20,2)
+        self.assertEqual(len(result["preview"]),2)
+    def test_invalid_preview(self):
+        with self.assertRaises(DataQualityError): summarize([],11)
+    def test_json_array(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"sample.json"; path.write_text(json.dumps([row()]),encoding="utf-8")
+            self.assertEqual(len(list(from_json(path))),1)
+    def test_json_not_array(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"sample.json"; path.write_text(json.dumps(row()),encoding="utf-8")
+            with self.assertRaises(DataQualityError): list(from_json(path))
+    def test_csv_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"sample.csv"; path.write_text("service,kind,unit,value\npg,postgresql_lag,seconds,1\n",encoding="utf-8")
+            self.assertEqual(run(path,"csv")["total"],1)
+    def test_jsonl_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"sample.jsonl"; path.write_text(json.dumps(row())+"\n",encoding="utf-8")
+            self.assertEqual(run(path,"jsonl")["total"],1)
+    def test_unsupported_format(self):
+        with self.assertRaises(DataQualityError): run("x","xml")
+    def test_cli_bad_format(self):
+        with self.assertRaises(SystemExit): main(["--input","x","--format","xml"])
+    def test_jsonl_malformed_after_valid(self):
+        with self.assertRaises(DataQualityError): summarize(from_jsonl([json.dumps(row()),"{bad"]))
+    def test_jsonl_boolean_value(self):
+        with self.assertRaises(DataQualityError): list(from_jsonl([json.dumps(row(value=True))]))
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="7-run">7. Run</h2>
+<p>Linux/macOS/WSL:</p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+./.venv/bin/python -m unittest -v test_ingest.py
+./.venv/bin/python cli.py --input telemetry.csv --format csv
+./.venv/bin/python cli.py --input telemetry.json --format json
+./.venv/bin/python cli.py --input telemetry.jsonl --format jsonl
+./.venv/bin/python -m py_compile ingest.py cli.py
+</code></pre>
+<p>Windows PowerShell:</p>
+<pre tabindex="0"><code class="language-powershell">py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m unittest -v test_ingest.py
+.\.venv\Scripts\python.exe cli.py --input telemetry.csv --format csv
+.\.venv\Scripts\python.exe cli.py --input telemetry.json --format json
+.\.venv\Scripts\python.exe cli.py --input telemetry.jsonl --format jsonl
+</code></pre>
+<p>Expected for each format: 5 records, healthy 2, warning 1, critical 2.</p>
+<h2 id="8-failure-injection">8. Failure injection</h2>
+<ol>
+<li>Remove the CSV <code>value</code> column.</li>
+<li>Append an extra CSV field.</li>
+<li>Add duplicate JSON object keys.</li>
+<li>Add NaN/Infinity, negative or boolean values.</li>
+<li>Change a PostgreSQL metric unit to milliseconds.</li>
+<li>Insert a malformed JSONL record after a valid record.</li>
+<li>Create a JSONL line larger than 4,096 characters.</li>
+<li>Request preview limit 11.</li>
+<li>Use a JSON document instead of an array.</li>
+<li>Compare reports across all three input formats.</li>
+</ol>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Schema drift:</strong> fail closed, inspect safe line number and schema contract, update producer or parser, replay sanitized fixtures.</p>
+<p><strong>Data quality degradation:</strong> capture rejection counts without exposing sensitive payloads, investigate unit and numeric conversion, do not silently skip rows.</p>
+<p><strong>High memory:</strong> prefer CSV/JSONL streaming, cap line sizes and preview, use bounded JSON document limits.</p>
+<p><strong>Deployment rollback:</strong> restore previous parser, verify fixture compatibility, and require data-owner signoff before using real exports.</p>
+<h2 id="10-acceptance">10. Acceptance</h2>
+<ul>
+<li>[ ] All automated tests pass locally.</li>
+<li>[ ] CSV, JSON and JSONL yield equivalent counts.</li>
+<li>[ ] Duplicate JSON keys and invalid numeric values are rejected.</li>
+<li>[ ] Unit and schema validation are enforced.</li>
+<li>[ ] Bounded preview and JSONL line-size checks work.</li>
+<li>[ ] No real infrastructure is accessed or modified.</li>
+</ul>
+<p><strong>Execution status:</strong> Tests are published but local execution is required.</p>
+</article><div class="pager"><a href="../042-file-formats-csv-json-structured-data-processing.html">← Chapter 042</a><a href="043-resilient-sre-dbre-probe-retry-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../042-file-formats-csv-json-structured-data-processing.html">Return to chapter</a><a href="042-structured-sre-dbre-telemetry-ingestion-lab.html">Lab instructions</a><a href="../041-files-paths-filesystem-operations.html">← Chapter 041</a><a href="../043-python-exceptions-custom-errors-resilient-failure-handling.html">Chapter 043 →</a><details open><summary>On this page</summary><a href="#goal">Goal</a><a href="#project-layout">Project layout</a><a href="#1-ingest-py">1. ingest.py</a><a href="#2-cli-py">2. cli.py</a><a href="#3-telemetry-csv">3. telemetry.csv</a><a href="#4-telemetry-json">4. telemetry.json</a><a href="#5-telemetry-jsonl">5. telemetry.jsonl</a><a href="#6-test-ingest-py-automated-tests">6. test_ingest.py — automated tests</a><a href="#7-run">7. Run</a><a href="#8-failure-injection">8. Failure injection</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-acceptance">10. Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/labs/042-structured-sre-dbre-telemetry-ingestion-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

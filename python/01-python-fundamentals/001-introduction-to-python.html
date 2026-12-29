@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 001 — Introduction to Python and Real-World Applications · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 001 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 001 — Introduction to Python and Real-World Applications</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="start-a-reading-log">Start a reading log</h2>
+<p>Imagine you want to answer “How many pages did I read this week?” You will start with a title, add page counts, and finish with a report that catches mistakes. Each chapter has a small example you can run by itself. The engineering labs are optional.</p>
+<p>Create a folder called <code>reading</code> somewhere you can write. Use a plain-text editor and save the following as <code>reading.py</code>. Check the filename ends in <code>.py</code>.</p>
+<pre tabindex="0"><code class="language-python">print("My reading log")
+</code></pre>
+<p>In a terminal opened in that folder, run <code>python reading.py</code>. On Windows try <code>py -3 reading.py</code> and on macOS or Linux try <code>python3 reading.py</code>. If you see a <code>&gt;&gt;&gt;</code> prompt, you are inside Python. Enter <code>exit()</code> before running a terminal command. If you need to install Python, go to <a href="002-python-installation-vscode-git-virtual-environments.html">Chapter 002</a> and return here.</p>
+<p>You should see <code>My reading log</code>. The quotes tell Python where the text starts and ends. They are absent from the output. Change the title, save and rerun. If the output stays the same, check which file you saved and which folder the terminal is using.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/interpreter.html">Python reference</a> · <a href="002-python-installation-vscode-git-virtual-environments.html">Next chapter</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Explain what Python is, how the interpreter executes programs, why virtual environments matter, and how to use Python to solve everyday problems. Execute a basic Python program and interpret its output.</p>
+<h2 id="1-what-is-python">1. What is Python?</h2>
+<p>Python is a general-purpose, high-level programming language used for automation, web services, data processing, testing, and infrastructure tooling. It emphasizes readable code and has an extensive standard library.</p>
+<p>A Python source file (<code>.py</code>) is processed by the Python interpreter. CPython commonly compiles source into bytecode and executes that bytecode in its virtual machine; the details vary by Python implementation.</p>
+<h2 id="2-what-can-you-build">2. What can you build?</h2>
+<p>A reading log adds up pages, a quiz checks answers and a photo organizer groups files by date. Each program takes input, applies rules and returns a result.</p>
+<p>Start with one line in <code>hello.py</code>.</p>
+<pre tabindex="0"><code class="language-python">print("Hello, Python!")
+</code></pre>
+<p>Run <code>python hello.py</code>. The output is <code>Hello, Python!</code> without the quotes. Change the greeting and run it again. If you need an interpreter, follow the <a href="002-python-installation-vscode-git-virtual-environments.html">setup guide</a>.</p>
+<h2 id="3-optional-extension-add-a-timestamp">3. Optional extension — Add a timestamp</h2>
+<p>Replace the contents of <code>hello.py</code>:</p>
+<pre tabindex="0"><code class="language-python">from datetime import datetime, timezone
+
+def main() -&gt; None:
+    print("Hello, Python!")
+    print(f"UTC time: {datetime.now(timezone.utc).isoformat()}")
+
+if __name__ == "__main__":
+    main()
+</code></pre>
+<p>Run with <code>python hello.py</code> on systems where <code>python</code> points to Python 3; on Windows <code>py -3 hello.py</code> may be appropriate.</p>
+<p>Expected: the greeting and an ISO 8601 UTC timestamp. The timestamp changes on each run.</p>
+<h2 id="4-understanding-the-code">4. Understanding the code</h2>
+<ul>
+<li><code>from ... import ...</code> imports library symbols.</li>
+<li><code>def main() -&gt; None</code> declares a function and return annotation.</li>
+<li><code>print()</code> writes text to standard output.</li>
+<li><code>if __name__ == "__main__"</code> calls main when this file is the top-level program, including execution with python -m. An ordinary import skips the call.</li>
+<li><code>datetime.now(timezone.utc)</code> produces a timezone-aware UTC datetime.</li>
+</ul>
+<h2 id="5-operational-considerations">5. Operational considerations</h2>
+<p>Python is well suited to automation, but scripts need explicit timeouts, safe retries, structured logs, exception handling, dependency pinning and testing before production use. Avoid running privileged maintenance commands as a learning exercise.</p>
+<h2 id="6-troubleshooting">6. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>python not found</td>
+<td>Interpreter missing or not on PATH</td>
+<td>Install Python 3 and reopen terminal</td>
+</tr>
+<tr>
+<td>SyntaxError</td>
+<td>Typo or wrong interpreter</td>
+<td>Check source and <code>python --version</code></td>
+</tr>
+<tr>
+<td>ModuleNotFoundError</td>
+<td>Wrong environment or missing package</td>
+<td>Check interpreter and active environment</td>
+</tr>
+<tr>
+<td>IndentationError</td>
+<td>Misaligned whitespace</td>
+<td>Use consistent four-space indentation</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="7-exercises">7. Exercises</h2>
+<ol>
+<li>Change the greeting to include your name.</li>
+<li>Print the Python interpreter version using <code>sys.version</code>.</li>
+<li>Explain the difference between source code and runtime output.</li>
+<li>Complete the <a href="labs/001-introduction-lab.html">hands-on lab</a>.</li>
+</ol>
+<h2 id="acceptance-criteria">Acceptance criteria</h2>
+<ul>
+<li>Python 3 runs successfully.</li>
+<li>The first program prints <code>My reading log</code>. The separate <code>hello.py</code> prints <code>Hello, Python!</code>. Its timestamp extension also prints a UTC offset.</li>
+<li>Explain how editing, saving and running a file differ. For the extension, explain imports and the entry point.</li>
+<li>Optional extension — the lab's system information script passes the supplied checks.</li>
+</ul>
+<hr>
+<p><a href="../index.html#part-1">Part 1 directory</a> · <a href="002-python-installation-vscode-git-virtual-environments.html">Next · 002</a></p>
+</article></main><aside aria-label="Page navigation"><a href="001-introduction-to-python.html">Chapter overview</a><a href="labs/001-introduction-lab.html">Open the lab</a><a href="002-python-installation-vscode-git-virtual-environments.html">Chapter 002 →</a><details open><summary>On this page</summary><a href="#start-a-reading-log">Start a reading log</a><a href="#learning-objectives">Learning objectives</a><a href="#1-what-is-python">1. What is Python?</a><a href="#2-what-can-you-build">2. What can you build?</a><a href="#3-optional-extension-add-a-timestamp">3. Optional extension — Add a timestamp</a><a href="#4-understanding-the-code">4. Understanding the code</a><a href="#5-operational-considerations">5. Operational considerations</a><a href="#6-troubleshooting">6. Troubleshooting</a><a href="#7-exercises">7. Exercises</a><a href="#acceptance-criteria">Acceptance criteria</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/001-introduction-to-python.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

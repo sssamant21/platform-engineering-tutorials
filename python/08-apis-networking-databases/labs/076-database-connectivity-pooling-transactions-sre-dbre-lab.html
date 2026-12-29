@@ -1,0 +1,420 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 076 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 076 — Database Connectivity, Pooling and Transactions SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../076-python-database-connectivity-connection-pooling-fundamentals.html">Return to Chapter 076</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | SQLAlchemy 2.x | SQLite default | Optional PostgreSQL/psycopg 3</strong></p>
+<h2 id="architecture-and-safety">Architecture and safety</h2>
+<pre tabindex="0"><code class="language-text">pytest/unittest -&gt; SQLAlchemy Engine (QueuePool, size=2, overflow=0, timeout=0.1)
+ -&gt; SQLite file in TemporaryDirectory -&gt; parameterized SQL / commit / rollback
+optional PostgreSQL -&gt; psycopg3 + QueuePool -&gt; disposable, explicitly approved DB
+</code></pre>
+<p>No production database, cloud credentials or external network access is required for default tests. The optional PostgreSQL section must be run only against an isolated test database. SQLite's concurrency and transaction behavior differs from PostgreSQL.</p>
+<h2 id="files">Files</h2>
+<pre tabindex="0"><code class="language-text">ch076/
+  requirements.txt
+  db_lab.py
+  test_db_lab.py
+</code></pre>
+<h2 id="1-requirements-txt">1. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">SQLAlchemy&gt;=2.0,&lt;3
+</code></pre>
+<p>Optional PostgreSQL: <code>python -m pip install 'psycopg[binary]&gt;=3.2,&lt;4'</code>. Use an approved lockfile and hashes for production.</p>
+<h2 id="2-complete-application-db-lab-py">2. Complete application — db_lab.py</h2>
+<pre tabindex="0"><code class="language-python">"""Disposable DB-API/SQLAlchemy pooling and transaction lab."""
+from __future__ import annotations
+
+from contextlib import closing
+from dataclasses import dataclass
+import math
+from pathlib import Path
+import sqlite3
+import time
+from typing import Callable
+
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError as PoolTimeout
+from sqlalchemy.pool import QueuePool
+
+class LabError(RuntimeError):
+    pass
+
+@dataclass(frozen=True)
+class Telemetry:
+    engine: str
+    service: str
+    metric_value: float
+
+def make_engine(db_path: Path, *, pool_size: int = 2, pool_timeout: float = 0.1) -&gt; Engine:
+    if type(pool_size) is not int or not 1 &lt;= pool_size &lt;= 10:
+        raise ValueError("invalid pool size")
+    if type(pool_timeout) not in (int, float) or not 0 &lt; pool_timeout &lt;= 60:
+        raise ValueError("invalid pool timeout")
+    if not isinstance(db_path, Path):
+        raise TypeError("Path required")
+    return create_engine(
+        "sqlite+pysqlite:///" + str(db_path.resolve()),
+        poolclass=QueuePool,
+        pool_size=pool_size,
+        max_overflow=0,
+        pool_timeout=pool_timeout,
+        pool_pre_ping=True,
+        connect_args={"timeout": 0.5},
+    )
+
+def initialize(engine: Engine) -&gt; None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS telemetry (
+                id INTEGER PRIMARY KEY,
+                engine TEXT NOT NULL,
+                service TEXT NOT NULL,
+                metric_value REAL NOT NULL CHECK (metric_value &gt;= 0),
+                UNIQUE(engine, service)
+            )
+        """))
+
+def upsert(engine: Engine, item: Telemetry) -&gt; None:
+    if not isinstance(item, Telemetry):
+        raise TypeError("Telemetry required")
+    if item.engine not in ("postgresql", "elasticsearch", "kafka"):
+        raise ValueError("invalid engine")
+    if not isinstance(item.service, str) or not item.service or len(item.service) &gt; 64:
+        raise ValueError("invalid service")
+    if type(item.metric_value) not in (int, float):
+        raise ValueError("invalid metric")
+    try:
+        value = float(item.metric_value)
+    except OverflowError as exc:
+        raise ValueError("invalid metric") from exc
+    if not math.isfinite(value) or value &lt; 0:
+        raise ValueError("invalid metric")
+    # SQLite-specific syntax. PostgreSQL uses INSERT ... ON CONFLICT DO UPDATE.
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO telemetry (engine, service, metric_value)
+            VALUES (:engine, :service, :value)
+            ON CONFLICT(engine, service) DO UPDATE SET metric_value=excluded.metric_value
+        """), {"engine": item.engine, "service": item.service, "value": value})
+
+def get_value(engine: Engine, source: str, service: str) -&gt; float | None:
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT metric_value FROM telemetry WHERE engine = :source AND service = :service"),
+            {"source": source, "service": service},
+        ).scalar_one_or_none()
+    return None if result is None else float(result)
+
+def transaction_rollback(engine: Engine) -&gt; None:
+    """Raise after an insert; engine.begin must roll it back."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO telemetry (engine, service, metric_value)
+            VALUES (:engine, :service, :value)
+        """), {"engine": "postgresql", "service": "must-rollback", "value": 1})
+        raise LabError("simulated failure before commit")
+
+def pool_timeout_drill(engine: Engine) -&gt; bool:
+    """Exhaust one-slot QueuePool, then verify checkout timeout."""
+    with engine.connect():
+        try:
+            with engine.connect():
+                pass
+        except PoolTimeout:
+            return True
+    return False
+
+def retry_safe_operation(operation: Callable[[], object], *, attempts: int = 3,
+                         sleep: Callable[[float], None] = time.sleep) -&gt; object:
+    """Retry only a pool checkout timeout for a known replay-safe operation.
+
+    Do NOT use this helper for writes after ambiguous commit or arbitrary SQL errors.
+    """
+    if type(attempts) is not int or not 1 &lt;= attempts &lt;= 5:
+        raise ValueError("invalid attempts")
+    for index in range(attempts):
+        try:
+            return operation()
+        except PoolTimeout:
+            if index + 1 == attempts:
+                raise LabError("transient operation exhausted") from None
+            sleep(min(0.1, 0.01 * (2 ** index)))
+    raise AssertionError("unreachable")
+
+def dbapi_parameterization_example(db_path: Path, service: str) -&gt; int:
+    """Demonstrate PEP 249 qmark placeholders using sqlite3 directly."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM telemetry WHERE service = ?", (service,)
+        ).fetchone()
+    return int(row[0])
+
+if __name__ == "__main__":
+    print("Run python -m unittest -v test_db_lab.py for disposable integration tests")
+</code></pre>
+<h2 id="3-complete-tests-test-db-lab-py">3. Complete tests — test_db_lab.py</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeout
+
+from db_lab import (
+    LabError, Telemetry, dbapi_parameterization_example, get_value,
+    initialize, make_engine, pool_timeout_drill, retry_safe_operation,
+    transaction_rollback, upsert,
+)
+
+class DatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.path = Path(self.temp.name) / "lab.sqlite"
+        self.engine = make_engine(self.path, pool_size=1, pool_timeout=0.05)
+        initialize(self.engine)
+
+    def tearDown(self):
+        self.engine.dispose()
+        self.temp.cleanup()
+
+    def test_insert_and_read(self):
+        upsert(self.engine, Telemetry("postgresql", "pg-replica", 12))
+        self.assertEqual(get_value(self.engine, "postgresql", "pg-replica"), 12)
+
+    def test_upsert_idempotent(self):
+        upsert(self.engine, Telemetry("kafka", "consumer", 10))
+        upsert(self.engine, Telemetry("kafka", "consumer", 20))
+        with self.engine.connect() as conn:
+            self.assertEqual(conn.execute(text("SELECT COUNT(*) FROM telemetry")).scalar_one(), 1)
+        upsert(self.engine, Telemetry("postgresql", "consumer", 7))
+        self.assertEqual(get_value(self.engine, "kafka", "consumer"), 20)
+        self.assertEqual(get_value(self.engine, "postgresql", "consumer"), 7)
+
+    def test_transaction_commit(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("INSERT INTO telemetry(engine,service,metric_value) VALUES (:e,:s,:v)"),
+                         {"e":"postgresql","s":"committed","v":1})
+        self.assertEqual(get_value(self.engine, "postgresql","committed"),1)
+
+    def test_transaction_rollback(self):
+        with self.assertRaises(LabError):
+            transaction_rollback(self.engine)
+        self.assertIsNone(get_value(self.engine, "postgresql", "must-rollback"))
+
+    def test_parameterized_injection_attempt(self):
+        upsert(self.engine, Telemetry("postgresql", "normal", 5))
+        payload = "' OR 1=1 --"
+        self.assertEqual(dbapi_parameterization_example(self.path, payload), 0)
+        self.assertEqual(dbapi_parameterization_example(self.path, "normal"), 1)
+
+    def test_sqlalchemy_parameterized_injection_attempt(self):
+        upsert(self.engine, Telemetry("kafka", "worker", 5))
+        self.assertIsNone(get_value(self.engine, "postgresql", "' OR 1=1 --"))
+
+    def test_pool_timeout(self):
+        self.assertTrue(pool_timeout_drill(self.engine))
+
+    def test_pool_recovery(self):
+        self.assertTrue(pool_timeout_drill(self.engine))
+        self.assertEqual(get_value(self.engine, "postgresql", "unknown"), None)
+
+    def test_pool_budget(self):
+        self.assertEqual(self.engine.pool.size(), 1)
+        self.assertEqual(self.engine.pool.overflow(), 0)
+
+    def test_invalid_pool_size(self):
+        for size in (0, 11, True):
+            with self.assertRaises(ValueError):
+                make_engine(self.path, pool_size=size)
+
+    def test_invalid_pool_timeout(self):
+        for timeout in (0, -1, float("nan"), 10**400):
+            with self.assertRaises(ValueError):
+                make_engine(self.path, pool_timeout=timeout)
+
+    def test_invalid_metric(self):
+        for value in (-1, float("nan"), float("inf"), True, 10**400):
+            with self.assertRaises(ValueError):
+                upsert(self.engine, Telemetry("postgresql", "pg", value))
+
+    def test_invalid_engine(self):
+        with self.assertRaises(ValueError):
+            upsert(self.engine, Telemetry("mysql", "db", 1))
+
+    def test_retry_success(self):
+        calls = []
+        def operation():
+            calls.append(1)
+            if len(calls) == 1:
+                raise PoolTimeout("synthetic pool exhaustion")
+            return "recovered"
+        self.assertEqual(retry_safe_operation(operation, sleep=lambda _: None), "recovered")
+        self.assertEqual(len(calls), 2)
+
+    def test_retry_exhaustion(self):
+        calls = []
+        def operation():
+            calls.append(1)
+            raise PoolTimeout("synthetic pool exhaustion")
+        with self.assertRaises(LabError):
+            retry_safe_operation(operation, attempts=2, sleep=lambda _: None)
+        self.assertEqual(len(calls), 2)
+
+    def test_no_retry_for_business_failure(self):
+        calls = []
+        def operation():
+            calls.append(1)
+            raise ValueError("permanent application failure")
+        with self.assertRaises(ValueError):
+            retry_safe_operation(operation)
+        self.assertEqual(len(calls), 1)
+
+    def test_retry_invalid_budget(self):
+        with self.assertRaises(ValueError):
+            retry_safe_operation(lambda: None, attempts=0)
+
+    def test_rollback_after_constraint_violation(self):
+        upsert(self.engine, Telemetry("postgresql", "pg", 5))
+        with self.assertRaises(Exception):
+            with self.engine.begin() as conn:
+                conn.execute(text("INSERT INTO telemetry(engine,service,metric_value) VALUES (:e,:s,:v)"),
+                             {"e":"postgresql","s":"pg","v":6})
+        self.assertEqual(get_value(self.engine, "postgresql", "pg"), 5)
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="4-execute">4. Execute</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q db_lab.py test_db_lab.py
+python -m unittest -v test_db_lab.py
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.\.venv\Scripts\Activate.ps1</code>, <code>python -m pip install -r requirements.txt</code>, then <code>python -m unittest -v test_db_lab.py</code>.</p>
+<h2 id="5-optional-postgresql-profile-psycopg-3-and-sqlalchemy">5. Optional PostgreSQL profile — psycopg 3 and SQLAlchemy</h2>
+<p><strong>Only for an explicitly approved disposable database.</strong> Never point these examples at production.</p>
+<pre tabindex="0"><code class="language-bash">python -m pip install 'psycopg[binary]&gt;=3.2,&lt;4'
+# Supply a secret-managed test DSN through the environment.
+# Use sslmode=verify-full and an approved root certificate for remote TLS.
+</code></pre>
+<pre tabindex="0"><code class="language-python">import os
+import psycopg
+from sqlalchemy import create_engine, text
+
+dsn = os.environ["CH076_TEST_POSTGRES_DSN"]  # disposable test DB only
+with psycopg.connect(dsn, connect_timeout=3) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SET LOCAL statement_timeout = '3s'")
+        cur.execute("SELECT %s::int + 1", (41,))
+        if cur.fetchone()[0] != 42:
+            raise RuntimeError("unexpected driver result")
+
+# psycopg3 SQLAlchemy dialect and bounded QueuePool.
+engine = create_engine(
+    "postgresql+psycopg://" + os.environ["CH076_TEST_PG_URL_COMPONENTS"],
+    pool_size=2, max_overflow=0, pool_timeout=1,
+    pool_pre_ping=True, connect_args={"connect_timeout": 3},
+)
+try:
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL statement_timeout = '3s'"))
+        result = conn.execute(text("SELECT :value + 1"), {"value": 41}).scalar_one()
+        if result != 42:
+            raise RuntimeError("unexpected SQL result")
+finally:
+    engine.dispose()
+</code></pre>
+<p>Do not concatenate untrusted DSN components; the second example expects an operator-controlled SQLAlchemy URL string in <code>CH076_TEST_PG_URL_COMPONENTS</code> without a scheme, not user input. Prefer <code>sqlalchemy.engine.URL.create</code> and secret-provider integration in production. For PostgreSQL pool capacity, calculate <code>replicas × processes × (pool_size + max_overflow)</code>, including rolling deployment overlap.</p>
+<p>Use a PostgreSQL URI for <code>CH076_TEST_POSTGRES_DSN</code> and only its part after <code>postgresql://</code> for <code>CH076_TEST_PG_URL_COMPONENTS</code>. Both should point to the same disposable database. Supply them privately and clear them afterward. The SQLite retry helper catches only pool checkout timeouts. An arbitrary driver operational error can be permanent.</p>
+<h2 id="6-ci-template">6. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-076-db
+on: workflow_dispatch
+jobs:
+  sqlite-lab:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted source
+        run: |
+          test -f db_lab.py
+          test -f test_db_lab.py
+          test -f requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Test
+        run: python -m unittest -v test_db_lab.py
+</code></pre>
+<p>This is a template only. Extract code blocks to files, pin reviewed action commit SHAs and dependency hashes, then validate on an approved runner.</p>
+<h2 id="7-production-incident-drills">7. Production incident drills</h2>
+<ol>
+<li>QueuePool exhausted with one connection checked out.</li>
+<li>Connection returned after checkout failure.</li>
+<li>SQL parameter injection attempt blocked.</li>
+<li>Transaction committed on success.</li>
+<li>Transaction rolled back on exception.</li>
+<li>Duplicate unique key causes rollback.</li>
+<li>Idempotent upsert updates one row.</li>
+<li>Invalid telemetry metric rejected.</li>
+<li>Transient pool error recovered after bounded retry.</li>
+<li>Repeated transient error exhausts retry budget.</li>
+<li>Business failure is not retried.</li>
+<li>PostgreSQL <code>max_connections</code> pressure (runbook).</li>
+<li>Stale connection after failover (runbook).</li>
+<li>SQLSTATE 40001/40P01 whole-transaction retry design.</li>
+<li>Ambiguous commit: reconcile before replay.</li>
+<li>Long transaction blocks VACUUM.</li>
+<li>Lock and statement timeout policy.</li>
+<li>Credential/TLS failure and approved rotation.</li>
+</ol>
+<h2 id="8-runbooks">8. Runbooks</h2>
+<p><strong>Pool exhaustion:</strong> identify checked-out connections, slow transactions and total pool capacity across pods. Reduce concurrency and restore approved pool sizing.</p>
+<p><strong>Deadlock/serialization:</strong> classify SQLSTATE; retry the complete idempotent transaction with bounded jitter, not an arbitrary SQL statement.</p>
+<p><strong>Failover:</strong> confirm primary endpoint and TLS trust, invalidate stale pools, reconcile ambiguous writes and verify read/write canaries.</p>
+<p><strong>Security:</strong> revoke exposed credentials, verify parameterization and RBAC, inspect audit logs and never log DSNs.</p>
+<p><strong>Rollback:</strong> revert connection/pool/retry configuration, rerun isolated tests and production canaries, confirm latency/error SLO.</p>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DB-API and psycopg concepts</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SQLAlchemy QueuePool and capacity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Transaction commit/rollback</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Parameterization and secret safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and failure injection</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Runbooks, timeouts and CI</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 and mandatory tests executed independently. SQLite tests do not validate PostgreSQL-specific SQLSTATE, TLS or isolation semantics. GitHub publication is not test execution evidence.</p>
+</article><div class="pager"><a href="../076-python-database-connectivity-connection-pooling-fundamentals.html">← Chapter 076</a><a href="077-postgresql-transactions-isolation-reliability-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../076-python-database-connectivity-connection-pooling-fundamentals.html">Return to chapter</a><a href="076-database-connectivity-pooling-transactions-sre-dbre-lab.html">Lab instructions</a><a href="../075-python-socket-programming-dns-network-troubleshooting.html">← Chapter 075</a><a href="../077-python-postgresql-transactions-isolation-reliable-database-operations.html">Chapter 077 →</a><details open><summary>On this page</summary><a href="#architecture-and-safety">Architecture and safety</a><a href="#files">Files</a><a href="#1-requirements-txt">1. requirements.txt</a><a href="#2-complete-application-db-lab-py">2. Complete application — db_lab.py</a><a href="#3-complete-tests-test-db-lab-py">3. Complete tests — test_db_lab.py</a><a href="#4-execute">4. Execute</a><a href="#5-optional-postgresql-profile-psycopg-3-and-sqlalchemy">5. Optional PostgreSQL profile — psycopg 3 and SQLAlchemy</a><a href="#6-ci-template">6. CI template</a><a href="#7-production-incident-drills">7. Production incident drills</a><a href="#8-runbooks">8. Runbooks</a><a href="#9-100-point-assessment">9. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/076-database-connectivity-pooling-transactions-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

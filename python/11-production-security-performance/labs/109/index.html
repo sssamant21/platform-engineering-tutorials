@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 109 — Resilience Engineering, Fault Injection and Chaos Testing Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 109 — Resilience Engineering, Fault Injection and Chaos Testing Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="resilience_lab.py" download="">Offline simulator</a> · <a href="test_resilience_lab.py" download="">Automated tests</a> · <a href="../109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.html">Complete SRE/DBRE lab</a></p>
+<h2 id="run-locally">Run locally</h2>
+<p>Python 3.11+ standard library only. No external dependencies, credentials, network access, sleeps, actual fault injection or production writes.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/109
+python -m compileall -q resilience_lab.py test_resilience_lab.py
+python -m unittest -v test_resilience_lab.py
+python resilience_lab.py --dry-run
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_resilience_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Deterministic capped exponential backoff with bounded jitter.</li>
+<li>Idempotency-aware retry plans with max attempts and simulated deadline.</li>
+<li>Sequential circuit breaker closed/open/half-open transitions.</li>
+<li>Bulkhead active/queued/rejected admission model.</li>
+<li>Timeout budget calculations across attempts.</li>
+<li>SLI and remaining error-budget evaluation.</li>
+<li>Chaos policy gate with environment, approval, rollback, health, budget and blast radius.</li>
+<li>Synthetic PostgreSQL incident simulation.</li>
+<li><strong>Zero real fault injection, network calls, resource mutations or production changes.</strong></li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Validate backoff growth, cap, jitter and invalid inputs.</li>
+<li>Compare successful, exhausted, deadline-limited and non-idempotent retry plans.</li>
+<li>Transition circuit breaker through closed/open/half-open.</li>
+<li>Model bounded queue and bulkhead overload.</li>
+<li>Verify nested timeouts fit the total deadline.</li>
+<li>Block production chaos and missing approval/rollback.</li>
+<li>Deny experiments with unhealthy baseline or exhausted error budget.</li>
+<li>Calculate SLO availability and remaining bad-event budget.</li>
+<li>Simulate PostgreSQL pool exhaustion.</li>
+<li>Design Elasticsearch 429/retry-storm mitigation.</li>
+<li>Write MongoDB failover and Kafka consumer-rebalance runbooks.</li>
+<li>Define a staging-only chaos hypothesis, abort criteria and rollback evidence.</li>
+</ol>
+<h2 id="production-extension-not-implemented">Production extension — NOT implemented</h2>
+<p>Integrate approved retry/circuit-breaker libraries, bounded async client pools, real OpenTelemetry metrics, Toxiproxy or Chaos Mesh in isolated staging, authorization workflow, rollback automation and audit trail. Test thread safety, half-open probe limits, transaction idempotency and actual deadline propagation. Do not enable production fault injection from this lab.</p>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-109-resilience-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/109
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q resilience_lab.py test_resilience_lab.py
+      - run: python -m unittest -v test_resilience_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-locally">Run locally</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#production-extension-not-implemented">Production extension — NOT implemented</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/109/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

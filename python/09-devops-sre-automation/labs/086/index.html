@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 086 — Executable Kubernetes and Docker Automation Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 086 — Executable Kubernetes and Docker Automation Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><strong>Standalone files:</strong> <a href="inventory.py" download="">inventory.py</a> · <a href="test_inventory.py" download="">test_inventory.py</a> · <a href="live_inventory.py" download="">live_inventory.py</a> · <a href="requirements.txt" download="">requirements.txt</a></p>
+<h2 id="run-offline">Run offline</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/086
+python3 -m venv .venv
+. .venv/bin/activate
+python -m compileall -q inventory.py live_inventory.py test_inventory.py
+python -m unittest -v test_inventory.py
+python inventory.py --namespace default --dry-run
+python inventory.py --namespace default --max-records 2
+python live_inventory.py --namespace default
+</code></pre>
+<p>The default mode uses synthetic Kubernetes and Docker objects, not credentials, cluster access or Docker socket. The final command is a dry-run and makes zero API calls.</p>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.venv\\Scripts\\Activate.ps1</code>, <code>py -m unittest -v test_inventory.py</code>.</p>
+<h2 id="optional-authorized-read-only-inventory">Optional authorized read-only inventory</h2>
+<pre tabindex="0"><code class="language-bash">python -m pip install -r requirements.txt
+python live_inventory.py --namespace approved-namespace --context approved-context --max-records 100 --allow-live
+</code></pre>
+<p>For in-cluster service accounts use <code>--in-cluster</code> instead of <code>--context</code>. Docker inventory is <strong>disabled by default</strong>. <code>--docker</code> additionally requires access to a trusted local Docker daemon; Docker socket access is highly privileged. Do not enable it on a shared or untrusted host.</p>
+<h2 id="production-limitations">Production limitations</h2>
+<ul>
+<li>Kubernetes Pods and Deployments are fetched in <strong>separate</strong> paginated API list calls. This is not an atomic cross-resource snapshot.</li>
+<li><code>max-records</code> caps normalized unique output and sets <code>partial=true</code> when more records are found. SDK page sizes still control peak response memory.</li>
+<li>Watch stream parsing is tested with synthetic events; a real watch reconnect/410 Gone recovery loop is a <strong>guided design exercise</strong>, not implemented in live mode.</li>
+<li>Live inventory is read-only; no rollout mutation, delete or restart APIs exist.</li>
+<li>Live client exceptions are intentionally redacted. For diagnosis use approved Kubernetes audit logs, events and Docker daemon logs.</li>
+<li>No Kubernetes cluster, Docker daemon, CI or live API tests are executed as part of publication.</li>
+</ul>
+<h2 id="ci-example-template-only">CI example (template only)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-086-offline-inventory
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/09-devops-sre-automation/labs/086
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q inventory.py live_inventory.py test_inventory.py
+      - run: python -m unittest -v test_inventory.py
+</code></pre>
+<p>Pin reviewed action SHAs before enabling CI.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../086-kubernetes-container-automation-sre-devops-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-offline">Run offline</a><a href="#optional-authorized-read-only-inventory">Optional authorized read-only inventory</a><a href="#production-limitations">Production limitations</a><a href="#ci-example-template-only">CI example (template only)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/086/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

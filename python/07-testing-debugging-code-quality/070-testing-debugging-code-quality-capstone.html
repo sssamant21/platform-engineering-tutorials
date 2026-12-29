@@ -1,0 +1,226 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 070 — Testing, Debugging and Code Quality Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-7">Part 7</a> / Chapter 070 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 070 — Testing, Debugging and Code Quality Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="build-a-regression-suite">Build a regression suite</h2>
+<pre tabindex="0"><code class="language-python">def clean(text):
+    return " ".join(text.split())
+
+for raw, expected in [(" a  b ", "a b"), ("", "")]:
+    assert clean(raw) == expected
+    assert clean(clean(raw)) == expected
+print("passed")
+</code></pre>
+<p>Expected output is <code>passed</code>.</p>
+<p>Add a failing test for a new requirement, implement the change and rerun both original cases.</p>
+<h2 id="turn-a-bug-report-into-a-permanent-test">Turn a bug report into a permanent test</h2>
+<p>A reader sees a celebration after entering one title and a blank line. Reduce the problem to the smallest input that demonstrates it.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<pre tabindex="0"><code class="language-python">def count_titles(lines):
+    return sum(1 for line in lines if line.strip())
+
+def test_blank_line_does_not_count():
+    assert count_titles(["Atlas", "  "]) == 1
+
+def test_two_real_titles():
+    assert count_titles(["Atlas", "Poems"]) == 2
+</code></pre>
+<p>Expect two passes. Replace the function body with <code>return len(lines)</code>. Only the first case fails. Restore the filter, then <a href="reading-goal/index.html">try the reading goal project</a> to reproduce a second bug, check the boundary and measure coverage.</p>
+<p><a href="https://coverage.readthedocs.io/en/latest/branch.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 07 — Testing, Debugging and Code Quality | Final capstone | Python 3.11+ | 12–16 hours</strong></p>
+<h2 id="mission">Mission</h2>
+<p>Deliver an auditable, failure-resistant SRE/DBRE telemetry validator and its production quality gates. The system processes <strong>synthetic</strong> PostgreSQL replication lag, Elasticsearch search latency and Kafka consumer lag. It must reject malformed inputs, classify thresholds, reject duplicate engine and service pairs, emit sanitized structured logs, provide bounded metrics, support profiling, and pass layered testing and security gates. No real database, cluster, credentials or destructive operation is used.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ul>
+<li>Build a deterministic Python service with typed immutable models and strict validation.</li>
+<li>Combine <code>unittest</code>, <code>pytest</code>, mocks, fixtures, parameterization and Hypothesis properties.</li>
+<li>Use dependency injection for telemetry sinks and test doubles; isolate failures without real cloud resources.</li>
+<li>Profile with <code>cProfile</code>, <code>pstats</code>, <code>tracemalloc</code>; debug locally with <code>pdb</code>, <code>breakpoint()</code>, <code>traceback</code>, <code>faulthandler</code>.</li>
+<li>Emit structured JSON logs with correlation IDs and redacted/allowlisted fields.</li>
+<li>Validate Ruff, mypy, Bandit, pip-audit, secrets scanning and CI controls.</li>
+<li>Perform incident simulations and document safe remediation, rollback and audit evidence.</li>
+</ul>
+<h2 id="system-design">System design</h2>
+<pre tabindex="0"><code class="language-text">synthetic SRE/DBRE telemetry
+     |
+     v
+strict schema, identifier and finite-value validation
+     |
+     v
+typed immutable Reading -&gt; severity classifier
+     |
+     v
+per-batch duplicate guard -&gt; deterministic summary
+     |
+     +--&gt; structured JSON event (no raw payloads)
+     +--&gt; bounded engine/severity counters
+     +--&gt; injected clock -&gt; duration metric
+     +--&gt; injected sink -&gt; mock and failure tests
+     |
+     v
+unittest + pytest + Hypothesis
+     |
+     v
+Ruff + mypy + Bandit + pip-audit + secret scan
+     |
+     v
+trusted CI gate -&gt; release review -&gt; rollback plan
+</code></pre>
+<h2 id="acceptance-requirements">Acceptance requirements</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Control</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C01</td>
+<td>Strict schema, types, units and bounded batch</td>
+<td>Unit tests and negative fixtures</td>
+</tr>
+<tr>
+<td>C02</td>
+<td>Correct warning/critical boundaries</td>
+<td>Table-driven boundary tests</td>
+</tr>
+<tr>
+<td>C03</td>
+<td>Stable deterministic summaries</td>
+<td>Reversal and property tests</td>
+</tr>
+<tr>
+<td>C04</td>
+<td>No secrets or arbitrary payloads in logs</td>
+<td>Canary redaction tests</td>
+</tr>
+<tr>
+<td>C05</td>
+<td>Bounded metric labels</td>
+<td>Metrics assertions</td>
+</tr>
+<tr>
+<td>C06</td>
+<td>Sink failures do not falsify processing results</td>
+<td>Mock failure injection</td>
+</tr>
+<tr>
+<td>C07</td>
+<td>Python profiling and memory instrumentation</td>
+<td>Captured local reports</td>
+</tr>
+<tr>
+<td>C08</td>
+<td>Static quality and typing</td>
+<td>Ruff/mypy logs</td>
+</tr>
+<tr>
+<td>C09</td>
+<td>Security and dependency gates</td>
+<td>Bandit/pip-audit/secrets results</td>
+</tr>
+<tr>
+<td>C10</td>
+<td>CI fail-closed, review and rollback</td>
+<td>Workflow plus runbook</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="1-test-strategy">1. Test strategy</h2>
+<p>Unit tests run without third-party services. Pytest tests add fixtures, parametrization and mock injection. Hypothesis checks generated PostgreSQL batches for count conservation and agreement after reversal. A separate property checks that increasing the value by one cannot reduce severity. Fixed cases exercise invalid values and all three engines. Shrinking tries to simplify a failing input. Keep examples reproducible by preserving failing seeds and settings in incident evidence.</p>
+<h2 id="2-integration-testing">2. Integration testing</h2>
+<p>The capstone's integration boundary is a real in-process <code>logging.StreamHandler</code> and a JSON-lines sink with real serialization. External PostgreSQL/Redis container integration is intentionally <strong>optional</strong>, because this capstone validates a synthetic service rather than connecting to production systems. For real driver integration, execute Chapter 065's explicitly opt-in disposable Testcontainers lab on a trusted Docker runner. Do not misrepresent mocked integrations as real PostgreSQL or Redis tests.</p>
+<h2 id="3-mocking-and-dependency-injection">3. Mocking and dependency injection</h2>
+<p>Inject a metric sink, logger and monotonic clock. Mock failures in the logger/sink and assert the defined policy: processing returns the computed summary, and the code attempts to log a warning if instrumentation raises. Some records may already have been emitted. If the warning fails too, there is no guaranteed diagnostic. A standard stream handler can handle a write error internally without raising to the caller. Production implementations must surface instrumentation-drop counters or a protected fallback logger.</p>
+<h2 id="4-debugging-and-profiling">4. Debugging and profiling</h2>
+<p>Use <code>python -m pdb</code> and temporary <code>breakpoint()</code> only on a disposable local process. <code>traceback</code> and <code>faulthandler</code> can expose paths and sensitive data; store dumps securely. Use <code>cProfile</code> and <code>pstats</code> for call counts and elapsed time; use <code>tracemalloc</code> for Python allocation tracking, not total RSS. Compare against OS/cgroup memory and workload baselines.</p>
+<h2 id="5-structured-observability">5. Structured observability</h2>
+<p>Use event codes rather than untrusted messages, UTC timestamps, validated correlation IDs, fixed metric label dimensions (engine and severity) and monotonic durations. Avoid request IDs as metric labels. The lab uses an in-memory counter sink, not a production Prometheus/OpenTelemetry exporter.</p>
+<h2 id="6-quality-and-security-gates">6. Quality and security gates</h2>
+<p>Ruff lint and format checks enforce code hygiene; mypy checks typed contracts; Bandit checks common security anti-patterns; pip-audit checks declared dependencies against advisories; a dedicated secrets scanner checks Git content. None alone proves security. Pin dependencies and GitHub Actions to reviewed immutable revisions for production, restrict workflow permissions, and never expose secrets to untrusted pull requests.</p>
+<p>The lab repeats the batch duration for each reading. Summing those samples overcounts elapsed time. Its lists grow across calls. The CI template omits a secrets scanner and branch protection. Treat C09 and C10 as review requirements until those controls have independent evidence.</p>
+<h2 id="7-failure-injection-matrix">7. Failure injection matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Expected behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NaN, Infinity, boolean, negative</td>
+<td>Reject before classification</td>
+</tr>
+<tr>
+<td>Unknown metric/unit/engine</td>
+<td>Reject with sanitized error</td>
+</tr>
+<tr>
+<td>Duplicate engine/service</td>
+<td>Reject entire batch</td>
+</tr>
+<tr>
+<td>Oversized batch</td>
+<td>Reject before processing</td>
+</tr>
+<tr>
+<td>Boundary off-by-one</td>
+<td>Boundary test failure</td>
+</tr>
+<tr>
+<td>Sink raises exception</td>
+<td>Summary remains deterministic; local failure marker</td>
+</tr>
+<tr>
+<td>Logger interpolation attack</td>
+<td>No raw user payload emitted</td>
+</tr>
+<tr>
+<td>Correlation ID injection</td>
+<td>Reject unsafe ID</td>
+</tr>
+<tr>
+<td>Profiling overhead</td>
+<td>Benchmark in bounded synthetic environment</td>
+</tr>
+<tr>
+<td>Ruff/mypy regression</td>
+<td>CI blocks promotion</td>
+</tr>
+<tr>
+<td>Bandit finding</td>
+<td>Triage and remediate before release</td>
+</tr>
+<tr>
+<td>Vulnerable dependency</td>
+<td>Block promotion pending risk review</td>
+</tr>
+<tr>
+<td>Advisory network outage</td>
+<td>Fail closed; do not report clean</td>
+</tr>
+<tr>
+<td>Secret canary committed</td>
+<td>Scanner blocks promotion and response runbook applies</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p><strong>Alert misclassification:</strong> stop release, reproduce boundary fixture, fix policy and rerun property/regression tests; restore prior policy if needed.</p>
+<p><strong>Missing observability:</strong> verify handler configuration, metric cardinality and exporter health, inspect fallback/drop counters and restore known-good instrumentation.</p>
+<p><strong>CPU/memory regression:</strong> collect short sanitized profiles, compare baselines, cap workload and roll back offending change.</p>
+<p><strong>Critical dependency CVE:</strong> freeze promotion, identify affected version and transitive chain, patch or obtain time-bound exception, rebuild and retest.</p>
+<p><strong>Secret exposure:</strong> revoke/rotate, restrict affected logs/artifacts, investigate Git history and document impact.</p>
+<p><strong>CI gate bypass:</strong> restore branch protection, invalidate unreviewed artifacts, rerun trusted gates and require approvals.</p>
+<p><strong>Rollback:</strong> restore known-good commit and approved lockfile, rerun all gates, verify service health and record change approval.</p>
+<h2 id="9-lab-and-grading">9. Lab and grading</h2>
+<p><a href="labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Chapter 070 — Testing and Code Quality Enterprise Capstone Lab</a> contains complete application code, unittest/pytest/Hypothesis tests, configuration, a fail-closed CI template, profiling instructions, 15 incident drills, runbooks and a 100-point acceptance assessment.</p>
+<hr>
+<p><a href="069-python-security-testing-dependency-auditing.html">Previous · 069</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Next · 071</a></p>
+</article></main><aside aria-label="Page navigation"><a href="070-testing-debugging-code-quality-capstone.html">Chapter overview</a><a href="labs/070-testing-debugging-code-quality-capstone-sre-dbre-lab.html">Open the lab</a><a href="069-python-security-testing-dependency-auditing.html">← Chapter 069</a><a href="../08-apis-networking-databases/071-python-http-fundamentals-rest-apis-reliable-api-clients.html">Chapter 071 →</a><details open><summary>On this page</summary><a href="#build-a-regression-suite">Build a regression suite</a><a href="#turn-a-bug-report-into-a-permanent-test">Turn a bug report into a permanent test</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#system-design">System design</a><a href="#acceptance-requirements">Acceptance requirements</a><a href="#1-test-strategy">1. Test strategy</a><a href="#2-integration-testing">2. Integration testing</a><a href="#3-mocking-and-dependency-injection">3. Mocking and dependency injection</a><a href="#4-debugging-and-profiling">4. Debugging and profiling</a><a href="#5-structured-observability">5. Structured observability</a><a href="#6-quality-and-security-gates">6. Quality and security gates</a><a href="#7-failure-injection-matrix">7. Failure injection matrix</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-grading">9. Lab and grading</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/070-testing-debugging-code-quality-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

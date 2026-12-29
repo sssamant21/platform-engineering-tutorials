@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 016 — Hands-on Lab: SRE Configuration Tree Analyzer · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 016 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 016 — Hands-on Lab: SRE Configuration Tree Analyzer</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../016-recursion-iteration-recursive-data-structures.html">Chapter 016</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="objective">Objective</h2>
+<p>Analyze a synthetic nested configuration tree stored in JSON. Validate the schema, traverse iteratively without recursion, compute node and leaf counts, find maximum depth, and produce deterministic JSON. No live infrastructure access.</p>
+<h2 id="step-1-create-tree-json">Step 1 — Create <code>tree.json</code></h2>
+<pre tabindex="0"><code class="language-json">{
+  "name": "platform",
+  "children": [
+    {"name": "api", "children": []},
+    {"name": "data", "children": [
+      {"name": "postgres", "children": []},
+      {"name": "redis", "children": []}
+    ]}
+  ]
+}
+</code></pre>
+<h2 id="step-2-create-tree-analyzer-py">Step 2 — Create <code>tree_analyzer.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only iterative configuration-tree analyzer."""
+import argparse
+import json
+from pathlib import Path
+
+
+def positive_int(raw: str) -&gt; int:
+    try:
+        number = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected an integer") from exc
+    if number &lt; 1:
+        raise argparse.ArgumentTypeError("must be positive")
+    return number
+
+
+def nonnegative_int(raw: str) -&gt; int:
+    try:
+        number = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected an integer") from exc
+    if number &lt; 0:
+        raise argparse.ArgumentTypeError("must be nonnegative")
+    return number
+
+
+def analyze(root: object, max_nodes: int = 1000, max_depth: int = 20) -&gt; dict:
+    if isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes &lt; 1:
+        raise ValueError("max_nodes must be positive")
+    if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth &lt; 0:
+        raise ValueError("max_depth must be nonnegative")
+    pending = [(root, 0, "")]
+    paths = []
+    leaves = 0
+    deepest = 0
+    while pending:
+        node, depth, parent_path = pending.pop()
+        if depth &gt; max_depth:
+            raise ValueError("maximum depth exceeded")
+        if not isinstance(node, dict) or set(node) != {"name", "children"}:
+            raise ValueError("each node requires exactly name and children")
+        name = node["name"]
+        children = node["children"]
+        if not isinstance(name, str) or not name.strip() or "/" in name:
+            raise ValueError("node name must be nonempty and contain no slash")
+        if not isinstance(children, list):
+            raise ValueError("children must be an array")
+        path = f"{parent_path}/{name}" if parent_path else name
+        paths.append(path)
+        if len(paths) &gt; max_nodes:
+            raise ValueError("maximum node count exceeded")
+        deepest = max(deepest, depth)
+        if not children:
+            leaves += 1
+        if children and depth &gt;= max_depth:
+            raise ValueError("maximum depth exceeded")
+        if len(paths) + len(pending) + len(children) &gt; max_nodes:
+            raise ValueError("maximum node count exceeded")
+        for child in reversed(children):
+            pending.append((child, depth + 1, path))
+    return {
+        "node_count": len(paths),
+        "leaf_count": leaves,
+        "max_depth": deepest,
+        "paths_preorder": paths,
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only configuration-tree report")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--max-nodes", type=positive_int, default=1000)
+    parser.add_argument("--max-depth", type=nonnegative_int, default=20)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            root = json.load(source)
+        report = analyze(root, args.max_nodes, args.max_depth)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-tree-analyzer-py">Step 3 — Create <code>test_tree_analyzer.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import unittest
+from tree_analyzer import analyze, positive_int, nonnegative_int
+
+def node(name="root", children=None):
+    return {"name": name, "children": [] if children is None else children}
+
+class TreeAnalyzerTests(unittest.TestCase):
+    def test_single_node(self):
+        self.assertEqual(analyze(node())["node_count"], 1)
+    def test_leaf(self):
+        self.assertEqual(analyze(node())["leaf_count"], 1)
+    def test_depth(self):
+        self.assertEqual(analyze(node(children=[node("child")]))["max_depth"], 1)
+    def test_preorder(self):
+        tree = node(children=[node("a"), node("b")])
+        self.assertEqual(analyze(tree)["paths_preorder"], ["root", "root/a", "root/b"])
+    def test_nested_paths(self):
+        tree = node(children=[node("a", [node("x")])])
+        self.assertEqual(analyze(tree)["paths_preorder"][-1], "root/a/x")
+    def test_duplicate_labels_different_paths(self):
+        tree = node(children=[node("a", [node("x")]), node("b", [node("x")])])
+        self.assertEqual(analyze(tree)["node_count"], 5)
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError):
+            analyze([])
+    def test_missing_children(self):
+        with self.assertRaises(ValueError):
+            analyze({"name": "root"})
+    def test_invalid_children(self):
+        with self.assertRaises(ValueError):
+            analyze({"name": "root", "children": None})
+    def test_empty_name(self):
+        with self.assertRaises(ValueError):
+            analyze(node(""))
+    def test_slash_name(self):
+        with self.assertRaises(ValueError):
+            analyze(node("a/b"))
+    def test_max_nodes(self):
+        with self.assertRaises(ValueError):
+            analyze(node(children=[node("a")]), max_nodes=1)
+    def test_max_depth(self):
+        with self.assertRaises(ValueError):
+            analyze(node(children=[node("a")]), max_depth=0)
+    def test_invalid_limit(self):
+        with self.assertRaises(ValueError):
+            analyze(node(), max_nodes=True)
+    def test_positive_int_parser(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            positive_int("0")
+    def test_nonnegative_int_parser(self):
+        self.assertEqual(nonnegative_int("0"), 0)
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-run">Step 4 — Run</h2>
+<pre tabindex="0"><code class="language-bash">python tree_analyzer.py --input tree.json
+python tree_analyzer.py --input tree.json --max-depth 1
+python -m unittest -v test_tree_analyzer.py
+python -m py_compile tree_analyzer.py
+</code></pre>
+<p>Expected for the default fixture: 5 nodes, 3 leaves, maximum depth 2, and paths <code>platform</code>, <code>platform/api</code>, <code>platform/data</code>, <code>platform/data/postgres</code>, <code>platform/data/redis</code>. The second command should fail safely because depth 2 exceeds the configured budget. Sixteen unit tests are provided.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Remove a <code>children</code> field: validation error.</li>
+<li>Set <code>children</code> to <code>null</code>: validation error.</li>
+<li>Set <code>--max-nodes 2</code>: validation error.</li>
+<li>Set <code>--max-depth 1</code>: validation error.</li>
+<li>Use malformed JSON: input error.</li>
+</ol>
+<h2 id="operational-considerations">Operational considerations</h2>
+<p>This is a tree, not a general graph. It assumes acyclic JSON object nesting and does not detect service dependency cycles. Large JSON files are fully parsed before traversal; production tools should enforce input byte limits and use a bounded parser where appropriate. No production changes or remote calls are performed.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] Correct DFS pre-order paths</li>
+<li>[ ] Correct node, leaf and depth counts</li>
+<li>[ ] Validation rejects malformed nodes</li>
+<li>[ ] Depth and node budgets enforced</li>
+<li>[ ] Sixteen tests pass</li>
+<li>[ ] Read-only behavior</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Remove only the files created for this lab.</p>
+</article><div class="pager"><a href="../016-recursion-iteration-recursive-data-structures.html">← Chapter 016</a><a href="017-sre-event-deduplication-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../016-recursion-iteration-recursive-data-structures.html">Return to chapter</a><a href="016-configuration-tree-analyzer-lab.html">Lab instructions</a><a href="../015-sorting-searching-algorithmic-complexity.html">← Chapter 015</a><a href="../017-hashing-lookup-tables-deduplication.html">Chapter 017 →</a><details open><summary>On this page</summary><a href="#objective">Objective</a><a href="#step-1-create-tree-json">Step 1 — Create tree.json</a><a href="#step-2-create-tree-analyzer-py">Step 2 — Create tree_analyzer.py</a><a href="#step-3-create-test-tree-analyzer-py">Step 3 — Create test_tree_analyzer.py</a><a href="#step-4-run">Step 4 — Run</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#operational-considerations">Operational considerations</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/016-configuration-tree-analyzer-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

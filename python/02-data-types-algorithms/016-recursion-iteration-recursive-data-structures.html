@@ -1,0 +1,190 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 016 — Recursion, Iteration and Recursive Data Structures · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 016 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 016 — Recursion, Iteration and Recursive Data Structures</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="sum-nested-lists">Sum nested lists</h2>
+<p>Read <code>def total(x)</code> as “define a function named total that takes one input.” The word <code>return</code> sends a result back to the caller. For a list, this function asks for the total of each smaller part. For a number it returns that number directly. Trace <code>[2, 3]</code> first, then add 1.</p>
+<pre tabindex="0"><code class="language-python">def total(x):
+    if isinstance(x, list):
+        return sum(total(v) for v in x)
+    return x
+
+print(total([1, [2, 3]]))
+</code></pre>
+<p>Expected output is <code>6</code>.</p>
+<p>Numbers end the recursion. Test an empty list and explain why deeply nested inputs need care.</p>
+<h2 id="visit-nested-shelves">Visit nested shelves</h2>
+<p>A shelf contains titles or smaller shelves. A string ends the search along that branch. An empty shelf contributes no titles. Only use lists and strings in this small, acyclic example.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+shelf = ["Atlas", ["Poems", ["Stories"]], []]
+
+def count_books(item):
+    if isinstance(item, str):
+        return 1
+    total = 0
+    for child in item:
+        total += count_books(child)
+    return total
+
+pending = [shelf]
+count = 0
+while pending:
+    item = pending.pop()
+    if isinstance(item, str):
+        count += 1
+    else:
+        pending.extend(reversed(item))
+
+print(count_books(shelf))
+print(count)
+</code></pre>
+<pre tabindex="0"><code class="language-text">3
+3
+</code></pre>
+<p>The outer shelf contributes 1 + 2 + 0. Each recursive call waits for its children to return. The loop stores unfinished work in a list. Reversing the children places the leftmost one on top of the stack.</p>
+<p>Both visit each item once. With n items and h levels, recursion uses O(h) active calls. The explicit stack can hold O(n) pending items on a wide shelf. Try a single title, then an empty list. Expect 1 and 0. Never put a shelf inside itself.</p>
+<p><a href="https://docs.python.org/3.12/library/sys.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="017-hashing-lookup-tables-deduplication.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 90–120 minutes</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Explain recursion and base cases, compare recursive and iterative depth-first traversal, use explicit stacks and breadth-first queues, reason about complexity and recursion limits, validate nested JSON trees, and build a safe read-only SRE configuration-tree analyzer.</p>
+<h2 id="1-recursion-and-base-cases">1. Recursion and base cases</h2>
+<p>A recursive function calls itself on a smaller subproblem and must reach a base case.</p>
+<pre tabindex="0"><code class="language-python">def factorial(n: int) -&gt; int:
+    if isinstance(n, bool) or not isinstance(n, int) or n &lt; 0:
+        raise ValueError("n must be a nonnegative integer")
+    if n &lt;= 1:
+        return 1
+    return n * factorial(n - 1)
+</code></pre>
+<p>There are O(n) calls and multiplications with O(n) active frames at peak. Large factorials require growing integers, so multiplication cost and storage per value are not constant. Python does not guarantee tail-call optimization; deeply nested input can raise <code>RecursionError</code>.</p>
+<h2 id="2-iteration-as-an-alternative">2. Iteration as an alternative</h2>
+<pre tabindex="0"><code class="language-python">def factorial_iterative(n: int) -&gt; int:
+    if isinstance(n, bool) or not isinstance(n, int) or n &lt; 0:
+        raise ValueError("n must be a nonnegative integer")
+    result = 1
+    for value in range(2, n + 1):
+        result *= value
+    return result
+</code></pre>
+<p>This version avoids recursive stack growth. Prefer iterative algorithms when input depth is untrusted or potentially large.</p>
+<h2 id="3-trees-as-operational-models">3. Trees as operational models</h2>
+<p>A service-dependency or configuration hierarchy can be modeled as nested nodes:</p>
+<pre tabindex="0"><code class="language-json">{
+  "name": "platform",
+  "children": [
+    {"name": "api", "children": []},
+    {"name": "data", "children": [
+      {"name": "postgres", "children": []},
+      {"name": "redis", "children": []}
+    ]}
+  ]
+}
+</code></pre>
+<p>A tree has one root and each non-root node has one parent. Arbitrary service dependency graphs can have shared nodes and cycles; do not treat all dependency graphs as trees.</p>
+<h2 id="4-recursive-depth-first-traversal">4. Recursive depth-first traversal</h2>
+<pre tabindex="0"><code class="language-python">def names_recursive(node: dict) -&gt; list[str]:
+    result = [node["name"]]
+    for child in node["children"]:
+        result.extend(names_recursive(child))
+    return result
+</code></pre>
+<p>This form copies child results into each ancestor. On a chain of V nodes it copies 1 + 2 + … + (V − 1) references, taking quadratic time. The iterative version below appends each name once. Both examples assume trusted, acyclic input. For untrusted data, validate types and depth and avoid recursion on very deep trees.</p>
+<h2 id="5-iterative-depth-first-traversal">5. Iterative depth-first traversal</h2>
+<pre tabindex="0"><code class="language-python">def names_iterative(root: dict) -&gt; list[str]:
+    stack = [root]
+    result = []
+    while stack:
+        node = stack.pop()
+        result.append(node["name"])
+        stack.extend(reversed(node["children"]))
+    return result
+</code></pre>
+<p>Reversing children preserves left-to-right pre-order traversal with a LIFO stack. Time complexity is O(V) for V tree nodes; the explicit stack uses O(1 + height × maximum branching factor) in the worst case, bounded by O(V).</p>
+<h2 id="6-breadth-first-traversal">6. Breadth-first traversal</h2>
+<pre tabindex="0"><code class="language-python">from collections import deque
+
+def names_bfs(root: dict) -&gt; list[str]:
+    pending = deque([root])
+    result = []
+    while pending:
+        node = pending.popleft()
+        result.append(node["name"])
+        pending.extend(node["children"])
+    return result
+</code></pre>
+<p>BFS visits nodes level by level and may retain an entire wide level in memory.</p>
+<p>Breadth-first traversal enqueues and removes each tree node once. With a deque this costs O(V) time and O(w) auxiliary queue space for maximum level width w, excluding the O(V) result list. During a level transition the queue can contain parts of two levels. These tree examples assume no cycles or shared subtrees.</p>
+<h2 id="7-depth-node-count-and-leaf-count">7. Depth, node count and leaf count</h2>
+<p>The lab also builds full paths. If P counts the characters in all paths, traversal and path construction take O(V + P) time and the report uses O(V + P) space for bounded-size node labels. Even with one-character labels a chain can produce quadratic output. JSON decoding occurs before traversal budgets apply.</p>
+<p>Depth is measured from root depth 0. A leaf has no children. Define these terms explicitly in reports: maximum depth 2 means the deepest node is two edges below the root.</p>
+<h2 id="8-operational-safety">8. Operational safety</h2>
+<ul>
+<li>Use a node-count and maximum-depth budget to reject unexpectedly large inputs.</li>
+<li>Validate every node's schema, including child types and required fields.</li>
+<li>Never run shell commands or perform remediation from tree labels.</li>
+<li>Keep output order deterministic.</li>
+<li>Do not assume that static dependency inventory reflects current production state.</li>
+<li>Never raise Python's global recursion limit just to accommodate untrusted data.</li>
+</ul>
+<h2 id="9-failure-scenarios">9. Failure scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RecursionError</code></td>
+<td>Excessive recursive depth</td>
+<td>Iterative traversal and depth budget</td>
+</tr>
+<tr>
+<td><code>KeyError</code></td>
+<td>Missing name/children</td>
+<td>Schema validation</td>
+</tr>
+<tr>
+<td><code>TypeError</code></td>
+<td>Child not a mapping</td>
+<td>Validate node types</td>
+</tr>
+<tr>
+<td>Excess memory</td>
+<td>Very broad tree</td>
+<td>Node limit and streaming strategy</td>
+</tr>
+<tr>
+<td>Unexpected order</td>
+<td>Stack child order reversed</td>
+<td>Push children in reverse</td>
+</tr>
+<tr>
+<td>Duplicate labels</td>
+<td>Names not unique globally</td>
+<td>Use path-based identities</td>
+</tr>
+<tr>
+<td>Infinite traversal in graphs</td>
+<td>Cyclic references</td>
+<td>Track visited identities for graph inputs</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-hands-on-lab">10. Hands-on lab</h2>
+<p><a href="labs/016-configuration-tree-analyzer-lab.html">Chapter 016 — SRE Configuration Tree Analyzer Lab</a> provides a complete Python CLI using iterative DFS, validated JSON tree input, maximum depth and node limits, deterministic summaries, automated tests and failure injection.</p>
+<h2 id="11-exercises">11. Exercises</h2>
+<ol>
+<li>Run the supplied BFS and DFS on a root with two children and a grandchild under the first child. Predict which traversal reaches the grandchild first.</li>
+<li>Explain why a repeated service name is not necessarily a duplicate identity.</li>
+<li>Analyze time and space for a chain versus a wide tree.</li>
+<li>Add a search function that returns all paths matching a label.</li>
+<li>Explain why cycles require graph-aware traversal.</li>
+</ol>
+<hr>
+<p><a href="015-sorting-searching-algorithmic-complexity.html">Previous · 015</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="017-hashing-lookup-tables-deduplication.html">Next · 017</a></p>
+</article></main><aside aria-label="Page navigation"><a href="016-recursion-iteration-recursive-data-structures.html">Chapter overview</a><a href="labs/016-configuration-tree-analyzer-lab.html">Open the lab</a><a href="015-sorting-searching-algorithmic-complexity.html">← Chapter 015</a><a href="017-hashing-lookup-tables-deduplication.html">Chapter 017 →</a><details open><summary>On this page</summary><a href="#sum-nested-lists">Sum nested lists</a><a href="#visit-nested-shelves">Visit nested shelves</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-recursion-and-base-cases">1. Recursion and base cases</a><a href="#2-iteration-as-an-alternative">2. Iteration as an alternative</a><a href="#3-trees-as-operational-models">3. Trees as operational models</a><a href="#4-recursive-depth-first-traversal">4. Recursive depth-first traversal</a><a href="#5-iterative-depth-first-traversal">5. Iterative depth-first traversal</a><a href="#6-breadth-first-traversal">6. Breadth-first traversal</a><a href="#7-depth-node-count-and-leaf-count">7. Depth, node count and leaf count</a><a href="#8-operational-safety">8. Operational safety</a><a href="#9-failure-scenarios">9. Failure scenarios</a><a href="#10-hands-on-lab">10. Hands-on lab</a><a href="#11-exercises">11. Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/016-recursion-iteration-recursive-data-structures.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

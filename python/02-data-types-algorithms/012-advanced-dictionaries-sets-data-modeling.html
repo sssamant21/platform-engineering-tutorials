@@ -1,0 +1,157 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 012 — Advanced Dictionaries, Sets and Data Modeling · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 012 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 012 — Advanced Dictionaries, Sets and Data Modeling</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="find-shared-interests">Find shared interests</h2>
+<pre tabindex="0"><code class="language-python">likes = {"Ana": {"art", "sport"}, "Bo": {"art", "music"}}
+print(sorted(likes["Ana"] &amp; likes["Bo"]))
+</code></pre>
+<p>Expected output is <code>['art']</code>.</p>
+<p>Intersection keeps common values. Try union and sort the result.</p>
+<h2 id="match-readers-to-books">Match readers to books</h2>
+<p>A dictionary answers “which books did this person request?” A set answers “which titles occurred?” Combine them to find both shared and missing books.</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+requests = {"Ana": {"Atlas", "Poems"}, "Bo": {"Poems", "Stories"}}
+shelf = {"Poems", "Atlas"}
+shared = requests["Ana"] &amp; requests["Bo"]
+wanted = requests["Ana"] | requests["Bo"]
+print(sorted(shared))
+print(sorted(wanted - shelf))
+</code></pre>
+<pre tabindex="0"><code class="language-text">['Poems']
+['Stories']
+</code></pre>
+<p>The ampersand keeps members in both sets. The vertical bar combines them. Subtraction removes available books from the requested titles. Sorting makes the printed order predictable. Try adding Stories to the shelf. The missing list should become empty.</p>
+<p>A set discards repeats. To order one copy per reader, count the requests instead.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="013-tuples-namedtuples-dataclasses-structured-records.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Model operational inventory with nested dictionaries, apply set algebra for reconciliation, aggregate data safely, avoid duplicate-key overwrites, choose deterministic output, understand shallow copying and hashability, and test a read-only SRE configuration drift detector.</p>
+<h2 id="1-dictionary-internals-and-semantics">1. Dictionary internals and semantics</h2>
+<p>Dictionaries map unique hashable keys to values and preserve insertion order (Python 3.7+ language guarantee). Lookup, insert and delete are typically O(1) average, but hash collisions can degrade performance. Reassigning a key replaces its value without changing its insertion position.</p>
+<pre tabindex="0"><code class="language-python">inventory = {"api": {"replicas": 3, "tier": "critical"}}
+inventory["worker"] = {"replicas": 2, "tier": "standard"}
+print(inventory["api"]["replicas"])
+print(inventory.get("scheduler"))  # None
+</code></pre>
+<p>Use <code>key in mapping</code> to distinguish a missing key from a key whose value is <code>None</code>.</p>
+<h2 id="2-nested-mappings-and-safe-access">2. Nested mappings and safe access</h2>
+<pre tabindex="0"><code class="language-python">node = {"name": "node-a", "labels": {"environment": "prod"}}
+# This shorthand assumes labels is a dictionary whenever present.
+environment = node.get("labels", {}).get("environment", "unknown")
+</code></pre>
+<p>This shortcut assumes <code>labels</code> is a mapping. If it is <code>None</code> or a list, an exception occurs. For untrusted JSON, validate the schema first rather than chaining <code>.get()</code> calls.</p>
+<h2 id="3-dictionary-comprehensions">3. Dictionary comprehensions</h2>
+<pre tabindex="0"><code class="language-python">nodes = [{"name": "a", "cpu": 4}, {"name": "b", "cpu": 8}]
+by_name = {node["name"]: node for node in nodes}
+</code></pre>
+<p>Duplicate names are silently overwritten. Explicitly reject duplicates when keys represent unique resources.</p>
+<h2 id="4-set-algebra-for-drift">4. Set algebra for drift</h2>
+<pre tabindex="0"><code class="language-python">expected = {"api", "worker", "scheduler"}
+actual = {"api", "worker", "debug"}
+missing = expected - actual
+unexpected = actual - expected
+common = expected &amp; actual
+combined = expected | actual
+symmetric = expected ^ actual
+print(sorted(missing), sorted(unexpected), sorted(common))
+</code></pre>
+<p>Sets are unordered. Sort for stable CI and audit output. Membership is typically O(1) average. Use <code>frozenset</code> when an immutable set is needed as a key.</p>
+<h2 id="5-aggregation-with-collections">5. Aggregation with collections</h2>
+<pre tabindex="0"><code class="language-python">from collections import Counter, defaultdict
+statuses = ["healthy", "warning", "healthy", "critical"]
+print(Counter(statuses))
+by_environment = defaultdict(list)
+for name, env in [("api", "prod"), ("worker", "staging")]:
+    by_environment[env].append(name)
+print(dict(by_environment))
+</code></pre>
+<p><code>Counter</code> is useful for totals; <code>defaultdict</code> avoids repeated initialization. Validate input types before aggregation.</p>
+<p>A missing key read through <code>by_environment[key]</code> creates and stores an empty list. Calling <code>by_environment.get(key)</code> alone leaves the mapping unchanged. For counts, adding one item takes expected constant time with short keys. Sorting k distinct labels for display adds O(k log k) time.</p>
+<h2 id="6-merging-and-conflict-policy">6. Merging and conflict policy</h2>
+<pre tabindex="0"><code class="language-python">defaults = {"replicas": 2, "timeout": 30}
+overrides = {"replicas": 4}
+merged = defaults | overrides
+print(merged)  # overrides win
+</code></pre>
+<p>The <code>|</code> mapping union operator requires Python 3.9+. A merge is shallow. For production configuration, document override precedence and never silently merge conflicting security settings.</p>
+<h2 id="7-copying-and-aliasing">7. Copying and aliasing</h2>
+<pre tabindex="0"><code class="language-python">original = {"api": {"labels": ["prod"]}}
+shallow = original.copy()
+shallow["api"]["labels"].append("tier1")
+assert original["api"]["labels"] == ["prod", "tier1"]
+</code></pre>
+<p>For nested lists and dictionaries, <code>copy.deepcopy</code> normally copies the child containers too. It preserves shared references within the copied structure through a memo. Some objects define custom copy behavior. Test the particular mutation you need to isolate.</p>
+<h2 id="8-data-modeling-for-sre-dbre">8. Data modeling for SRE/DBRE</h2>
+<p>A service record can include <code>name</code>, <code>environment</code>, <code>owner</code>, <code>replicas</code>, and <code>tier</code>. Make identity explicit: a resource name alone may not be globally unique across environments. For reconciliation, use a composite key such as <code>(environment, name)</code> and validate uniqueness.</p>
+<p>Do not automatically remove unexpected services or apply configuration changes. Differences may reflect autoscaling, maintenance, staged rollouts or an outdated source of truth. Seek owner approval and a change ticket before remediation.</p>
+<h2 id="9-practical-example-composite-keys">9. Practical example: composite keys</h2>
+<pre tabindex="0"><code class="language-python">records = [
+    {"environment": "prod", "name": "api", "replicas": 3},
+    {"environment": "staging", "name": "api", "replicas": 1},
+]
+index = {(row["environment"], row["name"]): row for row in records}
+assert len(index) == 2
+</code></pre>
+<h2 id="10-common-failures">10. Common failures</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KeyError</code></td>
+<td>Missing mapping key</td>
+<td>Validate or use explicit fallback</td>
+</tr>
+<tr>
+<td><code>TypeError: unhashable type</code></td>
+<td>Mutable key</td>
+<td>Use tuple or immutable identifier</td>
+</tr>
+<tr>
+<td>Lost inventory entry</td>
+<td>Duplicate key overwrite</td>
+<td>Reject duplicates</td>
+</tr>
+<tr>
+<td>Nondeterministic report</td>
+<td>Unsorted set iteration</td>
+<td>Sort output</td>
+</tr>
+<tr>
+<td>Nested mutation affects source</td>
+<td>Shallow copy</td>
+<td>Deep-copy deliberately</td>
+</tr>
+<tr>
+<td>Unexpected override</td>
+<td>Merge precedence</td>
+<td>Document conflict policy</td>
+</tr>
+<tr>
+<td>False drift</td>
+<td>Stale inventory</td>
+<td>Validate timestamps and ownership</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p>Complete <a href="labs/012-configuration-drift-inventory-lab.html">Chapter 012 — Configuration Drift and Inventory Reconciliation</a>. It builds a local, read-only CLI that compares two JSON service inventories, detects missing/unexpected services and changed configuration, and emits deterministic JSON with unit tests.</p>
+<h2 id="12-exercises">12. Exercises</h2>
+<ol>
+<li>Change only the observed owner of a shared service and check that the report shows the owner difference without reporting a new service.</li>
+<li>Explain why a composite key is safer than service name alone.</li>
+<li>Compare <code>Counter</code> and a manual dictionary accumulator.</li>
+<li>Write tests for duplicates and nested schema errors.</li>
+<li>Explain why configuration drift should not automatically trigger deletion.</li>
+</ol>
+<hr>
+<p><a href="011-advanced-list-operations-comprehensions.html">Previous · 011</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="013-tuples-namedtuples-dataclasses-structured-records.html">Next · 013</a></p>
+</article></main><aside aria-label="Page navigation"><a href="012-advanced-dictionaries-sets-data-modeling.html">Chapter overview</a><a href="labs/012-configuration-drift-inventory-lab.html">Open the lab</a><a href="011-advanced-list-operations-comprehensions.html">← Chapter 011</a><a href="013-tuples-namedtuples-dataclasses-structured-records.html">Chapter 013 →</a><details open><summary>On this page</summary><a href="#find-shared-interests">Find shared interests</a><a href="#match-readers-to-books">Match readers to books</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-dictionary-internals-and-semantics">1. Dictionary internals and semantics</a><a href="#2-nested-mappings-and-safe-access">2. Nested mappings and safe access</a><a href="#3-dictionary-comprehensions">3. Dictionary comprehensions</a><a href="#4-set-algebra-for-drift">4. Set algebra for drift</a><a href="#5-aggregation-with-collections">5. Aggregation with collections</a><a href="#6-merging-and-conflict-policy">6. Merging and conflict policy</a><a href="#7-copying-and-aliasing">7. Copying and aliasing</a><a href="#8-data-modeling-for-sre-dbre">8. Data modeling for SRE/DBRE</a><a href="#9-practical-example-composite-keys">9. Practical example: composite keys</a><a href="#10-common-failures">10. Common failures</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-exercises">12. Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/012-advanced-dictionaries-sets-data-modeling.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 094 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 094 — Python AWS Infrastructure and Cloud Operations Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Model a paged library catalog as two lists and a next-page token. Stop on the final page and detect a repeated token.</p>
+<h2 id="follow-a-page-token">Follow a page token</h2>
+<pre tabindex="0"><code class="language-python">pages = {None: (["Atlas"], "more"), "more": (["Poems"], None)}
+token = None
+seen = set()
+while True:
+    titles, token = pages[token]
+    print(titles)
+    if token is None:
+        break
+    if token in seen:
+        raise ValueError("Repeated token")
+    seen.add(token)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">['Atlas']
+['Poems']
+</code></pre>
+<p>The initial request has no token. Each response tells you how to continue. Replace the final None with <code>"more"</code> to see the loop check. Real clients also need a page limit to stop an endless sequence of new tokens.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html#set-types-set-frozenset">Python reference · tracking visited tokens with sets</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Extended lab</a> · <a href="095-python-azure-infrastructure-cloud-operations-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 094/120 | Python 3.11+</strong></p>
+<p><a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Complete hands-on lab</a> · <a href="labs/094/index.html">Executable project</a></p>
+<h2 id="objectives">Objectives</h2>
+<p>Use Python and boto3 to build safe, bounded, least-privilege AWS operational tooling for identity, EC2, EKS, RDS, CloudWatch, capacity, cost and incident diagnostics. Practice pagination, rate limiting, idempotency, approval gates, dry-run, auditability and failure recovery.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Approved operator / scheduled job
+    -&gt; AWS SSO / IAM role / STS AssumeRole
+    -&gt; account+region+resource scope validation
+    -&gt; boto3 session + per-service clients
+    -&gt; paginated EC2/EKS/RDS inventory
+    -&gt; CloudWatch metric observations
+    -&gt; capacity/cost diagnostics + policy evaluation
+    -&gt; JSON report + signed change request (production extension)
+    -&gt; default dry-run; no mutations in executable lab
+</code></pre>
+<p>The included executable project is an <strong>offline AWS-shaped fake-client simulator</strong>. A separate opt-in adapter demonstrates real <strong>read-only</strong> boto3 inventory with explicit AWS profile and region. No AWS mutations are implemented.</p>
+<h2 id="1-aws-sdk-fundamentals">1. AWS SDK fundamentals</h2>
+<p>boto3 sessions resolve identity via explicit profiles, environment credentials, instance/task roles or workload identity. For a workstation, use AWS IAM Identity Center (SSO) and named profiles. For EKS Pods, prefer IRSA or EKS Pod Identity, not node-wide credentials. Avoid static access keys, hard-coded secrets and printing credential fields.</p>
+<p>Use <code>boto3.Session(profile_name=...,region_name=...)</code> and service clients: <code>sts</code>, <code>ec2</code>, <code>eks</code>, <code>rds</code>, <code>cloudwatch</code> and <code>ce</code> (Cost Explorer). <code>sts.get_caller_identity()</code> confirms the current account and ARN; do not infer permission from successful authentication. Cross-account <code>AssumeRole</code> requires explicit trust and least-privilege role policy. Restrict approved account IDs and regions.</p>
+<p>Use botocore <code>Config(retries={"mode":"standard","total_max_attempts":3},connect_timeout=3,read_timeout=10)</code> and application-level deadlines. Never stack uncontrolled retries.</p>
+<p>In a botocore <code>Config</code> object, <code>total_max_attempts=3</code> allows the initial request and up to two retries for one SDK operation. In that same object <code>max_attempts=3</code> allows three retries after the initial request. The shared AWS configuration file and <code>AWS_MAX_ATTEMPTS</code> count the initial call. Each page can require another request, so budget the entire scan separately.</p>
+<h2 id="2-inventory-and-pagination">2. Inventory and pagination</h2>
+<p><strong>EC2:</strong> <code>describe_instances</code> returns Reservations containing Instances; use a paginator and bounded max items/pages. Extract instance ID, state, instance type, VPC/subnet, private IP and tags while redacting sensitive metadata.</p>
+<p><strong>EKS:</strong> <code>list_clusters</code> is paginated; <code>describe_cluster</code> yields status/version/endpoint and control-plane metadata. Node groups and Fargate profiles are separate APIs. Do not log private endpoint credentials or token data.</p>
+<p><strong>RDS:</strong> <code>describe_db_instances</code> is paginated; inspect identifier, engine/version, instance class, Multi-AZ, storage, status and backup retention. Aurora clusters require <code>describe_db_clusters</code>; an RDS DB instance alone does not capture Aurora topology. Never stop/delete production databases from inventory automation.</p>
+<p>All collectors should enforce account, region, page and record budgets; detect malformed responses and duplicate identifiers. Pagination consistency is not a transactional snapshot.</p>
+<p>The live exercise checks an account number before inventory. Confirm the expected role separately. Its read calls need <code>ec2:DescribeInstances</code>, <code>eks:ListClusters</code>, <code>eks:DescribeCluster</code> and <code>rds:DescribeDBInstances</code>. EKS listing returns names, so each name costs a separate describe call for status. The item limit stops an oversized scan with an error. The offline page limit does not apply to SDK iterators. Restrict output access because the ARN and resource IDs identify infrastructure.</p>
+<h2 id="3-monitoring-and-cloudwatch">3. Monitoring and CloudWatch</h2>
+<p>CloudWatch <code>get_metric_data</code> retrieves metric time series. EC2 CPUUtilization, RDS CPUUtilization, FreeStorageSpace, DatabaseConnections, ReadLatency and WriteLatency can help diagnose incidents. Check dimensions, unit, statistic, period, timestamp freshness, datapoint count and missing-data policy. EKS control-plane metrics and container/node metrics require appropriate add-ons and telemetry setup.</p>
+<p>Use Prometheus/OpenTelemetry for app-level latency, errors and SLOs. Do not treat absent CloudWatch data as zero utilization or a healthy service. Correlate CloudWatch with Kubernetes events, PostgreSQL replication/locks, MongoDB WiredTiger, Elasticsearch disk IOPS, and Kafka lag.</p>
+<p>RDS FreeStorageSpace is in bytes. Divide by 1,000,000,000 for the exercise’s decimal GB or by 1,073,741,824 for GiB and adjust the threshold accordingly. RDS ReadLatency and WriteLatency use seconds per operation. Multiply by 1,000 before comparing with milliseconds.</p>
+<h2 id="4-capacity-and-finops">4. Capacity and FinOps</h2>
+<p>Track EC2 instance type and fleet size, RDS allocated storage and free space, EKS node capacity, CPU utilization and historical demand. Cost Explorer <code>get_cost_and_usage</code> is account/permission/region dependent and billing data can lag. Treat a simple hourly estimate as a <strong>planning proxy</strong>, not actual billed cost. Reserved Instances, Savings Plans, storage, data transfer, NAT, licenses and regional prices require authoritative billing data.</p>
+<p>Set thresholds for CPU, storage, latency and cost growth; require time-window evidence before recommending rightsizing. Capacity is constrained by peak demand, memory, IOPS, failover headroom and SLOs, not CPU alone.</p>
+<h2 id="5-retries-and-idempotency">5. Retries and idempotency</h2>
+<p>Use boto3 paginators and SDK retry policy for throttling and transient service failures. Bound retries, page counts and overall execution time. A 403/AccessDenied is an authorization issue, not a retry candidate. For ambiguous writes, reconcile authoritative state before retry; use API idempotency tokens where supported. The lab intentionally has no mutating AWS operations.</p>
+<h2 id="6-approval-gates-and-dry-run">6. Approval gates and dry-run</h2>
+<p>A production change plan binds account, region, resource ARN, intended action, current state, expected version, rollback, owner, approval expiration and audit correlation. Compute a canonical SHA-256 plan fingerprint, then require <strong>independently authenticated approval</strong>. A fingerprint or CLI flag is not an authorization mechanism.</p>
+<p>Default to read-only and dry-run. For high-risk DBRE actions (RDS failover, cluster deletion, storage changes, IAM grants), require human approval, backups, maintenance windows, blast-radius review and recovery evidence.</p>
+<h2 id="7-aws-iam-and-sts-security">7. AWS IAM and STS security</h2>
+<ul>
+<li>Use dedicated roles with least-privilege actions and resource conditions where supported.</li>
+<li>Grant <code>ec2:DescribeInstances</code>, <code>eks:ListClusters</code>, <code>eks:DescribeCluster</code> and <code>rds:DescribeDBInstances</code> only where needed. Add <code>cloudwatch:GetMetricData</code> for the separate metrics exercise. <code>sts:GetCallerIdentity</code> requires no explicit allow.</li>
+<li>Be aware that many Describe/List APIs require <code>Resource:"*"</code>; compensate with account/region boundaries, SCPs, permission boundaries and output filtering.</li>
+<li>Log role ARN and request IDs, never session tokens or secrets.</li>
+<li>Validate assumed account ID and role ARN before collecting cross-account inventory.</li>
+</ul>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Investigation and guardrail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>STS wrong account</td>
+<td>Reject before discovery</td>
+</tr>
+<tr>
+<td>Expired SSO session</td>
+<td>Reauthenticate, do not fall back to static keys</td>
+</tr>
+<tr>
+<td>AccessDenied</td>
+<td>Inspect IAM trust/permission boundary</td>
+</tr>
+<tr>
+<td>EC2 throttling</td>
+<td>Bounded retry and page budget</td>
+</tr>
+<tr>
+<td>EKS cluster DEGRADED</td>
+<td>Check control plane, nodes, events</td>
+</tr>
+<tr>
+<td>RDS storage pressure</td>
+<td>Check FreeStorageSpace, IOPS, backup/maintenance</td>
+</tr>
+<tr>
+<td>Aurora writer failover</td>
+<td>Check cluster writer, replica lag, endpoint</td>
+</tr>
+<tr>
+<td>CloudWatch missing datapoints</td>
+<td>Mark unknown, do not assume healthy</td>
+</tr>
+<tr>
+<td>EC2 CPU sustained high</td>
+<td>Correlate load, scaling and memory</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Verify CUR/Cost Explorer attribution and lag</td>
+</tr>
+<tr>
+<td>AWS regional outage</td>
+<td>Validate dependencies and DR plan</td>
+</tr>
+<tr>
+<td>MongoDB/Elasticsearch on EC2</td>
+<td>Correlate IOPS/latency with workload</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-runbooks">9. Runbooks</h2>
+<p><strong>Credential/STS failure:</strong> verify AWS SSO profile, session validity, caller identity, approved account and region. Never echo secrets.</p>
+<p><strong>Inventory failure:</strong> verify service permissions, pagination tokens, API throttling, region availability and budgets; preserve partial-data warning.</p>
+<p><strong>EKS incident:</strong> check cluster status, node groups, add-ons, Kubernetes events and API reachability. Avoid blind node termination.</p>
+<p><strong>RDS incident:</strong> check storage/IOPS, connections, replication, backup and failover health. Do not restart a production primary without an approved plan.</p>
+<p><strong>Cost anomaly:</strong> correlate resource inventory with Cost Explorer/CUR, Savings Plans and tags; confirm billing lag before conclusions.</p>
+<p><strong>CloudWatch missing data:</strong> validate metric dimensions, periods, namespace and permissions; escalate unknown telemetry.</p>
+<h2 id="10-assessment-and-next-chapter">10. Assessment and next chapter</h2>
+<p>The <a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">hands-on lab</a> contains executable offline code, unit tests, opt-in read-only boto3 adapter, incident drills, runbooks and a <strong>100-point assessment</strong>.</p>
+<p><strong>Validation boundary:</strong> Source publication and offline tests are distinct from live AWS validation. No cloud account access or production changes are required for the default lab.</p>
+<hr>
+<p><a href="093-python-kubernetes-deployment-gitops-release-automation.html">Previous · 093</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="095-python-azure-infrastructure-cloud-operations-automation.html">Next · 095</a></p>
+</article></main><aside aria-label="Page navigation"><a href="094-python-aws-infrastructure-cloud-operations-automation.html">Chapter overview</a><a href="labs/094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Open the lab</a><a href="093-python-kubernetes-deployment-gitops-release-automation.html">← Chapter 093</a><a href="095-python-azure-infrastructure-cloud-operations-automation.html">Chapter 095 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#follow-a-page-token">Follow a page token</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-aws-sdk-fundamentals">1. AWS SDK fundamentals</a><a href="#2-inventory-and-pagination">2. Inventory and pagination</a><a href="#3-monitoring-and-cloudwatch">3. Monitoring and CloudWatch</a><a href="#4-capacity-and-finops">4. Capacity and FinOps</a><a href="#5-retries-and-idempotency">5. Retries and idempotency</a><a href="#6-approval-gates-and-dry-run">6. Approval gates and dry-run</a><a href="#7-aws-iam-and-sts-security">7. AWS IAM and STS security</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-runbooks">9. Runbooks</a><a href="#10-assessment-and-next-chapter">10. Assessment and next chapter</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/094-python-aws-infrastructure-cloud-operations-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

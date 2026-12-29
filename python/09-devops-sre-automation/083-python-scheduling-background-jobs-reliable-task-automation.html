@@ -1,0 +1,127 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 083 — Python Scheduling, Background Jobs and Reliable Task Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 083 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 083 — Python Scheduling, Background Jobs and Reliable Task Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Schedule daily reminders from a supplied date. Calling the scheduler twice for the same date should produce one reminder per recipient.</p>
+<h2 id="avoid-duplicate-reminders">Avoid duplicate reminders</h2>
+<pre tabindex="0"><code class="language-python">from datetime import date
+
+planned = set()
+
+def schedule(day, people):
+    for person in people:
+        planned.add((day, person))
+
+today = date(2026, 4, 1)
+schedule(today, ["Ada", "Bo"])
+schedule(today, ["Ada", "Bo"])
+print(len(planned))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2
+</code></pre>
+<p>A set keeps only one copy of each date and recipient pair. Try a second day. This is a plan in memory. A scheduled program running again after a restart would need persistent records.</p>
+<p><a href="https://docs.python.org/3.12/library/datetime.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.html">Extended lab</a> · <a href="084-python-configuration-management-secrets-environment-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Chapter 083/120</strong></p>
+<h2 id="mission-and-learning-outcomes">Mission and learning outcomes</h2>
+<p>Design, implement and operate reliable recurring jobs for SRE/DBRE workflows. Compare Python <code>sched</code>, <code>asyncio</code> timers, operating-system cron, Kubernetes CronJobs and APScheduler. Implement persistent run records, idempotency, bounded retries, lease-based coordination, missed-run policy, graceful shutdown, metrics, fault injection and operational runbooks.</p>
+<h2 id="reference-architecture">Reference architecture</h2>
+<pre tabindex="0"><code class="language-text">schedule (cron / APScheduler / external controller)
+     -&gt; durable job definition -&gt; admission policy
+     -&gt; lease / unique run key -&gt; worker -&gt; bounded retry
+     -&gt; transactional result + run ledger -&gt; metrics / alerts
+     -&gt; reconcile missed / stuck runs -&gt; operator runbook
+</code></pre>
+<p>The scheduler triggers work; the job's correctness depends on persistence, ownership, fencing, idempotency and the transaction boundary. A timer alone cannot guarantee exactly-once effects.</p>
+<h2 id="1-python-sched">1. Python sched</h2>
+<p><code>sched.scheduler(timefunc=time.monotonic, delayfunc=time.sleep)</code> runs callbacks from an in-process priority queue. <code>enter(delay, priority, action)</code> schedules a callback; <code>cancel(event)</code> cancels it before execution; <code>run(blocking=False)</code> processes due callbacks. It has no durable job store, automatic retries or leader election. It is appropriate for short-lived local orchestration and deterministic clock-injected tests, not durable production schedules.</p>
+<h2 id="2-asyncio-scheduling">2. asyncio scheduling</h2>
+<p><code>asyncio.sleep</code>, <code>loop.call_later</code> and <code>asyncio.create_task</code> coordinate nonblocking tasks. Retain task references and await cancellation during shutdown. A semaphore limits concurrent work. Use <code>time.monotonic()</code> for elapsed-time deadlines and <code>datetime.now(timezone.utc)</code> for recorded timestamps. A process restart loses in-memory schedules; persist intended due times elsewhere. Never block the event loop with synchronous database I/O or <code>time.sleep</code>.</p>
+<h2 id="3-cron-and-timezone-correctness">3. Cron and timezone correctness</h2>
+<p>A five-field cron expression represents minute, hour, day of month, month and day of week, but dialect semantics vary. Cron expressions do not imply durable replay or single execution. Configure an explicit IANA timezone; test DST spring gaps and fall repeats, leap days and month boundaries. Linux cron, Kubernetes CronJob and APScheduler may differ in day-field logic, missed execution behavior and concurrency. In Kubernetes, <code>concurrencyPolicy: Forbid</code> is not an exactly-once guarantee and jobs can occasionally be created more than once or missed; application idempotency remains mandatory.</p>
+<h2 id="4-apscheduler">4. APScheduler</h2>
+<p>APScheduler supplies interval, date and cron-style triggers and configurable job stores/executors. <strong>Major-version warning:</strong> APScheduler 3.x uses <code>BackgroundScheduler</code>, <code>BlockingScheduler</code>, <code>add_job</code>, <code>max_instances</code>, <code>misfire_grace_time</code> and <code>coalesce</code>. APScheduler 4.x has a substantially different task/schedule API. The companion lab explicitly pins the APScheduler 3.x major line. Do not copy 3.x code into a 4.x installation. A persistent job store stores scheduling metadata, not business idempotency. APScheduler 3.x does not support sharing a persistent job store between scheduler processes. Run one scheduler for that store. For example, a traditional crontab can match either restricted day field, whereas APScheduler 3.x CronTrigger requires all supplied fields to match. Kubernetes <code>Forbid</code> only coordinates jobs from the same CronJob.</p>
+<h2 id="5-persistence-and-missed-runs">5. Persistence and missed runs</h2>
+<p>Store stable <code>job_id</code>, scheduled due time, run key, status, attempts, started/completed times, last error class and output checksum. Define a missed-run policy: skip, coalesce, replay within a bounded catch-up window or escalate. Unlimited catch-up can overload PostgreSQL, Kafka, Elasticsearch or cloud APIs after an outage. Persist a watermark for reconciliation; distinguish a missed trigger from a job that started but did not commit.</p>
+<h2 id="6-locks-leases-and-fencing">6. Locks, leases and fencing</h2>
+<p>A lease must have a finite expiry, an owner identity and an incrementing fencing token. A crashed worker may resume after its lease expires; a fencing token only prevents stale writes when the protected resource checks it. Database row locks and advisory locks are alternatives, each with connection and transaction lifetime implications. The lab uses SQLite's transactional uniqueness and an expiry timestamp for a <strong>single-host educational lease</strong>. It is not a distributed exactly-once or fencing implementation. For production, consider PostgreSQL transactional job claims, conditional updates, durable queues and service-specific idempotency keys.</p>
+<h2 id="7-retries-and-ambiguous-completion">7. Retries and ambiguous completion</h2>
+<p>Retry only transient failures, with capped exponential backoff, jitter, maximum attempts and a total deadline. Never assume an exception means the external operation did not complete. Reconcile external effects by a stable operation key before replay. Poison jobs should move to a dead-letter or failed state with an escalation owner. Retrying non-idempotent backups, deletes, failovers or billing operations can cause severe harm.</p>
+<h2 id="8-sre-dbre-applications">8. SRE/DBRE applications</h2>
+<ul>
+<li>PostgreSQL: backup verification, vacuum/analyze advisory checks, replication lag audits and migration preflight.</li>
+<li>Elasticsearch/OpenSearch: read-only shard size and index lifecycle audits; owner-approved maintenance.</li>
+<li>MongoDB: replication status and storage pressure checks.</li>
+<li>Kafka/MSK: consumer lag sampling and broker health.</li>
+<li>Kubernetes: CronJob observability, restart-loop audits and SLO reporting.</li>
+<li>Snowflake: query credit/cost summaries with bounded catch-up.
+Schedule checks during safe windows and do not perform destructive maintenance automatically.</li>
+</ul>
+<h2 id="9-observability-and-slos">9. Observability and SLOs</h2>
+<p>Record <code>job_scheduled_total</code>, <code>job_started_total</code>, <code>job_success_total</code>, <code>job_failed_total</code>, <code>job_retry_total</code>, <code>job_missed_total</code>, <code>job_duration_seconds</code>, lease contention, backlog age and last-success timestamp. Alert on missed deadlines, stuck leases, excessive retry counts and prolonged time since success. Label metrics with low-cardinality job type rather than arbitrary run IDs. Correlate logs with run ID and trace ID; redact secrets.</p>
+<h2 id="10-incident-simulation-catalogue">10. Incident simulation catalogue</h2>
+<ol>
+<li>Duplicate schedule trigger; 2. Worker crash after claim; 3. Crash after side effect before ACK; 4. Lease expiry; 5. Stale worker resumes; 6. Clock skew; 7. DST skipped time; 8. DST repeated time; 9. APScheduler misfire; 10. Coalesced backlog; 11. Overlapping job executions; 12. PostgreSQL unavailable; 13. Deadlock/serialization retry; 14. Network timeout; 15. HTTP 429; 16. Persistent 503; 17. Poison job; 18. Unbounded catch-up; 19. Disk full; 20. Graceful shutdown; 21. Job store corruption; 22. Scheduler upgrade mismatch; 23. CronJob duplicate pod; 24. Missing owner/alert route.</li>
+</ol>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Root-cause candidates</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No recent success</td>
+<td>scheduler stopped, missed trigger, worker crash</td>
+<td>Inspect last-success watermark and due backlog</td>
+</tr>
+<tr>
+<td>Duplicate effects</td>
+<td>missing idempotency, lease expired</td>
+<td>Reconcile by stable key; add conditional writes</td>
+</tr>
+<tr>
+<td>Jobs stuck running</td>
+<td>worker lost, lease not expired</td>
+<td>Check heartbeat and safe lease recovery</td>
+</tr>
+<tr>
+<td>Burst after outage</td>
+<td>unbounded catch-up</td>
+<td>Coalesce or throttle with explicit policy</td>
+</tr>
+<tr>
+<td>Unexpected run time</td>
+<td>timezone or DST</td>
+<td>Compare UTC due time and trigger configuration</td>
+</tr>
+<tr>
+<td>High DB connections</td>
+<td>excessive workers</td>
+<td>Cap executor and connection pools</td>
+</tr>
+<tr>
+<td>Repeated failures</td>
+<td>poison payload, permission denied</td>
+<td>Stop retries, quarantine and escalate</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>Missed schedule:</strong> check UTC due time, scheduler health and last-success marker; replay only within approved catch-up window.</p>
+<p><strong>Duplicate job:</strong> freeze unsafe writers, identify stable run key, reconcile committed side effects, fix idempotency and concurrency.</p>
+<p><strong>Lease stuck:</strong> inspect owner heartbeat and expiry; reclaim only when safe; protect downstream effects with fencing or conditional operations.</p>
+<p><strong>Retry storm:</strong> reduce concurrency, disable unbounded retries, inspect dependency rate limits and escalate.</p>
+<p><strong>Upgrade/rollback:</strong> snapshot job definitions and state, test scheduler-version compatibility and DST behavior, roll back code without corrupting durable run history.</p>
+<h2 id="13-lab-and-assessment">13. Lab and assessment</h2>
+<p><a href="labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.html">Complete Chapter 083 Lab</a> provides executable <code>sched</code>, <code>asyncio</code>, APScheduler 3.x, SQLite run ledger, idempotent claims, bounded retry, recovery, automated tests, incident drills, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="082-python-operating-system-process-service-automation.html">Previous · 082</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="084-python-configuration-management-secrets-environment-automation.html">Next · 084</a></p>
+</article></main><aside aria-label="Page navigation"><a href="083-python-scheduling-background-jobs-reliable-task-automation.html">Chapter overview</a><a href="labs/083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.html">Open the lab</a><a href="082-python-operating-system-process-service-automation.html">← Chapter 082</a><a href="084-python-configuration-management-secrets-environment-automation.html">Chapter 084 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#avoid-duplicate-reminders">Avoid duplicate reminders</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission-and-learning-outcomes">Mission and learning outcomes</a><a href="#reference-architecture">Reference architecture</a><a href="#1-python-sched">1. Python sched</a><a href="#2-asyncio-scheduling">2. asyncio scheduling</a><a href="#3-cron-and-timezone-correctness">3. Cron and timezone correctness</a><a href="#4-apscheduler">4. APScheduler</a><a href="#5-persistence-and-missed-runs">5. Persistence and missed runs</a><a href="#6-locks-leases-and-fencing">6. Locks, leases and fencing</a><a href="#7-retries-and-ambiguous-completion">7. Retries and ambiguous completion</a><a href="#8-sre-dbre-applications">8. SRE/DBRE applications</a><a href="#9-observability-and-slos">9. Observability and SLOs</a><a href="#10-incident-simulation-catalogue">10. Incident simulation catalogue</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-lab-and-assessment">13. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/083-python-scheduling-background-jobs-reliable-task-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

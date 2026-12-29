@@ -1,0 +1,144 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 081 — Python Infrastructure Automation, CLI Design and Operational Workflows · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 081 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 081 — Python Infrastructure Automation, CLI Design and Operational Workflows</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Plan a photo rename. Given ["a.jpg", "b.jpg"], return two proposed names without touching disk. Reject two files that would receive the same name.</p>
+<h2 id="preview-a-rename">Preview a rename</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import PurePath
+
+def propose(names):
+    targets = ["trip-" + PurePath(name).name for name in names]
+    if len(set(targets)) != len(targets):
+        raise ValueError("Two photos share a destination")
+    return targets
+
+print(propose(["a.jpg", "b.jpg"]))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">['trip-a.jpg', 'trip-b.jpg']
+</code></pre>
+<p><code>PurePath</code> manipulates names without reading files. Try <code>["lake/a.jpg", "park/a.jpg"]</code>. Removing both directory names creates a collision. A real rename would also need to check existing files.</p>
+<p><a href="https://docs.python.org/3.12/library/pathlib.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Extended lab</a> · <a href="082-python-operating-system-process-service-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Python 3.11+ | SRE/DevOps/DBRE</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Build auditable, safe command-line automation using <code>argparse</code>, subprocess execution without shell injection, layered configuration, idempotent state reconciliation, dry-run previews, structured logging, bounded retries, tests and production runbooks.</p>
+<h2 id="1-operational-architecture">1. Operational architecture</h2>
+<pre tabindex="0"><code class="language-text">operator/CI -&gt; argparse CLI -&gt; validated config -&gt; explicit plan
+ -&gt; policy gate / dry-run -&gt; bounded subprocess or file action
+ -&gt; verify postcondition -&gt; JSON audit event -&gt; exit status
+</code></pre>
+<p>A production automation tool should expose a clear desired state, preconditions, execution budget, idempotency guarantee and rollback strategy. Prefer declarative reconciliation to ad hoc command sequences. Never silently run destructive commands.</p>
+<h2 id="2-argparse-and-cli-contracts">2. argparse and CLI contracts</h2>
+<p>Use <code>ArgumentParser</code> with subcommands such as <code>plan</code>, <code>apply</code> and <code>status</code>. Document exit codes: 0 success, 2 usage/configuration error, 3 policy violation, 4 transient dependency failure, 5 operation failed. Prefer explicit <code>--apply</code> for mutation; default to dry-run. Keep stdout machine-readable and diagnostics on stderr where appropriate. Support <code>--json</code>, <code>--timeout</code>, <code>--max-attempts</code> and scoped targets; validate bounds.</p>
+<p>The lab accepts only the full <code>--apply</code> flag. By default, argparse accepts unambiguous long-option prefixes, so disable abbreviation on the parser that owns an approval flag. Exit status 3 for a missing approval is a convention of this CLI. Use a private, single-writer workspace.</p>
+<h2 id="3-subprocess-safety">3. subprocess safety</h2>
+<p>Use <code>subprocess.run(["program", "arg", ...], shell=False, check=True, timeout=...)</code> with an explicit allowlist and a controlled environment. Do not pass user input into shell strings, <code>shell=True</code>, <code>eval</code>, or <code>os.system</code>. Avoid executing untrusted binaries via <code>PATH</code>; in production use a reviewed absolute executable path. Limit stdout/stderr capture and redact secrets. <code>timeout</code> terminates the direct child; process groups and descendants may need separate platform-specific cleanup. A subprocess can partially mutate state before timing out: reconcile postconditions before retry.</p>
+<h2 id="4-configuration-and-secrets">4. Configuration and secrets</h2>
+<p>Use defaults, a validated configuration file and explicit CLI overrides. Do not assume environment variables are safe: they may leak through diagnostics or process inspection. Use secret providers for credentials, least privilege and approved token rotation. Treat JSON/YAML input as untrusted and enforce schema, path constraints, maximum file size and no implicit code execution.</p>
+<h2 id="5-idempotency-and-change-control">5. Idempotency and change control</h2>
+<p>A safe automation function computes a desired state, compares current state, generates a plan, and applies only necessary changes. The lab creates a marker file using atomic replace and a content hash; repeated apply is a no-op. File-level idempotency does not imply concurrent-writer safety: use locks, version checks or distributed coordination when multiple runners may operate on the same resource. Plan/apply drift should be checked immediately before mutation.</p>
+<h2 id="6-dry-run-semantics">6. Dry-run semantics</h2>
+<p>Dry-run must not modify managed state. It may perform bounded read-only checks and produce a deterministic plan. Separate a preview from a real write path; do not call mutating APIs in plan mode. Explicit approval and a confirmation token may be required for production resources.</p>
+<h2 id="7-structured-logging-and-observability">7. Structured logging and observability</h2>
+<p>Emit JSON events with timestamp, operation, target alias, outcome, duration, attempt count and correlation ID. Redact tokens, credentials, PII and command arguments. Metrics: success/error counts, p95 duration, retries, drift count, skipped/no-op count, and dependency latency. Propagate trace IDs across CI, API and infrastructure calls.</p>
+<h2 id="8-retry-and-timeout-policies">8. Retry and timeout policies</h2>
+<p>Retry only known transient conditions, using capped exponential backoff, jitter and a total deadline. A failed command can leave partial state; retry only after checking idempotency and the actual resource state. Do not retry permission failures, invalid arguments or destructive operations with ambiguous outcomes. Respect API rate limits and upstream circuit breakers.</p>
+<h2 id="9-production-use-cases">9. Production use cases</h2>
+<ul>
+<li>Kubernetes: verify deployment rollout and compare desired image digest; apply through reviewed GitOps changes.</li>
+<li>PostgreSQL: validate backups, replication lag and maintenance preconditions; never run <code>DROP</code> by default.</li>
+<li>Elasticsearch: inspect shard count/size and create a maintenance recommendation without deleting indices.</li>
+<li>Kafka/MSK: audit topic configuration and consumer lag before change.</li>
+<li>AWS/Azure: perform read-only inventory and scoped resource reconciliation with least privilege.</li>
+<li>CI/CD: publish deterministic JSON plans as approval artifacts and attach audit IDs.</li>
+</ul>
+<h2 id="10-incident-simulations">10. Incident simulations</h2>
+<ol>
+<li>Shell injection payload supplied as target.</li>
+<li>Unknown command rejected by allowlist.</li>
+<li>Command times out.</li>
+<li>Child process returns nonzero.</li>
+<li>Missing executable.</li>
+<li>Partial file write interrupted.</li>
+<li>Repeat apply is a no-op.</li>
+<li>Dry-run unexpectedly mutates state.</li>
+<li>Config path traversal attempt.</li>
+<li>Malformed JSON configuration.</li>
+<li>Concurrent writers race.</li>
+<li>Dependency returns 429/503.</li>
+<li>Expired cloud token.</li>
+<li>Kubernetes context points to production.</li>
+<li>PostgreSQL replica lag breaches maintenance threshold.</li>
+<li>Elasticsearch index owner approval missing.</li>
+<li>Audit log includes a secret.</li>
+<li>Unexpected drift between plan and apply.</li>
+<li>Disk full during atomic replace.</li>
+<li>Retry storm causes downstream outage.</li>
+</ol>
+<h2 id="11-troubleshooting-matrix">11. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exit 2</td>
+<td>Invalid CLI/config</td>
+<td>Correct input; no mutation</td>
+</tr>
+<tr>
+<td>Timeout</td>
+<td>Hung subprocess/API</td>
+<td>Inspect state, then bounded retry if safe</td>
+</tr>
+<tr>
+<td>No-op despite change</td>
+<td>Incorrect drift detection</td>
+<td>Verify hashes/postconditions</td>
+</tr>
+<tr>
+<td>Duplicate actions</td>
+<td>Missing idempotency</td>
+<td>Add stable operation key and locking</td>
+</tr>
+<tr>
+<td>Permission denied</td>
+<td>RBAC/IAM</td>
+<td>Request scoped approval, do not bypass</td>
+</tr>
+<tr>
+<td>Secret in logs</td>
+<td>Insufficient redaction</td>
+<td>Rotate credential and scrub logs</td>
+</tr>
+<tr>
+<td>Partial apply</td>
+<td>Interrupted write</td>
+<td>Reconcile state, rollback or resume safely</td>
+</tr>
+<tr>
+<td>High retry count</td>
+<td>Dependency outage</td>
+<td>Shed load and disable unsafe retries</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-runbooks">12. Runbooks</h2>
+<p><strong>Preflight:</strong> verify target/environment, approved scope, least-privilege identity, dry-run plan, backup and rollback path.</p>
+<p><strong>Subprocess failure:</strong> record exit code and sanitized stderr, inspect postcondition, classify transient/permanent failure and avoid blind replay.</p>
+<p><strong>Drift:</strong> compare actual/desired state, refresh plan, require new approval when scope changes.</p>
+<p><strong>Credential exposure:</strong> revoke/rotate, restrict logs and artifacts, audit access, rerun approved canary.</p>
+<p><strong>Rollback:</strong> restore previous managed state from verified backup or reapply prior desired configuration; confirm SLO and document change.</p>
+<h2 id="13-lab-and-assessment">13. Lab and assessment</h2>
+<p><a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Chapter 081 — Safe Infrastructure CLI Automation SRE/DevOps/DBRE Lab</a> includes executable <code>argparse</code> CLI, JSON config, safe subprocess execution, atomic file reconciliation, dry-run, structured logging, bounded retry, automated tests, incident drills and a 100-point assessment. No cloud or production access is required.</p>
+<hr>
+<p><a href="../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.html">Previous · 080</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="082-python-operating-system-process-service-automation.html">Next · 082</a></p>
+</article></main><aside aria-label="Page navigation"><a href="081-python-infrastructure-automation-cli-design-operational-workflows.html">Chapter overview</a><a href="labs/081-safe-infrastructure-cli-automation-sre-devops-dbre-lab.html">Open the lab</a><a href="../08-apis-networking-databases/080-python-apis-networking-databases-production-integration-capstone.html">← Chapter 080</a><a href="082-python-operating-system-process-service-automation.html">Chapter 082 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#preview-a-rename">Preview a rename</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-operational-architecture">1. Operational architecture</a><a href="#2-argparse-and-cli-contracts">2. argparse and CLI contracts</a><a href="#3-subprocess-safety">3. subprocess safety</a><a href="#4-configuration-and-secrets">4. Configuration and secrets</a><a href="#5-idempotency-and-change-control">5. Idempotency and change control</a><a href="#6-dry-run-semantics">6. Dry-run semantics</a><a href="#7-structured-logging-and-observability">7. Structured logging and observability</a><a href="#8-retry-and-timeout-policies">8. Retry and timeout policies</a><a href="#9-production-use-cases">9. Production use cases</a><a href="#10-incident-simulations">10. Incident simulations</a><a href="#11-troubleshooting-matrix">11. Troubleshooting matrix</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-lab-and-assessment">13. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/081-python-infrastructure-automation-cli-design-operational-workflows.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

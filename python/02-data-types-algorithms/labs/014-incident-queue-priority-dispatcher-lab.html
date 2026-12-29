@@ -1,0 +1,201 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 014 — Hands-on Lab: SRE Incident Queue and Priority Dispatcher · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 014 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 014 — Hands-on Lab: SRE Incident Queue and Priority Dispatcher</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../014-stacks-queues-deques-operational-workflows.html">Chapter 014</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="goal">Goal</h2>
+<p>Simulate dispatching a fixed batch of synthetic incidents using FIFO or severity priority. The tool is <strong>read-only</strong>, does not send notifications, and never changes infrastructure.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+; standard library only.</p>
+<h2 id="step-1-create-incidents-json">Step 1 — Create <code>incidents.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"id":"INC-001","service":"api","severity":"warning"},
+  {"id":"INC-002","service":"database","severity":"critical"},
+  {"id":"INC-003","service":"worker","severity":"info"},
+  {"id":"INC-004","service":"cache","severity":"critical"}
+]
+</code></pre>
+<h2 id="step-2-create-incident-dispatch-py">Step 2 — Create <code>incident_dispatch.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Deterministic, read-only batch incident dispatch simulator."""
+import argparse
+from collections import Counter, deque
+import heapq
+import json
+from pathlib import Path
+
+PRIORITY = {"critical": 0, "warning": 1, "info": 2}
+
+
+def validate(records: object, capacity: int) -&gt; list[dict]:
+    if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity &lt; 1:
+        raise ValueError("capacity must be a positive integer")
+    if not isinstance(records, list):
+        raise ValueError("incidents must be a JSON array")
+    if len(records) &gt; capacity:
+        raise ValueError("queue capacity exceeded; no incidents were dispatched")
+    clean = []
+    seen = set()
+    for position, record in enumerate(records, 1):
+        if not isinstance(record, dict):
+            raise ValueError(f"incident {position} must be an object")
+        identifier = record.get("id")
+        service = record.get("service")
+        severity = record.get("severity")
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"incident {position}: invalid id")
+        if identifier in seen:
+            raise ValueError(f"duplicate incident id: {identifier}")
+        if not isinstance(service, str) or not service.strip():
+            raise ValueError(f"incident {position}: invalid service")
+        if not isinstance(severity, str) or severity not in PRIORITY:
+            raise ValueError(f"incident {position}: invalid severity")
+        seen.add(identifier)
+        clean.append({"id": identifier, "service": service, "severity": severity})
+    return clean
+
+
+def dispatch(records: object, mode: str = "fifo", capacity: int = 100) -&gt; dict:
+    if mode not in {"fifo", "priority"}:
+        raise ValueError("mode must be fifo or priority")
+    clean = validate(records, capacity)
+    if mode == "fifo":
+        pending = deque(clean)
+        ordered = []
+        while pending:
+            ordered.append(pending.popleft())
+    else:
+        pending = [(PRIORITY[record["severity"]], index, record)
+                   for index, record in enumerate(clean)]
+        heapq.heapify(pending)
+        ordered = []
+        while pending:
+            ordered.append(heapq.heappop(pending)[2])
+    counts = Counter(record["severity"] for record in ordered)
+    return {
+        "mode": mode,
+        "processed_count": len(ordered),
+        "by_severity": {severity: counts[severity] for severity in ("critical", "warning", "info")},
+        "dispatch_order": ordered,
+    }
+
+
+def positive_int(raw: str) -&gt; int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("capacity must be an integer") from exc
+    if value &lt; 1:
+        raise argparse.ArgumentTypeError("capacity must be positive")
+    return value
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only incident dispatch simulator")
+    parser.add_argument("--input", required=True, type=Path)
+    parser.add_argument("--mode", choices=("fifo", "priority"), default="fifo")
+    parser.add_argument("--capacity", type=positive_int, default=100)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        report = dispatch(records, mode=args.mode, capacity=args.capacity)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-incident-dispatch-py">Step 3 — Create <code>test_incident_dispatch.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import unittest
+from incident_dispatch import dispatch, positive_int, validate
+
+def incident(identifier="INC-001", severity="warning", service="api"):
+    return {"id": identifier, "severity": severity, "service": service}
+
+class IncidentDispatchTests(unittest.TestCase):
+    def test_fifo_order(self):
+        rows = [incident("a", "info"), incident("b", "critical")]
+        self.assertEqual([x["id"] for x in dispatch(rows)["dispatch_order"]], ["a", "b"])
+    def test_priority_order(self):
+        rows = [incident("a", "info"), incident("b", "critical")]
+        self.assertEqual([x["id"] for x in dispatch(rows, "priority")["dispatch_order"]], ["b", "a"])
+    def test_stable_ties(self):
+        rows = [incident("a", "critical"), incident("b", "critical")]
+        self.assertEqual([x["id"] for x in dispatch(rows, "priority")["dispatch_order"]], ["a", "b"])
+    def test_counts(self):
+        rows = [incident("a", "warning"), incident("b", "critical")]
+        self.assertEqual(dispatch(rows)["by_severity"]["critical"], 1)
+    def test_empty(self):
+        self.assertEqual(dispatch([])["processed_count"], 0)
+    def test_duplicate(self):
+        with self.assertRaises(ValueError):
+            validate([incident(), incident()], 10)
+    def test_invalid_severity(self):
+        with self.assertRaises(ValueError):
+            validate([incident(severity="urgent")], 10)
+    def test_missing_service(self):
+        with self.assertRaises(ValueError):
+            validate([{"id":"a","severity":"info"}], 10)
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError):
+            validate({}, 10)
+    def test_capacity(self):
+        with self.assertRaises(ValueError):
+            dispatch([incident("a"), incident("b")], capacity=1)
+    def test_invalid_mode(self):
+        with self.assertRaises(ValueError):
+            dispatch([], mode="random")
+    def test_invalid_capacity(self):
+        with self.assertRaises(ValueError):
+            dispatch([], capacity=0)
+    def test_bool_capacity(self):
+        with self.assertRaises(ValueError):
+            dispatch([], capacity=True)
+    def test_positive_int(self):
+        self.assertEqual(positive_int("5"), 5)
+    def test_cli_capacity_reject(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            positive_int("0")
+    def test_input_not_mutated(self):
+        rows = [incident()]
+        dispatch(rows)
+        self.assertEqual(rows[0]["id"], "INC-001")
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-execute">Step 4 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python incident_dispatch.py --input incidents.json --mode fifo
+python incident_dispatch.py --input incidents.json --mode priority
+python -m unittest -v test_incident_dispatch.py
+python -m py_compile incident_dispatch.py
+</code></pre>
+<p>Expected FIFO order: INC-001, INC-002, INC-003, INC-004. Expected priority order: INC-002, INC-004, INC-001, INC-003. Counts: 2 critical, 1 warning, 1 info. Sixteen unit tests are provided.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Set <code>--capacity 2</code> for four records: reject the entire batch.</li>
+<li>Duplicate INC-001: reject the batch.</li>
+<li>Change severity to <code>urgent</code>: reject the batch.</li>
+<li>Use <code>--mode unknown</code>: argparse rejects the argument.</li>
+<li>Use malformed JSON: parser reports an input error.</li>
+</ol>
+<h2 id="operational-limitations">Operational limitations</h2>
+<p>This is an <strong>in-memory batch simulator</strong>, not a durable incident queue. It does not provide acknowledgment, persistence, retries, worker concurrency, fairness guarantees or delivery to paging systems. Do not use it to dispatch real incidents without designing those controls.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] FIFO order preserved</li>
+<li>[ ] Severity-priority order correct</li>
+<li>[ ] Equal-severity arrival order preserved</li>
+<li>[ ] Capacity overflow rejected visibly</li>
+<li>[ ] Sixteen unit tests pass</li>
+<li>[ ] No external notifications or changes</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only the lab's local files.</p>
+</article><div class="pager"><a href="../014-stacks-queues-deques-operational-workflows.html">← Chapter 014</a><a href="015-latency-sorting-search-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../014-stacks-queues-deques-operational-workflows.html">Return to chapter</a><a href="014-incident-queue-priority-dispatcher-lab.html">Lab instructions</a><a href="../013-tuples-namedtuples-dataclasses-structured-records.html">← Chapter 013</a><a href="../015-sorting-searching-algorithmic-complexity.html">Chapter 015 →</a><details open><summary>On this page</summary><a href="#goal">Goal</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-incidents-json">Step 1 — Create incidents.json</a><a href="#step-2-create-incident-dispatch-py">Step 2 — Create incident_dispatch.py</a><a href="#step-3-create-test-incident-dispatch-py">Step 3 — Create test_incident_dispatch.py</a><a href="#step-4-execute">Step 4 — Execute</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#operational-limitations">Operational limitations</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/014-incident-queue-priority-dispatcher-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

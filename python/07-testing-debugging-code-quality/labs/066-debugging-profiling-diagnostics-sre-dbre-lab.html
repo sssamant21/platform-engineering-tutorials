@@ -1,0 +1,350 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 066 — Python Debugging, Profiling and Diagnostics SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-7">Part 7</a> / Lab 066 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 066 — Python Debugging, Profiling and Diagnostics SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../066-python-debugging-profiling-diagnostics.html">Return to Chapter 066</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Standard library | Offline and non-destructive</strong></p>
+<h2 id="layout">Layout</h2>
+<pre tabindex="0"><code class="language-text">ch066/
+  diagnostics_ops.py
+  test_diagnostics_ops.py
+</code></pre>
+<h2 id="1-complete-application-diagnostics-ops-py">1. Complete application: diagnostics_ops.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 066 — safe offline SRE/DBRE diagnostics (Python 3.11+)."""
+from __future__ import annotations
+import argparse
+import cProfile
+from dataclasses import dataclass
+import io
+import json
+import math
+import pstats
+import re
+import sys
+import tracemalloc
+import traceback
+from typing import Callable
+
+POLICIES = {
+    "postgresql": ("replication_lag", "seconds", 30.0, 120.0),
+    "elasticsearch": ("search_latency", "milliseconds", 200.0, 500.0),
+    "kafka": ("consumer_lag", "messages", 1000.0, 10000.0),
+}
+
+class DiagnosticError(ValueError): pass
+
+@dataclass(frozen=True)
+class Reading:
+    service: str
+    engine: str
+    value: float
+
+def validate(raw: object) -&gt; Reading:
+    if not isinstance(raw, dict) or set(raw) != {"service","engine","metric","unit","value"}:
+        raise DiagnosticError("invalid schema")
+    service, engine = raw["service"], raw["engine"]
+    if not isinstance(service, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", service):
+        raise DiagnosticError("invalid service")
+    if not isinstance(engine, str) or engine not in POLICIES:
+        raise DiagnosticError("unknown engine")
+    metric, unit, _, _ = POLICIES[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise DiagnosticError("metric/unit mismatch")
+    value = raw["value"]
+    if type(value) not in (int, float):
+        raise DiagnosticError("numeric value required")
+    try: number = float(value)
+    except (OverflowError, ValueError) as exc: raise DiagnosticError("invalid value") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise DiagnosticError("invalid value")
+    return Reading(service, engine, number)
+
+def classify(reading: Reading) -&gt; str:
+    if reading.engine not in POLICIES or not math.isfinite(reading.value) or reading.value &lt; 0:
+        raise DiagnosticError("invalid reading")
+    _, _, warn, critical = POLICIES[reading.engine]
+    return "critical" if reading.value &gt;= critical else "warning" if reading.value &gt;= warn else "healthy"
+
+def analyze(raw: object) -&gt; dict[str, object]:
+    if not isinstance(raw, list) or len(raw) &gt; 100:
+        raise DiagnosticError("expected list of at most 100 readings")
+    readings = [validate(row) for row in raw]
+    if len({(r.engine, r.service) for r in readings}) != len(readings):
+        raise DiagnosticError("duplicate source")
+    counts = {"healthy": 0, "warning": 0, "critical": 0}
+    rows = []
+    for reading in sorted(readings, key=lambda r: (r.engine, r.service)):
+        level = classify(reading)
+        counts[level] += 1
+        rows.append({"service":reading.service,"engine":reading.engine,
+                     "value":reading.value,"severity":level})
+    return {"dry_run":True,"total":len(rows),"counts":counts,"results":rows}
+
+def fixtures() -&gt; list[dict[str, object]]:
+    return [
+        {"service":"pg-replica","engine":"postgresql","metric":"replication_lag","unit":"seconds","value":45},
+        {"service":"es-search","engine":"elasticsearch","metric":"search_latency","unit":"milliseconds","value":650},
+        {"service":"kafka-worker","engine":"kafka","metric":"consumer_lag","unit":"messages","value":10000},
+    ]
+
+def profile_function(func: Callable[[], object], *, limit: int = 8) -&gt; dict[str, object]:
+    if type(limit) is not int or not 1 &lt;= limit &lt;= 20:
+        raise DiagnosticError("invalid profile limit")
+    profiler = cProfile.Profile()
+    profiler.enable()
+    try:
+        result = func()
+    finally:
+        profiler.disable()
+    stream = io.StringIO()
+    pstats.Stats(profiler, stream=stream).strip_dirs().sort_stats("cumulative").print_stats(limit)
+    # This text is intended for local synthetic training only: profile paths/names
+    # may be sensitive in production. Never expose unreviewed profile output.
+    return {"result":result, "profile_text":stream.getvalue()}
+
+def memory_snapshot(func: Callable[[], object]) -&gt; dict[str, object]:
+    already_tracing = tracemalloc.is_tracing()
+    if not already_tracing:
+        tracemalloc.start()
+    try:
+        before, _ = tracemalloc.get_traced_memory()
+        result = func()
+        after, peak = tracemalloc.get_traced_memory()
+        return {"result":result, "before_bytes":before, "after_bytes":after,
+                "peak_bytes":peak, "delta_bytes":after-before}
+    finally:
+        if not already_tracing:
+            tracemalloc.stop()
+
+def safe_exception_summary(exc: Exception) -&gt; dict[str, str]:
+    # Do not expose exception message, traceback frames or local variables.
+    return {"error_type":type(exc).__name__, "error":"sanitized diagnostic failure"}
+
+def local_traceback(exc: Exception) -&gt; str:
+    """For disposable local debugging only; may include sensitive source paths."""
+    return "".join(traceback.format_exception(type(exc),exc,exc.__traceback__))
+
+def main(argv: list[str] | None = None) -&gt; int:
+    parser = argparse.ArgumentParser(description="Offline SRE/DBRE diagnostics")
+    parser.add_argument("--mode", choices=("normal","profile","memory"), default="normal")
+    args = parser.parse_args(argv)
+    try:
+        if args.mode == "profile":
+            result = profile_function(lambda: analyze(fixtures()))
+            # Do not serialize profile_text to stdout; report a bounded marker.
+            payload = {"dry_run":True,"mode":"profile","total":result["result"]["total"],
+                       "profile_generated":bool(result["profile_text"])}
+        elif args.mode == "memory":
+            result = memory_snapshot(lambda: analyze(fixtures()))
+            payload = {"dry_run":True,"mode":"memory","total":result["result"]["total"],
+                       "peak_bytes":result["peak_bytes"],"delta_bytes":result["delta_bytes"]}
+        else:
+            payload = analyze(fixtures())
+    except DiagnosticError as exc:
+        print(json.dumps(safe_exception_summary(exc)), file=sys.stderr)
+        return 3
+    print(json.dumps(payload,sort_keys=True,allow_nan=False))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+</code></pre>
+<h2 id="2-complete-automated-tests-test-diagnostics-ops-py">2. Complete automated tests: test_diagnostics_ops.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 066 standard-library tests; no external services."""
+import contextlib
+import io
+import json
+import math
+import tracemalloc
+import unittest
+from unittest.mock import patch
+from diagnostics_ops import (
+    DiagnosticError, Reading, validate, classify, analyze, fixtures,
+    profile_function, memory_snapshot, safe_exception_summary, local_traceback, main
+)
+PG={"service":"pg-replica","engine":"postgresql","metric":"replication_lag","unit":"seconds","value":45}
+
+class ValidationTests(unittest.TestCase):
+    def bad(self, **updates):
+        with self.assertRaises(DiagnosticError): validate({**PG,**updates})
+    def test_valid(self): self.assertEqual(validate(PG).value,45)
+    def test_bad_engine(self): self.bad(engine="mysql")
+    def test_bad_metric(self): self.bad(metric="bad")
+    def test_bad_unit(self): self.bad(unit="ms")
+    def test_bad_service(self): self.bad(service="=cmd")
+    def test_bad_bool(self): self.bad(value=True)
+    def test_bad_nan(self): self.bad(value=float("nan"))
+    def test_bad_inf(self): self.bad(value=float("inf"))
+    def test_bad_negative(self): self.bad(value=-1)
+    def test_extra(self): self.bad(password="secret")
+    def test_missing(self):
+        raw=dict(PG); del raw["unit"]
+        with self.assertRaises(DiagnosticError): validate(raw)
+    def test_not_dict(self):
+        with self.assertRaises(DiagnosticError): validate([])
+    def test_healthy(self):
+        self.assertEqual(classify(Reading("pg","postgresql",0)),"healthy")
+    def test_warning_boundary(self):
+        self.assertEqual(classify(Reading("pg","postgresql",30)),"warning")
+    def test_critical_boundary(self):
+        self.assertEqual(classify(Reading("pg","postgresql",120)),"critical")
+    def test_classify_invalid(self):
+        with self.assertRaises(DiagnosticError): classify(Reading("pg","postgresql",-1))
+    def test_classify_engine(self):
+        with self.assertRaises(DiagnosticError): classify(Reading("pg","mysql",1))
+    def test_counts(self):
+        self.assertEqual(analyze(fixtures())["counts"],{"healthy":0,"warning":1,"critical":2})
+    def test_empty(self): self.assertEqual(analyze([])["total"],0)
+    def test_duplicate(self):
+        with self.assertRaises(DiagnosticError): analyze([PG,PG])
+    def test_oversized(self):
+        with self.assertRaises(DiagnosticError): analyze([PG]*101)
+    def test_nonlist(self):
+        with self.assertRaises(DiagnosticError): analyze({})
+    def test_determinism(self):
+        self.assertEqual(analyze(fixtures()),analyze(list(reversed(fixtures()))))
+    def test_no_secrets(self):
+        self.assertNotIn("password",json.dumps(analyze(fixtures())))
+
+class DiagnosticTests(unittest.TestCase):
+    def test_profile(self):
+        result=profile_function(lambda: analyze(fixtures()))
+        self.assertEqual(result["result"]["total"],3)
+        self.assertIn("function calls",result["profile_text"])
+    def test_profile_limit(self):
+        with self.assertRaises(DiagnosticError): profile_function(lambda:None,limit=0)
+    def test_profile_exception(self):
+        def boom(): raise RuntimeError("synthetic")
+        with self.assertRaises(RuntimeError): profile_function(boom)
+    def test_memory(self):
+        result=memory_snapshot(lambda: analyze(fixtures()))
+        self.assertGreaterEqual(result["peak_bytes"],result["after_bytes"])
+        self.assertEqual(result["result"]["total"],3)
+    def test_memory_tracer_restored(self):
+        before=tracemalloc.is_tracing()
+        memory_snapshot(lambda: 1)
+        self.assertEqual(tracemalloc.is_tracing(),before)
+    def test_memory_exception_cleanup(self):
+        before=tracemalloc.is_tracing()
+        def boom(): raise RuntimeError("synthetic")
+        with self.assertRaises(RuntimeError): memory_snapshot(boom)
+        self.assertEqual(tracemalloc.is_tracing(),before)
+    def test_safe_error(self):
+        error=safe_exception_summary(ValueError("password=secret"))
+        self.assertNotIn("secret",json.dumps(error))
+        self.assertEqual(error["error_type"],"ValueError")
+    def test_local_traceback(self):
+        try: raise RuntimeError("synthetic local")
+        except RuntimeError as exc:
+            self.assertIn("RuntimeError",local_traceback(exc))
+    def test_main_normal(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main([]),0)
+        self.assertEqual(json.loads(out.getvalue())["total"],3)
+    def test_main_profile(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["--mode","profile"]),0)
+        self.assertTrue(json.loads(out.getvalue())["profile_generated"])
+    def test_main_memory(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["--mode","memory"]),0)
+        self.assertGreaterEqual(json.loads(out.getvalue())["peak_bytes"],0)
+    def test_main_sanitized(self):
+        with patch("diagnostics_ops.fixtures",side_effect=DiagnosticError("password=secret")):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main([]),3)
+        self.assertNotIn("secret",err.getvalue())
+
+if __name__=="__main__": unittest.main()
+
+</code></pre>
+<h2 id="3-execute">3. Execute</h2>
+<p>Linux/macOS/WSL:</p>
+<pre tabindex="0"><code class="language-bash">python3 -m py_compile diagnostics_ops.py test_diagnostics_ops.py
+python3 -m unittest -v test_diagnostics_ops.py
+python3 diagnostics_ops.py
+python3 diagnostics_ops.py --mode profile
+python3 diagnostics_ops.py --mode memory
+python3 -m cProfile -s cumulative diagnostics_ops.py
+</code></pre>
+<p>Windows PowerShell: replace <code>python3</code> with <code>py -3</code>.</p>
+<p>Expected offline telemetry summary: 3 synthetic readings, 1 warning and 2 critical. Memory allocation counts and profiling timings vary by interpreter and host.</p>
+<p>If tracing was already active, the reported peak can predate this call. The delta is the net change in traced bytes while the result is still referenced. Neither number proves a memory leak.</p>
+<h2 id="4-interactive-debugging-disposable-lab-only">4. Interactive debugging (disposable lab only)</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m pdb diagnostics_ops.py
+</code></pre>
+<p>In pdb: <code>b analyze</code>, <code>c</code>, <code>n</code>, <code>p raw</code>, <code>bt</code>, <code>q</code>. Alternatively add <code>breakpoint()</code> temporarily to <code>analyze</code> and remove it before committing. Never enable interactive debugging in a live SRE/DBRE automation worker.</p>
+<h2 id="5-local-faulthandler-exercise">5. Local faulthandler exercise</h2>
+<p>Create <code>hang_probe.py</code>:</p>
+<pre tabindex="0"><code class="language-python">import faulthandler
+import sys
+import time
+
+faulthandler.enable(file=sys.stderr)
+faulthandler.dump_traceback_later(0.2, repeat=False, file=sys.stderr)
+try:
+    time.sleep(0.3)  # Synthetic bounded delay, no external I/O.
+finally:
+    faulthandler.cancel_dump_traceback_later()
+</code></pre>
+<p>Run <code>python3 hang_probe.py</code> and inspect the synthetic stack dump. The output may include local file paths; do not publish unredacted dumps from production.</p>
+<h2 id="6-incident-simulations">6. Incident simulations</h2>
+<ol>
+<li>Reject NaN, Infinity, negative and boolean telemetry.</li>
+<li>Inject duplicate sources and oversized batches.</li>
+<li>Capture a sanitized exception and confirm secrets do not appear.</li>
+<li>Inspect a raw traceback <strong>locally only</strong> and compare with sanitized output.</li>
+<li>Run <code>pdb</code> and inspect <code>analyze</code> call arguments.</li>
+<li>Run cProfile and compare cumulative vs self time.</li>
+<li>Run tracemalloc and inspect current/peak traced allocations.</li>
+<li>Verify tracemalloc is restored when the diagnostic function raises.</li>
+<li>Run faulthandler's bounded synthetic hang probe.</li>
+<li>Compare Python allocation metrics with OS RSS metrics.</li>
+<li>Introduce a CPU-heavy pure-Python loop in a disposable copy and profile it.</li>
+<li>Remove all debugging instrumentation and rerun regression tests.</li>
+</ol>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>CPU incident:</strong> capture bounded profile, identify hot function, test optimization and roll back safely.</p>
+<p><strong>Memory incident:</strong> compare tracemalloc and RSS, isolate retained allocations, apply capacity limits and restore stable version.</p>
+<p><strong>Hung worker:</strong> capture protected thread stacks, inspect deadlocks and I/O timeouts, restart using change-controlled procedures.</p>
+<p><strong>Sensitive logs:</strong> restrict access, remove exposed artifacts and rotate credentials when applicable.</p>
+<p><strong>Rollback:</strong> restore code, rerun unit tests and verify resource baselines.</p>
+<h2 id="8-100-point-acceptance-assessment">8. 100-point acceptance assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input validation and automated tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>pdb and breakpoint debugging</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>traceback and faulthandler diagnostics</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>cProfile and pstats analysis</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>tracemalloc and memory diagnostics</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident simulations, runbooks and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> 90/100, all safety tests passing, and independently verified lab execution. Publication does not imply the tests or profiling were executed.</p>
+</article><div class="pager"><a href="../066-python-debugging-profiling-diagnostics.html">← Chapter 066</a><a href="067-structured-logging-observability-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../066-python-debugging-profiling-diagnostics.html">Return to chapter</a><a href="066-debugging-profiling-diagnostics-sre-dbre-lab.html">Lab instructions</a><a href="../065-python-integration-testing-testcontainers.html">← Chapter 065</a><a href="../067-python-logging-structured-diagnostics-observability-testing.html">Chapter 067 →</a><details open><summary>On this page</summary><a href="#layout">Layout</a><a href="#1-complete-application-diagnostics-ops-py">1. Complete application: diagnostics_ops.py</a><a href="#2-complete-automated-tests-test-diagnostics-ops-py">2. Complete automated tests: test_diagnostics_ops.py</a><a href="#3-execute">3. Execute</a><a href="#4-interactive-debugging-disposable-lab-only">4. Interactive debugging (disposable lab only)</a><a href="#5-local-faulthandler-exercise">5. Local faulthandler exercise</a><a href="#6-incident-simulations">6. Incident simulations</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-100-point-acceptance-assessment">8. 100-point acceptance assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/labs/066-debugging-profiling-diagnostics-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

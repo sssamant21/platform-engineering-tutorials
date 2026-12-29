@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 051 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 051 — Advanced Python Type Hints, Protocols and Static Analysis</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="annotate-a-function">Annotate a function</h2>
+<pre tabindex="0"><code class="language-python">def initials(names: list[str]) -&gt; list[str]:
+    return [name[0] for name in names if name]
+
+print(initials(["Ada", "", "Bo"]))
+</code></pre>
+<p>Expected output is <code>['A', 'B']</code>.</p>
+<p>Annotations help tools check calls. Try passing a nonempty integer list and observe when it fails.</p>
+<h2 id="describe-a-reader-by-what-it-can-do">Describe a reader by what it can do</h2>
+<p>A reading club receives titles from different places. A protocol tells a type checker which method every source must provide.</p>
+<pre tabindex="0"><code class="language-python">from typing import Protocol
+
+class Source(Protocol):
+    def titles(self) -&gt; list[str]: ...
+
+class Shelf:
+    def titles(self) -&gt; list[str]:
+        return ["Atlas", "Poems"]
+
+def count(source: Source) -&gt; int:
+    return len(source.titles())
+
+print(count(Shelf()))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2
+</code></pre>
+<p>Shelf meets the protocol without inheriting from it. Rename its method to <code>books</code> and run a type checker. At runtime Python only discovers the missing method when <code>count</code> calls it.</p>
+<p><a href="https://docs.python.org/3.12/library/typing.html">Python reference · typing</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="052-python-iterators-generators-streaming-data-pipelines.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p>For the examples below, copy <code>typed_ops.py</code> from the linked lab into the directory where you run the scripts.</p>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 5–7 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Use function and variable annotations, <code>Literal</code>, <code>TypedDict</code>, generics, <code>TypeVar</code>, structural <code>Protocol</code>, frozen dataclasses, runtime schema validation and static analyzers to build maintainable SRE/DBRE tools.</p>
+<h2 id="1-static-types-are-contracts-not-runtime-enforcement">1. Static types are contracts, not runtime enforcement</h2>
+<pre tabindex="0"><code class="language-python">def lag_seconds(service: str, value: float) -&gt; float:
+    return value
+
+lag_seconds("replica", "not a number")  # Python permits this at runtime!
+</code></pre>
+<p>Python annotations are normally not enforced by the interpreter. Static analyzers such as mypy and pyright can flag invalid calls, but untrusted JSON, environment variables and network responses <strong>still require runtime validation</strong>.</p>
+<h2 id="2-fundamental-annotation-vocabulary">2. Fundamental annotation vocabulary</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Purpose</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code></td>
+<td>Primitive contracts</td>
+<td><code>timeout: float</code></td>
+</tr>
+<tr>
+<td><code>list[T]</code>, <code>dict[K,V]</code></td>
+<td>Typed collections</td>
+<td><code>list[str]</code></td>
+</tr>
+<tr>
+<td><code>T | None</code></td>
+<td>Value may be None</td>
+<td><code>str | None</code></td>
+</tr>
+<tr>
+<td><code>Literal</code></td>
+<td>Restricted string values</td>
+<td><code>Literal["dev","prod"]</code></td>
+</tr>
+<tr>
+<td><code>TypedDict</code></td>
+<td>JSON-like record shape</td>
+<td><code>class Event(TypedDict)</code></td>
+</tr>
+<tr>
+<td><code>Protocol</code></td>
+<td>Structural interface</td>
+<td><code>read_events()</code></td>
+</tr>
+<tr>
+<td><code>TypeVar</code>, <code>Generic</code></td>
+<td>Reusable generic containers</td>
+<td><code>Batch[T]</code></td>
+</tr>
+<tr>
+<td><code>@dataclass(frozen=True)</code></td>
+<td>Immutable records</td>
+<td><code>Event</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>Avoid <code>Any</code> when the value's shape can be represented accurately. Prefer <code>object</code> for unknown inputs and validate before narrowing. Use <code>Mapping</code> for read-only inputs and <code>Iterable</code> when iteration is sufficient.</p>
+<p>Allowing <code>None</code> does not make an argument optional at the call site. With <code>def find(name: str | None): ...</code> the caller must still pass a value. Use <code>name: str | None = None</code> to allow omission. The union syntax used here requires Python 3.10 or later in ordinary evaluated annotations.</p>
+<h2 id="3-typeddict-for-external-payloads">3. TypedDict for external payloads</h2>
+<pre tabindex="0"><code class="language-python">from typing import Literal, TypedDict
+Engine = Literal["postgresql", "elasticsearch", "kafka"]
+class RawEvent(TypedDict):
+    service: str
+    engine: Engine
+    value: float
+</code></pre>
+<p>A <code>TypedDict</code> provides static shape information; it does <strong>not</strong> validate a JSON object at runtime. Use explicit key checks, numeric validation and allowlisted engine names at the I/O boundary.</p>
+<h2 id="4-protocols-and-dependency-inversion">4. Protocols and dependency inversion</h2>
+<pre tabindex="0"><code class="language-python">from typing import Iterable, Protocol
+from typed_ops import Event  # Save the lab module beside this script.
+class EventSource(Protocol):
+    def read_events(self) -&gt; Iterable["Event"]: ...
+</code></pre>
+<p>A concrete object with a compatible <code>read_events</code> method satisfies the interface without inheritance. This is useful for replacing a production telemetry adapter with an offline fixture. <code>@runtime_checkable</code> can check that a method exists but does not deeply verify its annotations or semantics.</p>
+<p>In the lab, <code>cast(Engine, engine)</code> tells a checker what the preceding membership test has established. It returns the original object without converting or validating it. Similarly, <code>@runtime_checkable</code> checks for protocol members without verifying their signatures. Keep the runtime checks for data supplied by a caller.</p>
+<h2 id="5-generics-and-immutable-operational-data">5. Generics and immutable operational data</h2>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+from typing import Generic, TypeVar
+T = TypeVar("T")
+@dataclass(frozen=True)
+class Batch(Generic[T]):
+    items: tuple[T, ...]
+    def count(self) -&gt; int:
+        return len(self.items)
+</code></pre>
+<p><code>Batch[Event]</code> preserves item-type information for static analysis. The frozen dataclass prevents attribute reassignment, but it does not recursively freeze arbitrary nested mutable objects.</p>
+<p>A function that accepts <code>list[object]</code> could append an integer, so a checker cannot safely accept a <code>list[str]</code> there. A reader that needs only indexing and length can accept <code>Sequence[object]</code>. Chapters 058 and 060 use this read-only interface for their input batches.</p>
+<h2 id="6-static-analysis-workflows">6. Static analysis workflows</h2>
+<p>Run these commands from the lab directory with a virtual environment activated. The lab also shows equivalent commands using the environment’s full interpreter path.</p>
+<pre tabindex="0"><code class="language-bash">python -m pip install mypy pyright
+python -m mypy --strict typed_ops.py
+python -m pyright typed_ops.py
+</code></pre>
+<p>Use a pinned virtual environment and CI dependency lockfile for repeatable production builds. An example <code>mypy.ini</code>:</p>
+<pre tabindex="0"><code class="language-ini">[mypy]
+python_version = 3.10
+strict = True
+warn_unused_ignores = True
+</code></pre>
+<p>A minimal <code>pyrightconfig.json</code>:</p>
+<pre tabindex="0"><code class="language-json">{"pythonVersion":"3.10","typeCheckingMode":"strict","include":["typed_ops.py"]}
+</code></pre>
+<p>These tools have different inference rules and may require different refinements. <strong>Do not treat a green unit test run as proof that both static analyzers pass.</strong> Avoid suppressing type errors with <code># type: ignore</code> without documented justification.</p>
+<h2 id="7-architecture-for-sre-dbre">7. Architecture for SRE/DBRE</h2>
+<pre tabindex="0"><code class="language-text">untrusted JSON
+   -&gt; size / syntax / schema validation
+   -&gt; typed immutable Event
+   -&gt; Protocol-based EventSource
+   -&gt; generic Batch[Event]
+   -&gt; deterministic severity report
+   -&gt; CI: unittest + mypy + pyright
+</code></pre>
+<p>Synthetic metric thresholds:</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>System</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+<th>Unit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL replica lag</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+<td>seconds</td>
+</tr>
+<tr>
+<td>Elasticsearch search latency</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+<td>milliseconds</td>
+</tr>
+<tr>
+<td>Kafka consumer lag</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+<td>messages</td>
+</tr>
+</tbody>
+</table>
+</div><p>These thresholds are illustrative only.</p>
+<h2 id="8-common-mistakes-and-troubleshooting">8. Common mistakes and troubleshooting</h2>
+<ul>
+<li><strong>Runtime TypeError despite annotations:</strong> add runtime validation at ingress.</li>
+<li><strong><code>TypedDict</code> rejects a value in mypy:</strong> ensure all required keys exist and use appropriate narrowing.</li>
+<li><strong><code>Protocol</code> implementation fails:</strong> compare signatures, return types and variance.</li>
+<li><strong>Generic container becomes <code>Any</code>:</strong> explicitly annotate public boundaries.</li>
+<li><strong><code>bool</code> accepted as <code>int</code>:</strong> use <code>type(value) is int</code> when booleans are forbidden.</li>
+<li><strong><code>float('nan')</code> passes a numeric check:</strong> require <code>math.isfinite</code>.</li>
+<li><strong>mypy/pyright disagree:</strong> inspect configuration and inferred types; test both in CI.</li>
+<li><strong>Suppression masks a regression:</strong> remove unnecessary <code>type: ignore</code> and document unavoidable exceptions.</li>
+</ul>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Type regression during deployment:</strong> stop rollout, identify changed public API, run strict analysis and contract tests, roll back incompatible adapter.</p>
+<p><strong>Malformed telemetry payload:</strong> quarantine input, log only sanitized error categories, correct producer schema and replay safe fixtures.</p>
+<p><strong>Static analyzer upgrade:</strong> pin tool version, inspect new diagnostics, stage remediation and compare CI results before rollout.</p>
+<p><strong>Protocol adapter outage:</strong> switch to a tested read-only adapter, verify equivalent output, restore the production adapter after remediation.</p>
+<h2 id="10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</h2>
+<p><a href="labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Chapter 051 — Typed SRE/DBRE Telemetry Analyzer Lab</a> contains a complete offline project, 40 unit tests, negative cases, static-analysis configuration, incident simulations, troubleshooting and a 100-point rubric.</p>
+<hr>
+<p><a href="../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">Previous · 050</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="052-python-iterators-generators-streaming-data-pipelines.html">Next · 052</a></p>
+</article></main><aside aria-label="Page navigation"><a href="051-advanced-python-type-hints-protocols-static-analysis.html">Chapter overview</a><a href="labs/051-typed-sre-dbre-telemetry-analyzer-lab.html">Open the lab</a><a href="../05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.html">← Chapter 050</a><a href="052-python-iterators-generators-streaming-data-pipelines.html">Chapter 052 →</a><details open><summary>On this page</summary><a href="#annotate-a-function">Annotate a function</a><a href="#describe-a-reader-by-what-it-can-do">Describe a reader by what it can do</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-static-types-are-contracts-not-runtime-enforcement">1. Static types are contracts, not runtime enforcement</a><a href="#2-fundamental-annotation-vocabulary">2. Fundamental annotation vocabulary</a><a href="#3-typeddict-for-external-payloads">3. TypedDict for external payloads</a><a href="#4-protocols-and-dependency-inversion">4. Protocols and dependency inversion</a><a href="#5-generics-and-immutable-operational-data">5. Generics and immutable operational data</a><a href="#6-static-analysis-workflows">6. Static analysis workflows</a><a href="#7-architecture-for-sre-dbre">7. Architecture for SRE/DBRE</a><a href="#8-common-mistakes-and-troubleshooting">8. Common mistakes and troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab-and-acceptance">10. Hands-on lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

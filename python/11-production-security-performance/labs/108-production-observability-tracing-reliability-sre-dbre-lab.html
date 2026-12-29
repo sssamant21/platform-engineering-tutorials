@@ -1,0 +1,334 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 108 — Production Observability, Tracing and Reliability Engineering SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 108 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 108 — Production Observability, Tracing and Reliability Engineering SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../108-python-production-observability-tracing-reliability-engineering.html">Return to Chapter 108</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="108/observability_lab.py" download="">Python engine</a> · <a href="108/test_observability_lab.py" download="">Automated tests</a> · <a href="108/index.html">Project README</a></p>
+<h2 id="mission">Mission</h2>
+<p>A Python API serving Kubernetes workloads depends on PostgreSQL, Elasticsearch, MongoDB and Kafka. Users report elevated p99 and intermittent errors while dashboards show CPU and queue saturation. Build an offline evidence-based investigation, SLI/SLO budget and runbook without touching production.</p>
+<pre tabindex="0"><code class="language-text">Synthetic traces + request samples + resource telemetry
+ -&gt; trace graph / log schema validation
+ -&gt; RED/USE / p50-p95-p99 / error ratio
+ -&gt; SLI/SLO + budget + burn-rate signals
+ -&gt; incident correlation + coverage check
+ -&gt; advisory recovery and rollback / zero writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/108
+python -m compileall -q observability_lab.py test_observability_lab.py
+python -m unittest -v test_observability_lab.py
+python observability_lab.py --dry-run
+python observability_lab.py --partial
+</code></pre>
+<h2 id="lab-2-opentelemetry-architecture-and-distributed-traces">Lab 2 — OpenTelemetry architecture and distributed traces</h2>
+<p>Validate synthetic trace/span IDs, parent graph, orphan detection and error status. Design production Python OTel SDK, Collector, OTLP, W3C context propagation, span links for Kafka fanout and head/tail sampling. Compare trace data completeness with sampled traces. The executable project uses <strong>no actual OTel dependencies</strong>.</p>
+<h2 id="lab-3-structured-logs-and-prometheus-metrics">Lab 3 — Structured logs and Prometheus metrics</h2>
+<p>Generate JSON logs with trace correlation and known-key redaction. Design stronger production privacy filters, log sampling and retention. Map synthetic RED/USE outputs to counters, histograms and gauges; derive PromQL queries for rate, errors and latency. Discuss histogram bucket boundaries and label cardinality.</p>
+<p>Use separate query inputs for each of the three PromQL examples. With no traffic the error fraction is absent. With missing telemetry first inspect collection health and series initialization. Trace fixtures reject all-zero IDs and require one root per complete trace.</p>
+<h2 id="lab-4-sli-slo-and-error-budgets">Lab 4 — SLI, SLO and error budgets</h2>
+<p>Calculate eligible/good request ratio, remaining error budget and short/long burn-rate signals. Handle zero traffic, missing samples, invalid values and partial telemetry explicitly. Explain why burn-rate thresholds and windows must be tuned to a service's SLO and alert policy.</p>
+<h2 id="lab-5-sre-dbre-incident-correlation">Lab 5 — SRE/DBRE incident correlation</h2>
+<p>Join a slow Python trace with PostgreSQL query/pool wait, Elasticsearch shard fanout/rejections, MongoDB connection wait, Kafka consumer lag and Kubernetes CPU throttling. Build a timeline, prioritize user-impacting signals and define rollback gates.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid trace/span IDs</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid trace ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid span ID</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Self-parent span</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Negative/NaN span duration</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Unknown status/service</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Parent/child trace</td>
+<td>Count</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Error span</td>
+<td>Count</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Duplicate span</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Orphan span</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Cyclic span graph</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>p50/p95/p99</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Invalid latency/percentile</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>RED request rate/error ratio</td>
+<td>Calculate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Zero traffic</td>
+<td>Unknown percentiles</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Invalid counts/window/coverage</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>USE saturation</td>
+<td>Report</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Invalid utilization</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>SLI ratio and zero traffic</td>
+<td>Calculate/unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Invalid SLI counts</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Within/breached SLO budget</td>
+<td>Classify</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Invalid SLO target</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>High/low burn rate</td>
+<td>Classify</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Missing burn window</td>
+<td>Insufficient data</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Known-key secret redaction</td>
+<td>Redact</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Invalid structured log</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Stable report hash</td>
+<td>Deterministic</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Changed report</td>
+<td>Digest changes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>SLO breach incident</td>
+<td>Page candidate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Partial telemetry</td>
+<td>Unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>OTel Collector queue overload</td>
+<td>Inspect exporter/drop metrics</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Missing trace propagation</td>
+<td>Inspect W3C headers/context</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Prometheus label explosion</td>
+<td>Remove high-cardinality labels</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>PostgreSQL pool wait</td>
+<td>Correlate query/connection spans</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Elasticsearch search rejections</td>
+<td>Correlate fanout/disk pressure</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>MongoDB cursor slowness</td>
+<td>Inspect pool/index telemetry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Kafka lag/rebalance</td>
+<td>Inspect consumer traces</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Kubernetes CPU throttling</td>
+<td>Correlate cgroup/RED</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Privacy leak in logs</td>
+<td>Contain and rotate credentials</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>High error-budget burn</td>
+<td>Mitigate and verify recovery</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Collector/exporter outage:</strong> protect app traffic, inspect queue and dropped spans, restore TLS/auth, validate backend health and record coverage gaps.</p>
+<p><strong>Missing trace context:</strong> inspect HTTP traceparent, Kafka headers, async context propagation, sampling and clock skew.</p>
+<p><strong>Metric cardinality:</strong> identify unbounded labels, stop bad instrumentation and recover metrics storage.</p>
+<p><strong>SLO burn:</strong> validate request eligibility, compare traces and resource saturation, halt risky deployments and verify recovery.</p>
+<p><strong>DBRE latency:</strong> correlate PostgreSQL query plans/locks, Elasticsearch shard/I/O pressure and MongoDB pool wait before scaling clients.</p>
+<p><strong>Log privacy incident:</strong> restrict access, preserve forensic evidence, rotate exposed secrets and apply robust structured redaction.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OTel and distributed tracing architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Structured logs, Prometheus metrics and RED/USE</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SLI/SLO/error budget and burn-rate correctness</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Incident correlation across databases/Kubernetes</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Troubleshooting, privacy and on-call runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and validation evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, local tests executed, correct unknown-coverage behavior, no-write evidence and reviewed production instrumentation/rollback design.</p>
+<p><strong>Local checks</strong> · 51 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../108-python-production-observability-tracing-reliability-engineering.html">← Chapter 108</a><a href="109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../108-python-production-observability-tracing-reliability-engineering.html">Return to chapter</a><a href="108-production-observability-tracing-reliability-sre-dbre-lab.html">Lab instructions</a><a href="../107-python-high-performance-concurrency-async-parallel-processing.html">← Chapter 107</a><a href="../109-python-resilience-engineering-fault-injection-chaos-testing.html">Chapter 109 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-opentelemetry-architecture-and-distributed-traces">Lab 2 — OpenTelemetry architecture and distributed traces</a><a href="#lab-3-structured-logs-and-prometheus-metrics">Lab 3 — Structured logs and Prometheus metrics</a><a href="#lab-4-sli-slo-and-error-budgets">Lab 4 — SLI, SLO and error budgets</a><a href="#lab-5-sre-dbre-incident-correlation">Lab 5 — SRE/DBRE incident correlation</a><a href="#incident-simulations">Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/108-production-observability-tracing-reliability-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

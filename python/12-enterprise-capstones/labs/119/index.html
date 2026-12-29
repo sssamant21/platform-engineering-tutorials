@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 119 — Production Readiness, Chaos and Reliability Acceptance Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 119 — Production Readiness, Chaos and Reliability Acceptance Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="readiness_lab.py" download="">Offline simulator</a> · <a href="test_readiness_lab.py" download="">Automated tests</a> · <a href="../119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library only. No cloud, network calls, real security scanning, fault injection, production writes or release promotion.</p>
+<p>The sample fixes the review clock at 20 October 2026 UTC for repeatable results. By default <code>review</code> uses the current UTC time. This lab allows evidence up to 30 days old. Future or older records block readiness and earn no points. Invalid dates are rejected. This age limit is an exercise policy. Authentication of the evidence and owner remains an external responsibility.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/119
+python -m compileall -q readiness_lab.py test_readiness_lab.py
+python -m unittest -v test_readiness_lab.py
+python readiness_lab.py --dry-run
+python readiness_lab.py --failure
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_readiness_lab.py</code>.</p>
+<h2 id="components">Components</h2>
+<ul>
+<li><code>Evidence</code>: typed control evidence, owner, reference and UTC timestamp <strong>format</strong> checks. Does not fetch evidence or validate actual freshness.</li>
+<li><code>review</code>: 100-point PRR scoring across eight domains, critical-control blocking, human approval and tested-rollback flags.</li>
+<li><code>slo</code>: availability, remaining event error budget, fast/slow burn rates, explicit no-traffic unknown state.</li>
+<li><code>load_gate</code>: synthetic p99/error, CPU, memory and DB pool guardrails.</li>
+<li><code>chaos_plan</code>: synthetic fault selection, staging/offline scope, blast-radius cap, abort and approval checks. <strong>Does not inject faults.</strong></li>
+<li><code>incident</code>: severity, signals, incident owner and advisory response classification.</li>
+<li><code>sample</code>: reproducible ready/failure scenarios with zero external actions and deterministic report hash.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Build an evidence inventory with owners, timestamps and artifacts.</li>
+<li>Score all eight PRR domains and hold for missing evidence.</li>
+<li>Demonstrate critical failure blocking despite a high score.</li>
+<li>Require human approval and tested rollback.</li>
+<li>Compute availability SLI, remaining budget and burn rates.</li>
+<li>Treat zero traffic or missing telemetry as unknown.</li>
+<li>Hold a deployment on p99, error, CPU, memory or DB pool regression.</li>
+<li>Define a staging pod-kill game day with abort thresholds.</li>
+<li>Reject broad blast radius or unapproved fault plans.</li>
+<li>Classify an incident, assign commander and preserve a UTC timeline.</li>
+<li>Design PostgreSQL/Elasticsearch/MongoDB/Redis/Kafka/Snowflake runbooks.</li>
+<li>Produce a signed-off PRR, change plan, canary/rollback criteria and follow-up actions.</li>
+</ol>
+<h2 id="illustrative-ci-not-installed">Illustrative CI (not installed)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-119-readiness-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/119
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q readiness_lab.py test_readiness_lab.py
+      - run: python -m unittest -v test_readiness_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling; the above is not a configured workflow.</p>
+<p><strong>Security and safety:</strong> Evidence flags are illustrative; this simulator does not verify signatures, credentials, actual control effectiveness or operational readiness. Real release gates require independent validation and authorized human sign-off.</p>
+<p><strong>Local checks</strong> · 46 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../119-production-readiness-chaos-reliability-acceptance-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#execute">Execute</a><a href="#components">Components</a><a href="#exercises">Exercises</a><a href="#illustrative-ci-not-installed">Illustrative CI (not installed)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/119/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

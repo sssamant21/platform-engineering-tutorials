@@ -1,0 +1,327 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-4">Part 4</a> / Lab 031 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 031 — Object-Oriented SRE/DBRE Monitoring Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../031-python-classes-objects-encapsulation.html">Return to Chapter 031</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use one folder per optional lab. Save the two program files, sample data and tests in that folder. Run all commands from there.</p>
+<p><strong>Python 3.10+ | Standard library only | Offline/read-only</strong></p>
+<h2 id="architecture-and-files">Architecture and files</h2>
+<pre tabindex="0"><code class="language-text">ch031/
+  monitor.py
+  cli.py
+  sample.json
+  test_monitor.py
+</code></pre>
+<p>Objects: immutable <code>MetricSnapshot</code>, validated <code>ThresholdPolicy</code>, encapsulated <code>ServiceMonitor</code>, and composed <code>MonitoringFleet</code>. All input is synthetic; no service connections are made.</p>
+<h2 id="1-monitor-py">1. <code>monitor.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Validated, bounded, offline SRE monitoring domain model."""
+from dataclasses import dataclass
+import sys
+
+
+def number(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be numeric")
+    if not 0 &lt;= value &lt;= sys.float_info.max:
+        raise ValueError(f"{label} must be finite and nonnegative")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class MetricSnapshot:
+    latency_ms: float
+    errors: int
+    requests: int
+
+    def __post_init__(self):
+        number(self.latency_ms, "latency_ms")
+        if (isinstance(self.errors, bool) or isinstance(self.requests, bool)
+                or not isinstance(self.errors, int)
+                or not isinstance(self.requests, int)
+                or self.requests &lt; 1 or not 0 &lt;= self.errors &lt;= self.requests):
+            raise ValueError("invalid request/error counts")
+
+    @property
+    def error_rate(self):
+        return self.errors / self.requests
+
+
+class ThresholdPolicy:
+    def __init__(self, warning_ms=200, critical_ms=500, warning_rate=0.02, critical_rate=0.10):
+        values = [number(v, "threshold") for v in (
+            warning_ms, critical_ms, warning_rate, critical_rate
+        )]
+        w_ms, c_ms, w_rate, c_rate = values
+        if not 0 &lt; w_ms &lt; c_ms or not 0 &lt; w_rate &lt; c_rate &lt;= 1:
+            raise ValueError("thresholds must be ordered and positive")
+        self._warning_ms, self._critical_ms = w_ms, c_ms
+        self._warning_rate, self._critical_rate = w_rate, c_rate
+
+    @property
+    def warning_ms(self):
+        return self._warning_ms
+
+    @property
+    def critical_ms(self):
+        return self._critical_ms
+
+    def classify(self, snapshot):
+        if not isinstance(snapshot, MetricSnapshot):
+            raise TypeError("expected MetricSnapshot")
+        if snapshot.latency_ms &gt;= self._critical_ms or snapshot.error_rate &gt;= self._critical_rate:
+            return "critical"
+        if snapshot.latency_ms &gt;= self._warning_ms or snapshot.error_rate &gt;= self._warning_rate:
+            return "warning"
+        return "healthy"
+
+
+class ServiceMonitor:
+    def __init__(self, service, policy=None, history_limit=10):
+        if not isinstance(service, str) or not service.strip() or len(service) &gt; 64:
+            raise ValueError("invalid service name")
+        if policy is not None and not isinstance(policy, ThresholdPolicy):
+            raise TypeError("invalid policy")
+        if isinstance(history_limit, bool) or not isinstance(history_limit, int) or not 1 &lt;= history_limit &lt;= 1000:
+            raise ValueError("history_limit must be in 1..1000")
+        self._service = service
+        self._policy = policy if policy is not None else ThresholdPolicy()
+        self._limit = history_limit
+        self._history = []
+
+    @property
+    def service(self):
+        return self._service
+
+    @property
+    def history(self):
+        return tuple(self._history)
+
+    def record(self, snapshot):
+        if not isinstance(snapshot, MetricSnapshot):
+            raise TypeError("expected MetricSnapshot")
+        # Validate policy before mutating state.
+        status = self._policy.classify(snapshot)
+        self._history.append(snapshot)
+        if len(self._history) &gt; self._limit:
+            del self._history[:-self._limit]
+        return status
+
+    def summary(self):
+        if not self._history:
+            return {"service": self._service, "samples": 0, "status": "unknown"}
+        latest = self._history[-1]
+        return {
+            "service": self._service,
+            "samples": len(self._history),
+            "latency_ms": latest.latency_ms,
+            "error_rate": round(latest.error_rate, 6),
+            "status": self._policy.classify(latest),
+        }
+
+
+class MonitoringFleet:
+    def __init__(self):
+        self._monitors = {}
+
+    def add(self, monitor):
+        if not isinstance(monitor, ServiceMonitor):
+            raise TypeError("expected ServiceMonitor")
+        if monitor.service in self._monitors:
+            raise ValueError("duplicate service")
+        self._monitors[monitor.service] = monitor
+
+    def report(self):
+        results = [self._monitors[name].summary() for name in sorted(self._monitors)]
+        return {"schema_version": 1, "service_count": len(results), "services": results}
+</code></pre>
+<h2 id="2-cli-py">2. <code>cli.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Offline JSON-file adapter for the object model."""
+import argparse
+import json
+from pathlib import Path
+from monitor import MetricSnapshot, MonitoringFleet, ServiceMonitor
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def run(path):
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+        rows = json.loads(raw, object_pairs_hook=unique_fields, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+    except (OSError, UnicodeError, ValueError, RecursionError) as exc:
+        raise ValueError("input file could not be read or parsed") from exc
+    if not isinstance(rows, list):
+        raise ValueError("expected JSON array")
+    fleet = MonitoringFleet()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"service", "latency_ms", "errors", "requests"}:
+            raise ValueError("invalid row schema")
+        monitor = ServiceMonitor(row["service"])
+        snapshot = MetricSnapshot(row["latency_ms"], row["errors"], row["requests"])
+        monitor.record(snapshot)
+        fleet.add(monitor)
+    return fleet.report()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Read-only SRE object-model lab")
+    parser.add_argument("--input", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        report = run(args.input)
+    except (ValueError, TypeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, sort_keys=True, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="3-sample-json">3. <code>sample.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"service":"api","latency_ms":120,"errors":1,"requests":100},
+  {"service":"postgresql","latency_ms":650,"errors":12,"requests":100},
+  {"service":"elasticsearch","latency_ms":250,"errors":1,"requests":100}
+]
+</code></pre>
+<h2 id="4-test-monitor-py-30-tests">4. <code>test_monitor.py</code> — 30 tests</h2>
+<pre tabindex="0"><code class="language-python">import json
+from pathlib import Path
+import tempfile
+import unittest
+from dataclasses import FrozenInstanceError
+from monitor import MetricSnapshot, ThresholdPolicy, ServiceMonitor, MonitoringFleet
+from cli import run
+
+
+class MonitorTests(unittest.TestCase):
+    def snap(self, latency=100, errors=1, requests=100):
+        return MetricSnapshot(latency, errors, requests)
+
+    def test_snapshot(self): self.assertEqual(self.snap().latency_ms, 100)
+    def test_frozen(self):
+        with self.assertRaises(FrozenInstanceError): self.snap().errors = 4
+    def test_error_rate(self): self.assertEqual(self.snap(errors=5).error_rate, 0.05)
+    def test_negative_latency(self):
+        with self.assertRaises(ValueError): self.snap(latency=-1)
+    def test_nan(self):
+        with self.assertRaises(ValueError): self.snap(latency=float("nan"))
+    def test_infinity(self):
+        with self.assertRaises(ValueError): self.snap(latency=float("inf"))
+    def test_boolean_latency(self):
+        with self.assertRaises(ValueError): self.snap(latency=True)
+    def test_boolean_count(self):
+        with self.assertRaises(ValueError): self.snap(errors=True)
+    def test_zero_requests(self):
+        with self.assertRaises(ValueError): self.snap(requests=0)
+    def test_too_many_errors(self):
+        with self.assertRaises(ValueError): self.snap(errors=101)
+    def test_policy_healthy(self): self.assertEqual(ThresholdPolicy().classify(self.snap()), "healthy")
+    def test_policy_warning_latency(self): self.assertEqual(ThresholdPolicy().classify(self.snap(latency=200)), "warning")
+    def test_policy_critical_latency(self): self.assertEqual(ThresholdPolicy().classify(self.snap(latency=500)), "critical")
+    def test_policy_warning_errors(self): self.assertEqual(ThresholdPolicy().classify(self.snap(errors=2)), "warning")
+    def test_policy_critical_errors(self): self.assertEqual(ThresholdPolicy().classify(self.snap(errors=10)), "critical")
+    def test_custom_policy(self): self.assertEqual(ThresholdPolicy(50, 100).classify(self.snap(latency=75)), "warning")
+    def test_invalid_policy(self):
+        with self.assertRaises(ValueError): ThresholdPolicy(500, 200)
+    def test_policy_property(self): self.assertEqual(ThresholdPolicy().warning_ms, 200)
+    def test_empty_service(self):
+        with self.assertRaises(ValueError): ServiceMonitor("")
+    def test_empty_monitor(self): self.assertEqual(ServiceMonitor("api").summary()["status"], "unknown")
+    def test_record(self):
+        monitor = ServiceMonitor("api")
+        self.assertEqual(monitor.record(self.snap()), "healthy")
+    def test_history_tuple(self):
+        monitor = ServiceMonitor("api")
+        monitor.record(self.snap())
+        self.assertIsInstance(monitor.history, tuple)
+    def test_bounded_history(self):
+        monitor = ServiceMonitor("api", history_limit=2)
+        for latency in (10, 20, 30): monitor.record(self.snap(latency=latency))
+        self.assertEqual([s.latency_ms for s in monitor.history], [20, 30])
+    def test_instance_isolation(self):
+        a, b = ServiceMonitor("a"), ServiceMonitor("b")
+        a.record(self.snap())
+        self.assertEqual(len(b.history), 0)
+    def test_invalid_record_no_mutation(self):
+        monitor = ServiceMonitor("api")
+        with self.assertRaises(TypeError): monitor.record({})
+        self.assertEqual(len(monitor.history), 0)
+    def test_invalid_history_limit(self):
+        with self.assertRaises(ValueError): ServiceMonitor("api", history_limit=0)
+    def test_fleet_sort(self):
+        fleet = MonitoringFleet()
+        fleet.add(ServiceMonitor("z"))
+        fleet.add(ServiceMonitor("a"))
+        self.assertEqual(fleet.report()["services"][0]["service"], "a")
+    def test_fleet_duplicate(self):
+        fleet = MonitoringFleet()
+        fleet.add(ServiceMonitor("api"))
+        with self.assertRaises(ValueError): fleet.add(ServiceMonitor("api"))
+    def test_cli_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.json"
+            path.write_text(json.dumps([{"service":"api","latency_ms":120,"errors":1,"requests":100}]), encoding="utf-8")
+            self.assertEqual(run(path)["service_count"], 1)
+    def test_cli_invalid_schema(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bad.json"
+            path.write_text(json.dumps([{"service":"api"}]), encoding="utf-8")
+            with self.assertRaises(ValueError): run(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="5-execute">5. Execute</h2>
+<p>Linux / macOS / WSL:</p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+./.venv/bin/python -m unittest -v test_monitor.py
+./.venv/bin/python cli.py --input sample.json
+./.venv/bin/python -m py_compile monitor.py cli.py
+</code></pre>
+<p>Windows PowerShell:</p>
+<pre tabindex="0"><code class="language-powershell">py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m unittest -v test_monitor.py
+.\.venv\Scripts\python.exe cli.py --input sample.json
+.\.venv\Scripts\python.exe -m py_compile monitor.py cli.py
+</code></pre>
+<p>Expected: <strong>30 tests</strong> and deterministic report with three services: api healthy, elasticsearch warning, postgresql critical. These are synthetic classifications, not live health checks.</p>
+<h2 id="6-failure-injection-and-troubleshooting">6. Failure injection and troubleshooting</h2>
+<ol>
+<li>Change latency to <code>-1</code>, <code>NaN</code> or <code>Infinity</code>: reject invalid/nonfinite data.</li>
+<li>Set <code>errors &gt; requests</code>: reject invalid count relationship.</li>
+<li>Duplicate a service: reject duplicate fleet membership.</li>
+<li>Attempt to modify a frozen snapshot: raise <code>FrozenInstanceError</code>.</li>
+<li>Add three samples to a monitor with <code>history_limit=2</code>: retain only the latest two.</li>
+<li>Replace the JSON array with an object: reject schema.</li>
+<li>Use an unknown field: reject the row before reporting.</li>
+</ol>
+<p>If a test fails, inspect the class invariant, constructor input and method boundary. Do not weaken validation to make a synthetic fixture pass. The CLI uses no credentials or network calls.</p>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>Policy drift:</strong> review thresholds and change approvals; create new <code>ThresholdPolicy</code> objects rather than mutating private fields.</p>
+<p><strong>Unexpected shared state:</strong> inspect class attributes versus <code>self</code> attributes and reproduce with two instances.</p>
+<p><strong>Memory pressure:</strong> verify <code>history_limit</code> and number of monitor objects; bound retention.</p>
+<p><strong>Concurrency:</strong> do not share mutable <code>ServiceMonitor</code> instances across threads without synchronization.</p>
+<p><strong>Audit:</strong> preserve sanitized fixture, Python version, test output and expected policy.</p>
+<h2 id="8-acceptance">8. Acceptance</h2>
+<ul>
+<li>[ ] All 30 tests pass locally.</li>
+<li>[ ] Snapshots are immutable and strictly validated.</li>
+<li>[ ] Thresholds are ordered and encapsulated.</li>
+<li>[ ] Monitors have independent bounded histories.</li>
+<li>[ ] Fleet rejects duplicate services.</li>
+<li>[ ] CLI output is deterministic and contains no secrets.</li>
+<li>[ ] No live service access or destructive operations occur.</li>
+</ul>
+<p>Run the tests again after modifying the sample or implementation.</p>
+</article><div class="pager"><a href="../031-python-classes-objects-encapsulation.html">← Chapter 031</a><a href="032-sre-dbre-probe-factories-lifecycle-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../031-python-classes-objects-encapsulation.html">Return to chapter</a><a href="031-object-oriented-sre-dbre-monitoring-lab.html">Lab instructions</a><a href="../../03-functions-modules-packages/030-functions-modules-packaging-production-ready-sre-cli-capstone.html">← Chapter 030</a><a href="../032-instance-class-static-methods-object-lifecycle.html">Chapter 032 →</a><details open><summary>On this page</summary><a href="#architecture-and-files">Architecture and files</a><a href="#1-monitor-py">1. monitor.py</a><a href="#2-cli-py">2. cli.py</a><a href="#3-sample-json">3. sample.json</a><a href="#4-test-monitor-py-30-tests">4. test_monitor.py — 30 tests</a><a href="#5-execute">5. Execute</a><a href="#6-failure-injection-and-troubleshooting">6. Failure injection and troubleshooting</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-acceptance">8. Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/labs/031-object-oriented-sre-dbre-monitoring-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

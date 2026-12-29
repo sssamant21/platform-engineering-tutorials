@@ -1,0 +1,333 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 024 — Hands-on Lab: Instrumented SRE Probe · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-3">Part 3</a> / Lab 024 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 024 — Hands-on Lab: Instrumented SRE Probe</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../024-decorators-functools-reusable-operational-instrumentation.html">Chapter 024</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.</p>
+<p><strong>Python 3.10+ | Standard library only | Offline and read-only</strong></p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic probe input → retry decorator (transient only) → timing decorator
+                     → pure probe result → in-memory bounded metrics → JSON CLI
+</code></pre>
+<p>No real cluster calls, network requests or notifications. The lab simulates a transient read failure.</p>
+<h2 id="1-create-instrumentation-py">1. Create <code>instrumentation.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Reusable instrumentation for read-only, idempotent operations."""
+from collections import Counter
+from functools import wraps
+import sys
+import time
+
+
+class TransientProbeError(Exception):
+    """Synthetic transient read failure."""
+
+
+def retry(*, attempts=3, delay_seconds=0.0, sleeper=time.sleep):
+    """Retry only TransientProbeError; no retry on other exceptions."""
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts &lt; 1:
+        raise ValueError("attempts must be positive integer")
+    if isinstance(delay_seconds, bool) or not isinstance(delay_seconds, (int, float)):
+        raise ValueError("delay_seconds must be numeric")
+    if not 0 &lt;= delay_seconds &lt;= sys.float_info.max:
+        raise ValueError("delay_seconds must be finite and nonnegative")
+    if not callable(sleeper):
+        raise TypeError("sleeper must be callable")
+
+    def decorate(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            for index in range(attempts):
+                try:
+                    return fn(*args, **kwargs)
+                except TransientProbeError:
+                    if index + 1 == attempts:
+                        raise
+                    sleeper(delay_seconds)
+            raise AssertionError("unreachable")
+        return wrapper
+    return decorate
+
+
+def timed(*, clock=time.perf_counter, record):
+    """Preserve probe errors. Recorder errors propagate on successful calls."""
+    if not callable(clock) or not callable(record):
+        raise TypeError("clock and record must be callable")
+    def decorate(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            start = clock()
+            try:
+                result = fn(*args, **kwargs)
+            except Exception:
+                # A recorder failure must not hide the original probe error.
+                try:
+                    record(fn.__name__, "failure", clock() - start)
+                except Exception:
+                    pass  # A real client should report this separately.
+                raise
+            record(fn.__name__, "success", clock() - start)
+            return result
+        return wrapper
+    return decorate
+
+
+class Metrics:
+    """Single-process lab-only metrics; not thread-safe."""
+    def __init__(self, max_records=1000):
+        if isinstance(max_records, bool) or not isinstance(max_records, int) or max_records &lt; 1:
+            raise ValueError("max_records must be positive")
+        self.max_records = max_records
+        self.counts = Counter()
+        self.durations = []
+
+    def record(self, operation, outcome, seconds):
+        if operation not in {"probe"} or outcome not in {"success", "failure"}:
+            raise ValueError("unexpected metric labels")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 &lt;= seconds &lt;= sys.float_info.max:
+            raise ValueError("invalid duration")
+        if len(self.durations) &gt;= self.max_records:
+            raise ValueError("metrics capacity exceeded")
+        self.counts[outcome] += 1
+        self.durations.append(round(seconds, 6))
+
+    def snapshot(self):
+        return {"success": self.counts["success"], "failure": self.counts["failure"],
+                "durations_seconds": list(self.durations)}
+
+
+def make_probe(*, transient_failures=1):
+    """Return isolated synthetic read-only probe state."""
+    if isinstance(transient_failures, bool) or not isinstance(transient_failures, int) or transient_failures &lt; 0:
+        raise ValueError("transient_failures must be nonnegative integer")
+    calls = 0
+    def probe():
+        nonlocal calls
+        calls += 1
+        if calls &lt;= transient_failures:
+            raise TransientProbeError("synthetic transient failure")
+        return {"status": "healthy", "attempts": calls}
+    return probe
+</code></pre>
+<h2 id="2-create-run-probe-py">2. Create <code>run_probe.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import json
+from instrumentation import Metrics, TransientProbeError, make_probe, retry, timed
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Synthetic read-only SRE probe")
+    parser.add_argument("--transient-failures", type=int, default=1)
+    parser.add_argument("--attempts", type=int, default=3)
+    args = parser.parse_args()
+    try:
+        metrics = Metrics()
+        probe = make_probe(transient_failures=args.transient_failures)
+        # The timing decorator is outermost: measures the whole retry sequence.
+        wrapped = timed(record=metrics.record)(retry(attempts=args.attempts)(probe))
+        result = wrapped()
+    except (ValueError, TypeError, TransientProbeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps({"result": result, "metrics": metrics.snapshot()},
+                     indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="3-create-test-instrumentation-py">3. Create <code>test_instrumentation.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from functools import lru_cache, partial
+from instrumentation import Metrics, TransientProbeError, make_probe, retry, timed
+
+
+class InstrumentationTests(unittest.TestCase):
+    def test_original_error_survives_recorder_failure(self):
+        def broken_recorder(*args):
+            raise ValueError("recorder failed")
+        probe = timed(record=broken_recorder)(make_probe(transient_failures=1))
+        with self.assertRaises(TransientProbeError):
+            probe()
+
+    def test_success_first_attempt(self):
+        self.assertEqual(retry()(make_probe(transient_failures=0))()["attempts"], 1)
+
+    def test_success_after_retry(self):
+        self.assertEqual(retry(attempts=3)(make_probe(transient_failures=2))()["attempts"], 3)
+
+    def test_retry_exhausted(self):
+        with self.assertRaises(TransientProbeError):
+            retry(attempts=2)(make_probe(transient_failures=3))()
+
+    def test_no_retry_other_error(self):
+        calls = []
+        def broken():
+            calls.append(1)
+            raise ValueError("bad input")
+        with self.assertRaises(ValueError):
+            retry(attempts=3)(broken)()
+        self.assertEqual(len(calls), 1)
+
+    def test_invalid_attempts_zero(self):
+        with self.assertRaises(ValueError):
+            retry(attempts=0)
+
+    def test_invalid_attempts_bool(self):
+        with self.assertRaises(ValueError):
+            retry(attempts=True)
+
+    def test_invalid_delay(self):
+        with self.assertRaises(ValueError):
+            retry(delay_seconds=-1)
+
+    def test_invalid_delay_nan(self):
+        with self.assertRaises(ValueError):
+            retry(delay_seconds=float("nan"))
+        with self.assertRaises(ValueError):
+            retry(delay_seconds=10**400)
+
+    def test_invalid_sleeper(self):
+        with self.assertRaises(TypeError):
+            retry(sleeper=None)
+
+    def test_injected_sleep(self):
+        sleeps = []
+        result = retry(attempts=3, delay_seconds=0.2, sleeper=sleeps.append)(
+            make_probe(transient_failures=2)
+        )()
+        self.assertEqual(result["attempts"], 3)
+        self.assertEqual(sleeps, [0.2, 0.2])
+
+    def test_metadata(self):
+        wrapped = retry()(make_probe(transient_failures=0))
+        self.assertEqual(wrapped.__name__, "probe")
+        self.assertTrue(hasattr(wrapped, "__wrapped__"))
+
+    def test_timed_success(self):
+        records = []
+        clock = iter([10.0, 10.5])
+        fn = timed(clock=lambda: next(clock), record=lambda *args: records.append(args))(lambda: 1)
+        self.assertEqual(fn(), 1)
+        self.assertEqual(records[0][1:], ("success", 0.5))
+
+    def test_timed_failure(self):
+        records = []
+        clock = iter([1.0, 2.0])
+        def broken():
+            raise RuntimeError("failure")
+        fn = timed(clock=lambda: next(clock), record=lambda *args: records.append(args))(broken)
+        with self.assertRaises(RuntimeError):
+            fn()
+        self.assertEqual(records[0][1:], ("failure", 1.0))
+
+    def test_timed_invalid_clock(self):
+        with self.assertRaises(TypeError):
+            timed(clock=None, record=lambda *args: None)
+
+    def test_metrics_snapshot(self):
+        metrics = Metrics()
+        metrics.record("probe", "success", 0.1)
+        self.assertEqual(metrics.snapshot()["success"], 1)
+
+    def test_metrics_failure(self):
+        metrics = Metrics()
+        metrics.record("probe", "failure", 0.2)
+        self.assertEqual(metrics.snapshot()["failure"], 1)
+
+    def test_metrics_bad_label(self):
+        with self.assertRaises(ValueError):
+            Metrics().record("request-123", "success", 0.1)
+
+    def test_metrics_negative_duration(self):
+        with self.assertRaises(ValueError):
+            Metrics().record("probe", "success", -1)
+
+    def test_metrics_capacity(self):
+        metrics = Metrics(max_records=1)
+        metrics.record("probe", "success", 0.1)
+        with self.assertRaises(ValueError):
+            metrics.record("probe", "success", 0.2)
+
+    def test_metrics_invalid_capacity(self):
+        with self.assertRaises(ValueError):
+            Metrics(max_records=0)
+
+    def test_probe_state_isolation(self):
+        first = make_probe(transient_failures=0)
+        second = make_probe(transient_failures=0)
+        self.assertEqual((first()["attempts"], first()["attempts"], second()["attempts"]), (1, 2, 1))
+
+    def test_probe_negative_failures(self):
+        with self.assertRaises(ValueError):
+            make_probe(transient_failures=-1)
+
+    def test_partial(self):
+        def threshold(value, *, limit):
+            return value &gt;= limit
+        checker = partial(threshold, limit=250)
+        self.assertTrue(checker(300))
+
+    def test_lru_cache(self):
+        calls = []
+        @lru_cache(maxsize=4)
+        def normalize(value):
+            calls.append(value)
+            return value.upper()
+        self.assertEqual((normalize("ok"), normalize("ok")), ("OK", "OK"))
+        self.assertEqual(len(calls), 1)
+
+    def test_decorator_order(self):
+        metrics = Metrics()
+        wrapped = timed(record=metrics.record)(
+            retry(attempts=2)(make_probe(transient_failures=1))
+        )
+        self.assertEqual(wrapped()["attempts"], 2)
+        self.assertEqual(metrics.snapshot()["success"], 1)
+
+    def test_snapshot_copy(self):
+        metrics = Metrics()
+        snapshot = metrics.snapshot()
+        snapshot["durations_seconds"].append(999)
+        self.assertEqual(metrics.snapshot()["durations_seconds"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="4-execute">4. Execute</h2>
+<pre tabindex="0"><code class="language-bash">python run_probe.py
+python run_probe.py --transient-failures 0
+python -m unittest -v test_instrumentation.py
+python -m py_compile instrumentation.py run_probe.py
+</code></pre>
+<p>Expected default: <code>status=healthy</code>, <code>attempts=2</code>, metrics <code>success=1</code> and <code>failure=0</code>. Duration is measured at runtime and is not fixed. <strong>27 unit tests</strong> are included.</p>
+<h2 id="5-failure-injection">5. Failure injection</h2>
+<ol>
+<li><code>python run_probe.py --transient-failures 4 --attempts 3</code> — terminal transient failure, nonzero exit.</li>
+<li><code>python run_probe.py --attempts 0</code> — reject invalid retry policy.</li>
+<li><code>python run_probe.py --transient-failures -1</code> — reject invalid fixture.</li>
+<li>Change the probe to raise <code>ValueError</code> — confirm no retry.</li>
+<li>Use <code>Metrics(max_records=1)</code> and record twice — fail closed.</li>
+<li>Verify decorator order changes the timing measurement scope.</li>
+</ol>
+<h2 id="6-troubleshooting-and-runbook">6. Troubleshooting and runbook</h2>
+<ul>
+<li>Retry exhaustion: inspect whether failure is transient; reduce request rate and check service health; do not increase attempts blindly.</li>
+<li>Unexpected multiple calls: inspect decorator stacking and operation idempotency.</li>
+<li>Metric capacity error: rotate/export approved metrics, not unbounded in-memory buffers.</li>
+<li>Incorrect elapsed duration: use <code>perf_counter</code> and injected clocks for tests.</li>
+<li>Sensitive labels: allowlist operation names and outcome labels only.</li>
+</ul>
+<h2 id="7-production-limitations">7. Production limitations</h2>
+<p>This educational wrapper has fixed delay, no exponential backoff/jitter, no total deadline, no concurrency synchronization, and no distributed metrics export. It must not be applied to production write operations without idempotency and reliability review. Add bounded exponential backoff, deadlines, cancellation, metrics backend and rate limiting before operational deployment.</p>
+<h2 id="acceptance">Acceptance</h2>
+<ul>
+<li>[ ] 27 unit tests pass locally.</li>
+<li>[ ] Function metadata preserved.</li>
+<li>[ ] Only transient exception is retried.</li>
+<li>[ ] Nontransient failures propagate.</li>
+<li>[ ] Monotonic duration measured once per outer call.</li>
+<li>[ ] Synthetic probe performs no external I/O.</li>
+</ul>
+</article><div class="pager"><a href="../024-decorators-functools-reusable-operational-instrumentation.html">← Chapter 024</a><a href="025-packaged-sre-health-classifier-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../024-decorators-functools-reusable-operational-instrumentation.html">Return to chapter</a><a href="024-instrumented-sre-probe-lab.html">Lab instructions</a><a href="../023-lambda-map-filter-reduce-functional-composition.html">← Chapter 023</a><a href="../025-python-modules-imports-package-organization.html">Chapter 025 →</a><details open><summary>On this page</summary><a href="#architecture">Architecture</a><a href="#1-create-instrumentation-py">1. Create instrumentation.py</a><a href="#2-create-run-probe-py">2. Create run_probe.py</a><a href="#3-create-test-instrumentation-py">3. Create test_instrumentation.py</a><a href="#4-execute">4. Execute</a><a href="#5-failure-injection">5. Failure injection</a><a href="#6-troubleshooting-and-runbook">6. Troubleshooting and runbook</a><a href="#7-production-limitations">7. Production limitations</a><a href="#acceptance">Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/labs/024-instrumented-sre-probe-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

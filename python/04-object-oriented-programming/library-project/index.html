@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A lending library · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>A lending library</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>This <a href="../040-object-oriented-sre-dbre-production-capstone.html">Chapter 040 project</a> tracks two books and their loans. It runs in memory and needs only Python 3.10 or newer.</p>
+<h2 id="run-the-example">Run the example</h2>
+<p>Open a terminal in the folder containing <a href="library_demo.py" download="">library_demo.py</a> and <a href="test_library_demo.py" download="">test_library_demo.py</a>. On Windows you can substitute <code>py -3</code> for <code>python</code>. On macOS or Linux you can use <code>python3</code>.</p>
+<pre tabindex="0"><code class="language-bash">python library_demo.py
+python -m unittest -v test_library_demo
+</code></pre>
+<p>Expect 16 passing tests. The program uses a fixed date so the results stay the same every time.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Available copies</th>
+<th>Active loans</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open the library</td>
+<td>Atlas, Poems</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Borrow Atlas</td>
+<td>Poems</td>
+<td>Atlas</td>
+</tr>
+<tr>
+<td>Read Poems in the library</td>
+<td>None</td>
+<td>Atlas, Poems</td>
+</tr>
+<tr>
+<td>Leave the reading room</td>
+<td>Poems</td>
+<td>Atlas</td>
+</tr>
+<tr>
+<td>Return Atlas</td>
+<td>Atlas, Poems</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="read-the-code">Read the code</h2>
+<p>Start at <code>main()</code>. Follow <code>borrow()</code> to see why due-date validation happens before the library changes its records. Then inspect <code>reading_room()</code> and its <code>finally</code> block. The context releases only the loan it created.</p>
+<p>Try swapping <code>ShortLoan()</code> for <code>StandardLoan()</code> in <code>main()</code>. The due date moves from January 2 to January 13, 2027. Availability stays the same.</p>
+<p>This example assumes a single user, valid date objects and trusted policies. Each run starts a new catalog. There is no database or login.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#run-the-example">Run the example</a><a href="#read-the-code">Read the code</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/library-project/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

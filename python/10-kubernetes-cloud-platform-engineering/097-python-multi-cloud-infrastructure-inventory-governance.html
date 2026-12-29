@@ -1,0 +1,148 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 097 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 097 — Python Multi-Cloud Infrastructure Inventory and Governance</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Merge two bookstore catalogs that both use item 42. Preserve both records by keying each on the store and item number.</p>
+<h2 id="keep-both-stores-records">Keep both stores’ records</h2>
+<pre tabindex="0"><code class="language-python">stock = {}
+for store, item, count in [("East", 42, 3), ("West", 42, 0)]:
+    key = (store, item)
+    if key in stock:
+        raise ValueError("Repeated record")
+    stock[key] = count
+print(stock[("East", 42)], stock[("West", 42)])
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">3 0
+</code></pre>
+<p>A tuple lets the store and item number identify a record together. Using only 42 would overwrite one store’s count. If the previous snapshot was incomplete, a newly visible item might already have existed.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference · stdtypes</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/097-multi-cloud-inventory-governance-sre-dbre-lab.html">Extended lab</a> · <a href="098-python-multi-cloud-observability-incident-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 | Chapter 097 of 120 | Python 3.11+</strong></p>
+<p><a href="labs/097-multi-cloud-inventory-governance-sre-dbre-lab.html">Complete hands-on lab</a> · <a href="labs/097/index.html">Executable project</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Build a safe inventory and governance system across <strong>AWS, Azure and Google Cloud</strong>. Normalize resource identity, scope, tags/labels, ownership, configuration and capacity; detect inventory drift, compliance violations, cost exposure and orphaned assets; enforce pagination, retry budgets, deterministic reporting, dry-run, approval and idempotency.</p>
+<h2 id="reference-architecture">Reference architecture</h2>
+<pre tabindex="0"><code class="language-text">AWS boto3 read-only APIs  ──┐
+Azure management SDK      ──┼──&gt; scoped adapters / bounded pagination
+GCP Python SDK            ──┘                  |
+                         provider-specific records
+                                    |
+                      normalization + provenance
+                                    |
+               stable IDs / ownership / tags / policies
+                                    |
+                snapshot diff + compliance + FinOps
+                                    |
+             deterministic JSON report / advisory plan
+                                    |
+           authenticated approval (production extension)
+                                    |
+                 NO MUTATIONS in published lab
+</code></pre>
+<h2 id="1-normalized-resource-model">1. Normalized resource model</h2>
+<p>Use <code>provider</code>, <code>account_or_project</code>, <code>region</code>, <code>resource_id</code>, <code>kind</code>, <code>name</code>, <code>state</code>, <code>owner</code>, <code>environment</code>, <code>cost_center</code>, <code>monthly_cost_usd</code>, <code>capacity</code>, <code>tags</code> and <code>observed_at</code>. Keep original provider identifiers unchanged: AWS ARNs/instance IDs, Azure ARM IDs and GCP full resource names. A normalized identity must include provider, account/project and native ID to prevent cross-cloud collisions. Separate missing attributes from known-empty attributes.</p>
+<p>Do not interpret AWS tags, Azure tags and GCP labels as identical. GCP labels have naming constraints and are not a substitute for IAM. Tag casing and inherited governance vary. Normalize only after defining explicit precedence rules and preserving raw metadata.</p>
+<h2 id="2-authentication-and-least-privilege">2. Authentication and least privilege</h2>
+<p><strong>AWS:</strong> boto3 Session, STS GetCallerIdentity, scoped IAM roles and cross-account AssumeRole with external ID where appropriate. Verify account and region before inventory. Use paginators for EC2, RDS and EKS.</p>
+<p><strong>Azure:</strong> Microsoft Entra ID, managed identity or workload identity, Azure SDK and resource-group/subscription scoped Reader. Validate tenant, subscription and RBAC. Azure ARM resource IDs are case-insensitive for comparison, but preserve originals for audit.</p>
+<p><strong>GCP:</strong> Application Default Credentials, Workload Identity Federation and least-privilege Compute/GKE/Cloud SQL Viewer roles. Verify project and quota project. Avoid long-lived service-account keys.</p>
+<p>A successful token exchange does not establish authorization to read all assets. Fail closed on unexpected account/project, and explicitly mark partial inventories caused by 403, throttling or API outages.</p>
+<h2 id="3-inventory-collectors-and-pagination">3. Inventory collectors and pagination</h2>
+<p>Build a provider adapter contract: <code>collect(scope, deadline, max_pages, max_items) -&gt; records, warnings</code>. Collect only approved resource groups/projects/regions. Use SDK-native pagination with item and time budgets. AWS examples: EC2 DescribeInstances, RDS DescribeDBInstances, EKS ListClusters. Azure examples: VirtualMachines.list, ManagedClusters.list_by_resource_group, PostgreSQL Flexible Server list. GCP examples: InstancesClient.list, ClusterManagerClient.list_clusters, Cloud SQL Admin instances.list.</p>
+<p>The executable lab uses <strong>synthetic records</strong> and fake pagination for all three providers; it makes no real cloud API calls. Real adapters are documented as opt-in extensions and should be read-only.</p>
+<h2 id="4-drift-detection">4. Drift detection</h2>
+<p>Compare two complete, time-stamped snapshots using stable composite keys. Classify <strong>added</strong>, <strong>removed</strong>, <strong>changed</strong> and <strong>unchanged</strong> resources. Treat resource disappearance during partial or stale collection as <strong>unknown</strong>, not deletion. Ignore volatile telemetry fields when computing configuration drift; include owner, environment, cost center, state and capacity when policy-relevant.</p>
+<p>Use Git or a versioned CMDB as an approved desired-state source; a prior observed snapshot is not necessarily desired state. Never automatically revert a cloud resource based only on snapshot difference.</p>
+<p>Compare snapshots only when the scope and collection filters agree. The lab normalizes Azure subscription and ARM ID case for identity, comparison and fingerprints while retaining original records. Keep case-sensitive keys for other providers. Use a region-qualified scope or full ARN for regional AWS IDs. Two incomplete scans cannot establish deletion. Observed differences can still be useful, but their counts may be lower bounds.</p>
+<h2 id="5-compliance-ownership-and-tagging">5. Compliance, ownership and tagging</h2>
+<p>Illustrative policies: production assets require owner, environment and cost center; critical databases require a backup review; public exposure needs security review; unknown owner is a governance violation. Define policy-as-code with versioned exemptions, expiration, approval and audit. Separate missing metadata from a real security vulnerability.</p>
+<p>For SRE/DBRE, correlate ownership and lifecycle with Elasticsearch/OpenSearch clusters, PostgreSQL/RDS/Azure PostgreSQL/Cloud SQL, MongoDB and Kafka. Never delete untagged or allegedly unused resources automatically.</p>
+<h2 id="6-capacity-and-finops">6. Capacity and FinOps</h2>
+<p>Collect CPU, storage headroom, provisioned IOPS, throughput, memory, HA/replication and observed peak demand. AWS CloudWatch, Azure Monitor and GCP Cloud Monitoring have different units, time grains and metric availability. Missing telemetry is unknown. Cost proxies must be labeled as estimates, not billing: use AWS CUR/Cost Explorer, Azure Cost Management and GCP Billing Export for actual attribution. Factor reservations/commitments, network egress, storage, backups, observability and cross-region traffic.</p>
+<h2 id="7-retry-idempotency-and-governance">7. Retry, idempotency and governance</h2>
+<p>Retry only transient 429/5xx with bounded exponential backoff, jitter, deadlines and provider rate limits. Do not retry 401/403 without fixing authorization. Use deterministic sorted JSON, snapshot digests and idempotent reports. A proposed change should bind the exact scope, resources, action, reason, owner, rollback evidence and SHA-256 digest. The hash is not approval. Require externally authenticated, expiring approval and change-management controls for production modifications.</p>
+<p><strong>Safety:</strong> This chapter implements advisory plans only, even if simulated approval is true.</p>
+<h2 id="8-production-incident-scenarios">8. Production incident scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS STS wrong account</td>
+<td>Abort, verify role and account allowlist</td>
+</tr>
+<tr>
+<td>Azure wrong subscription</td>
+<td>Abort before collection</td>
+</tr>
+<tr>
+<td>GCP ADC wrong project</td>
+<td>Abort, validate project and principal</td>
+</tr>
+<tr>
+<td>Cross-cloud duplicate native IDs</td>
+<td>Use composite identity</td>
+</tr>
+<tr>
+<td>Missing owner on production RDS</td>
+<td>Raise governance finding, do not delete</td>
+</tr>
+<tr>
+<td>Partial API response</td>
+<td>Mark incomplete and suppress deletion claims</td>
+</tr>
+<tr>
+<td>Pagination loop</td>
+<td>Fail closed with bounded budget</td>
+</tr>
+<tr>
+<td>Provider API 429</td>
+<td>Backoff with deadline</td>
+</tr>
+<tr>
+<td>Stale metrics</td>
+<td>Mark unknown, avoid rightsizing</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Verify billing exports and commitment effects</td>
+</tr>
+<tr>
+<td>Elasticsearch disk saturation</td>
+<td>Check IOPS, throughput, latency and queue</td>
+</tr>
+<tr>
+<td>PostgreSQL HA/failover risk</td>
+<td>Validate backups, replicas and RPO/RTO</td>
+</tr>
+<tr>
+<td>Unapproved tag remediation</td>
+<td>Hold for approval</td>
+</tr>
+<tr>
+<td>Conflicting CMDB desired state</td>
+<td>Require owner review</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>Collector outage:</strong> identify provider/scope, permission and pagination failure; preserve last good snapshot with freshness label.</p>
+<p><strong>Drift spike:</strong> validate snapshot completeness and normalizer version before opening change tickets.</p>
+<p><strong>Orphaned asset:</strong> verify ownership, application dependencies, backups, retention and change approval before any action.</p>
+<p><strong>Cost anomaly:</strong> reconcile cost with provider billing, tagging and committed discounts; check network and observability charges.</p>
+<p><strong>DBRE pressure:</strong> investigate IOPS, storage, locks, replication and workload before recommending scaling or failover.</p>
+<p><strong>Approval failure:</strong> verify signed plan, exact resource IDs, owner, rollback and expiry; no mutation.</p>
+<h2 id="10-lab-and-assessment">10. Lab and assessment</h2>
+<p>The <a href="labs/097-multi-cloud-inventory-governance-sre-dbre-lab.html">Chapter 097 lab</a> includes a complete executable Python simulator, automated tests, drift/compliance/FinOps drills, runbooks and a 100-point assessment.</p>
+<p><strong>Validation boundary:</strong> Published code is offline and uses fake providers. Real SDK integrations, CI and production validation are separate acceptance gates.</p>
+<hr>
+<p><a href="096-python-google-cloud-infrastructure-operations-automation.html">Previous · 096</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="098-python-multi-cloud-observability-incident-automation.html">Next · 098</a></p>
+</article></main><aside aria-label="Page navigation"><a href="097-python-multi-cloud-infrastructure-inventory-governance.html">Chapter overview</a><a href="labs/097-multi-cloud-inventory-governance-sre-dbre-lab.html">Open the lab</a><a href="096-python-google-cloud-infrastructure-operations-automation.html">← Chapter 096</a><a href="098-python-multi-cloud-observability-incident-automation.html">Chapter 098 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#keep-both-stores-records">Keep both stores’ records</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#reference-architecture">Reference architecture</a><a href="#1-normalized-resource-model">1. Normalized resource model</a><a href="#2-authentication-and-least-privilege">2. Authentication and least privilege</a><a href="#3-inventory-collectors-and-pagination">3. Inventory collectors and pagination</a><a href="#4-drift-detection">4. Drift detection</a><a href="#5-compliance-ownership-and-tagging">5. Compliance, ownership and tagging</a><a href="#6-capacity-and-finops">6. Capacity and FinOps</a><a href="#7-retry-idempotency-and-governance">7. Retry, idempotency and governance</a><a href="#8-production-incident-scenarios">8. Production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-lab-and-assessment">10. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/097-python-multi-cloud-infrastructure-inventory-governance.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

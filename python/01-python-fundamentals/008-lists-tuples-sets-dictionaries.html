@@ -1,0 +1,183 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 008 — Lists, Tuples, Sets and Dictionaries · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 008 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 008 — Lists, Tuples, Sets and Dictionaries</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="count-distinct-choices">Count distinct choices</h2>
+<pre tabindex="0"><code class="language-python">votes = ["tea", "juice", "tea"]
+print(len(votes), len(set(votes)))
+</code></pre>
+<p>Expected output is <code>3 2</code>.</p>
+<p>The list preserves repeats. A set retains distinct values. Add "Tea" and compare.</p>
+<h2 id="keep-one-count-per-book">Keep one count per book</h2>
+<p>A list can hold several sessions for the same book. A dictionary associates each unique key with a value. Use the title as a key for this small project. In a larger catalog, different books might share a title.</p>
+<pre tabindex="0"><code class="language-python">sessions = [("Atlas", 12), ("Poems", 5), ("Atlas", 8)]
+books = {}
+for title, pages in sessions:
+    books[title] = books.get(title, 0) + pages
+print(books)
+</code></pre>
+<p>The pairs are tuples. The loop unpacks each into two names. The first time a title appears, <code>get</code> supplies zero. The third entry adds 8 to the existing 12. Expect <code>{'Atlas': 20, 'Poems': 5}</code>. A plain assignment of <code>pages</code> would overwrite the first session.</p>
+<p>Add <code>("Stories", 0)</code>. Compare <code>"Stories" in books</code> with <code>books["Stories"] &gt; 0</code>. Which question tells you whether a record exists?</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/datastructures.html">Python reference</a> · <a href="009-user-input-output-formatting.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | Study: 75–100 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Choose the appropriate collection for a task; understand mutability, iteration, membership, sorting, comprehensions, shallow copying, dictionary keys and sets; build an inventory validator with tests.</p>
+<h2 id="1-choosing-a-collection">1. Choosing a collection</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Ordered?</th>
+<th>Mutable?</th>
+<th>Duplicate elements?</th>
+<th>Example use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list</code></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Ordered node inventory</td>
+</tr>
+<tr>
+<td><code>tuple</code></td>
+<td>Yes</td>
+<td>No</td>
+<td>Yes</td>
+<td>Fixed host/port pair</td>
+</tr>
+<tr>
+<td><code>set</code></td>
+<td>No guaranteed order</td>
+<td>Yes</td>
+<td>No</td>
+<td>Deduplicate service names</td>
+</tr>
+<tr>
+<td><code>dict</code></td>
+<td>Insertion ordered</td>
+<td>Yes</td>
+<td>Keys unique</td>
+<td>Node name → metadata</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are typical CPython costs for inexpensive comparisons and hashes. Membership in a list is typically O(n); dictionary and set membership are typically O(1) average, with worst cases dependent on hashing. Lists support O(1) amortized append, but insertion at the front shifts elements.</p>
+<h2 id="2-lists">2. Lists</h2>
+<pre tabindex="0"><code class="language-python">nodes = ["node-a", "node-b"]
+nodes.append("node-c")
+nodes.extend(["node-d"])
+print(nodes[0], nodes[-1], nodes[1:3])
+for node in nodes:
+    print(node)
+</code></pre>
+<p>Indexing an empty list raises <code>IndexError</code>. Slicing creates a new list. <code>list.sort()</code> modifies the list in place; <code>sorted(list)</code> creates a new list.</p>
+<h2 id="3-tuples-and-unpacking">3. Tuples and unpacking</h2>
+<pre tabindex="0"><code class="language-python">endpoint = ("api.internal", 443)
+host, port = endpoint
+print(host, port)
+</code></pre>
+<p>Tuple immutability does not freeze mutable objects stored inside a tuple.</p>
+<h2 id="4-sets">4. Sets</h2>
+<pre tabindex="0"><code class="language-python">expected = {"api", "worker", "scheduler"}
+observed = {"api", "worker", "worker"}
+print(sorted(expected - observed))  # ['scheduler']
+print(sorted(expected &amp; observed))  # common elements
+print(sorted(expected | observed))  # union
+</code></pre>
+<p>Do not rely on set iteration order for reports. Sort before emitting deterministic results.</p>
+<h2 id="5-dictionaries">5. Dictionaries</h2>
+<pre tabindex="0"><code class="language-python">inventory = {
+    "node-a": {"region": "us-east-1", "cpu": 4},
+    "node-b": {"region": "us-west-2", "cpu": 8},
+}
+for name, info in inventory.items():
+    print(name, info["region"])
+print(inventory.get("node-c"))  # None
+</code></pre>
+<p>Use <code>in</code> to distinguish a missing key from a key mapped to <code>None</code>. Dictionary keys must be hashable; lists and dictionaries cannot be keys.</p>
+<h2 id="6-comprehensions">6. Comprehensions</h2>
+<pre tabindex="0"><code class="language-python">nodes = [{"name": "a", "cpu": 4}, {"name": "b", "cpu": 8}]
+large_nodes = [item["name"] for item in nodes if item["cpu"] &gt;= 8]
+by_name = {item["name"]: item for item in nodes}
+</code></pre>
+<p><strong>Caution:</strong> The dictionary comprehension above silently overwrites duplicate names. Validate duplicates before indexing. Avoid dense nested comprehensions in incident tooling.</p>
+<h2 id="7-copying-and-aliasing">7. Copying and aliasing</h2>
+<pre tabindex="0"><code class="language-python">original = {"node": {"labels": ["prod"]}}
+shallow = original.copy()
+shallow["node"]["labels"].append("critical")
+assert original["node"]["labels"] == ["prod", "critical"]
+</code></pre>
+<p>A shallow copy preserves references to nested objects. Use <code>copy.deepcopy</code> only when you need independent nested structures and understand the cost.</p>
+<h2 id="8-sorting-and-determinism">8. Sorting and determinism</h2>
+<pre tabindex="0"><code class="language-python">nodes = [{"name": "b", "cpu": 8}, {"name": "a", "cpu": 4}]
+for node in sorted(nodes, key=lambda item: item["name"]):
+    print(node["name"])
+</code></pre>
+<p>Deterministic output makes CI diffs, incident evidence and audits easier to review.</p>
+<h2 id="9-inventory-reconciliation">9. Inventory reconciliation</h2>
+<p>A reconciliation process compares expected versus observed resources, identifies missing/unexpected entries, validates unique identifiers, and reports discrepancies. Do not automatically delete unexpected resources: reconcile with owners and approved change controls first.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KeyError</code></td>
+<td>Missing dictionary key</td>
+<td>Validate required keys</td>
+</tr>
+<tr>
+<td><code>IndexError</code></td>
+<td>Invalid list position</td>
+<td>Check bounds</td>
+</tr>
+<tr>
+<td><code>TypeError: unhashable type</code></td>
+<td>Mutable set/dict key</td>
+<td>Use immutable hashable key</td>
+</tr>
+<tr>
+<td>Lost duplicate entries</td>
+<td>Dict overwrite</td>
+<td>Detect duplicates first</td>
+</tr>
+<tr>
+<td>Nondeterministic report</td>
+<td>Unsorted set iteration</td>
+<td>Use <code>sorted()</code></td>
+</tr>
+<tr>
+<td>Accidental nested mutation</td>
+<td>Shallow copy</td>
+<td>Copy nested data intentionally</td>
+</tr>
+<tr>
+<td>Slow repeated membership</td>
+<td>Linear list scans</td>
+<td>Use set/dict for lookup</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p>Complete <a href="labs/008-sre-inventory-reconciliation-lab.html">Chapter 008 — Inventory Reconciliation Lab</a>. It uses local JSON fixtures, validates schema and duplicates, reports missing/unexpected resources, and includes ten unit tests.</p>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Extend the inventory comparison with an optional environment filter.</li>
+<li>Compare the runtime cost of list versus set membership.</li>
+<li>Explain why dict key uniqueness requires explicit duplicate detection.</li>
+<li>Sort reconciliation results for stable CI output.</li>
+<li>Design a safe owner-approval step before any remediation.</li>
+</ol>
+<hr>
+<p><a href="007-strings-text-processing.html">Previous · 007</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="009-user-input-output-formatting.html">Next · 009</a></p>
+</article></main><aside aria-label="Page navigation"><a href="008-lists-tuples-sets-dictionaries.html">Chapter overview</a><a href="labs/008-sre-inventory-reconciliation-lab.html">Open the lab</a><a href="007-strings-text-processing.html">← Chapter 007</a><a href="009-user-input-output-formatting.html">Chapter 009 →</a><details open><summary>On this page</summary><a href="#count-distinct-choices">Count distinct choices</a><a href="#keep-one-count-per-book">Keep one count per book</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-choosing-a-collection">1. Choosing a collection</a><a href="#2-lists">2. Lists</a><a href="#3-tuples-and-unpacking">3. Tuples and unpacking</a><a href="#4-sets">4. Sets</a><a href="#5-dictionaries">5. Dictionaries</a><a href="#6-comprehensions">6. Comprehensions</a><a href="#7-copying-and-aliasing">7. Copying and aliasing</a><a href="#8-sorting-and-determinism">8. Sorting and determinism</a><a href="#9-inventory-reconciliation">9. Inventory reconciliation</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#exercises">Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/008-lists-tuples-sets-dictionaries.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-3">Part 3</a> / Chapter 021 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 021 — Functions as Reusable Interfaces: Parameters, Return Values and Contracts</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="define-a-contract">Define a contract</h2>
+<pre tabindex="0"><code class="language-python">def area(width, height=1):
+    return width * height
+
+print(area(4, height=3))
+</code></pre>
+<p>Expected output is <code>12</code>.</p>
+<p>Omit height to use the default. Decide how to handle negative lengths.</p>
+<h2 id="plan-a-week-of-reading">Plan a week of reading</h2>
+<p>A function gives a calculation a name. The names in its definition are parameters. The values supplied when calling it are arguments. Keep the calculation separate from printing so another part of the program can reuse the result.</p>
+<pre tabindex="0"><code class="language-python">def daily_goal(pages, *, days=7):
+    if type(pages) is not int or type(days) is not int:
+        raise TypeError("Use whole numbers")
+    if pages &lt; 0 or days &lt; 1:
+        raise ValueError("Check pages and days")
+    return (pages + days - 1) // days
+
+print(daily_goal(31))
+print(daily_goal(31, days=5))
+</code></pre>
+<pre tabindex="0"><code class="language-text">5
+7
+</code></pre>
+<p>Reading four pages for seven days covers only 28 pages. The formula rounds the daily target up using integer arithmetic. The star requires you to name days. Try daily_goal(31, 5) to see why that matters. A call with zero pages returns zero. A call with zero days raises ValueError before division.</p>
+<p>The exact type checks deliberately reject True and False, which Python otherwise accepts as integers. The project uses plain whole numbers throughout.</p>
+<p><a href="https://docs.python.org/3.12/tutorial/controlflow.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="022-function-scope-closures-higher-order-functions.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 03 — Functions, Modules and Packages | Python 3.10+ | 90–120 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design reusable functions with explicit contracts, choose positional and keyword parameters, understand positional-only and keyword-only arguments, avoid mutable defaults, use type hints and return values consistently, separate pure logic from I/O, and build a testable SRE alert-classification library.</p>
+<h2 id="1-why-functions-matter-to-sres">1. Why functions matter to SREs</h2>
+<p>Operational scripts often begin as command sequences. As workflows grow, unstructured code increases risk: validation gets duplicated, threshold definitions drift, and testing requires production access. Functions establish a stable boundary between data, decision logic and side effects.</p>
+<p>A reliable function answers:</p>
+<ul>
+<li>What inputs are accepted?</li>
+<li>What does it return?</li>
+<li>What errors can it raise?</li>
+<li>Does it mutate input or external systems?</li>
+<li>Are boundary conditions defined?</li>
+<li>Can it be tested without cloud credentials?</li>
+</ul>
+<h2 id="2-function-anatomy">2. Function anatomy</h2>
+<pre tabindex="0"><code class="language-python">def is_slow(latency_ms: float, threshold_ms: float = 250.0) -&gt; bool:
+    """Return whether a sample meets or exceeds a latency threshold."""
+    return latency_ms &gt;= threshold_ms
+</code></pre>
+<p>The function name describes intent, parameters carry inputs, and <code>return</code> produces a value. The annotation <code>-&gt; bool</code> documents expected output; Python does <strong>not</strong> enforce annotations at runtime. Validation remains necessary for untrusted data.</p>
+<h2 id="3-parameters-and-arguments">3. Parameters and arguments</h2>
+<pre tabindex="0"><code class="language-python">def classify_latency(latency_ms: float, *, warning_ms: float, critical_ms: float) -&gt; str:
+    # This short example assumes validated measurements and ordered thresholds.
+    if latency_ms &gt;= critical_ms:
+        return "critical"
+    if latency_ms &gt;= warning_ms:
+        return "warning"
+    return "healthy"
+
+assert classify_latency(300, warning_ms=200, critical_ms=500) == "warning"
+</code></pre>
+<p>The <code>*</code> makes threshold arguments keyword-only. This forces callers to name each threshold. A caller can still supply the values in the wrong order, so check that warning is below critical. A <code>/</code> marker can declare positional-only parameters, useful for APIs that do not want to commit to parameter names.</p>
+<pre tabindex="0"><code class="language-python">def ratio(numerator: float, denominator: float, /) -&gt; float:
+    if denominator == 0:
+        raise ValueError("denominator must not be zero")
+    return numerator / denominator
+</code></pre>
+<p>Read a function signature from left to right. Parameters between <code>/</code> and <code>*</code> accept either style. A bare <code>*</code> collects nothing. In contrast, <code>*args</code> collects extra positional arguments in a tuple and <code>**kwargs</code> collects unmatched keyword arguments in a dictionary. Passing the same ordinary parameter twice, once by position and once by name, raises <code>TypeError</code>.</p>
+<h2 id="4-return-values-and-error-signaling">4. Return values and error signaling</h2>
+<p>Prefer explicit return types and a single predictable output shape. For invalid input, raise <code>ValueError</code> or <code>TypeError</code> rather than returning a misleading default such as <code>0</code> or <code>"healthy"</code>. Catch exceptions at application boundaries, where a CLI can print an actionable error without masking the underlying problem.</p>
+<pre tabindex="0"><code class="language-python">def error_rate(errors: int, total: int) -&gt; float:
+    if isinstance(errors, bool) or isinstance(total, bool):
+        raise TypeError("counts must be integers")
+    if not isinstance(errors, int) or not isinstance(total, int):
+        raise TypeError("counts must be integers")
+    if total &lt;= 0 or not 0 &lt;= errors &lt;= total:
+        raise ValueError("invalid counts")
+    return errors / total
+</code></pre>
+<h2 id="5-function-contracts-preconditions-and-postconditions">5. Function contracts: preconditions and postconditions</h2>
+<p>A <strong>precondition</strong> specifies valid inputs. A <strong>postcondition</strong> describes guarantees after success. For <code>error_rate</code>:</p>
+<ul>
+<li>Preconditions: both inputs are integers, <code>total &gt; 0</code>, <code>0 &lt;= errors &lt;= total</code>.</li>
+<li>Postcondition: result is a finite float between 0 and 1.</li>
+<li>Side effects: none.</li>
+</ul>
+<p>Avoid using <code>assert</code> to validate untrusted inputs: assertions can be disabled with <code>python -O</code>. Use explicit exceptions.</p>
+<h2 id="6-mutable-default-arguments">6. Mutable default arguments</h2>
+<pre tabindex="0"><code class="language-python"># Wrong: one list is shared across calls.
+def append_bad(item, items=[]):
+    items.append(item)
+    return items
+
+# Correct: allocate per invocation.
+def append_good(item, items=None):
+    if items is None:
+        items = []
+    items.append(item)
+    return items
+</code></pre>
+<p>Default expressions are evaluated once when a function is defined, not once per call.</p>
+<h2 id="7-scope-purity-and-dependency-boundaries">7. Scope, purity and dependency boundaries</h2>
+<p>Local variables belong to a function invocation. Avoid global mutable counters and hidden configuration. A <strong>pure</strong> decision function returns the same result for the same inputs and does not perform external I/O. Keep reading JSON, printing, sending notifications and writing databases in separate adapters.</p>
+<pre tabindex="0"><code class="language-python">def should_escalate(error_rate_value: float, *, minimum_rate: float = 0.05) -&gt; bool:
+    return error_rate_value &gt;= minimum_rate
+</code></pre>
+<p>In production, escalation requires traffic floors, freshness, error budgets and multiwindow checks. This example illustrates a reusable predicate, not a complete paging policy.</p>
+<h2 id="8-type-hints-and-documentation">8. Type hints and documentation</h2>
+<p>Use Python 3.10+ unions (<code>float | int</code>), typed dictionaries or dataclasses when a contract grows. Write docstrings that describe units, inclusivity, error conditions and side effects. Static type checking can detect many interface mismatches but cannot replace runtime validation or unit tests.</p>
+<h2 id="9-composition">9. Composition</h2>
+<p>Small functions are easier to reason about:</p>
+<pre tabindex="0"><code class="language-python"># Run the classify_latency definition above first.
+def describe_latency(latency_ms: float, warning_ms: float, critical_ms: float) -&gt; dict:
+    return {
+        "latency_ms": latency_ms,
+        "classification": classify_latency(
+            latency_ms, warning_ms=warning_ms, critical_ms=critical_ms
+        ),
+    }
+</code></pre>
+<p>Prefer explicit composition over deeply nested branches.</p>
+<h2 id="10-complexity-and-performance">10. Complexity and performance</h2>
+<p>A scalar threshold function is O(1) time and space. Applying it to n events is O(n). Avoid repeatedly parsing configuration or making network calls inside pure classification functions. Benchmark only when there is a demonstrated performance problem.</p>
+<h2 id="11-operational-use-cases">11. Operational use cases</h2>
+<ul>
+<li>Elasticsearch query-latency classification.</li>
+<li>PostgreSQL replication lag threshold checks.</li>
+<li>Kubernetes pod restart severity classification.</li>
+<li>Kafka consumer lag classification.</li>
+<li>Redis memory pressure signals.</li>
+<li>Snowflake warehouse credit-usage categorization.</li>
+</ul>
+<p>Units and policy thresholds vary by system. Keep them configurable, versioned and reviewed by the owning team.</p>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TypeError: missing argument</code></td>
+<td>Required keyword not supplied</td>
+<td>Pass named argument</td>
+</tr>
+<tr>
+<td>Thresholds silently swapped</td>
+<td>Positional arguments</td>
+<td>Use keyword-only parameters</td>
+</tr>
+<tr>
+<td>Inconsistent results across calls</td>
+<td>Shared mutable default</td>
+<td>Use <code>None</code> sentinel</td>
+</tr>
+<tr>
+<td>Invalid value labeled healthy</td>
+<td>Missing validation</td>
+<td>Reject invalid inputs</td>
+</tr>
+<tr>
+<td>Hard-to-test code</td>
+<td>Network I/O embedded in decision function</td>
+<td>Separate pure core from adapters</td>
+</tr>
+<tr>
+<td><code>None</code> returned unexpectedly</td>
+<td>Missing <code>return</code> branch</td>
+<td>Define explicit return contract</td>
+</tr>
+<tr>
+<td>Boolean accepted as numeric</td>
+<td><code>bool</code> subclasses <code>int</code></td>
+<td>Reject boolean explicitly</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="13-hands-on-lab">13. Hands-on lab</h2>
+<p><a href="labs/021-sre-alert-classification-functions-lab.html">Chapter 021 — SRE Alert Classification Functions Lab</a> implements a reusable, validated library and CLI for latency/error-rate classification, with deterministic JSON reports, strict function contracts, unit tests and failure injection.</p>
+<h2 id="14-exercises">14. Exercises</h2>
+<ol>
+<li>Refactor a script that reads JSON and prints decisions into pure functions plus CLI.</li>
+<li>Explain the difference between <code>return</code>, <code>yield</code>, and <code>print</code>.</li>
+<li>Add a keyword-only threshold and test swapped values.</li>
+<li>Write preconditions/postconditions for a disk-usage percentage function.</li>
+<li>Explain why runtime validation is required even with type hints.</li>
+</ol>
+<hr>
+<p><a href="../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">Previous · 020</a> · <a href="../index.html#part-3">Part 3 directory</a> · <a href="022-function-scope-closures-higher-order-functions.html">Next · 022</a></p>
+</article></main><aside aria-label="Page navigation"><a href="021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter overview</a><a href="labs/021-sre-alert-classification-functions-lab.html">Open the lab</a><a href="../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">← Chapter 020</a><a href="022-function-scope-closures-higher-order-functions.html">Chapter 022 →</a><details open><summary>On this page</summary><a href="#define-a-contract">Define a contract</a><a href="#plan-a-week-of-reading">Plan a week of reading</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-why-functions-matter-to-sres">1. Why functions matter to SREs</a><a href="#2-function-anatomy">2. Function anatomy</a><a href="#3-parameters-and-arguments">3. Parameters and arguments</a><a href="#4-return-values-and-error-signaling">4. Return values and error signaling</a><a href="#5-function-contracts-preconditions-and-postconditions">5. Function contracts: preconditions and postconditions</a><a href="#6-mutable-default-arguments">6. Mutable default arguments</a><a href="#7-scope-purity-and-dependency-boundaries">7. Scope, purity and dependency boundaries</a><a href="#8-type-hints-and-documentation">8. Type hints and documentation</a><a href="#9-composition">9. Composition</a><a href="#10-complexity-and-performance">10. Complexity and performance</a><a href="#11-operational-use-cases">11. Operational use cases</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-hands-on-lab">13. Hands-on lab</a><a href="#14-exercises">14. Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/021-functions-reusable-interfaces-parameters-returns-contracts.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

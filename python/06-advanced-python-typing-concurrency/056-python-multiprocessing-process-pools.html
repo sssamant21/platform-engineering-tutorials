@@ -1,0 +1,184 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 056 — Python Multiprocessing and Process Pools · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 056 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 056 — Python Multiprocessing and Process Pools</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="map-work-across-processes">Map work across processes</h2>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ProcessPoolExecutor
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        print(list(pool.map(abs, [-2, 3])))
+</code></pre>
+<p>Expected output is <code>[2, 3]</code>.</p>
+<p>Save this as a script. Process startup can dominate small tasks. Compare ordinary map.</p>
+<h2 id="compare-two-ways-to-count-words">Compare two ways to count words</h2>
+<p>Save this as a Python file and run it from a terminal. New processes need to import the worker function safely.</p>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+def words(title):
+    return len(title.split())
+
+if __name__ == "__main__":
+    titles = ["Blue Hills", "Atlas"]
+    direct = list(map(words, titles))
+    with ProcessPoolExecutor(2, mp_context=get_context("spawn")) as pool:
+        parallel = list(pool.map(words, titles))
+    print(direct, parallel == direct)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">[2, 1] True
+</code></pre>
+<p>The guard keeps an imported copy from starting another pool. The comparison checks correctness. A tiny word count rarely justifies starting processes. Try longer titles and check that the two versions still agree.</p>
+<p><a href="https://docs.python.org/3.12/library/concurrent.futures.html">Python reference · concurrent.futures</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="057-python-asyncio-asynchronous-io.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Understand processes versus threads, CPU-bound workloads, <code>multiprocessing.Process</code>, <code>ProcessPoolExecutor</code>, pickling and serialization boundaries, worker isolation, process startup methods, task budgets, futures, timeouts, worker failure recovery and safe SRE/DBRE reporting.</p>
+<h2 id="1-threads-versus-processes">1. Threads versus processes</h2>
+<p>Threads share process memory and often suit I/O-bound work. Separate processes have independent Python interpreters and address spaces; CPU-bound Python code can use multiple cores, subject to platform scheduling, container CPU quotas and serialization overhead. More processes are not automatically faster. Measure workload size, startup overhead, memory pressure, interprocess transfer and queueing.</p>
+<h2 id="2-multiprocessing-process">2. multiprocessing.Process</h2>
+<pre tabindex="0"><code class="language-python">from multiprocessing import Process
+def cpu_task():
+    print("synthetic CPU work")
+if __name__ == "__main__":
+    process = Process(target=cpu_task)
+    process.start()
+    process.join(timeout=5)
+    if process.is_alive():
+        process.terminate()
+        process.join()
+        raise TimeoutError("worker did not finish within five seconds")
+    if process.exitcode != 0:
+        raise RuntimeError(f"worker exited with code {process.exitcode}")
+</code></pre>
+<p>A process is not a thread. It does not automatically share mutable Python objects. <code>terminate()</code> is abrupt and may leave locks, queues and external state inconsistent; it is a last-resort safety measure, not a normal shutdown mechanism.</p>
+<h2 id="3-processpoolexecutor">3. ProcessPoolExecutor</h2>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
+def square(n: int) -&gt; int:
+    return n * n
+
+if __name__ == "__main__":
+    with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
+        futures = [pool.submit(square, x) for x in (2, 3, 4)]
+        print([future.result() for future in futures])
+</code></pre>
+<p>Keep submitted worker functions defined at module top level so they can be imported and pickled. Protect process-pool entrypoints with <code>if __name__ == "__main__":</code>, especially on Windows and when using spawn. Interactive shells and notebooks may not provide an importable <code>__main__</code>; run the lab as normal files.</p>
+<h2 id="4-serialization-and-isolation">4. Serialization and isolation</h2>
+<p>Pool tasks cross a serialization boundary. Arguments and return values must be picklable; lambdas, nested functions, open sockets, locks and live database connections are usually unsuitable. Never unpickle untrusted input. Prefer small immutable dataclasses or primitive data-transfer objects, validated before dispatch. Avoid copying large datasets into every task.</p>
+<h2 id="5-start-methods">5. Start methods</h2>
+<p><code>spawn</code> starts a fresh interpreter and is supported on Windows and POSIX. <code>forkserver</code> is available on supported POSIX systems. <code>fork</code> can be unsafe when inheriting a multithreaded parent with locked resources; do not use it casually in SRE tools. Platform defaults vary by Python version. The lab explicitly allows spawn or forkserver when supported.</p>
+<p>Python 3.14 changed the default on supported POSIX platforms such as Linux to <code>forkserver</code>. Windows and macOS use <code>spawn</code> by default. The lab selects <code>spawn</code> explicitly. A listed start method can still fail if the environment denies a required operation, such as opening the local socket used by the fork server. Run the script as a file with the main guard in place.</p>
+<h2 id="6-cpu-bound-workloads">6. CPU-bound workloads</h2>
+<p>The lab uses repeated SHA-256 hashing to simulate CPU-heavy, deterministic telemetry fingerprinting. This is a teaching workload, <strong>not</strong> cryptographic signing or a benchmark proving process pools outperform threads. Workers classify synthetic PostgreSQL, Elasticsearch and Kafka metrics and return sanitized results.</p>
+<h2 id="7-deadlines-and-process-lifecycle">7. Deadlines and process lifecycle</h2>
+<p><code>future.result(timeout=seconds)</code> limits the caller's wait, <strong>not</strong> the worker's execution. <code>future.cancel()</code> only cancels tasks that have not started. The <code>with ProcessPoolExecutor(...)</code> context waits for running tasks to finish, even after a timeout is raised. The lab uses bounded task iteration counts; production systems requiring a hard execution deadline must use process termination or an external supervisor with verified cleanup semantics. Python 3.14 adds <code>terminate_workers()</code> and <code>kill_workers()</code>; availability depends on interpreter version.</p>
+<p>The lab checks each submitted future against one shared deadline with <code>wait</code>. Calling <code>result()</code> after completion propagates the worker’s actual exception. A cancel request may fail once the executor marks a job running, even before your function starts executing. Leaving the pool context waits for outstanding work.</p>
+<h2 id="8-sre-dbre-architecture">8. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic telemetry job fixtures
+  -&gt; strict schema and resource-budget validation
+  -&gt; bounded ProcessPoolExecutor (1..4 workers)
+  -&gt; spawn-isolated CPU hashing + severity classification
+  -&gt; pickled immutable JobResult objects
+  -&gt; monotonic batch deadline and failure propagation
+  -&gt; sorted deterministic JSON report (no worker PIDs or secrets)
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>Thresholds are synthetic, not production SLO policy.</p>
+<h2 id="9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker cannot start</td>
+<td>Missing main guard or non-importable module</td>
+<td>Run from .py with main guard</td>
+</tr>
+<tr>
+<td>Pickling error</td>
+<td>Lambda or unpicklable argument</td>
+<td>Use top-level functions and DTOs</td>
+</tr>
+<tr>
+<td>BrokenProcessPool</td>
+<td>Worker exited unexpectedly</td>
+<td>Fail batch, inspect exit reason, restart safely</td>
+</tr>
+<tr>
+<td>High RSS</td>
+<td>Too many workers or large arguments</td>
+<td>Reduce pool and transfer size</td>
+</tr>
+<tr>
+<td>Timeout but process persists</td>
+<td>Future timeout is not termination</td>
+<td>Use bounded jobs or supervisor</td>
+</tr>
+<tr>
+<td>Slow performance</td>
+<td>Startup/IPC overhead dominates</td>
+<td>Benchmark and increase task granularity</td>
+</tr>
+<tr>
+<td>Non-deterministic results</td>
+<td>Completion-order aggregation</td>
+<td>Sort before output</td>
+</tr>
+<tr>
+<td>Corrupt data</td>
+<td>Missing validation</td>
+<td>Validate before serialization</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Worker crash:</strong> stop accepting new jobs, inspect exit codes and resource limits, restart a fresh pool, and replay only safe idempotent work.</p>
+<p><strong>CPU saturation:</strong> inspect per-core utilization, cgroup quotas, process count and run queue; reduce workers or workload size.</p>
+<p><strong>Memory pressure:</strong> examine process RSS and input copying, reduce parallelism, and avoid shipping huge objects between workers.</p>
+<p><strong>Timeout:</strong> identify whether tasks are running or queued, cancel pending work, and use a supervisor if hard termination is required.</p>
+<p><strong>Serialization failure:</strong> inspect DTO schemas and importability; do not use pickle for untrusted input.</p>
+<p><strong>Rollback:</strong> restore previous worker budget and start method, rerun the offline suite and compare checksums.</p>
+<h2 id="11-lab">11. Lab</h2>
+<p><a href="labs/056-multiprocessing-process-pools-sre-dbre-lab.html">Chapter 056 — Process Pool SRE/DBRE Lab</a> provides executable source, tests, failure simulations, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="055-python-threading-locks-concurrent-io.html">Previous · 055</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="057-python-asyncio-asynchronous-io.html">Next · 057</a></p>
+</article></main><aside aria-label="Page navigation"><a href="056-python-multiprocessing-process-pools.html">Chapter overview</a><a href="labs/056-multiprocessing-process-pools-sre-dbre-lab.html">Open the lab</a><a href="055-python-threading-locks-concurrent-io.html">← Chapter 055</a><a href="057-python-asyncio-asynchronous-io.html">Chapter 057 →</a><details open><summary>On this page</summary><a href="#map-work-across-processes">Map work across processes</a><a href="#compare-two-ways-to-count-words">Compare two ways to count words</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-threads-versus-processes">1. Threads versus processes</a><a href="#2-multiprocessing-process">2. multiprocessing.Process</a><a href="#3-processpoolexecutor">3. ProcessPoolExecutor</a><a href="#4-serialization-and-isolation">4. Serialization and isolation</a><a href="#5-start-methods">5. Start methods</a><a href="#6-cpu-bound-workloads">6. CPU-bound workloads</a><a href="#7-deadlines-and-process-lifecycle">7. Deadlines and process lifecycle</a><a href="#8-sre-dbre-architecture">8. SRE/DBRE architecture</a><a href="#9-failure-modes-and-troubleshooting">9. Failure modes and troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/056-python-multiprocessing-process-pools.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

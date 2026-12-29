@@ -1,0 +1,303 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 102 — Identity, Authentication and Authorization SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 102 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 102 — Identity, Authentication and Authorization SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../102-python-identity-authentication-authorization-production-systems.html">Return to Chapter 102</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="102/index.html">Executable project</a> · <a href="102/identity_lab.py" download="">Python source</a> · <a href="102/test_identity_lab.py" download="">Automated tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Build a safe, offline authorization boundary for a multi-tenant production platform managing Kubernetes deployments and PostgreSQL databases. Model OAuth/OIDC identity and JWT validation requirements, then implement deny-by-default RBAC/ABAC, least privilege, approval, replay detection and audit without issuing tokens or changing resources.</p>
+<pre tabindex="0"><code class="language-text">Trusted upstream OIDC/JWT verifier (design only)
+                |
+      Synthetic VerifiedPrincipal
+                |
+       issuer/audience/time validation
+                |
+       tenant + RBAC + action scope
+                |
+        production approval gate
+                |
+     redacted audit + advisory decision
+                |
+           zero cloud writes
+</code></pre>
+<h2 id="lab-1-run">Lab 1 — Run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/102
+python -m compileall -q identity_lab.py test_identity_lab.py
+python -m unittest -v test_identity_lab.py
+python identity_lab.py --dry-run
+</code></pre>
+<h2 id="lab-2-oauth-2-0-and-oidc">Lab 2 — OAuth 2.0 and OIDC</h2>
+<p>Draw the authorization code + PKCE flow. Explain authorization server, resource server, client, access token, refresh token and ID token. Verify the difference between an OAuth access token and an OIDC ID token. Design a trusted JWT verification boundary with signature/JWKS/issuer/audience/expiry checks. <strong>Do not treat the synthetic principal constructor as a real token verifier.</strong></p>
+<h2 id="lab-3-rbac-and-abac">Lab 3 — RBAC and ABAC</h2>
+<p>Inspect the role matrix (viewer, operator, dbre, security). Test role permission, action scope and resource tenant independently. Deny cross-tenant object access even when role and scope match. Require a change ticket, separate approver, expiry and rollback evidence for production deployment and database failover.</p>
+<p>Try the same request with <code>prod</code>, <code>staging</code> and an unrecognized environment label. The production request needs approval, the staging fixture permits deployment with its assigned role and scope, and the unknown label raises <code>IdentityError</code> before policy evaluation.</p>
+<h2 id="lab-4-aws-azure-gcp-kubernetes-identity">Lab 4 — AWS/Azure/GCP/Kubernetes identity</h2>
+<p>Design trust-policy and audience/subject checks for AWS STS and EKS Pod Identity/IRSA; Azure managed identity/Entra ID federation; GCP Workload Identity Federation; Kubernetes projected service-account tokens and RBAC. Identify where workload credentials are minted and how cloud principal attribution is audited.</p>
+<h2 id="lab-5-audit-and-replay">Lab 5 — Audit and replay</h2>
+<p>Hash the subject for sample audit output; never log bearer tokens. Exercise token-ID replay detection with an in-memory set. Explain why a real service needs atomic, distributed, expiring replay storage and authenticated approval provenance.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid synthetic principal</td>
+<td>Accept identity fields</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Expired token</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Token not yet valid</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Wrong issuer</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Wrong audience</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Malformed subject</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Unknown role</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Invalid scope</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Invalid resource</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Unsupported action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Cross-tenant object access</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Viewer attempts deploy</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Missing action scope</td>
+<td>Deny</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Production approval missing</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Valid simulated independent approval</td>
+<td>Advisory allow</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Wrong approval fingerprint</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Self-approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Expired approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Rollback not tested</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Staging action</td>
+<td>Role/scope allow</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Read-only request</td>
+<td>Allow</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Repeated token ID</td>
+<td>Reject replay</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Raw subject in audit</td>
+<td>Redact/hash</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Unauthorized mutation</td>
+<td>Zero writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>AWS OIDC trust mismatch</td>
+<td>Review role trust and audience</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Azure Entra ID 401/403</td>
+<td>Check token resource, tenant, RBAC</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>27</td>
+<td>GCP Workload Identity denial</td>
+<td>Check pool/provider/IAM binding</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Kubernetes RBAC forbidden</td>
+<td>Check service account/namespace</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>29</td>
+<td>JWKS key rotation</td>
+<td>Verify issuer/key cache and TTL</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Cross-tenant BOLA exploit</td>
+<td>Contain and audit object checks</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>31</td>
+<td>PostgreSQL unauthorized failover</td>
+<td>Enforce DBRE break-glass</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Elasticsearch privileged token leak</td>
+<td>Revoke scoped token and investigate</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>OAuth token replay</td>
+<td>Revoke/contain and validate sender</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>IdP outage</td>
+<td>Fail closed on privileged actions</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-operational-runbooks">Troubleshooting and operational runbooks</h2>
+<p><strong>JWT rejection:</strong> inspect exact issuer, audience, signing algorithm, JWKS cache, token type and clock skew. Never disable signature verification to restore service.</p>
+<p><strong>Cross-tenant authorization:</strong> block access, inspect object-level policies, preserve audit evidence and test other endpoints for BOLA.</p>
+<p><strong>Workload identity failure:</strong> verify federation trust, projected token audience, IAM bindings and cloud principal identity. Avoid static key fallback.</p>
+<p><strong>DBRE privileged change:</strong> validate incident ticket, independent approver, expiration, resource scope, backups, rollback and post-change SLO.</p>
+<p><strong>Token leak/replay:</strong> contain credentials, revoke where supported, review logs, reduce token lifetime and restore verified access.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OAuth 2.0, OIDC and JWT verification design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>RBAC/ABAC and tenant isolation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>AWS/Azure/GCP/Kubernetes workload identity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Approval, replay and least privilege</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident response, audit and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and security acceptance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100, offline test execution, zero-write evidence and independent security review of production integration design.</p>
+<p><strong>Local checks</strong> · 30 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../102-python-identity-authentication-authorization-production-systems.html">← Chapter 102</a><a href="103-secrets-encryption-key-lifecycle-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../102-python-identity-authentication-authorization-production-systems.html">Return to chapter</a><a href="102-identity-authentication-authorization-sre-dbre-lab.html">Lab instructions</a><a href="../101-python-production-security-architecture-secure-coding.html">← Chapter 101</a><a href="../103-python-secrets-management-encryption-key-lifecycle-automation.html">Chapter 103 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-run">Lab 1 — Run</a><a href="#lab-2-oauth-2-0-and-oidc">Lab 2 — OAuth 2.0 and OIDC</a><a href="#lab-3-rbac-and-abac">Lab 3 — RBAC and ABAC</a><a href="#lab-4-aws-azure-gcp-kubernetes-identity">Lab 4 — AWS/Azure/GCP/Kubernetes identity</a><a href="#lab-5-audit-and-replay">Lab 5 — Audit and replay</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-and-operational-runbooks">Troubleshooting and operational runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/102-identity-authentication-authorization-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

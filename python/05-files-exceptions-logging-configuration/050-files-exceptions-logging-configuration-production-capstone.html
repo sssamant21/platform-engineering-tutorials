@@ -1,0 +1,161 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 050 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 050 — Files, Exceptions, Logging and Configuration Production Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="convert-a-reading-list">Convert a reading list</h2>
+<pre tabindex="0"><code class="language-python">import csv, json
+rows = csv.DictReader(["book,pages", "Atlas,20", "Poems,15"])
+print(json.dumps({row["book"]: int(row["pages"]) for row in rows}))
+</code></pre>
+<p>Expected output is <code>{"Atlas": 20, "Poems": 15}</code>.</p>
+<p>Duplicate titles overwrite an earlier count. Detect duplicates and report the row before exporting.</p>
+<h2 id="build-an-overdue-report">Build an overdue report</h2>
+<p>Start with one decision. A book becomes overdue the day after its due date. Subtracting two dates gives a duration.</p>
+<pre tabindex="0"><code class="language-python">from datetime import date
+
+today = date(2024, 3, 1)
+for title, text in [("Birds", "2024-02-28"), ("Poems", "2024-03-01")]:
+    due = date.fromisoformat(text)
+    if due &lt; today:
+        print(title, (today - due).days)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Birds 2
+</code></pre>
+<p>Change the report date to March 2. Both books should appear. Now <a href="loan-report/index.html">run the complete project</a> with a real CSV file. It tracks copies by ID so two books can share a title.</p>
+<p><a href="https://docs.python.org/3.12/library/datetime.html">Python reference · datetime</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 final capstone | Python 3.10+ | 8–12 hours</strong></p>
+<h2 id="mission-and-acceptance-criteria">Mission and acceptance criteria</h2>
+<p>Build an <strong>offline</strong> SRE/DBRE pipeline that reads synthetic inputs and writes a local report using lessons from Chapters 041–049: safe filesystem access, strict JSON serialization, exception classification and chaining, bounded retries, structured JSON logs, configuration validation, CLI contracts, and deterministic operational reporting. Complete the linked lab, run automated tests and demonstrate incident simulations. No live infrastructure or destructive operations.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">CLI arguments
+   -&gt; config.json -&gt; bounded UTF-8 JSON parser -&gt; strict configuration contract
+   -&gt; events.json -&gt; bounded UTF-8 JSON parser -&gt; read-only retry boundary
+   -&gt; typed PostgreSQL / Elasticsearch / Kafka metric validation
+   -&gt; deterministic severity summary -&gt; canonical JSON + SHA-256 fingerprint
+   -&gt; temporary file + fsync + atomic os.replace -&gt; report.json
+   -&gt; sanitized structured logging / error exit code
+</code></pre>
+<h2 id="1-operational-data-contract">1. Operational data contract</h2>
+<p>Config v1 requires <code>schema_version</code>, <code>environment</code>, <code>max_attempts</code>, and <code>secret_ref</code>. Secret references are validated but <strong>never included in the report</strong>; only <code>secret_configured</code> is exposed. No secrets are resolved.</p>
+<p>Each event requires <code>service</code>, <code>engine</code>, <code>metric</code>, <code>unit</code>, <code>value</code>, and a UTC timestamp. Unknown fields, wrong units, NaN/Infinity, negative metrics, invalid calendar dates, duplicate JSON keys and symlinks are rejected.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th>Unit</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag</td>
+<td>seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency</td>
+<td>milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag</td>
+<td>messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>Thresholds are synthetic teaching examples, not approved production alert rules.</p>
+<h2 id="2-safe-filesystem-boundaries">2. Safe filesystem boundaries</h2>
+<p>The input reader caps each file at 64 KiB and accepts UTF-8 with or without an initial byte order mark. Use separate input and output paths. The lab refuses to replace an existing <code>report.json</code> that is also an input. Output is restricted to <code>report.json</code> in a trusted, existing directory. The writer creates a temporary file in the same directory, flushes and <code>fsync</code>s it, then calls <code>os.replace</code> for atomic replacement on a supported local filesystem.</p>
+<p><strong>Security limitations:</strong> This is an educational implementation for a private, trusted directory. It is not hardened against hostile multiuser path races, symlink swaps between validation and open, or cross-filesystem behavior. Directory fsync, cross-platform ACL hardening and durability guarantees beyond the file fsync are not implemented. Production code should use hardened dirfd/openat patterns where available and platform-specific ACLs.</p>
+<h2 id="3-exceptions-and-resilience">3. Exceptions and resilience</h2>
+<p>Use a small hierarchy: <code>OpsError</code>, <code>InputFailure</code>, <code>TransientFailure</code>, <code>PermanentFailure</code>. Only explicitly transient, <strong>read-only</strong> operations may be retried. The retry helper calculates capped exponential delays and stops after at most four attempts. Its default sleeper does nothing. Inject a recording function to check the delays without waiting. The current file reader does not translate ordinary filesystem failures into transient exceptions; it therefore <strong>does not retry arbitrary I/O errors</strong>. Real HTTP/DB clients need connect/read timeouts, overall deadlines, jitter, Retry-After support and retry budgets. A synchronous Python loop cannot forcibly interrupt a blocked network call.</p>
+<p>Preserve exception causes with <code>raise ... from exc</code>, but return sanitized public error messages. Never emit secret-bearing config or raw rejected records in logs.</p>
+<h2 id="4-structured-logging">4. Structured logging</h2>
+<p>Use <code>logging</code> and <code>JsonFormatter</code> with a fixed event vocabulary. The optional <code>RotatingFileHandler</code> uses a 32 KiB rollover threshold and two backups. Reconfiguration removes and closes the previous handlers owned by this lab. This capstone uses a <code>NullHandler</code> by default to avoid unexpected log writes. For production, supply a managed sink, correlation IDs, trace context, rotation retention, access controls and central ingestion.</p>
+<h2 id="5-deterministic-reports">5. Deterministic reports</h2>
+<p>Canonical JSON uses sorted keys and compact separators. A SHA-256 digest supports change detection; it does <strong>not</strong> prove authenticity or replace a digital signature. Output status is in the report's <code>counts</code> object. CLI exit code 0 means processing succeeded, <strong>not</strong> that the synthetic datastores are healthy. Exit code 3 indicates a handled execution failure; <code>argparse</code> uses code 2 for invalid CLI syntax.</p>
+<h2 id="6-sre-dbre-use-cases">6. SRE/DBRE use cases</h2>
+<ul>
+<li>PostgreSQL replica lag pre-maintenance assessment.</li>
+<li>Elasticsearch query latency investigation.</li>
+<li>Kafka consumer lag trend snapshots.</li>
+<li>Read-only change-control evidence collection.</li>
+<li>CI schema validation and operational reporting.</li>
+</ul>
+<h2 id="7-troubleshooting">7. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid JSON</td>
+<td>Duplicate keys, truncation or NaN</td>
+<td>Regenerate trusted export</td>
+</tr>
+<tr>
+<td>Schema failure</td>
+<td>Missing/unknown fields</td>
+<td>Coordinate producer contract</td>
+</tr>
+<tr>
+<td>Wrong severity</td>
+<td>Incorrect metric unit</td>
+<td>Verify source units and thresholds</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>Transient classification too broad</td>
+<td>Disable retries, enforce budget</td>
+</tr>
+<tr>
+<td>Report not written</td>
+<td>Directory permissions</td>
+<td>Check process identity and ACL</td>
+</tr>
+<tr>
+<td>Sensitive output</td>
+<td>Unsafe serialization</td>
+<td>Contain artifact, rotate if exposed</td>
+</tr>
+<tr>
+<td>Non-atomic output</td>
+<td>Unsupported filesystem semantics</td>
+<td>Use approved local filesystem</td>
+</tr>
+<tr>
+<td>Stale telemetry</td>
+<td>Export not refreshed</td>
+<td>Check timestamp and producer freshness</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-production-incident-runbooks">8. Production incident runbooks</h2>
+<p><strong>Schema drift:</strong> stop scheduled ingestion, retain sanitized error category, pin compatible producer/consumer versions, replay synthetic and real approved fixtures.</p>
+<p><strong>Transient service outage:</strong> check timeout/deadline policy, reduce concurrency, use jitter and error budgets, avoid retries of mutations.</p>
+<p><strong>Output integrity incident:</strong> compare report fingerprints and source snapshots; do not assume a hash alone proves authenticity.</p>
+<p><strong>Secret exposure:</strong> revoke affected access, rotate exposed credentials and audit logging/reporting paths.</p>
+<p><strong>Rollback:</strong> disable scheduled invocation, restore known-good CLI and schema, rerun acceptance tests, verify output schema before resuming.</p>
+<p><strong>Change approval:</strong> the capstone is strictly read-only with respect to infrastructure; adding remediation requires separate explicit authorization and rollback design.</p>
+<h2 id="9-capstone-lab">9. Capstone lab</h2>
+<p><a href="labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Chapter 050 — Integrated Production Operations SRE/DBRE Lab</a> contains complete runnable code, synthetic fixtures, <strong>65 unit tests</strong>, incident simulations and a 100-point assessment. Test execution is a separate validation step; publication alone is not proof of a passing suite.</p>
+<hr>
+<p><a href="049-python-serialization-data-validation-configuration-integration.html">Previous · 049</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Next · 051</a></p>
+</article></main><aside aria-label="Page navigation"><a href="050-files-exceptions-logging-configuration-production-capstone.html">Chapter overview</a><a href="labs/050-integrated-files-exceptions-logging-configuration-sre-dbre-capstone-lab.html">Open the lab</a><a href="049-python-serialization-data-validation-configuration-integration.html">← Chapter 049</a><a href="../06-advanced-python-typing-concurrency/051-advanced-python-type-hints-protocols-static-analysis.html">Chapter 051 →</a><details open><summary>On this page</summary><a href="#convert-a-reading-list">Convert a reading list</a><a href="#build-an-overdue-report">Build an overdue report</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#mission-and-acceptance-criteria">Mission and acceptance criteria</a><a href="#architecture">Architecture</a><a href="#1-operational-data-contract">1. Operational data contract</a><a href="#2-safe-filesystem-boundaries">2. Safe filesystem boundaries</a><a href="#3-exceptions-and-resilience">3. Exceptions and resilience</a><a href="#4-structured-logging">4. Structured logging</a><a href="#5-deterministic-reports">5. Deterministic reports</a><a href="#6-sre-dbre-use-cases">6. SRE/DBRE use cases</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-production-incident-runbooks">8. Production incident runbooks</a><a href="#9-capstone-lab">9. Capstone lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/050-files-exceptions-logging-configuration-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

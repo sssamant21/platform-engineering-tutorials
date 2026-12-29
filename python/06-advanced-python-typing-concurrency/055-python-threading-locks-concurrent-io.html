@@ -1,0 +1,193 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 055 — Python Threading, Locks and Concurrent I/O · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 055 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 055 — Python Threading, Locks and Concurrent I/O</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="share-a-counter">Share a counter</h2>
+<pre tabindex="0"><code class="language-python">from threading import Lock, Thread
+counts = [0]
+lock = Lock()
+
+def add():
+    with lock:
+        counts[0] += 1
+
+workers = [Thread(target=add) for _ in range(2)]
+for worker in workers:
+    worker.start()
+for worker in workers:
+    worker.join()
+print(counts[0])
+</code></pre>
+<p>Expected output is <code>2</code>.</p>
+<p>The lock protects the update. Explain why the main thread waits for both workers.</p>
+<h2 id="return-one-count-per-reader">Return one count per reader</h2>
+<p>When each worker returns its own answer, only the caller needs to add them. The tiny lists let us check the result by hand.</p>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ThreadPoolExecutor
+
+shelves = [["Atlas", "Poems"], ["Birds"]]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    counts = list(pool.map(len, shelves))
+print(counts, sum(counts))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">[2, 1] 3
+</code></pre>
+<p>Results follow input order even if the second task finishes first. Try one worker. For lists already in memory, ordinary <code>map</code> is simpler. Threads become useful when independent file reads spend time waiting.</p>
+<p><a href="https://docs.python.org/3.12/library/threading.html">Python reference · threading</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="056-python-multiprocessing-process-pools.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.10+ | 6–8 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Explain thread scheduling, the GIL, I/O concurrency, <code>ThreadPoolExecutor</code>, <code>Future</code>, <code>threading.Lock</code>, <code>threading.Event</code>, race conditions, bounded pools, cooperative cancellation, timeouts and safe concurrent SRE/DBRE telemetry collection.</p>
+<h2 id="1-threading-model-and-the-gil">1. Threading model and the GIL</h2>
+<p>A thread shares the process address space with other threads. This is useful for overlapping I/O waits, but introduces races around shared mutable state. In standard CPython builds the global interpreter lock generally prevents simultaneous execution of Python bytecode by multiple threads; it does <strong>not</strong> make application-level read-modify-write operations logically atomic. Threading is usually a good fit for network and file I/O, not a default way to accelerate CPU-bound Python code. Free-threaded Python builds have different guarantees; always synchronize shared state.</p>
+<h2 id="2-creating-threads">2. Creating threads</h2>
+<pre tabindex="0"><code class="language-python">from threading import Thread
+def read_status(): print("synthetic status")
+worker = Thread(target=read_status, name="status-reader")
+worker.start()
+worker.join(timeout=1)
+if worker.is_alive():
+    raise TimeoutError("worker still running")
+</code></pre>
+<p><code>join(timeout)</code> returns even if the thread is still running. It does not terminate the worker. Avoid unmanaged daemon threads for operations requiring cleanup.</p>
+<h2 id="3-threadpoolexecutor">3. ThreadPoolExecutor</h2>
+<pre tabindex="0"><code class="language-python">from concurrent.futures import ThreadPoolExecutor, as_completed
+
+def read_status():
+    return "synthetic status"
+
+with ThreadPoolExecutor(max_workers=3) as pool:
+    futures = [pool.submit(read_status) for _ in range(3)]
+    for future in as_completed(futures):
+        print(future.result())
+</code></pre>
+<p>The executor manages worker reuse and shutdown. <code>future.result(timeout=...)</code> bounds how long the caller waits for that result; it does <strong>not</strong> interrupt the running task. A <code>with</code> executor waits for running work during shutdown.</p>
+<h2 id="4-race-conditions-and-lock">4. Race conditions and Lock</h2>
+<pre tabindex="0"><code class="language-python">from threading import Lock
+lock = Lock()
+count = 0
+def increment():
+    global count
+    with lock:
+        count += 1
+</code></pre>
+<p>The lock protects a multi-step invariant, not just one bytecode operation. Keep critical sections short; never hold a lock while making slow network calls. Use separate counters or queues when contention is high. Prefer immutable task inputs and results to shared mutable dictionaries.</p>
+<h2 id="5-cooperative-cancellation-with-event">5. Cooperative cancellation with Event</h2>
+<pre tabindex="0"><code class="language-python">from threading import Event
+stop = Event()
+def work():
+    if stop.is_set():
+        return
+    # perform a bounded read-only step
+</code></pre>
+<p>A stop event is advisory: the worker must check it. It cannot kill a thread blocked indefinitely in a socket call. Real adapters require connect/read timeouts, overall deadlines and a shutdown policy.</p>
+<h2 id="6-whole-batch-deadlines">6. Whole-batch deadlines</h2>
+<p>The lab computes one monotonic deadline and gives <code>wait([future], timeout=remaining)</code> only the remaining budget. An empty completed set signals a missed deadline. For a completed future, <code>result()</code> returns its value or raises the worker’s own exception. This preserves a driver’s <code>TimeoutError</code> as a separate failure. On error the caller sets the stop flag and requests cancellation of work that has yet to start. The executor still waits for running tasks to finish. The lab's simulated delays are capped at 50 ms; production I/O adapters must independently enforce bounded waits.</p>
+<p>The lab inspects futures in submission order. A slow first task can delay discovery of a later failure. Use <code>as_completed</code> when completion order matters. A pool limits running threads, while the separate 100-target check limits submissions.</p>
+<h2 id="7-operational-architecture">7. Operational architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka targets
+    -&gt; strict metric and service validation
+    -&gt; bounded ThreadPoolExecutor (1..8 workers)
+    -&gt; read-only worker + cooperative cancellation
+    -&gt; Lock-protected started/completed/failed counters
+    -&gt; Future results collected against batch deadline
+    -&gt; deterministic, sanitized JSON summary
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag (seconds)</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency (milliseconds)</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag (messages)</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>All values and thresholds are synthetic.</p>
+<h2 id="8-thread-safety-and-reliability-design">8. Thread-safety and reliability design</h2>
+<p>Avoid using one SQLite connection across arbitrary worker threads. Avoid sharing cursors, mutable ORM sessions, HTTP clients without documented thread-safety or authentication refresh state. Prefer one adapter per worker or a documented thread-safe pool. Bound outstanding tasks and avoid unbounded <code>executor.map</code> ingestion. Record queue length, worker utilization, failure rate, deadline expirations and tail latency.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Counter mismatch</td>
+<td>Unprotected shared mutation</td>
+<td>Guard invariant with Lock</td>
+</tr>
+<tr>
+<td>Process hangs on exit</td>
+<td>Running worker blocked</td>
+<td>Set I/O timeout and cooperative stop</td>
+</tr>
+<tr>
+<td>Pool starvation</td>
+<td>Too few workers / slow I/O</td>
+<td>Profile, bound tasks, tune capacity</td>
+</tr>
+<tr>
+<td>Excessive threads</td>
+<td>Unbounded submission</td>
+<td>Set max_workers and task cap</td>
+</tr>
+<tr>
+<td>Deadline ignored</td>
+<td>Assuming result timeout kills thread</td>
+<td>Enforce adapter I/O timeout</td>
+</tr>
+<tr>
+<td>Deadlock</td>
+<td>Nested locks or waiting inside worker</td>
+<td>Audit lock ordering and dependencies</td>
+</tr>
+<tr>
+<td>Non-deterministic output</td>
+<td>Completion-order aggregation</td>
+<td>Sort results before reporting</td>
+</tr>
+<tr>
+<td>Secret leakage</td>
+<td>Logging task payloads</td>
+<td>Use sanitized fixed labels</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Thread pool saturation:</strong> inspect active/queued tasks and upstream latency, pause new submissions, restore bounded pool capacity and verify downstream health.</p>
+<p><strong>Deadlock:</strong> capture thread stacks, identify lock order or future-wait cycles, roll back unsafe changes and rerun deterministic concurrency tests.</p>
+<p><strong>Timeout incident:</strong> distinguish waiting deadline from I/O timeout, set cooperative stop, cancel pending futures, and verify running workers eventually exit.</p>
+<p><strong>Metric corruption:</strong> disable automated decisions, audit shared-state ownership, add lock-protected snapshots and replay synthetic fixtures.</p>
+<p><strong>Rollback:</strong> restore prior worker settings and adapter implementation, run race and timeout tests, and compare sorted reports.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p><a href="labs/055-threading-locks-concurrent-io-sre-dbre-lab.html">Chapter 055 — Thread-Safe Concurrent Telemetry Lab</a> provides executable code, tests, timeout simulations, production runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="054-python-context-managers-resource-lifecycle-management.html">Previous · 054</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="056-python-multiprocessing-process-pools.html">Next · 056</a></p>
+</article></main><aside aria-label="Page navigation"><a href="055-python-threading-locks-concurrent-io.html">Chapter overview</a><a href="labs/055-threading-locks-concurrent-io-sre-dbre-lab.html">Open the lab</a><a href="054-python-context-managers-resource-lifecycle-management.html">← Chapter 054</a><a href="056-python-multiprocessing-process-pools.html">Chapter 056 →</a><details open><summary>On this page</summary><a href="#share-a-counter">Share a counter</a><a href="#return-one-count-per-reader">Return one count per reader</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-threading-model-and-the-gil">1. Threading model and the GIL</a><a href="#2-creating-threads">2. Creating threads</a><a href="#3-threadpoolexecutor">3. ThreadPoolExecutor</a><a href="#4-race-conditions-and-lock">4. Race conditions and Lock</a><a href="#5-cooperative-cancellation-with-event">5. Cooperative cancellation with Event</a><a href="#6-whole-batch-deadlines">6. Whole-batch deadlines</a><a href="#7-operational-architecture">7. Operational architecture</a><a href="#8-thread-safety-and-reliability-design">8. Thread-safety and reliability design</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/055-python-threading-locks-concurrent-io.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

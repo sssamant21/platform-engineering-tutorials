@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 092 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 092 — Python Kubernetes Controllers, Operators and Reconciliation Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Compare requested and current mailing lists. Return additions and removals, then apply the plan in memory and confirm the next plan is empty.</p>
+<h2 id="reconcile-a-mailing-list">Reconcile a mailing list</h2>
+<pre tabindex="0"><code class="language-python">def changes(wanted, current):
+    return wanted - current, current - wanted
+
+wanted = {"Ada", "Bo"}
+current = {"Ada", "Cam"}
+add, remove = changes(wanted, current)
+print(sorted(add), sorted(remove))
+current = (current | add) - remove
+print(changes(wanted, current))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">['Bo'] ['Cam']
+(set(), set())
+</code></pre>
+<p>The first difference finds missing people. The second finds extra people. Repeating the calculation after updating the set produces no work. Try adding Cam to the requested list.</p>
+<p><a href="https://docs.python.org/3.12/library/stdtypes.html">Python reference · stdtypes</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Extended lab</a> · <a href="093-python-kubernetes-deployment-gitops-release-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP · Chapter 092/120 · Python 3.11+</strong></p>
+<p><a href="labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Executable SRE/DBRE lab</a> · <a href="labs/092/index.html">Standalone project</a></p>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>Build a deterministic Python reconciliation engine for a custom resource (CR), with resource validation, desired/observed-state comparison, work queues, watch-to-relist recovery, bounded retries, simulated leader election, finalizer-safe deletion, idempotency, dry-run, audit events, automated tests, and production operational runbooks.</p>
+<p><strong>Safety:</strong> The executable project uses an in-memory fake Kubernetes API only. It never contacts or mutates a real cluster. The example RBAC and CRD are documentation, not automatically applied.</p>
+<h2 id="2-architecture-and-reconciliation-contract">2. Architecture and reconciliation contract</h2>
+<pre tabindex="0"><code class="language-text">Kubernetes API / watch / informer cache
+          | add/update/delete + resync
+          v
+  keyed, deduplicating work queue
+          | bounded retries, backoff
+          v
+  leader lease/fencing check
+          | fetch current CR (not event payload)
+          v
+  reconcile(namespace/name)
+          | validate generation, finalizers, spec
+          | compare desired with observed
+          v
+  plan only / approved, idempotent writes
+          | optimistic concurrency / patch status
+          v
+  audit, metrics, requeue on drift
+</code></pre>
+<p>Reconciliation is <strong>level-based</strong>: converge observed state toward desired state. Watches are hints, not reliable commands. Reconcile may run repeatedly or concurrently; every operation must be idempotent, scoped, and bounded. An operator is a controller that encodes application/domain operational knowledge, such as a database lifecycle, but cannot replace human judgment for destructive DBRE actions.</p>
+<h2 id="3-crds-and-api-design">3. CRDs and API design</h2>
+<p>A CustomResourceDefinition registers a new API resource. Choose a versioned group and a structural OpenAPI schema. Specify namespaced versus cluster-scoped explicitly. Prefer validation, defaults, status subresource, printer columns, and conversion strategy when introducing multiple served versions.</p>
+<p>Example CRD for a <strong>read-only synthetic</strong> database health assessment:</p>
+<pre tabindex="0"><code class="language-yaml">apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: databasechecks.sre.example.io
+spec:
+  group: sre.example.io
+  scope: Namespaced
+  names:
+    plural: databasechecks
+    singular: databasecheck
+    kind: DatabaseCheck
+    shortNames: [dbcheck]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [service, desiredHealthy]
+              properties:
+                service: {type: string, minLength: 1, maxLength: 40}
+                desiredHealthy: {type: boolean}
+            status:
+              type: object
+              properties:
+                observedGeneration: {type: integer, minimum: 0}
+                healthy: {type: boolean}
+      subresources:
+        status: {}
+</code></pre>
+<p>Use an API group owned by your organization in real deployments; the example domain is illustrative. Validate scope and names on both the API server and controller side. Never store passwords in CR specs/status.</p>
+<h2 id="4-reconcile-loop-and-resource-lifecycle">4. Reconcile loop and resource lifecycle</h2>
+<ol>
+<li>Fetch latest object by key; a 404 means it was deleted and cached state can be forgotten.</li>
+<li>If deletionTimestamp exists, run a <strong>safe cleanup plan</strong>, verify dependent resources, then remove only the controller's own finalizer. The lab intentionally <strong>does not remove finalizers</strong>, because no external cleanup exists.</li>
+<li>If the finalizer is absent and the CR is active, plan to add it; production writes require approval and resourceVersion preconditions.</li>
+<li>Compute status from observed evidence; update the status subresource only if changed, with observedGeneration matching the reconciled spec.</li>
+<li>On transient error, requeue with capped backoff; on invalid spec, record a condition and wait for a spec change rather than hot-loop.</li>
+<li>Periodically resync to recover missed events and drift.</li>
+</ol>
+<p>For stateful workloads, avoid forced finalizer removal, PVC deletion, primary restarts or replica-set reconfiguration without owner-approved runbooks, backups and quorum checks.</p>
+<h2 id="5-watches-informers-and-work-queues">5. Watches, informers and work queues</h2>
+<p>The Kubernetes Python client exposes <code>watch.Watch().stream(...)</code>; a production informer-like design maintains a list/watch cache, resourceVersion, indexers and resync. Handle ADDED, MODIFIED, DELETED and BOOKMARK. On HTTP 410 Gone, <strong>relist and rebuild</strong> rather than replaying stale events. Watch disconnects and duplicate notifications are normal.</p>
+<p>A queue should deduplicate by namespace/name, enforce max depth, track retry attempts and implement a dead-letter or operator-escalation path. Rate limits protect the API server. Never rely on the order of events across reconnects; always fetch current state before action.</p>
+<h2 id="6-leader-election-and-fencing">6. Leader election and fencing</h2>
+<p>Production leader election typically uses <code>coordination.k8s.io/v1 Lease</code> with holder identity, lease duration and renew/acquire deadlines. A lease is <strong>not a perfect distributed fence</strong>: an old leader may still have an in-flight request. Use resourceVersion preconditions, a fencing epoch, or transactional downstream guarantees for externally visible writes. The offline lab simulates a lease owner and monotonically increasing epoch but does not provide distributed coordination.</p>
+<p>The example uses a numeric version and epoch only inside the simulator. Treat real resource versions as opaque. The election library manages renewal deadlines. A Lease stores fields such as holder identity, renewal time and duration. A stale leader may still write unless the destination rejects stale requests. Status should report measured health even when the desired state differs.</p>
+<h2 id="7-idempotency-dry-run-and-safe-mutation">7. Idempotency, dry-run and safe mutation</h2>
+<ul>
+<li>Default to <code>dry-run</code>; emit deterministic action plans and no mutations.</li>
+<li>Avoid side effects for unchanged desired/observed state.</li>
+<li>Require explicit authorization, scope, approval and ownership for production writes.</li>
+<li>Use server-side apply with a dedicated field manager or optimistic resourceVersion checks.</li>
+<li>Separate spec from status updates; avoid status feedback loops.</li>
+<li>For ambiguous outcomes, reread authoritative state before retry.</li>
+<li>Include audit correlation IDs and metrics without exposing secrets.</li>
+</ul>
+<h2 id="8-authentication-and-rbac">8. Authentication and RBAC</h2>
+<p>Run under a dedicated service account with a projected short-lived token and trusted API CA. The controller should have only required verbs on custom resource instances, plus get/list/watch on specifically needed dependencies and get/update on its own Lease. Do <strong>not</strong> grant cluster-admin.</p>
+<pre tabindex="0"><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: databasecheck-controller
+  namespace: sre-lab
+rules:
+  - apiGroups: ["sre.example.io"]
+    resources: ["databasechecks"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["sre.example.io"]
+    resources: ["databasechecks/status"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["databasecheck-controller"]
+    verbs: ["get", "update"]
+</code></pre>
+<p>Pre-create the <code>databasecheck-controller</code> Lease in <code>sre-lab</code>. This Role cannot create a missing Lease. A create request cannot be restricted to one object using <code>resourceNames</code>. Granting status writes requires the status subresource shown above. Production finalizer addition/removal needs <code>patch</code> or <code>update</code> on the main CR resource; intentionally absent from this read-oriented example. Bind via namespace-scoped RoleBinding after review. CRD installation itself is cluster-scoped and should be a separate administrator-controlled change.</p>
+<h2 id="9-sre-dbre-incident-scenarios">9. SRE/DBRE incident scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Controller behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL primary unavailable</td>
+<td>Record condition; no blind failover</td>
+</tr>
+<tr>
+<td>MongoDB replica lag / election</td>
+<td>Reconcile health; preserve quorum</td>
+</tr>
+<tr>
+<td>Elasticsearch disk/large shards</td>
+<td>Report saturation; no index deletion</td>
+</tr>
+<tr>
+<td>Kafka consumer lag</td>
+<td>Correlate external metrics before changes</td>
+</tr>
+<tr>
+<td>Kubernetes API 429 / 503</td>
+<td>Bounded backoff and requeue</td>
+</tr>
+<tr>
+<td>Watch 410</td>
+<td>Relist, reset cache and resume</td>
+</tr>
+<tr>
+<td>Leader lease expired</td>
+<td>Stop applying; reacquire and refetch</td>
+</tr>
+<tr>
+<td>CR finalizer stuck</td>
+<td>Surface condition; manual cleanup verification</td>
+</tr>
+<tr>
+<td>Duplicate watch events</td>
+<td>Deduplicated key and idempotent plan</td>
+</tr>
+<tr>
+<td>Stale generation</td>
+<td>Requeue and update status for current generation</td>
+</tr>
+<tr>
+<td>Status conflict 409</td>
+<td>Refetch; do not blind overwrite</td>
+</tr>
+<tr>
+<td>Unauthorized RBAC 403</td>
+<td>Fail closed and escalate</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-troubleshooting-runbooks">10. Troubleshooting runbooks</h2>
+<p><strong>Controller not reconciling:</strong> check ServiceAccount identity, RoleBinding, leader lease, queue depth, API errors, informer sync, resourceVersion and controller logs.</p>
+<p><strong>Hot-loop / API throttling:</strong> inspect retries and requeue behavior; add capped exponential backoff, jitter, queue limits and invalid-spec terminal conditions.</p>
+<p><strong>Finalizer blocked:</strong> inspect deletionTimestamp, dependent resource ownership and cleanup evidence. Never remove another controller's finalizer.</p>
+<p><strong>Split-brain leaders:</strong> stop external writes, verify Lease ownership, renewal time and external fencing, fence stale workers and reconcile authoritative state.</p>
+<p><strong>DBRE incident:</strong> inspect quorum, replica lag, disk IOPS, PVC health, backups and SLOs before operator-controlled changes.</p>
+<p><strong>Watch gap:</strong> relist and reconstruct cache after HTTP 410, timeout or reconnect; never assume events were complete.</p>
+<h2 id="11-hands-on-lab-and-assessment">11. Hands-on lab and assessment</h2>
+<p>The <a href="labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Chapter 092 lab</a> includes executable Python, deterministic fake API, unit tests, incident simulations, production extension exercises, troubleshooting and a <strong>100-point assessment</strong>.</p>
+<p><strong>Limitations:</strong> Fake leader election, fake resource versions, no live watch, no actual Kubernetes client calls, no authenticated approval and no production writes. Real cluster and CI validation are separate acceptance gates.</p>
+<hr>
+<p><a href="091-python-kubernetes-api-cloud-native-platform-engineering.html">Previous · 091</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="093-python-kubernetes-deployment-gitops-release-automation.html">Next · 093</a></p>
+</article></main><aside aria-label="Page navigation"><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Chapter overview</a><a href="labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Open the lab</a><a href="091-python-kubernetes-api-cloud-native-platform-engineering.html">← Chapter 091</a><a href="093-python-kubernetes-deployment-gitops-release-automation.html">Chapter 093 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#reconcile-a-mailing-list">Reconcile a mailing list</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#1-objectives">1. Objectives</a><a href="#2-architecture-and-reconciliation-contract">2. Architecture and reconciliation contract</a><a href="#3-crds-and-api-design">3. CRDs and API design</a><a href="#4-reconcile-loop-and-resource-lifecycle">4. Reconcile loop and resource lifecycle</a><a href="#5-watches-informers-and-work-queues">5. Watches, informers and work queues</a><a href="#6-leader-election-and-fencing">6. Leader election and fencing</a><a href="#7-idempotency-dry-run-and-safe-mutation">7. Idempotency, dry-run and safe mutation</a><a href="#8-authentication-and-rbac">8. Authentication and RBAC</a><a href="#9-sre-dbre-incident-scenarios">9. SRE/DBRE incident scenarios</a><a href="#10-troubleshooting-runbooks">10. Troubleshooting runbooks</a><a href="#11-hands-on-lab-and-assessment">11. Hands-on lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/092-python-kubernetes-controllers-operators-reconciliation-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

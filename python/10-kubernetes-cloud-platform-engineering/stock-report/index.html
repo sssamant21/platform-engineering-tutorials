@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Is the book sold out? · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Is the book sold out?</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>Run <code>python3 stock.py</code> in this folder. Use <code>py -3</code> on Windows. Only Python 3.11 or later is needed. Both stores are simulated in memory.</p>
+<p>Look at the two reports in <a href="stock.py" download="">stock.py</a>.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Run</th>
+<th style="text-align:right">East, item 42</th>
+<th>West, item 42</th>
+<th>Complete</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Both respond</td>
+<td style="text-align:right">3</td>
+<td>0</td>
+<td>True</td>
+</tr>
+<tr>
+<td>West times out</td>
+<td style="text-align:right">3</td>
+<td>Unknown</td>
+<td>False</td>
+</tr>
+</tbody>
+</table>
+</div><ol>
+<li>Each dictionary value in <code>suppliers</code> is a function. The first call to <code>report</code> reads both stores. The key <code>("East", 42)</code> distinguishes the first store’s book from the second store’s item with the same number.</li>
+<li>Replace West’s reader with <code>unavailable</code>. The second report records the timeout in <code>missing</code> and omits West’s entry. A customer should see “stock unknown” for that store.</li>
+<li>Run <code>python3 -m unittest -v</code> and inspect the <a href="test_stock.py" download="">eight tests</a>. Try returning an empty list from West. It responded successfully, but we have no quantity for item 42.</li>
+</ol>
+<p>In this model each function returns a complete snapshot or raises a timeout. Real clients must follow every page and establish completeness before inferring removals. Duplicate records and malformed quantities stop this report for correction.</p>
+<p><a href="../100-python-cloud-native-platform-engineering-production-capstone.html">Chapter 100</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details><summary>Navigation</summary><a href="#main">Read this page</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/stock-report/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

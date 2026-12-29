@@ -1,0 +1,321 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 040 — Build a Lending Library with Python Objects · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 040 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 040 — Build a Lending Library with Python Objects</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="start-with-a-due-date">Start with a due date</h2>
+<p>A loan connects a book to a date. This example records the first day and the length of the loan. Assume a positive number of calendar days.</p>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+from datetime import date, timedelta
+
+@dataclass(frozen=True)
+class Loan:
+    title: str
+    start: date
+    days: int
+
+    @property
+    def due(self):
+        return self.start + timedelta(days=self.days)
+
+loan = Loan("Atlas", date(2026, 12, 30), 3)
+print(loan.due)
+</code></pre>
+<p>Expected output is <code>2027-01-02</code>.</p>
+<p>The final project moves the duration rule into a policy and stores the resulting due date on the loan. Changing the policy for future loans leaves existing due dates intact.</p>
+<h2 id="project-build-a-lending-library">Project — Build a lending library</h2>
+<p>Use the <a href="library-project/index.html">finished project</a> or copy <a href="library-project/library_demo.py" download="">library_demo.py</a> and <a href="library-project/test_library_demo.py" download="">test_library_demo.py</a> into one folder. Use Python 3.10 or newer. No third-party packages or database are required.</p>
+<p>The library owns two copies. One leaves the building on a three-day loan. The other stays in the reading room temporarily. Predict how many books are available at each step.</p>
+<pre tabindex="0"><code class="language-bash">python library_demo.py
+python -m unittest -v test_library_demo
+</code></pre>
+<pre tabindex="0"><code class="language-text">Books in catalog 2
+Atlas due 2027-01-02
+Reading Poems
+Available inside []
+Available after ['P1 - Poems']
+Available at closing ['A1 - Atlas', 'P1 - Poems']
+</code></pre>
+<h3>Follow one loan</h3>
+<ol>
+<li>Book validates a copy code and title. Separate copies of the same title have different codes.</li>
+<li>Library keeps the catalog and the active loans in separate dictionaries. Borrowing changes the loans. The catalog still contains two books.</li>
+<li>ShortLoan supplies three calendar days. LoanPolicy adds them to December 30, crossing into January. Replace ShortLoan with StandardLoan in main and expect January 13.</li>
+<li>The reading-room context borrows Poems. Both books are now unavailable. On exit it returns only the loan it created.</li>
+<li>The available generator visits each catalog item and skips active loans. CatalogLabel controls how the remaining books appear. Returning Atlas restores the whole list.</li>
+</ol>
+<h3>Match the code to the concepts</h3>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Design choice</th>
+<th>Where to look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Who can change the loan records?</td>
+<td>Encapsulation through methods</td>
+<td>Library.borrow and return_book</td>
+</tr>
+<tr>
+<td>How can two rules share date arithmetic?</td>
+<td>Inheritance and an abstract method</td>
+<td>LoanPolicy.due_date and days</td>
+</tr>
+<tr>
+<td>How can we change the rule for one library?</td>
+<td>Composition</td>
+<td>Library receives a policy</td>
+</tr>
+<tr>
+<td>How can a label change independently?</td>
+<td>Structural polymorphism</td>
+<td>Formatter and CatalogLabel</td>
+</tr>
+<tr>
+<td>How does a loop visit every book?</td>
+<td>Standard object protocols</td>
+<td>Library.<code>__iter__</code> and <code>__len__</code></td>
+</tr>
+<tr>
+<td>What releases a temporary loan?</td>
+<td>A context manager with finally</td>
+<td>Library.reading_room</td>
+</tr>
+</tbody>
+</table>
+</div><h3>Check your work</h3>
+<p>All 16 supplied tests should pass. Read test_room_exception first. Next, inspect test_new_loan_survives_cleanup. Two loans with the same book and due date can be equal yet belong to different sessions. The cleanup uses identity (is) so that it never returns a replacement loan.</p>
+<p>As a challenge, add a WeekendLoan policy that always grants two days. Test a start date of February 28, 2024. Expect March 1, 2024. Then add a formatter that shows only titles without modifying Library.</p>
+<p>This is a single-user, in-memory exercise. Restarting the program resets its state. It assumes trusted date and policy objects and excludes simultaneous borrowers, persistent storage and user authentication.</p>
+<p><a href="https://docs.python.org/3.12/library/contextlib.html#contextlib.ExitStack">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.html">Next example</a></p>
+<h2 id="optional-engineering-extension-offline-telemetry-analyzer">Optional engineering extension — Offline telemetry analyzer</h2>
+<p><strong>Part 04 final capstone | Python 3.10+ | Estimated 5–7 hours | Offline and read-only</strong></p>
+<h2 id="mission">Mission</h2>
+<p>Build a production-style, deterministic <strong>multi-datastore reliability preflight</strong>. A single CLI reads synthetic JSON Lines telemetry, validates each observation, classifies PostgreSQL replication lag, Elasticsearch search latency, and Kafka consumer lag, and emits a structured report. It must be extensible without rewriting orchestration, fail closed on malformed input, preserve exception context, and release resources reliably.</p>
+<p><strong>Safety boundary:</strong> This is an educational, synthetic <strong>read-only</strong> simulation. No database connections, network requests, Kubernetes changes, index deletion, remediation, credentials, or cloud spending.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ol>
+<li>Encapsulate immutable telemetry and policy with validated frozen dataclasses.</li>
+<li>Use an ABC for the controlled adapter hierarchy and a Protocol for structural report sinks.</li>
+<li>Apply inheritance, <code>super()</code>, method overriding and dependency injection.</li>
+<li>Use generators to stream JSONL without loading all input records into memory.</li>
+<li>Use context managers and <code>ExitStack</code> for exception-safe resource ownership.</li>
+<li>Expose Python object protocols for a bounded incident preview with defensive copies.</li>
+<li>Exercise classification, schema drift, failures, cleanup, input ordering, and publication boundaries with automated tests.</li>
+<li>Conduct a scored production-readiness assessment and incident-response game day.</li>
+</ol>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic JSONL file
+         |
+  File context manager
+         |
+  JSONL generator -&gt; schema validation -&gt; immutable Observation
+         |                                  |
+         |                       Adapter ABC / subclasses
+         |                       PostgreSQL / ES / Kafka
+         |                                  |
+         +-----------&gt; HealthEngine &lt;-------+
+                         |
+                Thresholds
+                         |
+                  bounded Preview
+                         |
+                report dictionary
+                         |
+                  Sink Protocol
+                         |
+              MemorySink / JSON CLI
+</code></pre>
+<p>The source reader is lazy; the aggregation stores only counters and a bounded preview. The CLI emits output <strong>only after the entire stream has been validated</strong>. The memory sink keeps a separate copy of each report. Reusing one sink grows its report history. A per-run preview limit does not bound that history. The preview preserves the first nonhealthy observations in input order. Its item limit applies to the number of records. The parser also bounds the length of each input line.</p>
+<h2 id="1-design-contracts">1. Design contracts</h2>
+<h3>Immutable domain models</h3>
+<p><code>Observation</code> is a frozen, slotted dataclass with a normalized finite nonnegative value, an explicit unit, and a validated service identifier. Type hints alone do not validate untrusted input. Threshold policies are immutable and enforce <code>0 &lt; warning &lt; critical</code>.</p>
+<h3>Controlled inheritance and <code>super()</code></h3>
+<p><code>BaseAdapter</code> is an ABC that owns shared validation and classification mechanics. Concrete adapters override <code>kind</code>, <code>unit</code>, and <code>thresholds</code>; each calls <code>super().__init__()</code> to preserve the common initialization invariant. The engine uses the base interface, not concrete class branches.</p>
+<h3>Protocol-based sink</h3>
+<p>A <code>ReportSink</code> protocol defines <code>publish(report)</code>. The engine accepts a sink via constructor injection. Protocols support structural typing; a runtime <code>isinstance</code> check is not a substitute for behavioral contract tests. The lab uses a trusted in-memory sink and tests that invalid batches never publish.</p>
+<h3>Object protocols</h3>
+<p>A bounded <code>IncidentPreview</code> with defensive copies supports <code>len()</code>, iteration, indexing and a sanitized <code>repr</code>. Avoid overloading operators without meaningful domain semantics.</p>
+<p>The two streaming labs use different preview formats. Chapter 038 calls the field <code>severity</code> and accepts 0–20 items. This capstone calls it <code>status</code> and accepts 0–10. Both default to five. A limit of zero still counts the whole stream. These limits and alert thresholds are exercise choices.</p>
+<h3>Generator semantics</h3>
+<p>The JSONL parser yields one validated observation at a time. Pass the same adapter registry to the parser and engine if you add a kind. The CLI caps each read before parsing. It rejects oversized lines, unknown fields, non-finite numbers, wrong units, and malformed JSON. Exceptions surface while consuming the generator. The CLI owns the file with <code>with</code>, so errors still close it.</p>
+<h3>Context manager lifecycle</h3>
+<p><code>RunScope</code> is a class-based context manager. It records open/close and never suppresses exceptions. <code>ExitStack</code> owns it and any future resources. The audit scope records success on normal completion and failure for subclasses of <code>Exception</code>. Its <code>finally</code> block records the end even for <code>KeyboardInterrupt</code>, which bypasses the failure handler. On invalid input the engine never calls the sink. The inner resource closes first, then the audit manager records failure and ends. A sink that raises after writing could leave external effects. ExitStack cannot undo a partial external write.</p>
+<h2 id="2-sre-dbre-scenarios">2. SRE/DBRE scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>System</th>
+<th>Synthetic metric</th>
+<th>Unit</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>Replica lag</td>
+<td>seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Search latency</td>
+<td>milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Consumer lag</td>
+<td>messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are <strong>illustrative lab thresholds</strong>, not recommended production alert values. Production policies require approved SLOs, sampling cadence, freshness, baselines, owner review and alert-routing configuration.</p>
+<h2 id="3-failure-modes-and-defenses">3. Failure modes and defenses</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Expected response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Malformed JSON or schema drift</td>
+<td>Raise sanitized validation error; publish nothing</td>
+</tr>
+<tr>
+<td>Wrong metric unit</td>
+<td>Reject rather than silently convert</td>
+</tr>
+<tr>
+<td>NaN, infinity, bool, negative value</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>Unknown adapter</td>
+<td>Reject against static allowlist</td>
+</tr>
+<tr>
+<td>Injected adapter failure</td>
+<td>Propagate error; audit failure and cleanup</td>
+</tr>
+<tr>
+<td>Large input</td>
+<td>Stream records; cap line length and preview</td>
+</tr>
+<tr>
+<td>Partial sink publication</td>
+<td>Publish only after full validation</td>
+</tr>
+<tr>
+<td>Duplicate identity</td>
+<td>Allowed as time-series samples; counted individually</td>
+</tr>
+<tr>
+<td>Sink failure</td>
+<td>Propagate; do not report successful publication</td>
+</tr>
+<tr>
+<td>Resource scope reused</td>
+<td>Reject invalid lifecycle</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="4-operational-runbooks">4. Operational runbooks</h2>
+<p><strong>Runbook A — Misclassification:</strong> Verify metric kind, unit, thresholds, boundary inclusivity, and sample freshness. Reproduce with a synthetic fixture and add regression tests before changing production policy.</p>
+<p><strong>Runbook B — Schema drift:</strong> Preserve a sanitized failing line number, compare producer and consumer schema, stop report publication, deploy compatible parser and replay the fixture.</p>
+<p><strong>Runbook C — Resource leak:</strong> Inspect context manager enter/exit, exceptions and <code>ExitStack</code> registration. Inject a failure and assert the active counter returns to baseline.</p>
+<p><strong>Runbook D — Report publication incident:</strong> Treat the output as incomplete if any record fails. Do not emit a successful report until parsing and aggregation finish. Real sinks should use atomic publication and idempotency keys.</p>
+<p><strong>Runbook E — Capacity pressure:</strong> Inspect line-size caps, preview limit, eager <code>list()</code> calls and large retained collections. Benchmark against synthetic 100k-line input.</p>
+<p><strong>Runbook F — Production adapter onboarding:</strong> Review least-privilege identity, timeouts, retry budgets, secrets hygiene, metric units, provenance, observability, feature flags and rollback before enabling any real integration.</p>
+<h2 id="5-incident-simulations">5. Incident simulations</h2>
+<ol>
+<li>PostgreSQL lag crosses the critical boundary.</li>
+<li>Elasticsearch latency spikes while Kafka stays healthy.</li>
+<li>An invalid unit arrives midway through a stream.</li>
+<li>A reader returns an invalid value.</li>
+<li>A custom adapter raises during evaluation.</li>
+<li>A sink rejects publication.</li>
+<li>The context manager closes after an exception.</li>
+<li>A high-volume stream exceeds the bounded preview count.</li>
+</ol>
+<p>Capture expected versus observed results, sanitized evidence, root cause, containment, and corrective actions for each.</p>
+<h2 id="6-validation-and-release-gates">6. Validation and release gates</h2>
+<pre tabindex="0"><code class="language-bash">python -m unittest -v test_capstone.py
+python -m py_compile capstone.py cli.py
+python cli.py --input sample.jsonl
+</code></pre>
+<p>No external dependencies are required. CI should additionally run a supported Python version matrix, static typing and security scanning when available. Unit tests prove local behavior, not real infrastructure readiness.</p>
+<h2 id="7-acceptance-assessment-100-points">7. Acceptance assessment (100 points)</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Domain model validation and immutability</td>
+<td style="text-align:right">15</td>
+<td>Boundary tests and frozen model</td>
+</tr>
+<tr>
+<td>ABC inheritance and <code>super()</code> invariants</td>
+<td style="text-align:right">10</td>
+<td>Adapter tests</td>
+</tr>
+<tr>
+<td>Protocol injection and sink contract</td>
+<td style="text-align:right">10</td>
+<td>Fake sink and no-partial-publish tests</td>
+</tr>
+<tr>
+<td>Lazy streaming and bounded memory</td>
+<td style="text-align:right">15</td>
+<td>Generator and 100k-line test</td>
+</tr>
+<tr>
+<td>Context management and cleanup</td>
+<td style="text-align:right">15</td>
+<td>Injected exception and active counter</td>
+</tr>
+<tr>
+<td>Deterministic report and CLI</td>
+<td style="text-align:right">10</td>
+<td>Golden-schema test</td>
+</tr>
+<tr>
+<td>Incident simulation and troubleshooting</td>
+<td style="text-align:right">10</td>
+<td>At least four game days</td>
+</tr>
+<tr>
+<td>Security, audit and rollback runbooks</td>
+<td style="text-align:right">10</td>
+<td>Review checklist</td>
+</tr>
+<tr>
+<td>Reproducible documentation</td>
+<td style="text-align:right">5</td>
+<td>Commands and evidence</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Passing criteria:</strong> At least 85/100, all mandatory safety checks, all published unit tests passing in the learner's environment, and no uncontrolled live infrastructure access.</p>
+<h2 id="8-lab">8. Lab</h2>
+<p><a href="labs/040-object-oriented-sre-dbre-production-capstone-lab.html">Chapter 040 — Offline telemetry analyzer lab</a> provides complete Python source, synthetic fixtures, <strong>46 unit tests</strong>, failure injection, acceptance exercises and runbooks.</p>
+<hr>
+<p><a href="039-context-managers-resource-management-exception-safe-operations.html">Previous · 039</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.html">Next · 041</a></p>
+</article></main><aside aria-label="Page navigation"><a href="040-object-oriented-sre-dbre-production-capstone.html">Chapter overview</a><a href="labs/040-object-oriented-sre-dbre-production-capstone-lab.html">Open the lab</a><a href="039-context-managers-resource-management-exception-safe-operations.html">← Chapter 039</a><a href="../05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.html">Chapter 041 →</a><details open><summary>On this page</summary><a href="#start-with-a-due-date">Start with a due date</a><a href="#project-build-a-lending-library">Project — Build a lending library</a><a href="#optional-engineering-extension-offline-telemetry-analyzer">Optional engineering extension — Offline telemetry analyzer</a><a href="#mission">Mission</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-design-contracts">1. Design contracts</a><a href="#2-sre-dbre-scenarios">2. SRE/DBRE scenarios</a><a href="#3-failure-modes-and-defenses">3. Failure modes and defenses</a><a href="#4-operational-runbooks">4. Operational runbooks</a><a href="#5-incident-simulations">5. Incident simulations</a><a href="#6-validation-and-release-gates">6. Validation and release gates</a><a href="#7-acceptance-assessment-100-points">7. Acceptance assessment (100 points)</a><a href="#8-lab">8. Lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

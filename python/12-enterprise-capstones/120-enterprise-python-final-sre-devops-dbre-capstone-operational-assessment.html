@@ -1,0 +1,157 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-12">Part 12</a> / Chapter 120 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 120 — Enterprise Python Final SRE/DevOps/DBRE Capstone, Operational Assessment and Curriculum Completion</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Demonstrate the complete library app. Borrow, return, replay a duplicate event and restore a backup. Compare final stock against the starting inventory.</p>
+<h2 id="recover-a-return-history">Recover a return history</h2>
+<pre tabindex="0"><code class="language-python">import sqlite3
+from contextlib import closing
+
+with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as restored:
+    source.execute("CREATE TABLE returns(event TEXT PRIMARY KEY NOT NULL)")
+    with source:
+        source.execute("INSERT INTO returns VALUES ('R1')")
+    source.backup(restored)
+    with restored:
+        restored.execute("INSERT INTO returns VALUES ('R1') ON CONFLICT(event) DO NOTHING")
+    print(restored.execute("SELECT COUNT(*) FROM returns").fetchone()[0])
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">1
+</code></pre>
+<p>The example uses SQLite 3.24.0 or later for UPSERT. The primary key still protects the restored table. This miniature version records only event IDs. <a href="community-library/index.html">Run the full community library</a> to check out a copy, return it, replay the event and verify every table after a restore.</p>
+<p><a href="https://docs.python.org/3.12/library/sqlite3.html">Python reference · sqlite3</a> · <a href="community-library/index.html">Community library</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/120-enterprise-final-platform-sre-dbre-assessment-lab.html">Extended lab</a> · <a href="community-library/index.html">Review your project</a></p>
+<p>In the platform simulator, pass the caller’s tenant independently of the event. A missing tenant is rejected. The offline score is advisory. Every mandatory check must pass.</p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 12 — Enterprise Capstone Projects | Chapter 120/120 | Python 3.11+</strong></p>
+<p><a href="labs/120-enterprise-final-platform-sre-dbre-assessment-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/120/index.html">Executable offline project and tests</a></p>
+<h2 id="final-mission">Final mission</h2>
+<p>Architect, implement, validate and operate a secure, observable, resilient Python data platform spanning API ingress, asynchronous workers, CDC/outbox, Kafka-style messaging, PostgreSQL/MongoDB source data, Elasticsearch/OpenSearch search, Redis caching, Snowflake analytics and Kubernetes across multiple regions. Demonstrate production-readiness gates, error budgets, capacity forecasting, DR controls, incident command and audit evidence. The included <strong>executable lab is an offline model</strong>; real integrations are designed and tested separately in authorized staging environments.</p>
+<h2 id="1-enterprise-architecture">1. Enterprise architecture</h2>
+<pre tabindex="0"><code class="language-text">              Users / applications / identity provider
+                              |
+              WAF / ingress / API gateway / rate limits
+                              |
+              Python FastAPI-style API pods (Kubernetes)
+                |             |              |
+        PostgreSQL OLTP   MongoDB docs    Redis cache
+                |             |              |
+          transactional outbox / CDC / change streams
+                              |
+                  Kafka topics / schemas / DLQ
+                              |
+          Python idempotent consumers / worker pools
+                  |                       |
+        Elasticsearch/OpenSearch       Snowflake
+         search projections            analytics
+                  |                       |
+                  +---- reconciliation ---+
+                              |
+      OpenTelemetry / Prometheus / logs / traces / SLOs
+                              |
+        GitOps / CI security gates / FinOps / incident command
+                              |
+         backups + offsite DR + fencing + restore drills
+</code></pre>
+<p><strong>System of record:</strong> PostgreSQL or MongoDB, chosen per business domain. Kafka is a durable event transport, not a substitute for source transaction recovery. Elasticsearch, Redis and Snowflake are usually derived/read-optimized stores and require replay/reconciliation strategy. Define ownership and schema for every event.</p>
+<h2 id="2-service-and-api-design">2. Service and API design</h2>
+<p>Define bounded contexts, tenant isolation, API versioning, authentication/authorization, idempotency keys, request limits, timeout budgets, retry policy, pagination, correlation IDs, rate limiting and backpressure. Use Python typing, Pydantic/FastAPI or equivalent in actual implementations; offline labs deliberately use only standard library. Expose readiness separately from liveness. Never log PHI/PII or credentials. Apply migrations with backward-compatible expand/migrate/contract and staged rollouts.</p>
+<h2 id="3-postgresql-and-mongodb-source-of-truth-integration">3. PostgreSQL and MongoDB source-of-truth integration</h2>
+<p><strong>PostgreSQL:</strong> parameterized queries, transaction isolation, indexes, connection pooling, WAL/PITR, logical replication slots, transactional outbox and checkpointed CDC. Atomically commit domain row and outbox event in one DB transaction. Use <code>pg_stat_statements</code>, <code>pg_stat_activity</code>, lock/wait and WAL metrics.</p>
+<p><strong>MongoDB:</strong> document modeling, schema validation, indexes, transactions where appropriate, change streams/resume tokens, oplog window, majority write concern and replica elections. Handle invalid resume tokens by resnapshot/reconciliation; protect against replay duplicates.</p>
+<p>The offline <code>Pipeline.submit</code> mutates in-memory source and outbox sequentially, <strong>not atomically across failures</strong>; it is not a production transactional outbox.</p>
+<h2 id="4-kafka-and-reliable-workers">4. Kafka and reliable workers</h2>
+<p>Choose partition keys for ordering and load distribution, explicit schemas and compatibility rules, consumer groups, offsets, DLQ, retry budgets, exponential backoff with jitter, pause/resume, poison-message handling and bounded work queues. Delivery is normally at-least-once end to end; consumers must be idempotent. Kafka transactions do not make external PostgreSQL/Elasticsearch/Snowflake side effects exactly-once automatically. Commit offsets only after durable sink success; ensure DLQ publishing is durable before skipping poison events.</p>
+<p>The offline broker uses deterministic SHA-256 partition mapping, in-memory lists and offsets. It does not implement Kafka protocol, replication, transactions, durable DLQ or crash-safe offset commits.</p>
+<h2 id="5-elasticsearch-opensearch-redis-and-snowflake">5. Elasticsearch/OpenSearch, Redis and Snowflake</h2>
+<p><strong>Search:</strong> versioned upserts, aliases, mapping validation, shard sizing, replicas, refresh strategy, search-after pagination, merge throttling and disk IOPS/queue analysis. Avoid oversized shards and unbounded query sizes.</p>
+<p><strong>Redis:</strong> key/TTL policy, cache-aside/write-through tradeoffs, eviction, hot-key detection, stampede coalescing, fallback and source protection. Redis persistence requirements depend on whether data is authoritative.</p>
+<p><strong>Snowflake:</strong> staged ingestion, COPY/MERGE, warehouse auto-suspend, credit attribution, CDC watermark, schema drift, data quality and reconciliation. Use deterministic source IDs and version-aware MERGE to prevent replay corruption.</p>
+<p>The offline model updates in-memory search and warehouse projections and checks missing/extra/version/hash differences; it does not connect to these products.</p>
+<h2 id="6-kubernetes-delivery-and-infrastructure">6. Kubernetes, delivery and infrastructure</h2>
+<p>Build immutable signed containers, SBOMs, least-privilege CI/CD, protected branches, pinned dependencies and GitOps. Use workload identity, Secrets/KMS integration, network policies, resource requests/limits, probes, PDBs, HPA/KEDA, topology spread, node allocatable and rollout rollback. Design EKS/AKS/GKE adaptations without assuming uniform cloud APIs. Control image provenance and avoid embedding credentials in Git or images.</p>
+<h2 id="7-security-compliance-and-data-governance">7. Security, compliance and data governance</h2>
+<p>Use short-lived workload identity, IAM/RBAC, tenant authorization at each adapter, TLS/mTLS as appropriate, encryption at rest with managed keys, audit trails, retention controls, privacy-safe telemetry, supply-chain scanning and incident response. Define compliance mapping and owners; a simulation or control checklist is not a certification. Never perform destructive actions on live resources without change approval.</p>
+<h2 id="8-observability-slos-and-incident-correlation">8. Observability, SLOs and incident correlation</h2>
+<p>Instrument Python services with OpenTelemetry traces across ingress -&gt; producer -&gt; Kafka -&gt; consumer -&gt; datastore, Prometheus RED metrics (rate/errors/duration), USE metrics (utilization/saturation/errors), structured JSON logs and cross-service correlation IDs. Define availability, latency, CDC freshness, Kafka lag, reconciliation accuracy and data-loss SLIs. Track error-budget burn over multiple windows, explicit no-data/unknown states, on-call routing and postmortem follow-up. A healthy HTTP status alone is not evidence of data correctness.</p>
+<h2 id="9-capacity-performance-and-finops">9. Capacity, performance and FinOps</h2>
+<p>Profile CPU via <code>cProfile</code>, memory via <code>tracemalloc</code>, and real IO via tracing. Forecast RPS, CPU ms/request, memory RSS, Kafka partition throughput, PostgreSQL connection pools, MongoDB working set, Elasticsearch disk IOPS and shard sizes, Redis memory/evictions, Snowflake credits and cloud transfer. Reserve headroom for AZ/node loss and retries. Unit economics include USD/1k requests, USD/million events, USD/GB indexed and cost per data freshness SLO. Validate rightsizing with controlled staging load/soak tests.</p>
+<h2 id="10-disaster-recovery-and-multi-region">10. Disaster recovery and multi-region</h2>
+<p>Define per-system RPO/RTO, restore ordering and dependencies: identity/KMS/network -&gt; primary databases -&gt; Kafka/CDC -&gt; workers -&gt; search/cache -&gt; Snowflake -&gt; API validation. Validate PostgreSQL PITR/WAL, MongoDB backup/oplog, Kafka offsets/schema/ACLs, Elasticsearch snapshots, Redis persistence or rebuild, Snowflake replication/failover features and Kubernetes manifests. Fence old writers at authoritative storage before promoting standby; use vendor-supported quorum/consensus, not ad hoc in-memory leases. Reconcile divergent records before opening writes. Measure actual RPO/RTO in isolated staging drills.</p>
+<h2 id="11-production-incident-response">11. Production incident response</h2>
+<p>Classify severity, assign incident commander and communications, capture UTC timeline, preserve evidence, stop harmful retries, throttle traffic, verify data integrity and use rollback/runbooks. Run scenarios covering: Python event-loop blocking; Kubernetes OOM; PostgreSQL connection exhaustion; MongoDB election/rollback; Elasticsearch IOPS saturation; Redis hot-key stampede; Kafka lag/duplicate replay; Snowflake freshness/cost spike; compromised identity; failed backups; region partition/split-brain; and missing telemetry. Hold unsafe deployment changes until service SLOs and data reconciliation recover.</p>
+<h2 id="12-offline-executable-capstone">12. Offline executable capstone</h2>
+<p><a href="labs/120/index.html">Project guide</a> and <a href="labs/120-enterprise-final-platform-sre-dbre-assessment-lab.html">full lab</a> implement:</p>
+<ul>
+<li>typed, tenant-scoped event envelopes with version/hash;</li>
+<li>illustrative API authorization, bounded outbox and backpressure;</li>
+<li>deterministic partitioned in-memory Kafka-like log;</li>
+<li>version-aware idempotent search/Snowflake-like projections;</li>
+<li>offsets and failure-before-commit behavior;</li>
+<li>source-to-projection reconciliation and lag;</li>
+<li>CPU/replica capacity, SLO/error budget and DR RPO/RTO/fencing gates;</li>
+<li>final 100-point advisory acceptance with explicit security/observability/test/rollback/approval flags;</li>
+<li>normal/failure CLI demos and automated <code>unittest</code> suite.</li>
+</ul>
+<p>No external services, network, cloud credentials, live failure injection, or production writes.</p>
+<h2 id="13-final-100-point-enterprise-assessment">13. Final 100-point enterprise assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>End-to-end API/event/CDC correctness and reconciliation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Capacity and performance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SLOs and reliability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Disaster recovery and fencing</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security and tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Observability and incident detection</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Automated tests and repeatability</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Tested rollback and change plan</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Owner approval and audit evidence</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance</strong> requires 100/100 with <strong>all nine domain gates passing</strong>, zero unresolved reconciliation errors/lag, security/DR approval, executed test evidence, demonstrated rollback and production owner sign-off. The offline simulator cannot provide production acceptance. A passing offline report is only a rehearsal.</p>
+<h2 id="14-curriculum-completion-and-validation-standards">14. Curriculum completion and validation standards</h2>
+<p>The Python curriculum covers <strong>120 chapters across 12 parts</strong>. Publication completeness requires each chapter's tutorial, lab and README/STATUS index entry. <strong>Operational validation is separate:</strong> actual local test runs, CI, security review, real infrastructure integration, staging load tests, backup/restore drills and incident game days require evidence before a real production-ready claim. A GitHub file count or green synthetic test alone does not prove production safety.</p>
+<p><strong>Publication status:</strong> Chapter 120 closes the course. The offline tests passed. Live operational acceptance remains pending.</p>
+<hr>
+<p><a href="119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">Previous · 119</a> · <a href="../index.html#part-12">Part 12 directory</a> · <a href="community-library/index.html">Complete the community library</a></p>
+</article></main><aside aria-label="Page navigation"><a href="120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.html">Chapter overview</a><a href="labs/120-enterprise-final-platform-sre-dbre-assessment-lab.html">Open the lab</a><a href="119-enterprise-python-production-readiness-chaos-reliability-acceptance-capstone.html">← Chapter 119</a><a href="community-library/index.html">Community library →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#recover-a-return-history">Recover a return history</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#final-mission">Final mission</a><a href="#1-enterprise-architecture">1. Enterprise architecture</a><a href="#2-service-and-api-design">2. Service and API design</a><a href="#3-postgresql-and-mongodb-source-of-truth-integration">3. PostgreSQL and MongoDB source-of-truth integration</a><a href="#4-kafka-and-reliable-workers">4. Kafka and reliable workers</a><a href="#5-elasticsearch-opensearch-redis-and-snowflake">5. Elasticsearch/OpenSearch, Redis and Snowflake</a><a href="#6-kubernetes-delivery-and-infrastructure">6. Kubernetes, delivery and infrastructure</a><a href="#7-security-compliance-and-data-governance">7. Security, compliance and data governance</a><a href="#8-observability-slos-and-incident-correlation">8. Observability, SLOs and incident correlation</a><a href="#9-capacity-performance-and-finops">9. Capacity, performance and FinOps</a><a href="#10-disaster-recovery-and-multi-region">10. Disaster recovery and multi-region</a><a href="#11-production-incident-response">11. Production incident response</a><a href="#12-offline-executable-capstone">12. Offline executable capstone</a><a href="#13-final-100-point-enterprise-assessment">13. Final 100-point enterprise assessment</a><a href="#14-curriculum-completion-and-validation-standards">14. Curriculum completion and validation standards</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/120-enterprise-python-final-sre-devops-dbre-capstone-operational-assessment.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

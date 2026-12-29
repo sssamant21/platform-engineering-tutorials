@@ -1,0 +1,296 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 026 — Hands-on Lab: Reproducible SRE Wheel Build and Integrity Checks · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-3">Part 3</a> / Lab 026 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 026 — Hands-on Lab: Reproducible SRE Wheel Build and Integrity Checks</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../026-virtual-environments-dependency-management-reproducible-builds.html">Chapter 026</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.</p>
+<p><strong>Python 3.10+ | Standard library runtime | Offline wheel installation</strong></p>
+<h2 id="goals">Goals</h2>
+<p>Build a tiny, read-only SRE utility, create isolated environments, produce a wheel, verify its SHA-256, install it without an index into a clean environment, and run automated tests. The lab has <strong>no third-party runtime dependencies</strong>. A build backend such as setuptools must be available in the controlled build environment.</p>
+<h2 id="1-directory-structure">1. Directory structure</h2>
+<pre tabindex="0"><code class="language-text">sre-wheel-lab/
+  pyproject.toml
+  src/sre_wheel_lab/__init__.py
+  src/sre_wheel_lab/policy.py
+  src/sre_wheel_lab/__main__.py
+  tests/test_policy.py
+  scripts/check_artifact.py
+  dist/
+</code></pre>
+<h2 id="2-pyproject-toml">2. <code>pyproject.toml</code></h2>
+<pre tabindex="0"><code class="language-toml">[build-system]
+requires = ["setuptools&gt;=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sre-wheel-lab"
+version = "0.1.0"
+description = "Read-only SRE wheel integrity exercise"
+requires-python = "&gt;=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+</code></pre>
+<p>The build requirement range is for a learning lab; production builds should pin a vetted backend version and use an approved index. Avoid naming this project identically to a public package in a shared registry.</p>
+<h2 id="3-src-sre-wheel-lab-policy-py">3. <code>src/sre_wheel_lab/policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Pure latency classification; no external side effects."""
+import sys
+
+
+def classify_latency(value: object, *, warning_ms: float = 200.0,
+                     critical_ms: float = 500.0) -&gt; str:
+    for name, candidate in (("latency", value), ("warning", warning_ms),
+                            ("critical", critical_ms)):
+        if isinstance(candidate, bool) or not isinstance(candidate, (int, float)):
+            raise TypeError(f"{name} must be numeric")
+        if not -sys.float_info.max &lt;= candidate &lt;= sys.float_info.max:
+            raise ValueError(f"{name} must be finite")
+    if value &lt; 0 or not 0 &lt; warning_ms &lt; critical_ms:
+        raise ValueError("invalid latency or thresholds")
+    if value &gt;= critical_ms:
+        return "critical"
+    if value &gt;= warning_ms:
+        return "warning"
+    return "healthy"
+</code></pre>
+<h2 id="4-src-sre-wheel-lab-init-py">4. <code>src/sre_wheel_lab/__init__.py</code></h2>
+<pre tabindex="0"><code class="language-python">from .policy import classify_latency
+
+__all__ = ["classify_latency"]
+</code></pre>
+<h2 id="5-src-sre-wheel-lab-main-py">5. <code>src/sre_wheel_lab/__main__.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import json
+from .policy import classify_latency
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Offline latency classifier")
+    parser.add_argument("--latency-ms", type=float, required=True)
+    args = parser.parse_args()
+    try:
+        status = classify_latency(args.latency_ms)
+    except (ValueError, TypeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps({"latency_ms": args.latency_ms, "status": status}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="6-scripts-check-artifact-py">6. <code>scripts/check_artifact.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Print a wheel digest or compare it with an expected SHA-256 value."""
+import argparse
+import hashlib
+from pathlib import Path
+
+
+def sha256_file(path: Path) -&gt; str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check(path: Path, expected: str) -&gt; bool:
+    if len(expected) != 64 or any(ch not in "0123456789abcdef" for ch in expected.lower()):
+        raise ValueError("expected a 64-character SHA-256 hex digest")
+    return sha256_file(path) == expected.lower()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="SHA-256 wheel integrity verifier")
+    parser.add_argument("wheel", type=Path)
+    parser.add_argument("--expected", help="expected SHA-256 hex digest")
+    args = parser.parse_args()
+    try:
+        digest = sha256_file(args.wheel)
+        if args.expected is not None and not check(args.wheel, args.expected):
+            parser.error("artifact checksum mismatch")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(digest)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="7-tests-test-policy-py">7. <code>tests/test_policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">import tempfile
+from pathlib import Path
+import unittest
+from sre_wheel_lab import classify_latency
+from sre_wheel_lab.policy import classify_latency as from_module
+from scripts.check_artifact import check, sha256_file
+
+
+class WheelLabTests(unittest.TestCase):
+    def test_healthy(self): self.assertEqual(classify_latency(100), "healthy")
+    def test_warning(self): self.assertEqual(classify_latency(200), "warning")
+    def test_critical(self): self.assertEqual(classify_latency(500), "critical")
+    def test_warning_above(self): self.assertEqual(classify_latency(300), "warning")
+    def test_critical_above(self): self.assertEqual(classify_latency(800), "critical")
+    def test_negative(self):
+        with self.assertRaises(ValueError): classify_latency(-1)
+    def test_boolean(self):
+        with self.assertRaises(TypeError): classify_latency(True)
+    def test_nan(self):
+        with self.assertRaises(ValueError): classify_latency(float("nan"))
+    def test_infinite(self):
+        with self.assertRaises(ValueError): classify_latency(float("inf"))
+    def test_invalid_warning(self):
+        with self.assertRaises(ValueError): classify_latency(10, warning_ms=0)
+    def test_swapped_thresholds(self):
+        with self.assertRaises(ValueError): classify_latency(10, warning_ms=500, critical_ms=200)
+    def test_non_numeric(self):
+        with self.assertRaises(TypeError): classify_latency("100")
+    def test_public_import(self): self.assertIs(classify_latency, from_module)
+    def test_custom_policy(self): self.assertEqual(classify_latency(75, warning_ms=50, critical_ms=100), "warning")
+    def test_digest_length(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "wheel.whl"
+            file.write_bytes(b"artifact")
+            self.assertEqual(len(sha256_file(file)), 64)
+    def test_digest_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "wheel.whl"
+            file.write_bytes(b"artifact")
+            self.assertTrue(check(file, sha256_file(file)))
+    def test_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "wheel.whl"
+            file.write_bytes(b"artifact")
+            self.assertFalse(check(file, "0" * 64))
+    def test_invalid_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "wheel.whl"
+            file.write_bytes(b"artifact")
+            with self.assertRaises(ValueError): check(file, "invalid")
+    def test_digest_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "wheel.whl"
+            file.write_bytes(b"one")
+            first = sha256_file(file)
+            file.write_bytes(b"two")
+            self.assertNotEqual(first, sha256_file(file))
+    def test_missing_artifact(self):
+        with self.assertRaises(OSError):
+            sha256_file(Path("nonexistent-ch026-artifact.whl"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<p>Create an empty <code>scripts/__init__.py</code> file so <code>scripts.check_artifact</code> is importable.</p>
+<h2 id="8-environment-setup-and-build">8. Environment setup and build</h2>
+<p><strong>Linux/macOS/WSL</strong></p>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv-build
+./.venv-build/bin/python -m pip --version
+# Use an approved index or preprovisioned build environment:
+./.venv-build/bin/python -m pip install 'setuptools&gt;=68' wheel
+./.venv-build/bin/python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
+./.venv-build/bin/python -m pip install -e . --no-build-isolation
+./.venv-build/bin/python -m unittest discover -s tests -v
+</code></pre>
+<p><strong>Windows PowerShell</strong></p>
+<pre tabindex="0"><code class="language-powershell">py -3 -m venv .venv-build
+.\.venv-build\Scripts\python.exe -m pip install "setuptools&gt;=68" wheel
+.\.venv-build\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
+.\.venv-build\Scripts\python.exe -m pip install -e . --no-build-isolation
+.\.venv-build\Scripts\python.exe -m unittest discover -s tests -v
+</code></pre>
+<p>Build-tool installation can require network access unless tools are already present or provisioned from an internal mirror. Only the <strong>wheel installation</strong> below is explicitly offline.</p>
+<h2 id="9-hash-verification-and-fresh-offline-installation">9. Hash verification and fresh offline installation</h2>
+<p>Run the Bash block in a script or subshell because verification failure exits the shell. Pause after printing the digest. For a local consistency exercise, copy the recorded digest into <code>EXPECTED_SHA256</code> (Bash) or <code>$expected</code> (PowerShell). For release verification obtain this value independently. A local comparison only detects changes since recording.</p>
+<p>Identify the exact built wheel file in <code>dist/</code>. Do not use an unreviewed file from another directory.</p>
+<p><strong>Linux/macOS/WSL</strong></p>
+<pre tabindex="0"><code class="language-bash">WHEEL=dist/sre_wheel_lab-0.1.0-py3-none-any.whl
+./.venv-build/bin/python scripts/check_artifact.py "$WHEEL"
+# Save the printed digest in a reviewed build manifest as EXPECTED_SHA256.
+./.venv-build/bin/python scripts/check_artifact.py "$WHEEL" --expected "$EXPECTED_SHA256" || exit 1
+python3 -m venv .venv-smoke
+./.venv-smoke/bin/python -m pip install --no-index --no-deps "$WHEEL"
+(cd /tmp &amp;&amp; "$OLDPWD/.venv-smoke/bin/python" -m sre_wheel_lab --latency-ms 300)
+</code></pre>
+<p><strong>Windows PowerShell</strong></p>
+<pre tabindex="0"><code class="language-powershell">$wheel = (Resolve-Path dist/sre_wheel_lab-0.1.0-py3-none-any.whl).Path
+.\.venv-build\Scripts\python.exe scripts/check_artifact.py $wheel
+# Set $expected from the approved manifest, not from an untrusted download:
+.\.venv-build\Scripts\python.exe scripts/check_artifact.py $wheel --expected $expected
+if ($LASTEXITCODE -ne 0) { throw "Wheel verification failed" }
+py -3 -m venv .venv-smoke
+.\.venv-smoke\Scripts\python.exe -m pip install --no-index --no-deps $wheel
+$smokePython = (Resolve-Path .\.venv-smoke\Scripts\python.exe).Path
+Push-Location $env:TEMP
+try { &amp; $smokePython -m sre_wheel_lab --latency-ms 300 }
+finally { Pop-Location }
+</code></pre>
+<p>Expected smoke output: <code>{"latency_ms": 300.0, "status": "warning"}</code>. <strong>20 unit tests</strong> are provided.</p>
+<h2 id="10-failure-injection">10. Failure injection</h2>
+<ol>
+<li>Verify against <code>000...000</code> (64 zeros): checksum mismatch.</li>
+<li>Change one byte of a copied wheel: checksum mismatch.</li>
+<li>Attempt <code>--no-index</code> install with a missing wheel: fail.</li>
+<li>Call classifier with NaN, boolean or negative latency: reject.</li>
+<li>Delete the fresh venv and repeat install to demonstrate isolation.</li>
+<li>Run smoke test outside the source checkout to avoid source-tree import leakage.</li>
+</ol>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>setuptools unavailable</td>
+<td>Build tool not provisioned</td>
+<td>Use approved mirror/wheelhouse</td>
+</tr>
+<tr>
+<td>Hash mismatch</td>
+<td>Wrong or modified artifact</td>
+<td>Stop promotion; investigate</td>
+</tr>
+<tr>
+<td>Wheel cannot install</td>
+<td>Unsupported interpreter/tag</td>
+<td>Build for target runtime</td>
+</tr>
+<tr>
+<td>pip targets system interpreter</td>
+<td>Wrong Python executable</td>
+<td>Use explicit venv interpreter</td>
+</tr>
+<tr>
+<td>Tests cannot import scripts</td>
+<td>Missing <code>scripts/__init__.py</code> or wrong working directory</td>
+<td>Create file and run from project root</td>
+</tr>
+<tr>
+<td>Offline install reaches index</td>
+<td>Missing <code>--no-index</code></td>
+<td>Force offline flags and audit command</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-acceptance">12. Acceptance</h2>
+<ul>
+<li>[ ] 20 tests pass locally.</li>
+<li>[ ] Build tool provenance documented.</li>
+<li>[ ] Wheel hash captured and independently verified.</li>
+<li>[ ] Fresh environment installs wheel with <code>--no-index</code>.</li>
+<li>[ ] Installed wheel runs outside source tree.</li>
+<li>[ ] No system-wide pip install or production changes.</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only the two disposable lab virtual environments and build artifacts. Never remove shared caches or production Python installations.</p>
+</article><div class="pager"><a href="../026-virtual-environments-dependency-management-reproducible-builds.html">← Chapter 026</a><a href="027-sre-artifact-provenance-packaging-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../026-virtual-environments-dependency-management-reproducible-builds.html">Return to chapter</a><a href="026-reproducible-sre-wheel-build-lab.html">Lab instructions</a><a href="../025-python-modules-imports-package-organization.html">← Chapter 025</a><a href="../027-python-packaging-publishing-artifact-supply-chain-security.html">Chapter 027 →</a><details open><summary>On this page</summary><a href="#goals">Goals</a><a href="#1-directory-structure">1. Directory structure</a><a href="#2-pyproject-toml">2. pyproject.toml</a><a href="#3-src-sre-wheel-lab-policy-py">3. src/sre_wheel_lab/policy.py</a><a href="#4-src-sre-wheel-lab-init-py">4. src/sre_wheel_lab/__init__.py</a><a href="#5-src-sre-wheel-lab-main-py">5. src/sre_wheel_lab/__main__.py</a><a href="#6-scripts-check-artifact-py">6. scripts/check_artifact.py</a><a href="#7-tests-test-policy-py">7. tests/test_policy.py</a><a href="#8-environment-setup-and-build">8. Environment setup and build</a><a href="#9-hash-verification-and-fresh-offline-installation">9. Hash verification and fresh offline installation</a><a href="#10-failure-injection">10. Failure injection</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-acceptance">12. Acceptance</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/labs/026-reproducible-sre-wheel-build-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

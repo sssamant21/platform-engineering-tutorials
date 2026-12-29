@@ -1,0 +1,152 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 096 — Python Google Cloud Infrastructure and Operations Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 096 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 096 — Python Google Cloud Infrastructure and Operations Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Group photo metadata by album. Use a fake paginated client and verify that an empty page with a next token does not end the scan.</p>
+<h2 id="keep-scanning-after-an-empty-page">Keep scanning after an empty page</h2>
+<pre tabindex="0"><code class="language-python">from collections import Counter
+
+pages = {1: (["Park"], 2), 2: ([], 3), 3: (["Park", "Lake"], None)}
+counts = Counter()
+page = 1
+seen = set()
+while page is not None:
+    if page in seen:
+        raise ValueError("Repeated page")
+    seen.add(page)
+    albums, page = pages[page]
+    counts.update(albums)
+print(dict(counts))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">{'Park': 2, 'Lake': 1}
+</code></pre>
+<p>The second page has no photos but still points to page three. Stopping at an empty list would miss Lake. Add the repeated-token check from Chapter 094 before using changing data.</p>
+<p><a href="https://docs.python.org/3.12/library/collections.html">Python reference · collections</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/096-gcp-infrastructure-operations-sre-dbre-lab.html">Extended lab</a> · <a href="097-python-multi-cloud-infrastructure-inventory-governance.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 096/120 | Python 3.11+</strong></p>
+<p><a href="labs/096-gcp-infrastructure-operations-sre-dbre-lab.html">Complete SRE/DBRE lab</a> · <a href="labs/096/index.html">Executable project</a></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Implement safe Google Cloud operations using Python SDKs, Application Default Credentials (ADC), IAM and Workload Identity Federation, Compute Engine, GKE, Cloud SQL for PostgreSQL, Cloud Monitoring, inventory, capacity, FinOps and incident diagnostics. Apply pagination, bounded retries, approval gates, dry-run, idempotency and audit evidence.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Workstation / CI / GKE workload
+   -&gt; ADC / Workload Identity Federation / attached service account
+   -&gt; project + region + zone allowlist
+   -&gt; read-only Google Cloud Python clients
+   -&gt; Compute Engine + GKE + Cloud SQL inventory
+   -&gt; Cloud Monitoring observations and cost context
+   -&gt; capacity/SLO policy -&gt; advisory change fingerprint
+   -&gt; independently approved plan (production extension)
+   -&gt; audit JSON / no cloud writes in lab
+</code></pre>
+<p>The executable project provides a fully offline fake API and an optional explicitly authorized <strong>read-only</strong> Google Cloud SDK adapter. It does not modify GCP resources.</p>
+<h2 id="1-authentication-iam-and-workload-identity">1. Authentication, IAM and Workload Identity</h2>
+<p>Use <code>google.auth.default()</code> for ADC after selecting the correct identity. Workstations may use <code>gcloud auth application-default login</code> with approved user credentials. Production workloads should use attached service accounts or <strong>Workload Identity Federation</strong> (including Workload Identity Federation for GKE) rather than downloaded service-account JSON keys. A GKE Kubernetes service account can be authorized through federation and IAM policies; Kubernetes RBAC and Google Cloud IAM are distinct.</p>
+<p>Validate <code>project_id</code>, quota project, principal and allowed resource scope. Avoid logging tokens or service-account keys. Restrict service account impersonation, use IAM Conditions where appropriate and monitor IAM audit logs.</p>
+<h2 id="2-google-cloud-python-sdk-clients">2. Google Cloud Python SDK clients</h2>
+<p>Representative packages: <code>google-cloud-compute</code>, <code>google-cloud-container</code>, <code>google-cloud-sql-connector</code> (for database connections, not Cloud SQL Admin inventory), <code>google-api-python-client</code> (Cloud SQL Admin API), <code>google-cloud-monitoring</code> and <code>google-auth</code>.</p>
+<pre tabindex="0"><code class="language-python">from google.auth.credentials import AnonymousCredentials
+from google.cloud import compute_v1, container_v1, monitoring_v3
+
+# Offline construction only. These credentials cannot authorize cloud calls.
+credentials = AnonymousCredentials()
+instances = compute_v1.InstancesClient(credentials=credentials)
+clusters = container_v1.ClusterManagerClient(credentials=credentials)
+metrics = monitoring_v3.MetricServiceClient(credentials=credentials)
+for client in (instances, clusters, metrics):
+    client.transport.close()
+</code></pre>
+<p>The optional live adapter uses Application Default Credentials. Its broad OAuth scope does not grant IAM permissions; IAM roles still determine allowed operations. Prefer the least-privilege roles needed for Compute Viewer, Kubernetes Engine Viewer, Cloud SQL Viewer and Monitoring Viewer, scoped to approved projects.</p>
+<h2 id="3-compute-engine-inventory">3. Compute Engine inventory</h2>
+<p>List VM instances per approved zone using <code>InstancesClient.list(project=...,zone=...)</code> or an aggregated list with proper scope filtering. Inspect instance name, machine type, status, zone, disk attachments and labels. VM <code>RUNNING</code> is not evidence that the application is healthy. Enforce maximum zones, pages, records and runtime. Never print startup scripts or instance metadata containing secrets.</p>
+<h2 id="4-gke-inventory-and-reliability">4. GKE inventory and reliability</h2>
+<p>Use <code>ClusterManagerClient.list_clusters(parent="projects/PROJECT/locations/LOCATION")</code> to enumerate GKE clusters. Inspect status, release channel, control-plane version, node-pool health, autoscaling and networking. Distinguish zonal and regional clusters; GKE node pools and Kubernetes workloads require additional API calls and permissions.</p>
+<p>For SRE incidents, correlate GKE control plane, nodes, HPA/VPA, Pod scheduling, CNI, persistent disks, Cloud Monitoring and app-level SLIs. Do not blindly delete nodes or restart stateful workloads.</p>
+<p>Use a zone such as <code>us-central1-a</code> for this adapter. A regional cluster in <code>us-central1</code> requires its own query. The GKE list response carries a cluster collection and can report missing zones. Stop on missing coverage. Compute instance listing uses a pager. The lab rejects a different ADC default project as a local safeguard. Matching project IDs alone cannot verify the principal or permissions.</p>
+<h2 id="5-cloud-sql-for-postgresql">5. Cloud SQL for PostgreSQL</h2>
+<p>Use Cloud SQL Admin API <code>instances.list(project=...)</code> to inspect PostgreSQL engine, instance state, region, tier, HA, backups, storage and flags. The Python Cloud SQL Connector manages database connectivity; it does not replace the Admin API for infrastructure inventory. Before failover or maintenance, verify backup/PITR, replicas, RPO/RTO, storage headroom and application reconnect behavior.</p>
+<h2 id="6-cloud-monitoring-and-slos">6. Cloud Monitoring and SLOs</h2>
+<p>Use <code>MetricServiceClient.list_time_series</code> for resource metric types such as Compute CPU utilization, Cloud SQL CPU/storage and GKE resource metrics where enabled. Specify project, filter, interval, aggregation and view. Reject stale, empty or mismatched time series; missing data means <strong>unknown</strong>, not healthy. For service reliability, correlate request availability, p95/p99 latency, saturation and error-budget burn with infrastructure metrics.</p>
+<p>Check the metric descriptor before applying thresholds. For example, a Compute Engine CPU utilization fraction of 0.85 becomes 85 in the lab’s percent inputs. Convert units once at ingestion and retain both the original unit and sample time.</p>
+<h2 id="7-capacity-and-finops">7. Capacity and FinOps</h2>
+<p>Assess Compute machine type, disk size/IOPS, GKE node-pool capacity, Cloud SQL storage and HA headroom, quotas and regional availability. Billing Export to BigQuery provides detailed cost analysis; Cloud Billing APIs and budgets have distinct capabilities and access. A synthetic hourly-rate cost proxy is <strong>not</strong> actual billed cost. Include network egress, logging, persistent disks, reservations/commitments, licensing and storage backups.</p>
+<h2 id="8-pagination-retries-and-idempotency">8. Pagination, retries and idempotency</h2>
+<p>Google Cloud client iterators may automatically fetch pages. Bound page/item budgets and API deadlines. For reads or safely replayable operations, retry transient 429/500/502/503/504 with exponential backoff and jitter; respect retry hints. Do not retry 403. For mutations, use request IDs where supported, poll long-running operations and reconcile authoritative state after ambiguous results. The lab intentionally has no write API path.</p>
+<h2 id="9-dry-run-approval-and-audit">9. Dry-run, approval and audit</h2>
+<p>Bind a plan to project, zone/location, resource ID, action, incident, expected state, owner and rollback evidence. Hash canonical JSON to identify the exact proposal. The digest does <strong>not</strong> authenticate approval. Require externally authenticated, expiring approvals and least-privilege service identities before production writes. All lab actions remain advisory, including when simulated approval is true.</p>
+<h2 id="10-production-incident-simulations">10. Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Expected investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ADC resolves wrong project</td>
+<td>Stop and verify identity</td>
+</tr>
+<tr>
+<td>Workload Identity permission denied</td>
+<td>Inspect IAM binding and federation</td>
+</tr>
+<tr>
+<td>Compute API throttling</td>
+<td>Bounded retry and quota</td>
+</tr>
+<tr>
+<td>GKE control-plane degradation</td>
+<td>Inspect cluster/node-pool state</td>
+</tr>
+<tr>
+<td>GKE Pod scheduling failure</td>
+<td>Diagnose quota, affinity, CNI and PVC</td>
+</tr>
+<tr>
+<td>Cloud SQL disk pressure</td>
+<td>Check storage growth, IOPS and backups</td>
+</tr>
+<tr>
+<td>Cloud SQL failover</td>
+<td>Validate HA and reconnect</td>
+</tr>
+<tr>
+<td>Cloud Monitoring missing samples</td>
+<td>Mark unknown</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Reconcile Billing Export and changes</td>
+</tr>
+<tr>
+<td>Region outage</td>
+<td>Apply reviewed DR/RPO/RTO plan</td>
+</tr>
+<tr>
+<td>Elasticsearch on GCE disk latency</td>
+<td>Correlate disk limits and query load</td>
+</tr>
+<tr>
+<td>PostgreSQL connection exhaustion</td>
+<td>Check Cloud SQL limits, pooling, locks</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-operational-runbooks">11. Operational runbooks</h2>
+<p><strong>ADC/IAM:</strong> inspect principal, ADC project, quota project, IAM role and federation. Avoid JSON key fallback.</p>
+<p><strong>Compute:</strong> inspect instance state, serial console/operations, disks, quotas and monitoring. No blind restart.</p>
+<p><strong>GKE:</strong> inspect cluster, node pools, Kubernetes events, networking, workloads and control-plane permissions.</p>
+<p><strong>Cloud SQL:</strong> inspect storage, CPU, sessions, replication, backup/PITR, HA and maintenance windows.</p>
+<p><strong>Cloud Monitoring:</strong> validate filter, metric type, resource labels, interval, aggregation and sample freshness.</p>
+<p><strong>FinOps:</strong> reconcile project labels, BigQuery Billing Export, commitments and billing delay.</p>
+<p><strong>Change governance:</strong> confirm exact scope, independent approval, rollback, SLO and audit before any write.</p>
+<h2 id="12-assessment-and-validation">12. Assessment and validation</h2>
+<p>The <a href="labs/096-gcp-infrastructure-operations-sre-dbre-lab.html">complete lab</a> includes executable offline Python, unit tests, optional read-only SDK inventory, incident drills, runbooks and a <strong>100-point final assessment</strong>.</p>
+<p><strong>Boundary:</strong> Cloud SQL Admin, Cloud Monitoring and billing live adapters are explained as extension exercises, not implemented. Live GCP write operations are not provided.</p>
+<hr>
+<p><a href="095-python-azure-infrastructure-cloud-operations-automation.html">Previous · 095</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="097-python-multi-cloud-infrastructure-inventory-governance.html">Next · 097</a></p>
+</article></main><aside aria-label="Page navigation"><a href="096-python-google-cloud-infrastructure-operations-automation.html">Chapter overview</a><a href="labs/096-gcp-infrastructure-operations-sre-dbre-lab.html">Open the lab</a><a href="095-python-azure-infrastructure-cloud-operations-automation.html">← Chapter 095</a><a href="097-python-multi-cloud-infrastructure-inventory-governance.html">Chapter 097 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#keep-scanning-after-an-empty-page">Keep scanning after an empty page</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#architecture">Architecture</a><a href="#1-authentication-iam-and-workload-identity">1. Authentication, IAM and Workload Identity</a><a href="#2-google-cloud-python-sdk-clients">2. Google Cloud Python SDK clients</a><a href="#3-compute-engine-inventory">3. Compute Engine inventory</a><a href="#4-gke-inventory-and-reliability">4. GKE inventory and reliability</a><a href="#5-cloud-sql-for-postgresql">5. Cloud SQL for PostgreSQL</a><a href="#6-cloud-monitoring-and-slos">6. Cloud Monitoring and SLOs</a><a href="#7-capacity-and-finops">7. Capacity and FinOps</a><a href="#8-pagination-retries-and-idempotency">8. Pagination, retries and idempotency</a><a href="#9-dry-run-approval-and-audit">9. Dry-run, approval and audit</a><a href="#10-production-incident-simulations">10. Production incident simulations</a><a href="#11-operational-runbooks">11. Operational runbooks</a><a href="#12-assessment-and-validation">12. Assessment and validation</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/096-python-google-cloud-infrastructure-operations-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

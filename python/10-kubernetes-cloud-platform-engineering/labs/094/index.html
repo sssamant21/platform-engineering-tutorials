@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 094 — Executable AWS Infrastructure and Cloud Operations Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 094 — Executable AWS Infrastructure and Cloud Operations Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="aws_lab.py" download="">Offline source</a> · <a href="test_aws_lab.py" download="">Offline unit tests</a> · <a href="live_inventory.py" download="">Optional read-only boto3 adapter</a></p>
+<h2 id="offline-setup">Offline setup</h2>
+<p>Requires Python 3.11+; the offline lab has <strong>no external dependencies</strong>.</p>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/094
+python -m compileall -q aws_lab.py live_inventory.py test_aws_lab.py
+python -m unittest -v test_aws_lab.py
+python aws_lab.py --dry-run
+python aws_lab.py --pressure
+</code></pre>
+<p>Windows: <code>py -3 -m unittest -v test_aws_lab.py</code>.</p>
+<p>The offline simulator uses synthetic account, EC2, EKS and RDS records, metrics, capacity thresholds, cost proxy, change fingerprint and simulated approval. No AWS API requests or mutations occur.</p>
+<h2 id="optional-aws-read-only-lab">Optional AWS read-only lab</h2>
+<p>Run <strong>only with approved credentials and a nonproduction account</strong>:</p>
+<pre tabindex="0"><code class="language-bash">python -m pip install "boto3&gt;=1.35,&lt;2"
+aws sso login --profile YOUR_STAGING_PROFILE
+aws sts get-caller-identity --profile YOUR_STAGING_PROFILE
+python live_inventory.py --allow-live --profile YOUR_STAGING_PROFILE --region us-east-1 --expected-account YOUR_12_DIGIT_ACCOUNT --max-items 100
+</code></pre>
+<p>The adapter verifies STS account identity before inventory. It calls read-only EC2 DescribeInstances, EKS ListClusters/DescribeCluster and RDS DescribeDBInstances. It does not inspect Aurora DBClusters or CloudWatch directly. Missing IAM permission or an unexpected account causes failure, not a fallback to broader credentials.</p>
+<p>Use the smallest IAM permissions that support STS caller identity and those specific read-only service APIs. Many AWS Describe/List APIs require resource wildcard in IAM, so compensate with account boundaries, SCPs, permission boundaries and tightly controlled role trust.</p>
+<h2 id="lab-exercises">Lab exercises</h2>
+<ol>
+<li>Verify a 12-digit account ID and AWS region.</li>
+<li>Reject a wrong-account or malformed-region scope.</li>
+<li>Paginate synthetic EC2/EKS/RDS records.</li>
+<li>Detect duplicate resource IDs and malformed pages.</li>
+<li>Trigger page and item budgets.</li>
+<li>Reject stale/future/NaN metrics.</li>
+<li>Diagnose CPU pressure and RDS free-storage pressure.</li>
+<li>Calculate a simple hourly cost planning proxy.</li>
+<li>Reject destructive action names such as <code>delete-db</code>.</li>
+<li>Require simulated approval digest, owner and rollback evidence.</li>
+<li>Confirm dry-run produces zero mutations.</li>
+<li>Optionally inventory an approved staging account via boto3.</li>
+</ol>
+<h2 id="production-extension-checklist">Production extension checklist</h2>
+<ul>
+<li>Implement CloudWatch <code>get_metric_data</code> with namespace/dimensions, freshness, datapoint and unit checks.</li>
+<li>Add Aurora DB cluster inventory and EKS node groups.</li>
+<li>Implement STS AssumeRole with account allowlist and audited role trust.</li>
+<li>Use boto3 Config timeouts and bounded standard/adaptive retries.</li>
+<li>Add Cost Explorer/CUR with billing lag and service attribution.</li>
+<li>Implement pagination and time budgets for every service.</li>
+<li>Add RDS backup, Multi-AZ, storage and IOPS readiness checks.</li>
+<li>Protect approvals with external authentication, signed plans and immutable audit.</li>
+<li>Validate staging first and never automate destructive DBRE actions from one metric.</li>
+</ul>
+<h2 id="ci-example-not-enabled">CI example (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-094-aws-operations-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/10-kubernetes-cloud-platform-engineering/labs/094
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q aws_lab.py live_inventory.py test_aws_lab.py
+      - run: python -m unittest -v test_aws_lab.py
+</code></pre>
+<p>Pin reviewed action SHAs before enabling. <strong>Local checks</strong> · 36 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../094-aws-infrastructure-cloud-operations-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#offline-setup">Offline setup</a><a href="#optional-aws-read-only-lab">Optional AWS read-only lab</a><a href="#lab-exercises">Lab exercises</a><a href="#production-extension-checklist">Production extension checklist</a><a href="#ci-example-not-enabled">CI example (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/094/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

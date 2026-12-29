@@ -1,0 +1,286 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 117 — Capacity Planning, Performance Engineering and FinOps SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 117 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 117 — Capacity Planning, Performance Engineering and FinOps SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../117-enterprise-python-capacity-planning-performance-finops-capstone.html">Return to Chapter 117</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="117/capacity_lab.py" download="">Offline simulator</a> · <a href="117/test_capacity_lab.py" download="">Automated tests</a> · <a href="117/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>A Kubernetes Python API scales during a peak; PostgreSQL pools exhaust, Elasticsearch disk IOPS queues, Kafka lag increases and Snowflake spend rises. Forecast demand, quantify capacity and cost, test SLO gates and plan a reversible optimization without touching production.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/117
+python -m compileall -q capacity_lab.py test_capacity_lab.py
+python -m unittest -v test_capacity_lab.py
+python capacity_lab.py --dry-run
+python capacity_lab.py --overload
+</code></pre>
+<h2 id="hands-on-labs">Hands-on labs</h2>
+<p><strong>Lab 1 — Baseline and forecast:</strong> define workload RPS, CPU milliseconds, peak ratio, daily growth, retention, replica count and forecast confidence. Model 30-day demand and failure headroom.</p>
+<p><strong>Lab 2 — Python and Kubernetes:</strong> derive CPU core demand, per-pod throughput, HPA caps and connection amplification. Design staging profiling with cProfile, tracemalloc, OTel and a 30-minute soak test.</p>
+<p><strong>Lab 3 — Stateful services:</strong> model PostgreSQL connection reserve, Elasticsearch IOPS/storage, MongoDB working set, Redis cache limits, Kafka partition throughput and Snowflake warehouse utilization.</p>
+<p><strong>Lab 4 — Load and SLO:</strong> compare synthetic latency samples/errors against p99/error thresholds, simulate overload and hold release when saturation is detected.</p>
+<p><strong>Lab 5 — FinOps:</strong> allocate synthetic resource costs by team, calculate USD/1k requests and evaluate rightsizing with SLO, reliability and migration effort tradeoffs.</p>
+<h2 id="forty-production-incident-simulations">Forty production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Failure</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Negative demand forecast</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Invalid growth assumptions</td>
+<td>Reject</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Zero capacity headroom</td>
+<td>Review</td>
+</tr>
+<tr>
+<td>4</td>
+<td>CPU saturation</td>
+<td>Profile/scale</td>
+</tr>
+<tr>
+<td>5</td>
+<td>CPU target misconfigured</td>
+<td>Correct</td>
+</tr>
+<tr>
+<td>6</td>
+<td>CPU-bound Python hot path</td>
+<td>Profile</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Async event loop blocking</td>
+<td>Isolate work</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Memory leak</td>
+<td>Trace allocations</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Kubernetes OOM</td>
+<td>Right-size</td>
+</tr>
+<tr>
+<td>10</td>
+<td>CPU throttling</td>
+<td>Inspect limits</td>
+</tr>
+<tr>
+<td>11</td>
+<td>HPA cap reached</td>
+<td>Hold/rate-limit</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Node provision delay</td>
+<td>Add headroom</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Zonal capacity loss</td>
+<td>Validate N+1</td>
+</tr>
+<tr>
+<td>14</td>
+<td>PostgreSQL pool exhaustion</td>
+<td>Bound connections</td>
+</tr>
+<tr>
+<td>15</td>
+<td>PostgreSQL lock waits</td>
+<td>Inspect blocking</td>
+</tr>
+<tr>
+<td>16</td>
+<td>PostgreSQL WAL IOPS spike</td>
+<td>Inspect checkpoints</td>
+</tr>
+<tr>
+<td>17</td>
+<td>MongoDB cache eviction</td>
+<td>Inspect working set</td>
+</tr>
+<tr>
+<td>18</td>
+<td>MongoDB shard imbalance</td>
+<td>Rebalance plan</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Elasticsearch merge throttling</td>
+<td>Inspect IOPS</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Elasticsearch oversized shards</td>
+<td>Reindex plan</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Elasticsearch search fanout</td>
+<td>Optimize queries</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Redis hot key</td>
+<td>Coalesce load</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Redis eviction storm</td>
+<td>Revisit sizing</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Kafka partition skew</td>
+<td>Repartition plan</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Kafka consumer lag</td>
+<td>Inspect bottleneck</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Disk IOPS cap</td>
+<td>Upgrade/throttle</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Disk throughput cap</td>
+<td>Check bandwidth</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Network egress spike</td>
+<td>Attribute cost</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Retention growth</td>
+<td>Lifecycle policy</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Snapshot storage growth</td>
+<td>Adjust retention</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Snowflake credit spike</td>
+<td>Query/warehouse review</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Snowflake concurrency queue</td>
+<td>Tune warehouse</td>
+</tr>
+<tr>
+<td>33</td>
+<td>p99 latency breach</td>
+<td>Hold release</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Error rate breach</td>
+<td>Hold release</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Soak-test memory creep</td>
+<td>Reject change</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Load-test unsafe target</td>
+<td>Use staging</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Unallocated cloud cost</td>
+<td>Fix tagging</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Budget threshold breach</td>
+<td>Hold optimization</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Canary regression</td>
+<td>Roll back</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Multi-region capacity failure</td>
+<td>Validate failover</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="operational-runbooks">Operational runbooks</h2>
+<p><strong>CPU/p99:</strong> correlate RED, profile CPU vs IO, inspect concurrency and retry amplification; mitigate before scaling blindly.</p>
+<p><strong>Kubernetes:</strong> inspect node allocatable, HPA events, Karpenter lead time, CPU throttling and RSS/OOM; retain N+1 headroom.</p>
+<p><strong>PostgreSQL:</strong> inspect <code>pg_stat_activity</code>, locks and aggregate connection pools; reserve administrative connections.</p>
+<p><strong>MongoDB:</strong> inspect WiredTiger cache, evictions, query plans, oplog and disk latency.</p>
+<p><strong>Elasticsearch:</strong> inspect shards, merges, rejections, disk queue/IOPS and large search pages; throttle and plan disk remediation.</p>
+<p><strong>Redis:</strong> inspect hot keys, memory fragmentation and origin load; protect against cache stampede.</p>
+<p><strong>Kafka:</strong> inspect partitions, event age, consumer lag, rebalance and downstream bottlenecks.</p>
+<p><strong>Snowflake:</strong> inspect query history, warehouse utilization, <code>MERGE</code>, task load and credits.</p>
+<p><strong>FinOps:</strong> audit resource tags, idle spend, retention, unit cost and savings assumptions; protect SLOs.</p>
+<h2 id="final-assessment-100-points">Final assessment — 100 points</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Workload forecasting and Python profiling</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Kubernetes, CPU/memory and autoscaling</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Database, IOPS, storage and connection budgets</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Load tests, SLOs and guardrails</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>FinOps attribution and optimization</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with locally executed tests, assumptions and unit costs documented, load/soak test plan, reversible change and owner approval.</p>
+<p><strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../117-enterprise-python-capacity-planning-performance-finops-capstone.html">← Chapter 117</a><a href="118-multi-region-ha-failover-recovery-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../117-enterprise-python-capacity-planning-performance-finops-capstone.html">Return to chapter</a><a href="117-capacity-performance-finops-sre-dbre-lab.html">Lab instructions</a><a href="../116-enterprise-python-security-compliance-disaster-recovery-operations.html">← Chapter 116</a><a href="../118-enterprise-python-multi-region-high-availability-failover-recovery-capstone.html">Chapter 118 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#execute">Execute</a><a href="#hands-on-labs">Hands-on labs</a><a href="#forty-production-incident-simulations">Forty production incident simulations</a><a href="#operational-runbooks">Operational runbooks</a><a href="#final-assessment-100-points">Final assessment — 100 points</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/117-capacity-performance-finops-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

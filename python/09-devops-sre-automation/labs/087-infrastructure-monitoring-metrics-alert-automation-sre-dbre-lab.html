@@ -1,0 +1,284 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 087 — Infrastructure Monitoring, Metrics and Alert Automation SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 087 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 087 — Infrastructure Monitoring, Metrics and Alert Automation SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../087-python-infrastructure-monitoring-metrics-alert-automation.html">Return to Chapter 087</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Standalone executable project:</strong> <a href="087/index.html">labs/087/README.md</a>. Includes <a href="087/monitor.py" download="">monitor.py</a>, <a href="087/test_monitor.py" download="">24 offline tests</a>, <a href="087/exporter.py" download="">Prometheus exporter</a> and <a href="087/otel_demo.py" download="">OpenTelemetry SDK demonstration</a>.</p>
+<h2 id="mission">Mission</h2>
+<p>Build a safe monitoring pipeline for CPU, memory, disk, alert state transitions, SLO availability and error-budget consumption. Run deterministic tests before optional local psutil sampling, Prometheus HTTP exporter and OTEL in-memory metric instrumentation.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">psutil -&gt; validated Sample -&gt; Prometheus gauges / OTEL instruments
+                         -&gt; threshold/hysteresis/cooldown engine
+request outcomes -&gt; rolling SLO window -&gt; budget remaining
+                         -&gt; JSON report / local metrics endpoint
+                         -&gt; production Alertmanager (design extension)
+</code></pre>
+<h2 id="exercise-1-test-without-dependencies">Exercise 1 — Test without dependencies</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/087
+python -m compileall -q monitor.py test_monitor.py exporter.py otel_demo.py
+python -m unittest -v test_monitor.py
+python monitor.py --dry-run
+</code></pre>
+<p>Tests use synthetic host samples and no live network connections. They cover input validation, warning/critical/clear, alert dedup, cooldown, hysteresis, SLO windows, budget exhaustion and Prometheus text output.</p>
+<h2 id="exercise-2-inspect-live-host-metrics-locally">Exercise 2 — Inspect live host metrics locally</h2>
+<pre tabindex="0"><code class="language-bash">python -m pip install -r requirements.txt
+python monitor.py --format json
+python monitor.py --format prometheus
+</code></pre>
+<p>This reads only local host metrics. On Windows choose a valid disk path using <code>--disk-path C:\\</code> where appropriate. Disk utilization percent is not a measure of storage latency, throughput or IOPS.</p>
+<h2 id="exercise-3-prometheus-python-client-exporter">Exercise 3 — Prometheus Python client exporter</h2>
+<pre tabindex="0"><code class="language-bash">python exporter.py --dry-run
+python exporter.py --port 9109 --interval 15
+curl http://127.0.0.1:9109/metrics
+</code></pre>
+<p>The exporter listens only on loopback and emits <code>sre_host_cpu_usage_percent</code>, <code>sre_host_memory_usage_percent</code>, <code>sre_host_disk_usage_percent</code>, <code>sre_monitor_sample_errors_total</code> and <code>sre_monitor_last_success_timestamp_seconds</code>. Production deployments require approved authentication/network controls, resource budgets, scraping and alerting rules.</p>
+<h2 id="exercise-4-opentelemetry">Exercise 4 — OpenTelemetry</h2>
+<pre tabindex="0"><code class="language-bash">python otel_demo.py
+</code></pre>
+<p>The SDK demo records a counter using an in-memory reader and prints local metadata; it does <strong>not</strong> export to an OTLP collector. For production add reviewed OTLP exporter packages, endpoint TLS, authentication, batch readers and collector retry policies.</p>
+<h2 id="exercise-5-incident-simulations">Exercise 5 — Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected action</th>
+<th>Coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>CPU warning</td>
+<td>Emit warning</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>CPU critical</td>
+<td>Emit critical</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>CPU normal</td>
+<td>No alert</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Duplicate warning</td>
+<td>Suppress</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Cooldown expiry</td>
+<td>Repeat alert</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Hysteresis band</td>
+<td>Preserve state</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>CPU recovery</td>
+<td>Emit clear</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Warning-to-critical</td>
+<td>Escalate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Invalid threshold</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Negative cooldown</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>NaN sample</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Negative utilization</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Utilization &gt;100</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Invalid timestamp</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Synthetic sampler</td>
+<td>Stable metrics</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Prometheus text</td>
+<td>Valid gauge values</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>No request traffic</td>
+<td>SLO undefined</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Mixed successes/failures</td>
+<td>Compute availability</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Remaining error budget</td>
+<td>Compute fraction</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Budget exhausted</td>
+<td>Negative remainder</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Invalid SLO input</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Bounded SLO window</td>
+<td>Evict old samples</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Dry-run</td>
+<td>No sampling</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Exporter missing</td>
+<td>Restore scrape path</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>25</td>
+<td>OTLP outage</td>
+<td>Inspect collector/backpressure</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Alert storm</td>
+<td>Group and dedup</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>27</td>
+<td>High cardinality</td>
+<td>Reduce labels</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Disk IOPS saturation</td>
+<td>Correlate cloud/storage metrics</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Kubernetes cgroup mismatch</td>
+<td>Compare container metrics</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Stateful DB pressure</td>
+<td>Check replication/quorum before action</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Exporter outage:</strong> verify process, loopback port, scrape target and last successful sample timestamp; never treat missing telemetry as healthy.</p>
+<p><strong>High CPU/memory:</strong> inspect per-process usage, cgroup pressure, query latency, traffic, deployments and throttling before changing capacity.</p>
+<p><strong>Disk alert:</strong> verify filesystem path, inode utilization, retention and storage latency; follow owner-approved cleanup/expansion.</p>
+<p><strong>SLO burn:</strong> validate eligible request definition and minimum sample size, check change timeline and downstream dependencies, pause risky deployments.</p>
+<p><strong>Alert storm:</strong> group duplicate alerts, apply hysteresis/sustained windows and preserve critical signal; do not permanently silence without RCA.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host metrics and input validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Prometheus instrumentation and exporter</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>OpenTelemetry SDK and collector design</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SLO and error-budget calculations</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Alert thresholds, hysteresis and deduplication</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and incident simulations</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Troubleshooting, runbooks and security</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance:</strong> ≥90/100, independently executed tests, reviewed dependency pins, and approved network/telemetry controls before any production deployment.</p>
+<p>Local Linux checks passed 24 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article><div class="pager"><a href="../087-python-infrastructure-monitoring-metrics-alert-automation.html">← Chapter 087</a><a href="088-incident-response-diagnostics-remediation-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../087-python-infrastructure-monitoring-metrics-alert-automation.html">Return to chapter</a><a href="087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.html">Lab instructions</a><a href="../086-python-kubernetes-container-automation.html">← Chapter 086</a><a href="../088-python-incident-response-diagnostics-automated-remediation.html">Chapter 088 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#architecture">Architecture</a><a href="#exercise-1-test-without-dependencies">Exercise 1 — Test without dependencies</a><a href="#exercise-2-inspect-live-host-metrics-locally">Exercise 2 — Inspect live host metrics locally</a><a href="#exercise-3-prometheus-python-client-exporter">Exercise 3 — Prometheus Python client exporter</a><a href="#exercise-4-opentelemetry">Exercise 4 — OpenTelemetry</a><a href="#exercise-5-incident-simulations">Exercise 5 — Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/087-infrastructure-monitoring-metrics-alert-automation-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

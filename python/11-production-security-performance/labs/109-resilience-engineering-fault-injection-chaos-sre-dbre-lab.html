@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 109 — Resilience Engineering and Chaos Testing: SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 109 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 109 — Resilience Engineering and Chaos Testing: SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../109-python-resilience-engineering-fault-injection-chaos-testing.html">Return to Chapter 109</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="109/resilience_lab.py" download="">Python simulator</a> · <a href="109/test_resilience_lab.py" download="">Automated tests</a> · <a href="109/index.html">Project guide</a></p>
+<h2 id="scope-and-safety">Scope and safety</h2>
+<p>All exercises run locally with synthetic data. No network connections, cloud mutations, live disruptions or database writes are performed. Production chaos requires separately authorized change management; this lab never authorizes or executes it.</p>
+<h2 id="lab-1-run">Lab 1 — Run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/109
+python -m compileall -q resilience_lab.py test_resilience_lab.py
+python -m unittest -v test_resilience_lab.py
+python resilience_lab.py --dry-run
+</code></pre>
+<h2 id="lab-2-retry-and-backoff">Lab 2 — Retry and backoff</h2>
+<p>Explore capped exponential backoff, deterministic jitter, max attempts and simulated deadlines. Verify non-idempotent operations are blocked from automatic retries. Explain safe idempotency keys and why remote transaction outcomes must be checked after timeouts.</p>
+<p>Try <code>timeout_budget(1000, 100, 200, 2, backoff_ms=300)</code>. Expect <code>planned_ms=1200</code> and <code>fits=False</code>. The retry simulator uses a fixed seed only to make jitter demonstrations repeatable. Production workers should avoid synchronized retry schedules.</p>
+<h2 id="lab-3-circuit-breakers-and-bulkheads">Lab 3 — Circuit breakers and bulkheads</h2>
+<p>Exercise closed, open and half-open breaker transitions. Simulate bounded worker capacity and queue admission. Identify missing production requirements: thread-safe state, bounded half-open probes and distributed coordination.</p>
+<h2 id="lab-4-slo-and-controlled-experiment-design">Lab 4 — SLO and controlled experiment design</h2>
+<p>Calculate remaining error budget and design a hypothetical staging-only experiment with approval, baseline health, rollback readiness and limited scope. The simulated gate returns advisory status; it performs no fault injection.</p>
+<h2 id="lab-5-sre-dbre-investigation">Lab 5 — SRE/DBRE investigation</h2>
+<p>Design diagnostic playbooks for PostgreSQL connection pool exhaustion, Elasticsearch 429 responses and storage latency, MongoDB primary transitions, Kafka consumer lag, Kubernetes readiness failures and Redis cache stampede.</p>
+<h2 id="automated-regression-scenarios">Automated regression scenarios</h2>
+<p>The published unit tests cover: backoff base/growth/cap, reproducible jitter, invalid values, retry success/exhaustion, non-idempotent blocking, deadline handling, breaker opening/rejection/half-open/recovery, bulkhead overload, timeout budgets, staging-only simulated approval, missing rollback, unhealthy baseline, exhausted error budget, excessive scope, SLI evaluation, and zero network or mutation behavior.</p>
+<h2 id="guided-production-scenarios">Guided production scenarios</h2>
+<ol>
+<li>PostgreSQL connection pool exhaustion: measure aggregate pool limits and wait time.</li>
+<li>PostgreSQL uncertain commit: verify remote result before replay.</li>
+<li>Elasticsearch rejection storm: reduce fanout and use bounded backoff.</li>
+<li>Elasticsearch storage pressure: inspect IOPS and queue depth.</li>
+<li>MongoDB primary transition: review driver retry semantics.</li>
+<li>Kafka rebalance: protect offset and ordering correctness.</li>
+<li>Kubernetes pod readiness regression: stop rollout and verify recovery.</li>
+<li>Redis cache outage: protect backing database capacity.</li>
+<li>Breaker flapping: examine dependency health and probe settings.</li>
+<li>Staging experiment abort: restore baseline and validate SLOs.</li>
+</ol>
+<h2 id="runbooks">Runbooks</h2>
+<p><strong>Retry storm:</strong> inspect request amplification, retries, error classes and downstream saturation. Cap attempts, throttle ingress and verify recovery.</p>
+<p><strong>Breaker open:</strong> confirm failure classification, reset interval and dependency readiness before controlled recovery.</p>
+<p><strong>Uncertain database write:</strong> verify transaction and idempotency records before any replay.</p>
+<p><strong>Bulkhead saturation:</strong> measure active/queued/rejected requests and protect priority workloads.</p>
+<p><strong>Experiment abort:</strong> restore baseline, validate data integrity and document observations.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Retry and deadline policy</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Breaker and bulkhead behavior</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Experiment safety and approval design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SLO/error-budget analysis</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident troubleshooting and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and reproducibility</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90 or above with locally executed tests, no-mutation evidence, and a reviewed rollback plan.</p>
+<p><strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../109-python-resilience-engineering-fault-injection-chaos-testing.html">← Chapter 109</a><a href="110-production-security-performance-reliability-capstone-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../109-python-resilience-engineering-fault-injection-chaos-testing.html">Return to chapter</a><a href="109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.html">Lab instructions</a><a href="../108-python-production-observability-tracing-reliability-engineering.html">← Chapter 108</a><a href="../110-python-production-security-performance-reliability-capstone.html">Chapter 110 →</a><details open><summary>On this page</summary><a href="#scope-and-safety">Scope and safety</a><a href="#lab-1-run">Lab 1 — Run</a><a href="#lab-2-retry-and-backoff">Lab 2 — Retry and backoff</a><a href="#lab-3-circuit-breakers-and-bulkheads">Lab 3 — Circuit breakers and bulkheads</a><a href="#lab-4-slo-and-controlled-experiment-design">Lab 4 — SLO and controlled experiment design</a><a href="#lab-5-sre-dbre-investigation">Lab 5 — SRE/DBRE investigation</a><a href="#automated-regression-scenarios">Automated regression scenarios</a><a href="#guided-production-scenarios">Guided production scenarios</a><a href="#runbooks">Runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/109-resilience-engineering-fault-injection-chaos-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

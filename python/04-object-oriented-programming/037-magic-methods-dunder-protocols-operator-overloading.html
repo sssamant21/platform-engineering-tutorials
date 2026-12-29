@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 037 — Magic Methods, Dunder Protocols and Operator Overloading · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 037 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 037 — Magic Methods, Dunder Protocols and Operator Overloading</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="support-len">Support len</h2>
+<pre tabindex="0"><code class="language-python">class Playlist:
+    def __init__(self, songs):
+        self.songs = songs
+
+    def __len__(self):
+        return len(self.songs)
+
+print(len(Playlist(["A", "B"])))
+</code></pre>
+<p>Expected output is <code>2</code>.</p>
+<p>Python calls <code>__len__</code> for len. Try an empty playlist.</p>
+<h2 id="make-a-shelf-work-with-python-built-ins">Make a shelf work with Python built-ins</h2>
+<p>Names surrounded by double underscores are special methods. Python calls them for familiar operations such as len, indexing and iteration.</p>
+<pre tabindex="0"><code class="language-python">class Shelf:
+    def __init__(self, titles):
+        self._titles = tuple(titles)
+
+    def __len__(self):
+        return len(self._titles)
+
+    def __getitem__(self, index):
+        return self._titles[index]
+
+    def __iter__(self):
+        return iter(self._titles)
+
+    def __add__(self, other):
+        if not isinstance(other, Shelf):
+            return NotImplemented
+        return Shelf(self._titles + other._titles)
+
+left = Shelf(["Atlas"])
+right = Shelf(["Poems"])
+both = left + right
+print(len(both), both[0])
+print(list(both), len(left))
+</code></pre>
+<pre tabindex="0"><code class="language-text">2 Atlas
+['Atlas', 'Poems'] 1
+</code></pre>
+<p>The plus sign combines shelves in order and leaves the original shelves unchanged. Returning NotImplemented lets Python try the other operand's reflected method. If neither side supports the operation, Python raises TypeError. Try left + 3. Do not raise NotImplemented, which is a value, not an exception.</p>
+<p><a href="https://docs.python.org/3.12/reference/datamodel.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Understand Python's data model and special-method dispatch; implement safe <code>__repr__</code>, <code>__str__</code>, <code>__eq__</code>, <code>__lt__</code>, <code>__hash__</code>, <code>__len__</code>, <code>__iter__</code>, <code>__getitem__</code>, <code>__add__</code>, <code>__enter__</code>, and <code>__exit__</code>; handle <code>NotImplemented</code> correctly; preserve immutability, unit safety, resource ownership and predictable SRE/DBRE behavior.</p>
+<h2 id="1-python-s-object-protocols">1. Python's object protocols</h2>
+<p>Python operators and built-ins call special methods defined on an object's type. <code>len(x)</code> uses <code>__len__</code>, iteration uses <code>__iter__</code>, <code>x + y</code> uses <code>__add__</code>, and <code>with x:</code> uses context-manager hooks. These methods should honor familiar Python expectations and avoid surprising network calls or destructive operations.</p>
+<pre tabindex="0"><code class="language-python">class Samples:
+    def __init__(self, values):
+        self._values = tuple(values)
+
+    def __len__(self):
+        return len(self._values)
+
+    def __iter__(self):
+        return iter(self._values)
+</code></pre>
+<p>Avoid implementing a special method simply because it is possible; an operational abstraction must remain understandable during an incident.</p>
+<h2 id="2-safe-representations">2. Safe representations</h2>
+<p><code>__repr__</code> targets debugging, <code>__str__</code> targets human-readable display. Neither should reveal credentials, connection strings, query text, patient information or raw telemetry payloads. Do not assume <code>repr</code> is safe to log automatically.</p>
+<pre tabindex="0"><code class="language-python">class Series:
+    def __init__(self, values):
+        self._values = tuple(values)
+
+    def __repr__(self):
+        return f"Series(count={len(self._values)})"
+
+assert repr(Series([5, 8])) == "Series(count=2)"
+</code></pre>
+<p>Explicitly allowlist safe fields. Prefer structured, sanitized JSON for machine consumers.</p>
+<h2 id="3-equality-ordering-and-hashing">3. Equality, ordering and hashing</h2>
+<p><code>__eq__</code> should compare meaningful values and return <code>NotImplemented</code> for unrelated types. Ordering must be clearly defined; for operational metrics, comparison is only meaningful if units and metric kinds match. An immutable value object may implement <code>__hash__</code> consistently with equality. Never hash mutable objects by fields that can change.</p>
+<pre tabindex="0"><code class="language-python">from dataclasses import dataclass
+
+@dataclass(frozen=True, eq=False)
+class MetricValue:
+    kind: str
+    unit: str
+    value: float
+
+    def __eq__(self, other):
+        if type(other) is not type(self):
+            return NotImplemented
+        return (self.kind, self.unit, self.value) == (other.kind, other.unit, other.value)
+
+    def __hash__(self):
+        return hash((self.kind, self.unit, self.value))
+
+a = MetricValue("latency", "ms", 2)
+b = MetricValue("latency", "ms", 2)
+assert a == b and hash(a) == hash(b)
+</code></pre>
+<p>Do not compare milliseconds with seconds without an explicit conversion policy. Equality compares all three fields. The lab rejects ordering across different kinds or units.</p>
+<p>Equal hashable objects must have equal hashes. Unequal objects may share a hash. A class that defines <code>__eq__</code> without defining <code>__hash__</code> normally becomes unhashable. When both equality methods return <code>NotImplemented</code>, <code>==</code> falls back to identity. Unsupported ordering such as <code>&lt;</code> raises <code>TypeError</code> if both sides decline.</p>
+<h2 id="4-operator-overloading">4. Operator overloading</h2>
+<p>For this and the session example, save the lab’s <code>protocols.py</code> next to your script.</p>
+<p>Use <code>__add__</code> only when addition is domain-meaningful. Combining two series with tuple-backed storage with identical service, kind and unit is reasonable; adding unrelated database metrics is not. For unsupported types, return <code>NotImplemented</code> so Python can try reflected operations or raise a clear <code>TypeError</code>.</p>
+<pre tabindex="0"><code class="language-python">from protocols import MetricSeries
+
+first = MetricSeries("api", "elasticsearch_latency", [100])
+second = MetricSeries("api", "elasticsearch_latency", [200])
+series = first + second
+assert [item.value for item in series] == [100, 200]
+</code></pre>
+<h2 id="5-collection-protocols">5. Collection protocols</h2>
+<p><code>__len__</code> returns a nonnegative integer, <code>__iter__</code> returns an iterator, and <code>__getitem__</code> receives the index or a <code>slice</code> object. The lab delegates to a tuple, which handles negative indices and slicing. A custom method must implement the operations it promises. A tuple prevents replacement of its entries. A list stored inside a tuple can still change. Store immutable values or make appropriate copies when you need a stable snapshot. Implement <code>__bool__</code> only when domain-specific truthiness is unambiguous; otherwise rely on <code>__len__</code>.</p>
+<h2 id="6-context-manager-lifecycle">6. Context manager lifecycle</h2>
+<pre tabindex="0"><code class="language-python">from protocols import MetricSeries, SyntheticSession
+
+series = MetricSeries("api", "elasticsearch_latency", [100])
+with SyntheticSession(series) as session:
+    print([metric.value for metric in session])
+assert session.state == "closed"
+</code></pre>
+<p><code>__enter__</code> acquires or validates a resource; <code>__exit__</code> releases it even on ordinary exceptions. Return <code>False</code> to propagate exceptions. Do not depend on <code>__del__</code> for cleanup, and do not silently suppress incident errors. Explicit close should be idempotent.</p>
+<h2 id="7-architecture">7. Architecture</h2>
+<pre tabindex="0"><code class="language-text">reviewed synthetic JSON
+          |
+    MetricValue (frozen, unit-aware)
+          |
+    MetricSeries (tuple-backed sequence)
+       /       \
+  __iter__    __add__
+       \       /
+    SyntheticSession (context manager)
+          |
+    deterministic sanitized JSON report
+</code></pre>
+<p>The lab models PostgreSQL replication lag, Elasticsearch query latency and Kafka consumer lag without live service access.</p>
+<h2 id="8-sre-dbre-operational-concerns">8. SRE/DBRE operational concerns</h2>
+<ul>
+<li><strong>Correctness:</strong> unit-aware comparison and addition prevent silent metric corruption.</li>
+<li><strong>Safety:</strong> no I/O in comparison, hashing, representation or iteration.</li>
+<li><strong>Reliability:</strong> context managers clean up on errors; repeated close is safe.</li>
+<li><strong>Memory:</strong> series are bounded by reviewed input limits; large production streams should use iterators with backpressure instead.</li>
+<li><strong>Observability:</strong> expose service, metric kind, unit, count and status—not raw credentials.</li>
+<li><strong>Concurrency:</strong> immutable values simplify sharing; session lifecycle remains single-owner unless explicitly synchronized.</li>
+</ul>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TypeError</code> comparing values</td>
+<td>Unsupported operand</td>
+<td>Check kind/unit or <code>NotImplemented</code></td>
+</tr>
+<tr>
+<td>Wrong equality results</td>
+<td>Identity/value contract inconsistent</td>
+<td>Align <code>__eq__</code> and <code>__hash__</code></td>
+</tr>
+<tr>
+<td>Hash changes unexpectedly</td>
+<td>Mutable fields hashed</td>
+<td>Use frozen immutable value</td>
+</tr>
+<tr>
+<td>Iteration consumes hidden state</td>
+<td>Stateful <code>__iter__</code></td>
+<td>Return a fresh iterator</td>
+</tr>
+<tr>
+<td><code>len()</code> fails</td>
+<td>Invalid <code>__len__</code> return</td>
+<td>Return nonnegative integer</td>
+</tr>
+<tr>
+<td><code>with</code> suppresses error</td>
+<td><code>__exit__</code> returned <code>True</code></td>
+<td>Return <code>False</code></td>
+</tr>
+<tr>
+<td>Session reused after close</td>
+<td>Lifecycle contract bypassed</td>
+<td>Create new session</td>
+</tr>
+<tr>
+<td>Secrets appear in logs</td>
+<td>Unsafe <code>repr</code></td>
+<td>Allowlist metadata only</td>
+</tr>
+<tr>
+<td>Series grows without bound</td>
+<td>Missing input cap</td>
+<td>Enforce maximum sample count</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Unit mismatch:</strong> halt aggregation, inspect metric identity and units, convert only through an approved explicit transform, add boundary regression tests.</p>
+<p><strong>Lifecycle leak:</strong> inspect opens/closes and exception paths; ensure <code>with</code> ownership and idempotent <code>close()</code>.</p>
+<p><strong>Serialization incident:</strong> preserve sanitized fixture, compare stable schema, remove sensitive fields, redeploy pinned artifact.</p>
+<p><strong>Release:</strong> run automated tests, validate Python version, review operator semantics and audit all I/O boundaries before enabling real adapters.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p><a href="labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Chapter 037 — Python Object Protocols for SRE/DBRE Metrics Lab</a> provides complete executable source, fixture, <strong>32 unit tests</strong>, failure injection and acceptance criteria.</p>
+<hr>
+<p><a href="036-dataclasses-properties-python-object-models.html">Previous · 036</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Next · 038</a></p>
+</article></main><aside aria-label="Page navigation"><a href="037-magic-methods-dunder-protocols-operator-overloading.html">Chapter overview</a><a href="labs/037-python-object-protocols-sre-dbre-metrics-lab.html">Open the lab</a><a href="036-dataclasses-properties-python-object-models.html">← Chapter 036</a><a href="038-iterators-generators-lazy-object-oriented-pipelines.html">Chapter 038 →</a><details open><summary>On this page</summary><a href="#support-len">Support len</a><a href="#make-a-shelf-work-with-python-built-ins">Make a shelf work with Python built-ins</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-python-s-object-protocols">1. Python&#x27;s object protocols</a><a href="#2-safe-representations">2. Safe representations</a><a href="#3-equality-ordering-and-hashing">3. Equality, ordering and hashing</a><a href="#4-operator-overloading">4. Operator overloading</a><a href="#5-collection-protocols">5. Collection protocols</a><a href="#6-context-manager-lifecycle">6. Context manager lifecycle</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-operational-concerns">8. SRE/DBRE operational concerns</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/037-magic-methods-dunder-protocols-operator-overloading.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

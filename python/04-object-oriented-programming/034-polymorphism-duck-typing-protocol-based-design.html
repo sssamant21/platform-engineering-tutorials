@@ -1,0 +1,221 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 034 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 034 — Polymorphism, Duck Typing and Protocol-Based Design</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="use-a-shared-behavior">Use a shared behavior</h2>
+<pre tabindex="0"><code class="language-python">def size(value):
+    return len(value)
+
+print(size("cat"), size([1, 2]))
+</code></pre>
+<p>Expected output is <code>3 2</code>.</p>
+<p>Both objects support len. Try an integer and explain the exception.</p>
+<h2 id="send-the-same-request-to-different-objects">Send the same request to different objects</h2>
+<p>Polymorphism lets the same function work with different objects. Here the caller asks for a label. Each object decides how to produce it.</p>
+<pre tabindex="0"><code class="language-python">from typing import Protocol
+
+class Label(Protocol):
+    def text(self) -&gt; str: ...
+
+class Shelf:
+    def text(self) -&gt; str:
+        return "Shelf A"
+
+class Desk:
+    def text(self) -&gt; str:
+        return "Returns desk"
+
+def display(label: Label):
+    print(label.text())
+
+for place in (Shelf(), Desk()):
+    display(place)
+</code></pre>
+<pre tabindex="0"><code class="language-text">Shelf A
+Returns desk
+</code></pre>
+<p>Neither class inherits from Label. They both provide the required method. Calling the method directly relies on duck typing. The protocol documents the required shape for readers and static type checkers. Python does not automatically check the annotation at the call.</p>
+<p>Add a ReadingRoom class that returns "Quiet area". You can use it without changing display.</p>
+<p><a href="https://docs.python.org/3.12/library/typing.html#typing.Protocol">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="035-abstract-base-classes-interfaces-composition-patterns.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design interchangeable SRE/DBRE adapters using structural polymorphism, duck typing, <code>typing.Protocol</code>, <code>@runtime_checkable</code>, and dependency injection. Separate metric collection from policy and reporting; test against fakes; understand runtime versus static type checking; build a deterministic, offline, read-only health reporter.</p>
+<h2 id="1-what-is-polymorphism">1. What is polymorphism?</h2>
+<p>Polymorphism lets one consumer use objects with different concrete types through the same behavioral interface. Python naturally supports <strong>duck typing</strong>: if an object provides the required methods, callers can use it without inheritance.</p>
+<pre tabindex="0"><code class="language-python">def summarize(adapter):
+    return adapter.read_metric()
+
+class PostgreSQLAdapter:
+    def read_metric(self):
+        return 42.0
+
+class ElasticsearchAdapter:
+    def read_metric(self):
+        return 180.0
+</code></pre>
+<p>The consumer does not need <code>isinstance(adapter, BaseAdapter)</code>. Unlike inheritance-based designs, this approach permits independent adapters to implement the same contract.</p>
+<h2 id="2-structural-typing-with-protocol">2. Structural typing with Protocol</h2>
+<pre tabindex="0"><code class="language-python">from typing import Protocol
+
+class MetricReader(Protocol):
+    def read_metric(self) -&gt; float: ...
+
+def collect(reader: MetricReader) -&gt; float:
+    return reader.read_metric()
+</code></pre>
+<p>Static type checkers can verify structural conformance without explicit subclassing. Python does <strong>not</strong> enforce Protocol annotations at runtime. <code>@runtime_checkable</code> supports limited presence-based <code>isinstance</code> checks but does <strong>not</strong> validate method signatures, return types, exception safety, read-only permissions, or semantic behavior. Explicit input validation and contract tests remain essential.</p>
+<p>For example, a reader with <code>read_metric(self, path)</code> can pass a runtime presence check for a method named <code>read_metric</code>, yet <code>reader.read_metric()</code> raises <code>TypeError</code>. On Python 3.12 runtime protocol checks use static attribute lookup and freeze the set of required members when the protocol class is created. Use <code>@runtime_checkable</code> before trying <code>isinstance</code> with a protocol.</p>
+<h2 id="3-dependency-injection">3. Dependency injection</h2>
+<p>Instead of constructing a database client inside a reporter, inject a reader:</p>
+<pre tabindex="0"><code class="language-python">from typing import Protocol
+
+class MetricReader(Protocol):
+    def read_metric(self) -&gt; float: ...
+
+class Reporter:
+    def __init__(self, reader: MetricReader):
+        self._reader = reader
+
+    def report(self):
+        return self._reader.read_metric()
+</code></pre>
+<p>The production adapter could later use approved read-only APIs, while a test passes an in-memory fake. Constructor injection is simple, explicit, and avoids global state. Factories can select adapters from an <strong>allowlist</strong>, not arbitrary module names from untrusted input.</p>
+<h2 id="4-architecture">4. Architecture</h2>
+<pre tabindex="0"><code class="language-text">            synthetic JSON fixture
+                     |
+               adapter factory
+                     |
+        +------------+------------+
+        |            |            |
+    PG lag       ES latency     Kafka lag
+        |            |            |
+        +------------+------------+
+                     |
+              MetricReader
+                Protocol
+                     |
+              HealthReporter
+           validated policy/units
+                     |
+           deterministic JSON output
+</code></pre>
+<p>The reader contract returns a finite nonnegative numeric metric. A reporter applies threshold policy; adapters never perform remediation. This lab makes <strong>no network calls</strong>.</p>
+<h2 id="5-contracts-and-operational-safety">5. Contracts and operational safety</h2>
+<p>A protocol documents the shape of an interface, but production correctness requires semantic constraints: unit identity, timeout budget, freshness, authentication scope, retries, and failure handling. Distinguish “reader exists” from “reader is safe.” Never pass untrusted configuration directly to a dynamic import or unrestricted plugin loader.</p>
+<p>Use strict threshold validation: <code>0 &lt; warning &lt; critical</code>; warning/critical comparisons are inclusive. Reject <code>bool</code>, NaN, infinity and negative values. Report a stable JSON schema with service, adapter kind, unit, value and status.</p>
+<h2 id="6-choosing-an-abstraction">6. Choosing an abstraction</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Technique</th>
+<th>Best use</th>
+<th>Caution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Duck typing</td>
+<td>Small, flexible APIs</td>
+<td>Contract discoverability</td>
+</tr>
+<tr>
+<td><code>Protocol</code></td>
+<td>Structural static typing</td>
+<td>No runtime validation by default</td>
+</tr>
+<tr>
+<td><code>ABC</code></td>
+<td>Shared base invariants</td>
+<td>Tight inheritance coupling</td>
+</tr>
+<tr>
+<td>Composition</td>
+<td>Swap policy, reader, logger</td>
+<td>Requires explicit wiring</td>
+</tr>
+<tr>
+<td>Adapter factory</td>
+<td>Approved implementation selection</td>
+<td>Allowlist and validation required</td>
+</tr>
+</tbody>
+</table>
+</div><p>Use a Protocol for the reader boundary, composition for the reporter, and a factory for reviewed adapter selection.</p>
+<h2 id="7-production-sre-dbre-applications">7. Production SRE/DBRE applications</h2>
+<ul>
+<li>PostgreSQL: read-only replication-lag query adapter with statement timeout and scoped identity.</li>
+<li>Elasticsearch: search-latency metrics adapter with request timeout and index-safe permissions.</li>
+<li>Kafka: consumer-lag adapter using approved metrics endpoints.</li>
+<li>Kubernetes: status reader scoped to a namespace with RBAC <code>get/list</code> only.</li>
+<li>Snowflake: query-duration metrics adapter with minimum required role and query tagging.</li>
+</ul>
+<p>These are future integration patterns; the executable lab intentionally uses synthetic fixtures rather than real infrastructure.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AttributeError: read_metric</code></td>
+<td>Adapter misses protocol method</td>
+<td>Add method / static check</td>
+</tr>
+<tr>
+<td>Runtime <code>isinstance</code> passes but method fails</td>
+<td>Signature/return not checked</td>
+<td>Validate values and contract-test</td>
+</tr>
+<tr>
+<td>Wrong units</td>
+<td>Adapter and policy disagree</td>
+<td>Enforce unit metadata</td>
+</tr>
+<tr>
+<td>Unexpected real API call in test</td>
+<td>Hidden dependency</td>
+<td>Inject fake reader</td>
+</tr>
+<tr>
+<td>Invalid metric accepted</td>
+<td>Missing finite check</td>
+<td>Validate at boundary</td>
+</tr>
+<tr>
+<td>Different JSON schemas</td>
+<td>Reporter coupled to adapter</td>
+<td>Centralize reporting</td>
+</tr>
+<tr>
+<td>Unknown adapter selected</td>
+<td>Unsafe dynamic dispatch</td>
+<td>Use explicit allowlist</td>
+</tr>
+<tr>
+<td>Slow tests</td>
+<td>External dependencies</td>
+<td>Use deterministic in-memory fakes</td>
+</tr>
+<tr>
+<td>False green health</td>
+<td>Stale sample</td>
+<td>Add freshness checks to production adapters</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>Adapter contract failure:</strong> halt report generation, record sanitized adapter kind and exception, compare with protocol and contract tests, revert incompatible adapter.</p>
+<p><strong>Wrong classification:</strong> confirm unit, metric freshness and threshold policy; reproduce with synthetic boundary fixtures and review SLOs.</p>
+<p><strong>Unexpected network activity:</strong> stop execution, inspect dependency construction and import-time side effects, replace with offline fake for tests, require explicit authorization for live adapters.</p>
+<p><strong>Release:</strong> run unit and integration tests, static type checking in CI if available, scan dependencies, pin artifacts, review least privilege and preserve rollback.</p>
+<h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
+<p><a href="labs/034-protocol-based-sre-dbre-adapters-lab.html">Chapter 034 — Protocol-Based SRE/DBRE Adapter Lab</a> includes full runnable source, a synthetic fixture, 32 unit tests, failure injection, runbooks and acceptance checklist.</p>
+<hr>
+<p><a href="033-inheritance-method-overriding-super.html">Previous · 033</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="035-abstract-base-classes-interfaces-composition-patterns.html">Next · 035</a></p>
+</article></main><aside aria-label="Page navigation"><a href="034-polymorphism-duck-typing-protocol-based-design.html">Chapter overview</a><a href="labs/034-protocol-based-sre-dbre-adapters-lab.html">Open the lab</a><a href="033-inheritance-method-overriding-super.html">← Chapter 033</a><a href="035-abstract-base-classes-interfaces-composition-patterns.html">Chapter 035 →</a><details open><summary>On this page</summary><a href="#use-a-shared-behavior">Use a shared behavior</a><a href="#send-the-same-request-to-different-objects">Send the same request to different objects</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-what-is-polymorphism">1. What is polymorphism?</a><a href="#2-structural-typing-with-protocol">2. Structural typing with Protocol</a><a href="#3-dependency-injection">3. Dependency injection</a><a href="#4-architecture">4. Architecture</a><a href="#5-contracts-and-operational-safety">5. Contracts and operational safety</a><a href="#6-choosing-an-abstraction">6. Choosing an abstraction</a><a href="#7-production-sre-dbre-applications">7. Production SRE/DBRE applications</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/034-polymorphism-duck-typing-protocol-based-design.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

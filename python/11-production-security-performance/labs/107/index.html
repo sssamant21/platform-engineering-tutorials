@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 107 — High-Performance Concurrency, Async and Parallel Processing Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 107 — High-Performance Concurrency, Async and Parallel Processing Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="concurrency_lab.py" download="">Python implementation</a> · <a href="test_concurrency_lab.py" download="">Automated tests</a> · <a href="../107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<h2 id="run-offline">Run offline</h2>
+<p>Python 3.11+ standard library only. No cloud SDK, database, network access, credentials or production writes.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/107
+python -m compileall -q concurrency_lab.py test_concurrency_lab.py
+python -m unittest -v test_concurrency_lab.py
+python concurrency_lab.py --dry-run
+python concurrency_lab.py --process-demo
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_concurrency_lab.py</code>. The process-pool demo is explicitly opt-in because worker startup and process limits differ by OS.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>CPU work using serial, <code>ThreadPoolExecutor</code> and bounded <code>ProcessPoolExecutor</code>.</li>
+<li>Synthetic I/O using threads and <code>asyncio.gather</code> guarded by <code>asyncio.Semaphore</code>.</li>
+<li>Cancellation and timeout examples.</li>
+<li>Lock-protected shared counter.</li>
+<li>Bounded admission/backpressure calculations.</li>
+<li>Validated p50/p95/p99 latency interpolation and repeated microbenchmarks.</li>
+<li>Synthetic saturation, queue and error-budget incident analysis.</li>
+<li><strong>No cloud/database calls, real network I/O, production actions or measured speedup claims.</strong></li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Verify CPU results match across serial, thread and process modes.</li>
+<li>Benchmark different worker counts without claiming general speedups.</li>
+<li>Explain GIL versus free-threaded builds and C-extension safety.</li>
+<li>Prove async peak inflight does not exceed semaphore limit.</li>
+<li>Exercise cancellation and timeout cleanup.</li>
+<li>Verify thread-safe counter under concurrent updates.</li>
+<li>Model queue overflow and reject work beyond capacity.</li>
+<li>Validate p95/p99 and sample integrity.</li>
+<li>Diagnose synthetic PostgreSQL pool saturation.</li>
+<li>Design bounded Elasticsearch search fanout.</li>
+<li>Diagnose Kafka lag from CPU-bound processing.</li>
+<li>Draft Kubernetes quota-aware worker and rollback policy.</li>
+</ol>
+<h2 id="production-extension-blueprint-not-implemented">Production extension blueprint — NOT implemented</h2>
+<p>Use real OpenTelemetry spans and Prometheus metrics for queue wait, inflight tasks, worker restarts, CPU quota, RSS, event-loop lag, pool wait and request p99. Integrate bounded async drivers, circuit breakers, deadlines, idempotency and drain-on-shutdown. Validate actual workloads in staging with safe quotas and approval-gated rollout.</p>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-107-concurrency-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/107
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q concurrency_lab.py test_concurrency_lab.py
+      - run: python -m unittest -v test_concurrency_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 41 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-offline">Run offline</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#production-extension-blueprint-not-implemented">Production extension blueprint — NOT implemented</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/107/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

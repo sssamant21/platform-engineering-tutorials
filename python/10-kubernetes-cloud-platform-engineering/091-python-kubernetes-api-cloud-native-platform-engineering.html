@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 091 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 091 — Python Kubernetes API and Cloud-Native Platform Engineering</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Read a local JSON list of courses with names and available seats. Return only courses with space and handle a missing seats field explicitly.</p>
+<h2 id="find-open-courses">Find open courses</h2>
+<pre tabindex="0"><code class="language-python">import json
+
+data = '[{"name":"Art","seats":2},{"name":"Math","seats":0},{"name":"Music"}]'
+for course in json.loads(data):
+    seats = course.get("seats")
+    if seats is None:
+        print(course["name"], "unknown")
+    elif type(seats) is not int or seats &lt; 0:
+        raise ValueError("Invalid seat count")
+    elif seats &gt; 0:
+        print(course["name"], "open")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Art open
+Music unknown
+</code></pre>
+<p>The string stands in for a small local file. Math has zero seats. Music has no count. Replacing missing data with zero would incorrectly label Music full. Try adding a count for Music.</p>
+<p><a href="https://docs.python.org/3.12/library/json.html">Python reference · json</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">Extended lab</a> · <a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 091/120 | Python 3.11+</strong></p>
+<p><a href="labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/091/index.html">Executable source and tests</a></p>
+<h2 id="outcomes-and-architecture">Outcomes and architecture</h2>
+<p>Use the official Kubernetes Python client to discover APIs, authenticate safely, inspect RBAC, list/paginate workloads, reason about declarative resource lifecycle and reconciliation, consume watch streams, and implement bounded retries and read-only dry-runs. Design automation that is observable, idempotent, least-privilege and resilient to API failures.</p>
+<pre tabindex="0"><code class="language-text">Operator / automation job
+  -&gt; configuration (in-cluster SA or trusted kubeconfig)
+  -&gt; identity + RBAC check (SelfSubjectAccessReview)
+  -&gt; Kubernetes API discovery
+  -&gt; paginated list (namespace, selector, resourceVersion)
+  -&gt; inventory + rollout-health evaluation
+  -&gt; bounded watch/relist with resourceVersion
+  -&gt; JSON report / incident diagnosis / human-approved action
+</code></pre>
+<p><strong>Lab safety:</strong> offline mock client by default; optional live commands are read-only and require an explicitly selected context and namespace. No production cluster mutation is implemented.</p>
+<h2 id="1-kubernetes-python-client">1. Kubernetes Python client</h2>
+<p>Install <code>kubernetes</code> from a reviewed/pinned version compatible with your cluster. Use <code>client.CoreV1Api</code> for Pods and <code>client.AppsV1Api</code> for Deployments. <code>client.AuthorizationV1Api</code> submits access reviews. <code>client.RbacAuthorizationV1Api</code> manages Roles and bindings. <code>client.ApisApi</code> supports discovery, <code>client.CustomObjectsApi</code> accesses custom resources, and <code>client.ApiextensionsV1Api</code> manages their definitions. <code>watch.Watch</code> streams changes. SDK object models change with Kubernetes API versions: test against supported server versions and handle deprecated APIs.</p>
+<p>Never enable <code>verify_ssl=False</code>, log bearer tokens, or embed kubeconfigs in artifacts. Prefer workload identity / projected service-account tokens in-cluster; on developer workstations use a carefully selected kubeconfig context. In EKS, AKS and GKE, cloud identity must map to Kubernetes RBAC or managed authorization. Authentication success does not imply authorization.</p>
+<h2 id="2-discovery-and-resource-lifecycle">2. Discovery and resource lifecycle</h2>
+<p>API discovery starts at <code>/api</code>, <code>/apis</code> and group/version resource endpoints. Distinguish namespaced and cluster-scoped resources; avoid assuming CRDs behave like Pods. A controller may reconcile an object and update its status. If deletion starts while finalizers remain, the server sets a deletion timestamp and keeps the object until the finalizers are cleared. Kubernetes controllers are level-triggered reconcilers: an event means "recheck desired and observed state", not "execute this action once".</p>
+<p>Use optimistic concurrency (<code>metadata.resourceVersion</code>) and server-side apply field managers for writes, with conflict handling and explicit owner-approved change gates. Never blindly remove finalizers or force-delete stateful Pods.</p>
+<h2 id="3-authentication-and-rbac">3. Authentication and RBAC</h2>
+<p>In-cluster code calls <code>config.load_incluster_config()</code>; a workstation uses <code>config.load_kube_config(context=...)</code> with an explicitly selected context. The lab's optional live adapter uses an explicit kubeconfig context and refuses mutation. Use <code>SelfSubjectAccessReview</code> to check a specific verb/resource/namespace, but remember authorization may change between review and actual request. The following Role is for a collector that gets, lists and watches Pods, core Events and Deployments. For the runnable Pod inventory, use the smaller list-only Role in the project README.</p>
+<pre tabindex="0"><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: python-inventory-reader
+  namespace: sre-lab
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+</code></pre>
+<p>Bind to a dedicated service account through a namespace-scoped RoleBinding after owner approval. Discovery and SelfSubjectAccessReview may require additional permissions depending on cluster configuration. No ClusterRoleBinding is needed for a namespace-only inventory lab.</p>
+<h2 id="4-pagination-and-consistent-snapshots">4. Pagination and consistent snapshots</h2>
+<p><code>list_namespaced_pod(namespace, limit=N, _continue=token)</code> retrieves pages. Follow the returned <code>metadata._continue</code> until empty; impose a maximum page and object budget. Pagination may fail with HTTP 410 when a continue token expires. Restart from a fresh list rather than mixing old and new snapshots. Record <code>metadata.resource_version</code> and preserve namespace/selector across pages. Some API objects expose attributes via <code>_continue</code>, others may be dictionaries; the lab's fake model is deliberately minimal.</p>
+<h2 id="5-watch-streams-and-controller-semantics">5. Watch streams and controller semantics</h2>
+<p>A watch is not a reliable message queue. Start from a known list resourceVersion; process ADDED/MODIFIED/DELETED/BOOKMARK, honor timeout and reconnect. If the watch reports 410 Gone because its history is unavailable, discard stale state, relist and restart at the new list version. Check the status in streamed ERROR events as well as the HTTP response. Handle network disconnects, duplicate events, out-of-order observations, and <code>ERROR</code> events. Do not trigger destructive actions from a single watch event. Production controllers need leader election, bounded work queues, exponential backoff, rate limiting and periodic full reconciliation.</p>
+<p>The offline watch consumes simplified dictionaries. For a wire-format event, read the object name and resource version from <code>object.metadata</code>, and the status code from <code>object.code</code> on errors. The Python client may yield typed objects or raise an API exception. Treat versions as opaque strings. A bookmark advances a checkpoint without changing cached objects. The live adapter only lists Pods and needs just <code>list</code> on core Pods. The broader Role above is for additional exercises.</p>
+<h2 id="6-retry-policy-and-rate-limiting">6. Retry policy and rate limiting</h2>
+<p>Retry transient 429, 500, 502, 503 and 504 responses with capped exponential backoff and jitter, respecting Retry-After and a total deadline. Do not retry 400/401/403/404 or 409 without understanding the operation. Reads are typically safe to retry; writes need idempotency, field ownership, precondition checks and a recovery path for ambiguous outcomes. Set API request timeouts and concurrency limits; avoid overloading control-plane APIs.</p>
+<h2 id="7-rollout-and-workload-health">7. Rollout and workload health</h2>
+<p>For a Deployment, compare <code>metadata.generation</code> with <code>status.observed_generation</code>, desired replicas with updated/available replicas, and rollout conditions. Pending rollout is not necessarily failure. For Pods, inspect phases, container readiness, restarts, events and scheduling pressure. A Pod being Ready does not guarantee downstream database health or application SLO compliance.</p>
+<p>For the lab, healthy means serving at the requested scale. A terminating Pod or a Pod with a failed readiness gate fails this check even when every container is ready. A valid zero-replica Deployment and a surge with extra replicas also fail this conservative check. Inspect controller conditions separately. The sample retry loop has capped delays but omits jitter, server hints and a whole-scan deadline.</p>
+<h2 id="8-production-sre-dbre-cases">8. Production SRE/DBRE cases</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Read-only diagnostics</th>
+<th>Guardrail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EKS / AKS / GKE</td>
+<td>Pod placement, rollout, API throttling</td>
+<td>Context/namespace explicit</td>
+</tr>
+<tr>
+<td>PostgreSQL StatefulSet</td>
+<td>readiness, PVC events, replica health</td>
+<td>No blind primary restart</td>
+</tr>
+<tr>
+<td>MongoDB Operator</td>
+<td>reconciliation status, finalizers, quorum</td>
+<td>No unsafe stepdown</td>
+</tr>
+<tr>
+<td>Elasticsearch Operator</td>
+<td>shard allocation, storage and Pod health</td>
+<td>No automatic index deletion</td>
+</tr>
+<tr>
+<td>Kafka/MSK clients</td>
+<td>consumer lag and connectivity</td>
+<td>Kubernetes view alone insufficient</td>
+</tr>
+<tr>
+<td>Observability stack</td>
+<td>exporter Pods, scrape errors, OTel collector</td>
+<td>Missing metrics are unknown</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-incident-simulations">9. Incident simulations</h2>
+<ol>
+<li>Wrong kubeconfig context; 2. expired token; 3. RBAC forbidden; 4. missing namespace; 5. API discovery failure; 6. API 429; 7. API 503; 8. timeout; 9. invalid selector; 10. paginated listing; 11. expired continue token; 12. infinite token loop; 13. inventory budget; 14. missing Pod metadata; 15. stale resourceVersion; 16. watch 410; 17. watch disconnect; 18. duplicate event; 19. unexpected event type; 20. Deployment not observed; 21. insufficient available replicas; 22. terminating Pod; 23. image pull failure; 24. PVC pending; 25. node pressure; 26. CrashLoopBackOff; 27. finalizer stuck; 28. leader-election split brain; 29. cross-namespace leak; 30. mistaken cluster-wide permissions.</li>
+</ol>
+<h2 id="10-troubleshooting-and-runbooks">10. Troubleshooting and runbooks</h2>
+<p><strong>Authentication:</strong> verify chosen context, cloud identity, token expiration, certificate trust and server endpoint; never disable TLS validation.</p>
+<p><strong>Authorization:</strong> use a narrow SelfSubjectAccessReview and inspect Role/RoleBinding. Do not grant cluster-admin to fix a list permission.</p>
+<p><strong>429/5xx:</strong> inspect API server health, client QPS, Retry-After, request timeouts and concurrency; back off and reduce inventory scope.</p>
+<p><strong>Pagination/watch 410:</strong> discard expired continuation state, relist, reset resourceVersion and reconcile local cache.</p>
+<p><strong>Rollout stuck:</strong> compare desired/updated/available replicas, generation, conditions, Pod events, image pulls and capacity; request approval before rollback.</p>
+<p><strong>Stateful incident:</strong> validate quorum, PVC integrity, backups and RPO/RTO; avoid deleting Pods or finalizers as first response.</p>
+<h2 id="11-lab-and-assessment">11. Lab and assessment</h2>
+<p>The <a href="labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">complete executable lab</a> provides standalone Python, fake Kubernetes clients, offline unit tests, optional read-only live inventory adapter, incident drills and a 100-point acceptance rubric. Production use requires independent security review, supported SDK version testing, CI and operator approval.</p>
+<hr>
+<p><a href="../09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.html">Previous · 090</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Next · 092</a></p>
+</article></main><aside aria-label="Page navigation"><a href="091-python-kubernetes-api-cloud-native-platform-engineering.html">Chapter overview</a><a href="labs/091-kubernetes-api-cloud-native-sre-dbre-lab.html">Open the lab</a><a href="../09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.html">← Chapter 090</a><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Chapter 092 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#find-open-courses">Find open courses</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes-and-architecture">Outcomes and architecture</a><a href="#1-kubernetes-python-client">1. Kubernetes Python client</a><a href="#2-discovery-and-resource-lifecycle">2. Discovery and resource lifecycle</a><a href="#3-authentication-and-rbac">3. Authentication and RBAC</a><a href="#4-pagination-and-consistent-snapshots">4. Pagination and consistent snapshots</a><a href="#5-watch-streams-and-controller-semantics">5. Watch streams and controller semantics</a><a href="#6-retry-policy-and-rate-limiting">6. Retry policy and rate limiting</a><a href="#7-rollout-and-workload-health">7. Rollout and workload health</a><a href="#8-production-sre-dbre-cases">8. Production SRE/DBRE cases</a><a href="#9-incident-simulations">9. Incident simulations</a><a href="#10-troubleshooting-and-runbooks">10. Troubleshooting and runbooks</a><a href="#11-lab-and-assessment">11. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

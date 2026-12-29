@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 009 — User Input, Output and Formatting · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-1">Part 1</a> / Chapter 009 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 009 — User Input, Output and Formatting</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="format-a-receipt">Format a receipt</h2>
+<pre tabindex="0"><code class="language-python">quantity = int("3")
+price = 2.5
+print(f"Total {quantity * price:.2f}")
+</code></pre>
+<p>Expected output is <code>Total 7.50</code>.</p>
+<p>Replace "3" with input("Quantity? ") and enter 3. What happens with an empty answer?</p>
+<h2 id="ask-for-a-page-count">Ask for a page count</h2>
+<p><code>input()</code> returns text after removing the trailing newline. Conversion can fail, so handle the specific error and print a useful message. Save as <code>entry.py</code> and run <code>python entry.py</code>.</p>
+<pre tabindex="0"><code class="language-python">raw = input("Pages read? ").strip()
+try:
+    pages = int(raw)
+except ValueError:
+    print("Enter a whole number")
+else:
+    if pages &lt; 0:
+        print("Pages cannot be negative")
+    else:
+        print(f"Recorded {pages} pages")
+</code></pre>
+<p>The <code>else</code> attached to <code>try</code> runs only when conversion succeeds. The second <code>else</code> belongs to the inner <code>if</code>. An f-string evaluates the expression inside braces.</p>
+<p>Try <code>12</code>, <code>0</code>, <code>-1</code>, <code>2.5</code> and a blank line. The first two produce a record, the third gives the negative-count message and the last two request a whole number. This example prints a result. Saving it across runs requires a file or database.</p>
+<p><a href="../index.html">Course directory</a> · <a href="https://docs.python.org/3.12/tutorial/inputoutput.html">Python reference</a> · <a href="010-python-fundamentals-system-health-checker-capstone.html">Next chapter</a></p>
+<h2 id="optional-extension">Optional extension</h2>
+<p><strong>Part 01 — Python Fundamentals | Python 3.10+ | 75–100 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Build safe command-line tools using <code>input()</code>, <code>print()</code>, <code>argparse</code>, <code>sys.stdin</code>, <code>sys.stdout</code>, <code>sys.stderr</code>, formatted strings, JSON, CSV and exit codes. Validate inputs, separate data output from diagnostics, and test CLI behavior.</p>
+<h2 id="1-interactive-input">1. Interactive input</h2>
+<pre tabindex="0"><code class="language-python"># For a successful example, enter dev.
+environment = input("Environment (dev/staging/prod): ").strip().lower()
+if environment not in {"dev", "staging", "prod"}:
+    raise ValueError("unsupported environment")
+print(f"Selected: {environment}")
+</code></pre>
+<p><code>input()</code> returns a string and raises <code>EOFError</code> when input is unavailable. Avoid interactive prompts in unattended CI jobs. Never use <code>eval()</code> on user input. Avoid prompting for secrets in plain text; use approved secret-management tools.</p>
+<h2 id="2-output-and-formatting">2. Output and formatting</h2>
+<pre tabindex="0"><code class="language-python">service, latency = "api", 123.456
+print(f"{service:&lt;16} {latency:&gt;10.1f} ms")
+print("literal", "columns", sep=" | ", end="\n")
+</code></pre>
+<p>F-strings support alignment, precision and interpolation. Format numbers for display, but preserve their original precision in machine-readable data.</p>
+<h2 id="3-command-line-arguments-with-argparse">3. Command-line arguments with argparse</h2>
+<pre tabindex="0"><code class="language-python">import argparse
+parser = argparse.ArgumentParser(description="Read-only health summary")
+parser.add_argument("--environment", choices=("dev", "staging", "prod"), required=True)
+parser.add_argument("--limit", type=int, default=10)
+# Run this script with --environment dev --limit 5
+args = parser.parse_args()
+if args.limit &lt;= 0:
+    parser.error("--limit must be positive")
+print(args.environment, args.limit)
+</code></pre>
+<p>Use <code>argparse</code> for help, defaults, choices and validation. Do not treat CLI arguments as shell code.</p>
+<h2 id="4-standard-streams-and-exit-codes">4. Standard streams and exit codes</h2>
+<pre tabindex="0"><code class="language-python">import sys
+print("INFO: starting", file=sys.stderr)
+print('{"status":"healthy"}', file=sys.stdout)
+raise SystemExit(0)
+</code></pre>
+<p>Keep machine-readable JSON on stdout and human-readable diagnostics on stderr. Common conventions: 0 success, nonzero errors; define and document any alert-specific codes. Note that <code>argparse</code> uses exit 2 for usage errors, so do not reuse 2 for a different meaning without a reliable output contract.</p>
+<h2 id="5-json-input-and-output">5. JSON input and output</h2>
+<pre tabindex="0"><code class="language-python">import json
+payload = '{"service":"api","latency_ms":120}'
+data = json.loads(payload)
+print(json.dumps(data, sort_keys=True, indent=2, allow_nan=False))
+</code></pre>
+<p>JSON is suitable for automation. Reject non-finite numbers and validate schema and types after parsing. <code>bool</code> is a subclass of <code>int</code> in Python: reject it explicitly when a numeric field should not accept it.</p>
+<h2 id="6-csv-input-and-output">6. CSV input and output</h2>
+<pre tabindex="0"><code class="language-python">import csv
+import io
+source = io.StringIO("service,latency_ms\napi,120\nworker,450\n")
+for row in csv.DictReader(source):
+    print(row["service"], int(row["latency_ms"]))
+</code></pre>
+<p>CSV has no native type system. Validate each field. For spreadsheet-bound exports, beware of formula injection when a cell begins with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>; choose a documented neutralization strategy if spreadsheet opening is in scope.</p>
+<h2 id="7-file-encodings-and-newlines">7. File encodings and newlines</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+from tempfile import TemporaryDirectory
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "report.json"
+    path.write_text('{"status":"healthy"}\n', encoding="utf-8")
+    print(path.read_text(encoding="utf-8"))
+</code></pre>
+<p>Specify UTF-8. When writing CSV files use <code>open(..., newline="", encoding="utf-8")</code>. Avoid overwriting production files without an approved change and backup plan.</p>
+<h2 id="8-validation-and-failure-handling">8. Validation and failure handling</h2>
+<pre tabindex="0"><code class="language-python">import math
+def percent(raw: str) -&gt; float:
+    value = float(raw)
+    if not math.isfinite(value) or not 0 &lt;= value &lt;= 100:
+        raise ValueError("percentage must be finite and in [0, 100]")
+    return value
+</code></pre>
+<p>Differentiate missing, malformed and out-of-range values. Do not silently substitute zero for missing telemetry. Report errors without echoing secrets or sensitive input.</p>
+<h2 id="9-reporting-contract">9. Reporting contract</h2>
+<p>An operational CLI should define inputs, outputs, exit statuses, ordering, failure semantics and a stable JSON schema. It should be read-only by default, deterministic on the same input, and testable without cloud credentials.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EOFError</code></td>
+<td>No interactive stdin</td>
+<td>Use CLI flags</td>
+</tr>
+<tr>
+<td><code>ValueError</code></td>
+<td>Invalid number</td>
+<td>Validate and show help</td>
+</tr>
+<tr>
+<td><code>UnicodeDecodeError</code></td>
+<td>Wrong encoding</td>
+<td>Use known UTF-8 source</td>
+</tr>
+<tr>
+<td><code>JSONDecodeError</code></td>
+<td>Invalid JSON</td>
+<td>Validate input format</td>
+</tr>
+<tr>
+<td>Broken downstream parser</td>
+<td>Logs mixed into stdout</td>
+<td>Send diagnostics to stderr</td>
+</tr>
+<tr>
+<td>Incorrect CSV fields</td>
+<td>Embedded commas/newlines</td>
+<td>Use <code>csv</code> module</td>
+</tr>
+<tr>
+<td>Misleading exit code</td>
+<td>Collision with parser errors</td>
+<td>Document separate error contract</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-lab">11. Lab</h2>
+<p>Complete <a href="labs/009-sre-cli-report-generator-lab.html">Chapter 009 — SRE CLI Report Generator Lab</a>. It reads local JSON telemetry and emits JSON, CSV or text summaries with validation and tests.</p>
+<h2 id="12-exercises">12. Exercises</h2>
+<ol>
+<li>Test the existing <code>--environment prod</code> filter. Confirm that it returns two services and that an unsupported choice produces a usage error.</li>
+<li>Explain why machine-readable stdout must be clean.</li>
+<li>Add malformed JSON and missing file failure tests.</li>
+<li>Explain how <code>input()</code> differs from <code>argparse</code>.</li>
+<li>Document your CLI exit-code contract.</li>
+</ol>
+<hr>
+<p><a href="008-lists-tuples-sets-dictionaries.html">Previous · 008</a> · <a href="../index.html#part-1">Part 1 directory</a> · <a href="010-python-fundamentals-system-health-checker-capstone.html">Next · 010</a></p>
+</article></main><aside aria-label="Page navigation"><a href="009-user-input-output-formatting.html">Chapter overview</a><a href="labs/009-sre-cli-report-generator-lab.html">Open the lab</a><a href="008-lists-tuples-sets-dictionaries.html">← Chapter 008</a><a href="010-python-fundamentals-system-health-checker-capstone.html">Chapter 010 →</a><details open><summary>On this page</summary><a href="#format-a-receipt">Format a receipt</a><a href="#ask-for-a-page-count">Ask for a page count</a><a href="#optional-extension">Optional extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-interactive-input">1. Interactive input</a><a href="#2-output-and-formatting">2. Output and formatting</a><a href="#3-command-line-arguments-with-argparse">3. Command-line arguments with argparse</a><a href="#4-standard-streams-and-exit-codes">4. Standard streams and exit codes</a><a href="#5-json-input-and-output">5. JSON input and output</a><a href="#6-csv-input-and-output">6. CSV input and output</a><a href="#7-file-encodings-and-newlines">7. File encodings and newlines</a><a href="#8-validation-and-failure-handling">8. Validation and failure handling</a><a href="#9-reporting-contract">9. Reporting contract</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-lab">11. Lab</a><a href="#12-exercises">12. Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/009-user-input-output-formatting.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

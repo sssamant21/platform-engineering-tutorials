@@ -1,0 +1,183 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 046 — Python Command-Line Arguments and argparse for Operations · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 046 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 046 — Python Command-Line Arguments and argparse for Operations</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="offer-a-switch">Offer a switch</h2>
+<pre tabindex="0"><code class="language-python">import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--reverse", action="store_true")
+print(sorted([2, 1, 3], reverse=p.parse_args(["--reverse"]).reverse))
+</code></pre>
+<p>Expected output is <code>[3, 2, 1]</code>.</p>
+<p>Pass an empty list to see the default ordering.</p>
+<h2 id="accept-a-filename-and-a-date">Accept a filename and a date</h2>
+<p>A positional argument identifies the file. A named option makes the meaning of the date visible.</p>
+<pre tabindex="0"><code class="language-python">import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("file")
+parser.add_argument("--as-of", required=True)
+args = parser.parse_args(["loans.csv", "--as-of", "2024-03-01"])
+print(args.file, args.as_of)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">loans.csv 2024-03-01
+</code></pre>
+<p>The hyphen becomes an underscore in <code>args.as_of</code>. Remove the date option and its value to see the usage error. In a script, <code>parse_args()</code> reads the actual command line.</p>
+<p><a href="https://docs.python.org/3.12/library/argparse.html">Python reference · argparse</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="047-python-regular-expressions-operational-text-parsing.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Build production-style SRE/DBRE command-line tools using <code>argparse</code>, typed options, subcommands, strict input validation, machine-readable JSON/CSV output, predictable exit codes, read-only dry-run behavior and automated acceptance tests.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">operator/CI -&gt; argparse -&gt; strict local JSON inventory -&gt; validated records
+ -&gt; synthetic datastore severity classifier -&gt; validate/check/plan
+ -&gt; JSON or CSV stdout + deterministic exit status
+</code></pre>
+<p>The chapter uses synthetic PostgreSQL replication lag, Elasticsearch query latency and Kafka consumer lag. No credentials, cloud calls or infrastructure changes.</p>
+<h2 id="1-cli-contracts">1. CLI contracts</h2>
+<p>A CLI is an API for humans and automation. Treat option names, help, subcommand semantics, stdout/stderr, exit status and output schema as versioned contracts. Use <code>ArgumentParser</code> and <code>add_subparsers(required=True)</code>. Global flags appear before subcommands; command-specific flags appear afterward.</p>
+<pre tabindex="0"><code class="language-python">import argparse
+parser=argparse.ArgumentParser(prog="sre-cli")
+parser.add_argument("--inventory", required=True)
+sub=parser.add_subparsers(dest="command", required=True)
+sub.add_parser("validate")
+sub.add_parser("check")
+sub.add_parser("plan")
+</code></pre>
+<p>The lab supports:</p>
+<ul>
+<li><code>validate</code>: validate a local fixture, report record count.</li>
+<li><code>check</code>: classify metrics, optionally filter by datastore engine.</li>
+<li><code>plan</code>: output advisory recommendations <strong>without executing changes</strong>.</li>
+</ul>
+<h2 id="2-input-validation">2. Input validation</h2>
+<p>JSON parsing should reject duplicate keys and nonfinite numbers. Validate expected fields, value types, service names, record counts and size limits. Avoid treating boolean as a number: <code>isinstance(True,int)</code> is true in Python. Limit input to 1 MiB and 1,000 records. Reject symlinks and malformed UTF-8. This lab assumes a trusted local directory, not a hostile multiuser filesystem.</p>
+<h2 id="3-synthetic-thresholds">3. Synthetic thresholds</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Unit</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>query latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are <strong>teaching thresholds</strong>, not production alerting recommendations.</p>
+<h2 id="4-exit-codes">4. Exit codes</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>healthy or valid input</td>
+</tr>
+<tr>
+<td>1</td>
+<td>warning</td>
+</tr>
+<tr>
+<td>2</td>
+<td>critical</td>
+</tr>
+<tr>
+<td>3</td>
+<td>invalid inventory / I/O failure</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Design caveat:</strong> standard <code>argparse</code> also exits with 2 for command-line usage errors, so code 2 is ambiguous. This lab exposes that limitation intentionally. In production, reserve distinct codes (for example 64 for usage errors using a custom parser) or place health status in a structured result and reserve exit codes for execution success/failure. CI consumers must inspect stderr and the output schema rather than assuming code 2 always means critical health.</p>
+<h2 id="5-output-contracts">5. Output contracts</h2>
+<p><code>validate</code> returns JSON with <code>valid</code> and <code>records</code>. The JSON for <code>check</code> and <code>plan</code> contains <code>total</code>, severity <code>counts</code> and sorted <code>results</code>. The plan adds <code>advisory</code>. All three JSON outputs include <code>schema_version</code> and <code>dry_run</code>. Only <code>check</code> supports <code>--format csv</code>. The other commands reject that option with a usage error to avoid dropping information. Spell out option names in the lab. Write intended output to stdout and errors to stderr. Restrict service names to alphanumeric/dash/underscore to reduce spreadsheet formula injection; broader CSV exporters need explicit cell escaping.</p>
+<h2 id="6-safety-and-idempotency">6. Safety and idempotency</h2>
+<p>All three commands are read-only. A <code>plan</code> operation produces advice only. Do not introduce an <code>--execute</code> switch that silently turns inspection into deletion, failover or restarts. Future mutation tools require separate approval, RBAC, target confirmation, idempotency, auditing and rollback.</p>
+<h2 id="7-troubleshooting">7. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unrecognized arguments</td>
+<td>Global option placed after subcommand</td>
+<td>Move it before the command</td>
+</tr>
+<tr>
+<td>Exit code 2</td>
+<td>Usage error or critical metric</td>
+<td>Inspect stderr and JSON; fix ambiguous contract</td>
+</tr>
+<tr>
+<td>Invalid JSON</td>
+<td>Truncated file or duplicate keys</td>
+<td>Re-export and validate</td>
+</tr>
+<tr>
+<td>Wrong severity</td>
+<td>Unit mismatch</td>
+<td>Verify source metric and thresholds</td>
+</tr>
+<tr>
+<td>CSV parser failure</td>
+<td>Changed schema</td>
+<td>Version and regression-test output</td>
+</tr>
+<tr>
+<td>Access denied</td>
+<td>Permissions/ACL</td>
+<td>Inspect process identity and parent directory</td>
+</tr>
+<tr>
+<td>Automation false positive</td>
+<td>Synthetic thresholds used in production</td>
+<td>Calibrate against SLOs</td>
+</tr>
+<tr>
+<td>Unexpected writes</td>
+<td>Unreviewed feature</td>
+<td>Disable and audit command implementation</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p><strong>Invalid inventory:</strong> halt automation, preserve sanitized metadata, correct export schema and replay known-good fixtures.</p>
+<p><strong>Critical classification:</strong> corroborate with authoritative telemetry, check freshness and user impact, escalate per SLO policy; do not auto-remediate.</p>
+<p><strong>CLI compatibility incident:</strong> pin previous CLI version, compare JSON schema and exit codes, run contract tests before resuming CI jobs.</p>
+<p><strong>Security review:</strong> prohibit secret-bearing command-line flags, validate filesystem access and audit imports/dependencies.</p>
+<h2 id="9-lab-and-assessment">9. Lab and assessment</h2>
+<p><a href="labs/046-production-style-sre-dbre-argparse-cli-lab.html">Chapter 046 — Production-Style SRE/DBRE argparse CLI Lab</a> contains executable source, a synthetic fixture, unit tests, failure injection, runbooks and a 100-point assessment. An authoring implementation passed 50 unit tests in Linux; learners must run the published lab independently.</p>
+<hr>
+<p><a href="045-python-configuration-management-environment-variables.html">Previous · 045</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="047-python-regular-expressions-operational-text-parsing.html">Next · 047</a></p>
+</article></main><aside aria-label="Page navigation"><a href="046-python-command-line-arguments-argparse-operations.html">Chapter overview</a><a href="labs/046-production-style-sre-dbre-argparse-cli-lab.html">Open the lab</a><a href="045-python-configuration-management-environment-variables.html">← Chapter 045</a><a href="047-python-regular-expressions-operational-text-parsing.html">Chapter 047 →</a><details open><summary>On this page</summary><a href="#offer-a-switch">Offer a switch</a><a href="#accept-a-filename-and-a-date">Accept a filename and a date</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-cli-contracts">1. CLI contracts</a><a href="#2-input-validation">2. Input validation</a><a href="#3-synthetic-thresholds">3. Synthetic thresholds</a><a href="#4-exit-codes">4. Exit codes</a><a href="#5-output-contracts">5. Output contracts</a><a href="#6-safety-and-idempotency">6. Safety and idempotency</a><a href="#7-troubleshooting">7. Troubleshooting</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-lab-and-assessment">9. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/046-python-command-line-arguments-argparse-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

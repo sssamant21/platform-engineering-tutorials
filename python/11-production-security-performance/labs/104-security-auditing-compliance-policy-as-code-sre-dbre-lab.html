@@ -1,0 +1,323 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 104 — Security Auditing, Compliance Automation and Policy-as-Code SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 104 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 104 — Security Auditing, Compliance Automation and Policy-as-Code SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../104-python-security-auditing-compliance-automation-policy-as-code.html">Return to Chapter 104</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="104/audit_lab.py" download="">Python engine</a> · <a href="104/test_audit_lab.py" download="">Automated tests</a> · <a href="104/index.html">Project guide</a></p>
+<h2 id="mission">Mission</h2>
+<p>Your enterprise platform spans AWS RDS/PostgreSQL, Azure AKS, GCP Cloud SQL and Kubernetes workloads. Security has identified inconsistent audit collection, a broad Azure permission and an unowned Kubernetes workload. Build an evidence-backed, repeatable compliance report and a safe approval-gated advisory change plan.</p>
+<pre tabindex="0"><code class="language-text">Synthetic AWS/Azure/GCP/Kubernetes audit evidence
+      -&gt; scope + source + timestamp validation
+      -&gt; completeness and freshness checks
+      -&gt; versioned policy controls
+      -&gt; pass/fail/unknown/excepted disposition
+      -&gt; SHA-256 report + complete-snapshot drift
+      -&gt; approval-gated advisory plan / zero writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/104
+python -m compileall -q audit_lab.py test_audit_lab.py
+python -m unittest -v test_audit_lab.py
+python audit_lab.py --dry-run
+python audit_lab.py --partial
+</code></pre>
+<h2 id="lab-2-audit-architecture">Lab 2 — Audit architecture</h2>
+<p>Design read-only collectors for AWS CloudTrail/Config/IAM, Azure Activity/Policy/Entra, GCP Audit Logs/Cloud Asset Inventory and Kubernetes API audit/RBAC. Record account/project/subscription/cluster scope, source IDs, timestamps, coverage, retention and collector identity. <strong>No SDK collectors are implemented in this lab.</strong></p>
+<h2 id="lab-3-control-mapping">Lab 3 — Control mapping</h2>
+<p>Map synthetic audit logging, least privilege, encryption-at-rest, ownership and backup verification to appropriate CIS Benchmark configurations, NIST SP 800-53 control families and SOC 2 Trust Services Criteria. Explicitly label the mapping illustrative; an auditor must confirm applicability, control operation and evidence sufficiency.</p>
+<h2 id="lab-4-drift-exceptions-and-evidence-integrity">Lab 4 — Drift, exceptions and evidence integrity</h2>
+<p>Reject duplicate records. Mark stale or future evidence unknown. Compare failures only when both snapshots have complete coverage and known outcomes. Add time-limited exceptions with ticket, approver and reason. Demonstrate deterministic SHA-256 report fingerprints and explain why trusted signatures/WORM storage are necessary for tamper resistance.</p>
+<p>Omit the test clock to evaluate approval against current Unix time. For repeatable tests pass an explicit timestamp. An approval expires exactly at its stated time. The names and approval flags in these fixtures are synthetic. A real service must authenticate the participants independently.</p>
+<h2 id="lab-5-approval-and-dbre-incidents">Lab 5 — Approval and DBRE incidents</h2>
+<p>Bind a review plan to provider, scope, resource, control, ticket and expected evidence digest. Test independent approval, expiry, rollback and zero-write behavior. Design a PostgreSQL backup restore-test evidence workflow and a least-privilege database-role review.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Expected result</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Four provider evidence records</td>
+<td>Normalize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Unknown provider/control</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Invalid scope</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Malformed owner/boolean/timestamp</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Passing audit evidence</td>
+<td>Pass</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Failed least-privilege control</td>
+<td>Fail</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Missing owner</td>
+<td>Fail</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Stale/future evidence</td>
+<td>Unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Partial inventory</td>
+<td>Coverage unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Duplicate evidence</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Canonical report fingerprint</td>
+<td>Deterministic</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Modified report</td>
+<td>Digest changes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Approved exception</td>
+<td>Excepted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Expired exception</td>
+<td>Fail</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Invalid/duplicate exception</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>New compliance drift</td>
+<td>Detect</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Partial-snapshot drift</td>
+<td>Unknown</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Multi-page collection</td>
+<td>Combine</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Page/item budget exceeded</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Pagination loop/malformed page</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Advisory plan digest</td>
+<td>Deterministic</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Unsupported control/action</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Changed evidence digest</td>
+<td>Plan fingerprint changes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Missing approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Independent valid approval</td>
+<td>Advisory only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Expired/self approval</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Wrong digest/missing rollback</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Approved plan with dry_run=false</td>
+<td>Zero writes</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>AWS CloudTrail stopped</td>
+<td>Investigate account/region coverage</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Azure diagnostic logs absent</td>
+<td>Check data-plane logging</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>31</td>
+<td>GCP Data Access logs missing</td>
+<td>Check configuration and retention</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Kubernetes audit unavailable</td>
+<td>Restore policy and sink</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>PostgreSQL backup never restored</td>
+<td>Run isolated restore test</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>MongoDB backup retention drift</td>
+<td>Validate restore evidence</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Elasticsearch broad index role</td>
+<td>Review permissions and owner</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Evidence manifest checksum mismatch</td>
+<td>Quarantine and verify trusted source</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Expired exception after release</td>
+<td>Reopen finding</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Collector API throttling</td>
+<td>Retry within bounded budget</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Audit pipeline outage:</strong> establish missing provider/account/region scope, validate collector IAM, API quota, sink health and retention; mark blind spots unknown.</p>
+<p><strong>Compliance drift:</strong> validate source freshness, policy revision, scope, owner and exception; issue a scoped change ticket.</p>
+<p><strong>Evidence integrity:</strong> compare to independently trusted manifest, preserve immutable copies and escalate suspected tampering.</p>
+<p><strong>Exception expiration:</strong> notify risk owner, review compensating controls, re-evaluate finding and remove stale exemption.</p>
+<p><strong>DBRE backup readiness:</strong> restore PostgreSQL/MongoDB backups into isolated environments, validate data and RPO/RTO, retain signed test evidence.</p>
+<p><strong>Least-privilege access:</strong> review AWS/Azure/GCP IAM and Kubernetes RBAC scopes, privilege inheritance, federation and break-glass accounts.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CIS/NIST/SOC 2 mapping and audit architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Multi-cloud/Kubernetes evidence coverage</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Policy-as-code, freshness and drift</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Evidence integrity and exception governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Approval gates, least privilege and audit</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and incident runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, local tests executed, no-write evidence, documented coverage limitations, signed-evidence production design and independent compliance/security review.</p>
+<p><strong>Local checks</strong> · 45 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../104-python-security-auditing-compliance-automation-policy-as-code.html">← Chapter 104</a><a href="105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../104-python-security-auditing-compliance-automation-policy-as-code.html">Return to chapter</a><a href="104-security-auditing-compliance-policy-as-code-sre-dbre-lab.html">Lab instructions</a><a href="../103-python-secrets-management-encryption-key-lifecycle-automation.html">← Chapter 103</a><a href="../105-python-secure-software-supply-chain-dependency-risk-automation.html">Chapter 105 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-audit-architecture">Lab 2 — Audit architecture</a><a href="#lab-3-control-mapping">Lab 3 — Control mapping</a><a href="#lab-4-drift-exceptions-and-evidence-integrity">Lab 4 — Drift, exceptions and evidence integrity</a><a href="#lab-5-approval-and-dbre-incidents">Lab 5 — Approval and DBRE incidents</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/104-security-auditing-compliance-policy-as-code-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

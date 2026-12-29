@@ -1,0 +1,162 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 049 — Python Serialization, Data Validation and Configuration Integration · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 049 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 049 — Python Serialization, Data Validation and Configuration Integration</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="check-a-record">Check a record</h2>
+<pre tabindex="0"><code class="language-python">import json
+record = json.loads('{"pages": 12}')
+n = record.get("pages")
+print(type(n) is int and n &gt;= 0)
+</code></pre>
+<p>Expected output is <code>True</code>.</p>
+<p>Try true in the JSON. A Boolean is an int subclass but is inappropriate here.</p>
+<h2 id="save-a-date-as-json-text">Save a date as JSON text</h2>
+<p>JSON has no date type. Agree on a string format and restore the date when reading the record.</p>
+<pre tabindex="0"><code class="language-python">from datetime import date
+import json
+
+due = date(2024, 2, 29)
+text = json.dumps({"due": due.isoformat()})
+record = json.loads(text)
+print(text)
+print(date.fromisoformat(record["due"]) == due)
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">{"due": "2024-02-29"}
+True
+</code></pre>
+<p>Try replacing the date in the decoded dictionary with <code>"2024-02-31"</code> before conversion. The text fits in JSON but the calendar rejects it.</p>
+<p><a href="https://docs.python.org/3.12/library/json.html">Python reference · json</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="050-files-exceptions-logging-configuration-production-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design a versioned JSON data contract, serialize deterministically, parse untrusted files with size and encoding limits, reject duplicate keys and nonfinite numbers, validate configuration and telemetry schemas, avoid secret leakage, and test safe SRE/DBRE reporting.</p>
+<h2 id="1-serialization-versus-validation">1. Serialization versus validation</h2>
+<p>Serialization converts in-memory values into a transport/storage representation. Deserialization recreates values from that representation. Neither proves the input is safe or semantically correct. A syntactically valid JSON document can contain wrong field names, unexpected types, invalid units, or excessive resource demands.</p>
+<p>Prefer explicit allowlisted schemas and reject unknown fields. In production, use a schema registry or validated JSON Schema/Pydantic contracts when the dependency and governance model permit them. The lab intentionally uses only the Python standard library.</p>
+<h2 id="2-json-formats-and-canonical-output">2. JSON formats and canonical output</h2>
+<p><code>json.dumps(..., sort_keys=True, separators=(',', ':'), allow_nan=False)</code> produces deterministic compact JSON for the same Python values. A SHA-256 digest detects accidental changes to those bytes, <strong>not authenticity</strong>. It is not a signature or a replacement for HMAC or a digital signature.</p>
+<p>JSON object key order is not semantically meaningful. A production canonicalization standard is needed for cross-language cryptographic interoperability. Python float formatting and schema evolution must be considered before using canonical bytes as a protocol.</p>
+<h2 id="3-safe-deserialization">3. Safe deserialization</h2>
+<p>The lab rejects duplicate object keys with <code>object_pairs_hook</code>, rejects <code>NaN</code>/<code>Infinity</code> with <code>parse_constant</code>, limits files to 64 KiB, enforces UTF-8, rejects symlink inputs, and checks the root shape. It does not claim protection against all adversarial filesystem races or arbitrary JSON nesting complexity. For hostile inputs, add bounded depth, isolation and resource limits.</p>
+<p>Never use <code>pickle</code> on untrusted data: deserializing a malicious pickle can execute code. Do not treat YAML or other permissive formats as safe without appropriate safe loaders and schema checks.</p>
+<h2 id="4-schema-contracts">4. Schema contracts</h2>
+<p>The configuration object has exactly <code>schema_version</code>, <code>environment</code>, <code>max_events</code>, and <code>secret_ref</code>. Only schema version 1 is supported. The telemetry record requires <code>service</code>, <code>engine</code>, <code>metric</code>, <code>value</code>, <code>unit</code>, and <code>timestamp</code>.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th>Unit</th>
+<th style="text-align:right">Synthetic critical threshold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag</td>
+<td>seconds</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency</td>
+<td>milliseconds</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag</td>
+<td>messages</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are educational thresholds, <strong>not production SLOs</strong>. Validate metric/unit pairs before interpreting numeric values.</p>
+<p>Chapter 049 uses <code>normal</code> and <code>critical</code>. Chapter 050 adds a warning threshold and calls the lowest level <code>healthy</code>. The two exercises have different report contracts. In this lab the digest covers the compact UTF-8 encoding of the inner <code>report</code> only. Preserve array order when re-encoding. Sorting object keys does not sort lists.</p>
+<h2 id="5-configuration-integration">5. Configuration integration</h2>
+<p>A frozen <code>dataclass</code> represents validated configuration. The report exposes only <code>secret_configured</code>, not <code>secret_ref</code>; it never resolves or retrieves a real credential. A secret reference may reveal internal resource names, so do not log it.</p>
+<p>Treat schema versions as explicit compatibility boundaries. Reject unknown versions, introduce new versions with tests, and migrate consumers deliberately. Do not silently coerce string metrics to numbers or accept booleans as integers.</p>
+<h2 id="6-architecture">6. Architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic config.json + events.json
+    -&gt; bounded file reader
+    -&gt; strict JSON decoder
+    -&gt; allowlisted schema validation
+    -&gt; immutable configuration + typed events
+    -&gt; safe, deterministic JSON report
+    -&gt; SHA-256 content fingerprint
+</code></pre>
+<h2 id="7-sre-dbre-scenarios">7. SRE/DBRE scenarios</h2>
+<ul>
+<li>PostgreSQL replication-lag incident summaries.</li>
+<li>Elasticsearch latency ingestion and threshold classification.</li>
+<li>Kafka consumer-lag operational reports.</li>
+<li>Kubernetes ConfigMap validation before deployment.</li>
+<li>CI configuration contract checks and schema compatibility testing.</li>
+</ul>
+<p>The lab performs <strong>no live infrastructure calls or mutations</strong>.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Duplicate-key error</td>
+<td>Ambiguous producer JSON</td>
+<td>Correct exporter</td>
+</tr>
+<tr>
+<td>Invalid JSON / encoding</td>
+<td>Corrupted export</td>
+<td>Re-export UTF-8</td>
+</tr>
+<tr>
+<td>Unknown field</td>
+<td>Schema drift</td>
+<td>Coordinate schema migration</td>
+</tr>
+<tr>
+<td>Wrong severity</td>
+<td>Metric/unit mismatch</td>
+<td>Verify contract and threshold</td>
+</tr>
+<tr>
+<td>Invalid timestamp</td>
+<td>Naive or malformed time</td>
+<td>Require UTC seconds</td>
+</tr>
+<tr>
+<td>Different hash</td>
+<td>Data or serialization changed</td>
+<td>Compare sanitized canonical report</td>
+</tr>
+<tr>
+<td>Secret appears in output</td>
+<td>Unsafe serialization</td>
+<td>Stop distribution, rotate if exposed</td>
+</tr>
+<tr>
+<td>File exceeds limit</td>
+<td>Unexpected payload growth</td>
+<td>Batch safely or adjust approved contract</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Schema incompatibility:</strong> stop ingestion, capture sanitized schema version and error category, deploy compatible parser or revert producer, replay fixtures and verify.</p>
+<p><strong>Data corruption:</strong> quarantine affected export, validate UTF-8 and record counts, re-export from trusted source and compare fingerprints.</p>
+<p><strong>Secret exposure:</strong> restrict access to affected artifacts, rotate compromised credentials and audit serialization paths.</p>
+<p><strong>Deployment rollback:</strong> restore last known-good schema and parser, run regression tests, and verify telemetry quality before enabling automation.</p>
+<p><strong>Fingerprint mismatch:</strong> investigate source and schema differences; do not treat a bare SHA-256 digest as proof of tampering.</p>
+<h2 id="10-hands-on-lab">10. Hands-on lab</h2>
+<p><a href="labs/049-safe-serialization-configuration-contract-sre-dbre-lab.html">Chapter 049 — Safe Serialization and Configuration Contract SRE/DBRE Lab</a> contains full source, CLI, synthetic fixtures, <strong>54 automated tests</strong>, failure injection and a 100-point acceptance rubric.</p>
+<hr>
+<p><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Previous · 048</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="050-files-exceptions-logging-configuration-production-capstone.html">Next · 050</a></p>
+</article></main><aside aria-label="Page navigation"><a href="049-python-serialization-data-validation-configuration-integration.html">Chapter overview</a><a href="labs/049-safe-serialization-configuration-contract-sre-dbre-lab.html">Open the lab</a><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">← Chapter 048</a><a href="050-files-exceptions-logging-configuration-production-capstone.html">Chapter 050 →</a><details open><summary>On this page</summary><a href="#check-a-record">Check a record</a><a href="#save-a-date-as-json-text">Save a date as JSON text</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-serialization-versus-validation">1. Serialization versus validation</a><a href="#2-json-formats-and-canonical-output">2. JSON formats and canonical output</a><a href="#3-safe-deserialization">3. Safe deserialization</a><a href="#4-schema-contracts">4. Schema contracts</a><a href="#5-configuration-integration">5. Configuration integration</a><a href="#6-architecture">6. Architecture</a><a href="#7-sre-dbre-scenarios">7. SRE/DBRE scenarios</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/049-python-serialization-data-validation-configuration-integration.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

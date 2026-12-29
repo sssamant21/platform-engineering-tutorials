@@ -1,0 +1,332 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 061 — Testing Foundations with unittest and pytest SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-7">Part 7</a> / Lab 061 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 061 — Testing Foundations with unittest and pytest SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../061-python-testing-foundations-unittest-pytest.html">Return to Chapter 061</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | Standard library + pytest | Offline, read-only</strong></p>
+<h2 id="layout">Layout</h2>
+<pre tabindex="0"><code class="language-text">ch061/
+  telemetry_tests_lab.py
+  test_unittest_telemetry.py
+  test_pytest_telemetry.py
+</code></pre>
+<h2 id="1-application-telemetry-tests-lab-py">1. Application: telemetry_tests_lab.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 061: pure, offline SRE/DBRE alert classification and dependency injection."""
+from __future__ import annotations
+from dataclasses import dataclass
+import argparse
+import json
+import math
+import re
+import sys
+from typing import Callable, Protocol
+
+POLICIES = {
+    "postgresql": ("replication_lag", "seconds", 30, 120),
+    "elasticsearch": ("search_latency", "milliseconds", 200, 500),
+    "kafka": ("consumer_lag", "messages", 1000, 10000),
+}
+
+class ValidationError(ValueError):
+    pass
+
+@dataclass(frozen=True)
+class Sample:
+    service: str
+    engine: str
+    value: float
+
+@dataclass(frozen=True)
+class Alert:
+    service: str
+    engine: str
+    severity: str
+    value: float
+
+class Reader(Protocol):
+    def __call__(self) -&gt; list[dict[str, object]]: ...
+
+def validate(raw: object) -&gt; Sample:
+    if not isinstance(raw, dict) or set(raw) != {"service", "engine", "metric", "unit", "value"}:
+        raise ValidationError("invalid telemetry schema")
+    service, engine = raw["service"], raw["engine"]
+    if not isinstance(service, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", service):
+        raise ValidationError("invalid service")
+    if not isinstance(engine, str) or engine not in POLICIES:
+        raise ValidationError("unknown engine")
+    metric, unit, _, _ = POLICIES[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise ValidationError("metric/unit mismatch")
+    value = raw["value"]
+    if type(value) not in (int, float):
+        raise ValidationError("metric must be numeric")
+    try:
+        number = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise ValidationError("invalid numeric value") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise ValidationError("invalid metric value")
+    return Sample(service, engine, number)
+
+def classify(sample: Sample) -&gt; Alert:
+    if sample.engine not in POLICIES:
+        raise ValidationError("unknown engine")
+    if not math.isfinite(sample.value) or sample.value &lt; 0:
+        raise ValidationError("invalid metric")
+    _, _, warning, critical = POLICIES[sample.engine]
+    severity = "critical" if sample.value &gt;= critical else "warning" if sample.value &gt;= warning else "healthy"
+    return Alert(sample.service, sample.engine, severity, sample.value)
+
+def analyze(raw: list[object]) -&gt; dict[str, object]:
+    if not isinstance(raw, list) or len(raw) &gt; 100:
+        raise ValidationError("expected at most 100 telemetry records")
+    samples = [validate(item) for item in raw]
+    if len({(s.engine, s.service) for s in samples}) != len(samples):
+        raise ValidationError("duplicate telemetry source")
+    alerts = sorted((classify(s) for s in samples), key=lambda a: (a.engine, a.service))
+    counts = {key: sum(a.severity == key for a in alerts) for key in ("healthy", "warning", "critical")}
+    return {"schema_version": 1, "dry_run": True, "total": len(alerts),
+            "counts": counts,
+            "alerts": [{"service": a.service, "engine": a.engine,
+                        "severity": a.severity, "value": a.value} for a in alerts]}
+
+def fixtures() -&gt; list[dict[str, object]]:
+    return [
+        {"service":"pg-replica","engine":"postgresql","metric":"replication_lag","unit":"seconds","value":45},
+        {"service":"es-search","engine":"elasticsearch","metric":"search_latency","unit":"milliseconds","value":650},
+        {"service":"kafka-worker","engine":"kafka","metric":"consumer_lag","unit":"messages","value":10000},
+    ]
+
+def execute(reader: Reader) -&gt; dict[str, object]:
+    """Dependency injection makes infrastructure adapters easy to mock."""
+    return analyze(reader())
+
+def main(argv: list[str] | None = None) -&gt; int:
+    parser = argparse.ArgumentParser(description="Offline testable telemetry analyzer")
+    parser.add_argument("--format", choices=("json",), default="json")
+    parser.parse_args(argv)
+    try:
+        result = execute(fixtures)
+    except ValidationError:
+        print("validation failed: sanitized operational error", file=sys.stderr)
+        return 3
+    print(json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+</code></pre>
+<h2 id="2-standard-library-tests-test-unittest-telemetry-py">2. Standard library tests: test_unittest_telemetry.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 061 stdlib unittest suite: no external services."""
+import json
+import unittest
+from io import StringIO
+from unittest.mock import Mock, patch
+from telemetry_tests_lab import (
+    ValidationError, Sample, validate, classify, analyze, fixtures, execute, main
+)
+PG={"service":"pg-replica","engine":"postgresql","metric":"replication_lag","unit":"seconds","value":45}
+
+class ValidationTests(unittest.TestCase):
+    def bad(self, **kwargs):
+        with self.assertRaises(ValidationError): validate({**PG, **kwargs})
+    def test_valid(self): self.assertEqual(validate(PG).engine,"postgresql")
+    def test_service(self): self.bad(service="=cmd")
+    def test_unicode(self): self.bad(service="東京")
+    def test_engine(self): self.bad(engine="mysql")
+    def test_metric(self): self.bad(metric="wrong")
+    def test_unit(self): self.bad(unit="ms")
+    def test_bool(self): self.bad(value=True)
+    def test_string(self): self.bad(value="45")
+    def test_negative(self): self.bad(value=-1)
+    def test_nan(self): self.bad(value=float("nan"))
+    def test_inf(self): self.bad(value=float("inf"))
+    def test_extra(self): self.bad(password="secret")
+    def test_missing(self):
+        d=dict(PG); del d["unit"]
+        with self.assertRaises(ValidationError): validate(d)
+    def test_not_dict(self):
+        with self.assertRaises(ValidationError): validate([])
+    def test_healthy(self): self.assertEqual(classify(Sample("pg","postgresql",0)).severity,"healthy")
+    def test_warning_boundary(self): self.assertEqual(classify(Sample("pg","postgresql",30)).severity,"warning")
+    def test_critical_boundary(self): self.assertEqual(classify(Sample("pg","postgresql",120)).severity,"critical")
+    def test_bad_classify(self):
+        with self.assertRaises(ValidationError): classify(Sample("pg","postgresql",-1))
+    def test_bad_classify_engine(self):
+        with self.assertRaises(ValidationError): classify(Sample("pg","mysql",1))
+    def test_empty(self): self.assertEqual(analyze([])["total"],0)
+    def test_fixture(self): self.assertEqual(len(fixtures()),3)
+    def test_counts(self):
+        self.assertEqual(analyze(fixtures())["counts"],{"healthy":0,"warning":1,"critical":2})
+    def test_sorted(self):
+        self.assertEqual([a["engine"] for a in analyze(fixtures())["alerts"]],
+                         ["elasticsearch","kafka","postgresql"])
+    def test_duplicate(self):
+        with self.assertRaises(ValidationError): analyze([PG,PG])
+    def test_too_many(self):
+        with self.assertRaises(ValidationError): analyze([PG]*101)
+    def test_non_list(self):
+        with self.assertRaises(ValidationError): analyze({})
+    def test_mock_reader(self):
+        reader=Mock(return_value=[PG])
+        self.assertEqual(execute(reader)["total"],1)
+        reader.assert_called_once_with()
+    def test_mock_reader_failure(self):
+        reader=Mock(side_effect=RuntimeError("synthetic adapter failure"))
+        with self.assertRaises(RuntimeError): execute(reader)
+    def test_patch_fixture(self):
+        with patch("telemetry_tests_lab.fixtures", return_value=[PG]) as reader:
+            # Exercise the lookup in main, without passing the mock explicitly.
+            with patch("sys.stdout", new_callable=StringIO) as output:
+                self.assertEqual(main([]), 0)
+                self.assertEqual(json.loads(output.getvalue())["total"], 1)
+            reader.assert_called_once_with()
+        with patch("telemetry_tests_lab.fixtures", return_value=[{**PG,"value":10**400}]):
+            with patch("sys.stderr", new_callable=StringIO) as errors:
+                self.assertEqual(main([]), 3)
+                self.assertIn("sanitized", errors.getvalue())
+    def test_dry_run(self): self.assertTrue(execute(fixtures)["dry_run"])
+    def test_no_secrets(self): self.assertNotIn("password",json.dumps(execute(fixtures)))
+    def test_main(self): self.assertEqual(main([]),0)
+
+if __name__ == "__main__":
+    unittest.main()
+
+</code></pre>
+<h2 id="3-pytest-tests-test-pytest-telemetry-py">3. pytest tests: test_pytest_telemetry.py</h2>
+<pre tabindex="0"><code class="language-python">"""Chapter 061 pytest suite: install pytest; pytest-cov optional."""
+import math
+from unittest.mock import Mock
+import pytest
+from telemetry_tests_lab import ValidationError, Sample, validate, classify, analyze, execute, fixtures
+
+@pytest.fixture
+def pg_record():
+    return {"service":"pg-replica","engine":"postgresql",
+            "metric":"replication_lag","unit":"seconds","value":45}
+
+@pytest.fixture
+def sample_records():
+    return fixtures()
+
+@pytest.mark.parametrize("value,severity", [
+    (0,"healthy"), (29.99,"healthy"), (30,"warning"),
+    (119.99,"warning"), (120,"critical"), (999,"critical"),
+])
+def test_postgresql_boundaries(value,severity):
+    assert classify(Sample("pg","postgresql",value)).severity == severity
+
+@pytest.mark.parametrize("engine,metric,unit,warning,critical", [
+    ("postgresql","replication_lag","seconds",30,120),
+    ("elasticsearch","search_latency","milliseconds",200,500),
+    ("kafka","consumer_lag","messages",1000,10000),
+])
+def test_engine_thresholds(engine,metric,unit,warning,critical):
+    raw={"service":"test","engine":engine,"metric":metric,"unit":unit,"value":warning}
+    assert classify(validate(raw)).severity == "warning"
+    raw["value"]=critical
+    assert classify(validate(raw)).severity == "critical"
+
+@pytest.mark.parametrize("bad_value", [True, "45", -1, float("nan"), float("inf")])
+def test_reject_bad_values(pg_record,bad_value):
+    pg_record["value"]=bad_value
+    with pytest.raises(ValidationError):
+        validate(pg_record)
+
+def test_fixture_report(sample_records):
+    result=analyze(sample_records)
+    assert result["total"] == 3
+    assert result["counts"] == {"healthy":0,"warning":1,"critical":2}
+
+def test_mocked_reader(pg_record):
+    reader=Mock(return_value=[pg_record])
+    assert execute(reader)["total"] == 1
+    reader.assert_called_once_with()
+
+def test_mocked_reader_error():
+    reader=Mock(side_effect=RuntimeError("synthetic"))
+    with pytest.raises(RuntimeError,match="synthetic"):
+        execute(reader)
+
+def test_no_secret_fields(sample_records):
+    assert "password" not in str(analyze(sample_records))
+
+def test_deterministic(sample_records):
+    assert analyze(sample_records) == analyze(list(reversed(sample_records)))
+
+def test_duplicate(pg_record):
+    with pytest.raises(ValidationError,match="duplicate"):
+        analyze([pg_record,pg_record])
+
+</code></pre>
+<h2 id="4-execute">4. Execute</h2>
+<p>Use a fresh virtual environment in the lab directory. Discovery with the pattern below runs only the standard library suite. The pytest commands also collect those same cases, so report the pytest total once. A successful import alone does not establish that any tests ran.</p>
+<pre tabindex="0"><code class="language-bash">python3 -m py_compile telemetry_tests_lab.py test_unittest_telemetry.py test_pytest_telemetry.py
+python3 -m unittest discover -v -p 'test_unittest_*.py'
+python3 -m pip install pytest pytest-cov
+python3 -m pytest -q
+python3 -m pytest -q --cov=telemetry_tests_lab --cov-branch --cov-report=term-missing
+python3 telemetry_tests_lab.py
+</code></pre>
+<p>Windows PowerShell: use <code>python</code> inside the activated environment. Use a virtual environment and pin <code>pytest</code> and <code>pytest-cov</code> in your real project. Do not install packages globally on shared production hosts.</p>
+<p>Expected offline result: three synthetic readings, one warning and two critical. Test commands must be executed to establish pass counts and coverage.</p>
+<h2 id="5-failure-injection">5. Failure injection</h2>
+<ol>
+<li>Change PostgreSQL warning boundary from 30 to 31 in a disposable copy; verify boundary tests fail.</li>
+<li>Change critical comparison from <code>&gt;=</code> to <code>&gt;</code>; verify the exact-boundary test fails.</li>
+<li>Remove the service validation regex; verify malformed-name tests fail.</li>
+<li>Inject NaN, Infinity, boolean and negative telemetry.</li>
+<li>Inject duplicate engine/service records and more than 100 inputs.</li>
+<li>Replace the Reader with a Mock that raises a synthetic adapter error.</li>
+<li>Patch <code>fixtures</code> at the module lookup site and verify one call.</li>
+<li>Introduce a test-order dependency in a disposable test and repair fixture isolation.</li>
+<li>Run coverage with branch measurement and inspect missing lines.</li>
+<li>Run unittest discovery and pytest collection independently.</li>
+<li>Reverse input order and verify deterministic reports.</li>
+<li>Confirm no live database calls or credentials are required.</li>
+</ol>
+<h2 id="6-production-runbooks">6. Production runbooks</h2>
+<p><strong>Failing CI:</strong> reproduce in pinned environment, identify regression, block unsafe release and restore known-good code.</p>
+<p><strong>Flaky tests:</strong> remove wall-clock sleeps, global mutable fixtures and external dependencies; capture reproducible cases.</p>
+<p><strong>Coverage gap:</strong> prioritize validation, boundary and exception paths rather than only increasing line coverage.</p>
+<p><strong>Mock drift:</strong> validate test doubles against adapter contracts and keep integration tests in a separate isolated stage.</p>
+<p><strong>Rollback:</strong> restore code and tests, rerun all required gates, and document approval.</p>
+<h2 id="7-100-point-assessment">7. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Syntax and unittest suite</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>pytest fixtures and parameterization</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Mocking and dependency injection</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Coverage and CI quality gates</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident simulations</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p>Target 90/100 with all safety tests passing. Publication is not proof of test execution or a coverage percentage.</p>
+</article><div class="pager"><a href="../061-python-testing-foundations-unittest-pytest.html">← Chapter 061</a><a href="062-mocking-test-doubles-dependency-injection-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../061-python-testing-foundations-unittest-pytest.html">Return to chapter</a><a href="061-testing-foundations-unittest-pytest-sre-dbre-lab.html">Lab instructions</a><a href="../../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.html">← Chapter 060</a><a href="../062-python-mocking-test-doubles-dependency-injection.html">Chapter 062 →</a><details open><summary>On this page</summary><a href="#layout">Layout</a><a href="#1-application-telemetry-tests-lab-py">1. Application: telemetry_tests_lab.py</a><a href="#2-standard-library-tests-test-unittest-telemetry-py">2. Standard library tests: test_unittest_telemetry.py</a><a href="#3-pytest-tests-test-pytest-telemetry-py">3. pytest tests: test_pytest_telemetry.py</a><a href="#4-execute">4. Execute</a><a href="#5-failure-injection">5. Failure injection</a><a href="#6-production-runbooks">6. Production runbooks</a><a href="#7-100-point-assessment">7. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

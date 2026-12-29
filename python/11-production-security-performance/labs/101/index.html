@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 101 — Production Security and Secure Coding Executable Project · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 101 — Production Security and Secure Coding Executable Project</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="secure_ops.py" download="">Python implementation</a> · <a href="test_secure_ops.py" download="">Automated regression tests</a> · <a href="../101-production-security-secure-coding-sre-dbre-lab.html">Full lab</a></p>
+<h2 id="run-offline">Run offline</h2>
+<p>Python 3.11+ standard library only. No cloud credentials, network calls, secret retrieval or production changes.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/101
+python -m compileall -q secure_ops.py test_secure_ops.py
+python -m unittest -v test_secure_ops.py
+python secure_ops.py --dry-run
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_secure_ops.py</code>.</p>
+<h2 id="what-the-lab-implements">What the lab implements</h2>
+<ul>
+<li>Strict allowlisted request schema, service/environment identifiers and integer bounds.</li>
+<li>Small deny-by-default authorization matrix over a <strong>synthetic already-authenticated principal</strong>.</li>
+<li>Lexical path guards and public IP literal checks as teaching aids. Neither is a complete filesystem race/SSRF mitigation.</li>
+<li>Recursive key-based secret redaction; does not detect secrets embedded in arbitrary text.</li>
+<li>SHA-256 integrity comparison against a trusted expected digest; no package authenticity claim.</li>
+<li>Pinned dependency metadata validation, without a vulnerability scan or real package installation.</li>
+<li>Structured allow/deny audit event generation.</li>
+<li>Canonical advisory plan fingerprint and simulated separate approver, expiry and rollback checks.</li>
+<li>Zero network calls, zero secret reads and zero writes, even with simulated approval.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Attempt unknown fields and boolean <code>limit=True</code>; verify fail-closed validation.</li>
+<li>Test missing service, malformed IDs and oversized limit.</li>
+<li>Compare viewer and auditor permissions and production vs staging scope.</li>
+<li>Reject path traversal and link-local cloud metadata IP.</li>
+<li>Verify nested redaction and explain why key-based redaction is insufficient by itself.</li>
+<li>Compare correct vs incorrect package digest.</li>
+<li>Reject unpinned dependency metadata.</li>
+<li>Generate audit events without sensitive data.</li>
+<li>Attempt <code>delete</code> plan, expired approval, self-approval, bad digest and missing rollback.</li>
+<li>Verify no mutation or secret retrieval code exists.</li>
+<li>Design a secure PostgreSQL administrative API and its object-level access controls.</li>
+<li>Draft an incident response plan for compromised CI credentials.</li>
+</ol>
+<h2 id="production-extension-acceptance-gates">Production extension acceptance gates</h2>
+<p>Add real OIDC/JWT verification through a maintained library; tenant-scoped authorization; parameterized database access; directory-descriptor filesystem protection; egress proxy/network policy with DNS and redirect handling; vault integrations; dependency scanning, SBOM/provenance and signed artifacts; structured audit sink; integration tests and threat-model sign-off. None is implemented by this offline simulator.</p>
+<h2 id="example-ci-workflow-not-enabled">Example CI workflow (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-101-secure-coding-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/101
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q secure_ops.py test_secure_ops.py
+      - run: python -m unittest -v test_secure_ops.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. <strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../101-production-security-secure-coding-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-offline">Run offline</a><a href="#what-the-lab-implements">What the lab implements</a><a href="#exercises">Exercises</a><a href="#production-extension-acceptance-gates">Production extension acceptance gates</a><a href="#example-ci-workflow-not-enabled">Example CI workflow (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/101/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

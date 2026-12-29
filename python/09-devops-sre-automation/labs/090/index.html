@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 090 — Executable DevOps/SRE Automation Production Capstone · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 090 — Executable DevOps/SRE Automation Production Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><strong>Standalone code:</strong> <a href="capstone.py" download="">capstone.py</a> · <a href="test_capstone.py" download="">test_capstone.py</a>. Requires only Python 3.11+ standard library.</p>
+<h2 id="1-execute-the-offline-test-suite">1. Execute the offline test suite</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/090
+python -m compileall -q capstone.py test_capstone.py
+python -m unittest -v test_capstone.py
+python capstone.py --dry-run
+python capstone.py --failures 0
+python capstone.py --failures 20 --pressure
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m unittest -v test_capstone.py</code>.</p>
+<p>Expected: healthy synthetic service passes advisory readiness; 20 failed requests and resource pressure block readiness and produce an incident plan. No production access or third-party dependencies are required.</p>
+<h2 id="2-safe-sandbox-apply-exercise">2. Safe sandbox apply exercise</h2>
+<p>Create a disposable directory:</p>
+<pre tabindex="0"><code class="language-bash">mkdir -p sandbox
+python capstone.py --failures 0 --sandbox sandbox
+</code></pre>
+<p>Inspect the returned <code>plan_digest</code>. The only permitted action is writing a marker in the sandbox. Use the following self-contained Python exercise to simulate approval and idempotent retry:</p>
+<pre tabindex="0"><code class="language-python">import time
+from pathlib import Path
+from capstone import Plan,apply_marker
+p=Plan("INC-1001","postgres-health","manual-review")
+root=Path("sandbox")
+for _ in range(2):
+    print(apply_marker(p,root,apply=True,approval_digest=p.digest(),
+                       approver="oncall",expires=time.time()+300))
+</code></pre>
+<p>Run it from a Python REPL in this directory, or save it to a disposable local file. The first call returns <code>applied</code>; the second <code>already-applied</code>. Inspect <code>sandbox/audit.jsonl</code> and the marker. Remove the entire disposable sandbox when finished.</p>
+<p><strong>Important:</strong> the <code>--apply</code> and <code>--approver</code> flags are simulated controls, not authenticated production approval. The local action does <strong>not</strong> require a passing readiness gate because it is merely a marker; a real production executor must enforce independently verified readiness and authorization at apply time.</p>
+<h2 id="3-incident-drills">3. Incident drills</h2>
+<ul>
+<li><strong>High burn:</strong> increase <code>--failures</code> to 20; inspect SLO budget, burn and rationale.</li>
+<li><strong>Pressure:</strong> add <code>--pressure</code>; inspect CPU/disk evidence and readiness.</li>
+<li><strong>Missing monitoring:</strong> change the synthetic metric timestamp to stale; verify rejection.</li>
+<li><strong>Missing owner or rollback:</strong> set a readiness check false; verify blocked gate.</li>
+<li><strong>Missing traffic:</strong> pass an empty outcome list in the Python REPL; confirm unknown SLI and blocked readiness.</li>
+<li><strong>Approval mismatch:</strong> change plan rationale but reuse an old digest; reject.</li>
+<li><strong>Duplicate action:</strong> retry an identical plan; no second marker.</li>
+<li><strong>Conflicting plan:</strong> same incident/service but different digest; reject.</li>
+<li><strong>Tampered marker:</strong> corrupt marker JSON; fail closed.</li>
+<li><strong>Audit failure:</strong> make sandbox unwritable; discuss ambiguous outcome if marker succeeds but audit append fails.</li>
+</ul>
+<h2 id="4-production-extension-backlog">4. Production extension backlog</h2>
+<ol>
+<li>Authenticated inventory adapters for Kubernetes, AWS/Azure/GCP and DB services with least privilege, paging and budgets.</li>
+<li>Prometheus/OTEL collection with stale-signal detection, latency SLI, multiwindow burn alerts and persistent history.</li>
+<li>Policy engine requiring independently verified readiness, signed approval and separation of duties.</li>
+<li>Transactional idempotency ledger, distributed leases/fencing and reconciliation of unknown external outcomes.</li>
+<li>Immutable centralized audit, redaction and operational evidence retention.</li>
+<li>Canary deployment, SLO postcondition verification, rollback and game-day testing.</li>
+</ol>
+<p>Do not deploy this synthetic lab as a production controller.</p>
+<h2 id="5-ci-example-not-enabled">5. CI example (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-090-offline-sre-capstone
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/09-devops-sre-automation/labs/090
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q capstone.py test_capstone.py
+      - run: python -m unittest -v test_capstone.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. No secrets or network services are needed for tests.</p>
+<p>Local Linux checks passed 45 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../090-devops-sre-automation-production-capstone-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#1-execute-the-offline-test-suite">1. Execute the offline test suite</a><a href="#2-safe-sandbox-apply-exercise">2. Safe sandbox apply exercise</a><a href="#3-incident-drills">3. Incident drills</a><a href="#4-production-extension-backlog">4. Production extension backlog</a><a href="#5-ci-example-not-enabled">5. CI example (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/090/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

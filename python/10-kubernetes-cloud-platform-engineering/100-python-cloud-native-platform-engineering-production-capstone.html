@@ -1,0 +1,167 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 100 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 100 — Python Cloud-Native Platform Engineering Production Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Combine two mock suppliers into a stock report. Mark it incomplete if one supplier fails and avoid treating missing items as sold out.</p>
+<h2 id="report-missing-stock">Report missing stock</h2>
+<pre tabindex="0"><code class="language-python">def stock(read):
+    try:
+        return read()
+    except TimeoutError:
+        return None
+
+def offline():
+    raise TimeoutError
+
+counts = [stock(lambda: 0), stock(offline)]
+print(counts)
+print(all(count is not None for count in counts))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">[0, None]
+False
+</code></pre>
+<p>Zero is a known quantity. None signals a missing response. <a href="stock-report/index.html">Run the stock report</a> to combine both suppliers and keep their item numbers distinct.</p>
+<p><a href="https://docs.python.org/3.12/library/exceptions.html#TimeoutError">Python reference · TimeoutError</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Extended lab</a> · <a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Next example</a></p>
+<p>For the optional lab, distinguish meeting a target from having budget left. Nine successes in ten meet a 90% target exactly. The remaining error budget is zero.</p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 final chapter | Chapter 100/120 | Python 3.11+</strong></p>
+<p><a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Complete hands-on lab</a> · <a href="labs/100/index.html">Executable capstone project</a></p>
+<h2 id="learning-outcomes-and-scope">Learning outcomes and scope</h2>
+<p>Integrate Chapters 091–099 into an enterprise SRE/DevOps/DBRE operating model spanning Kubernetes, AWS, Azure and GCP. Design reliable read-only cloud inventory, GitOps reconciliation, OpenTelemetry and cloud monitoring, SLO/error-budget analysis, IAM and secrets governance, capacity/FinOps, incident correlation, approval-gated remediation and reproducible runbooks.</p>
+<p><strong>Execution boundary:</strong> The runnable capstone is an <strong>offline, deterministic simulation</strong>, not a live production controller. It contains no provider SDK integrations, Kubernetes API writes, secret value retrieval or cloud mutation functions. Real production adapters are an explicitly separate engineering phase.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">AWS STS / EC2 / EKS / RDS / CloudWatch ──┐
+Azure Entra / AKS / PostgreSQL / Monitor ├─&gt; scoped collectors (design)
+GCP IAM / GKE / Cloud SQL / Monitoring ──┤             |
+Kubernetes API / Argo CD / Flux ─────────┘             v
+                                     normalized resource inventory
+                                               |
+                     ┌─────────────────────────┼──────────────────────┐
+                     v                         v                      v
+             GitOps revision drift     telemetry/SLO/incident   IAM/secrets audit
+                     |                         |                      |
+                     └─────────────────────────┼──────────────────────┘
+                                               v
+                              capacity + synthetic FinOps + policy
+                                               |
+                              SHA-256 scoped advisory change plan
+                                               |
+                     owner + independent approver + expiry + rollback
+                                               |
+                        immutable report; ZERO writes in published lab
+</code></pre>
+<h2 id="1-inventory-and-cloud-identity">1. Inventory and cloud identity</h2>
+<p>AWS boto3 STS <code>GetCallerIdentity</code>, EC2/RDS/EKS read-only paginators; Azure <code>azure-identity</code> and management clients scoped by tenant/subscription/resource group; GCP ADC and Compute/GKE/Cloud SQL read-only SDKs scoped by project/zone. Kubernetes Python client lists workloads with explicit cluster context and namespace. <strong>These SDK integrations are architectural exercises, not executable code in the published simulator.</strong></p>
+<p>Use a composite identity of provider, scope and native ID; preserve original resource IDs, audit provenance and collection completeness. A partial inventory must never imply a resource was deleted. Bound pages/items, deadlines and retries; retry transient 429/5xx with jitter and respect Retry-After, not authorization failures.</p>
+<h2 id="2-kubernetes-and-gitops-reconciliation">2. Kubernetes and GitOps reconciliation</h2>
+<p>Represent desired Git revision and observed workload revision. Argo CD can detect differences without automatically applying them. Review automated sync and self-heal settings. Flux Kustomizations reconcile on their configured interval unless suspended. Detect drift, health degradation, failed syncs, unhealthy Pods, readiness failures, insufficient PDBs and rollback constraints. Use immutable image digests, change ownership, promotion gates and staged canaries.</p>
+<p><strong>Do not blindly auto-revert drift:</strong> production emergencies and uncommitted hotfixes require human reconciliation. The offline lab compares two revision strings and raises a finding; it does not connect to Argo CD, Flux or Kubernetes.</p>
+<h2 id="3-observability-opentelemetry-and-slos">3. Observability, OpenTelemetry and SLOs</h2>
+<p>AWS CloudWatch, Azure Monitor and Google Cloud Monitoring expose different dimensions, time grains and quotas. Normalize metric semantics, validate freshness and preserve source evidence. Use OpenTelemetry traces to correlate dependencies; a shared timestamp or service name is <strong>not proof of causality</strong>.</p>
+<p>For request availability, <code>SLI = (total−bad)/total</code>. For target <code>T</code>, budget events <code>= total × (1−T)</code>. A measured-window consumption ratio <code>= bad/budget</code>. Production SLO paging should use multi-window burn-rate thresholds and appropriate minimum traffic, not only a single-window consumption ratio. Treat missing data as unknown, not zero or healthy.</p>
+<p>For this exercise, use disjoint traffic for one service and one objective. Supply one aggregate per provider, scope, service and interval end. Identical replays count once and contradictory counts are rejected. The three sample feeds have 26 failures in 30,000 requests. At 99.9% that allows 30 failures and consumes about 86.7% of this window’s budget. A positive failure count creates an investigation candidate even when the SLO passes. Real paging needs a separate policy.</p>
+<h2 id="4-incident-automation-and-deduplication">4. Incident automation and deduplication</h2>
+<p>Normalize provider, scope, service and time. Deduplicate exact repeated signals and group service/time buckets to propose incident clusters. Preserve tenant/environment, trace IDs and source alerts in production. Correlate with deployment timeline, database latency, storage throughput and application SLIs before attributing root cause.</p>
+<p>Examples: RDS PostgreSQL connection exhaustion; Azure AKS Pod scheduling failure; GCP Cloud SQL disk saturation; Elasticsearch shard/merge pressure; cross-cloud API latency and Kafka backlog. Always establish impact and blast radius before action.</p>
+<h2 id="5-iam-secrets-and-compliance">5. IAM, secrets and compliance</h2>
+<p>Prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes workload identities over static keys. Review RBAC and policy scopes. Never log credentials or fetch secret payloads merely to assess compliance. Enforce production ownership, audit logging, credential age and reviewed rotation policy. Kubernetes Secret base64 encoding is not encryption.</p>
+<p>A real rotation requires staged issuance, consumer validation, overlapping credentials when supported, version-aware rollback, application connection pool refresh and post-rotation monitoring. The simulator reports metadata-only policy findings.</p>
+<h2 id="6-capacity-and-finops">6. Capacity and FinOps</h2>
+<p>Review CPU, memory, storage headroom, IOPS, throughput, quota, HA/replica headroom, backup retention and workload growth. For DBRE, differentiate query latency from storage saturation and account for large Elasticsearch shards, PostgreSQL WAL/replication lag and MongoDB cache behavior.</p>
+<p>The lab sums <strong>synthetic</strong> monthly cost estimates; it does not query AWS CUR/Cost Explorer, Azure Cost Management or GCP Billing Export. Production rightsizing requires billing reconciliation, reserved/committed discounts, egress, backups, observability charges and SLO evidence.</p>
+<h2 id="7-approval-idempotency-safety-and-audit">7. Approval, idempotency, safety and audit</h2>
+<p>Separate <code>observe → propose → approve → execute → verify → rollback</code>. The published simulator implements <strong>observe/propose</strong> and a simulated approval gate only. A SHA-256 plan fingerprint binds provider, scope, resource, action, ticket and expected revision; it is not an authenticated signature. Require independent approver, expiry, reviewed rollback and blast-radius constraints. Even if <code>dry_run=False</code> and simulated approval succeeds, the lab returns zero writes.</p>
+<p>Production integration must add authenticated approvals, scoped write adapters, leader election/leases, conflict detection, audit retention, bounded retry, idempotency keys, verification, rollback and security review.</p>
+<h2 id="8-production-incident-scenarios">8. Production incident scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Safe investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS STS wrong account</td>
+<td>Stop, validate role and account allowlist</td>
+</tr>
+<tr>
+<td>Azure wrong subscription</td>
+<td>Stop before collection</td>
+</tr>
+<tr>
+<td>GCP ADC wrong project</td>
+<td>Verify principal and project</td>
+</tr>
+<tr>
+<td>Kubernetes API 403</td>
+<td>Review context, namespace and RBAC</td>
+</tr>
+<tr>
+<td>Partial inventory</td>
+<td>Mark unknown, suppress deletion conclusions</td>
+</tr>
+<tr>
+<td>GitOps revision mismatch</td>
+<td>Review deployment, drift and sync health</td>
+</tr>
+<tr>
+<td>SLO budget exhaustion</td>
+<td>Validate traffic, burn window and impact</td>
+</tr>
+<tr>
+<td>Repeated multi-cloud alerts</td>
+<td>Deduplicate and preserve provenance</td>
+</tr>
+<tr>
+<td>RDS PostgreSQL storage pressure</td>
+<td>Inspect storage, WAL, IOPS and backup</td>
+</tr>
+<tr>
+<td>Azure AKS scheduling failure</td>
+<td>Inspect node capacity, taints, quotas, PVCs</td>
+</tr>
+<tr>
+<td>GCP Cloud SQL latency</td>
+<td>Inspect CPU, storage, connections and HA</td>
+</tr>
+<tr>
+<td>Elasticsearch shard pressure</td>
+<td>Review shard size, merge, IOPS and queries</td>
+</tr>
+<tr>
+<td>Credential rotation outage</td>
+<td>Stop revocation, validate consumer rollback</td>
+</tr>
+<tr>
+<td>Audit logging disabled</td>
+<td>Open compliance incident and investigate gap</td>
+</tr>
+<tr>
+<td>Cost anomaly</td>
+<td>Reconcile cloud billing and resource ownership</td>
+</tr>
+<tr>
+<td>Unauthorized remediation</td>
+<td>Hold and audit</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>Collector outage:</strong> validate scope, IAM/RBAC, quota, API latency, clock skew, pagination and completeness. Keep last good snapshot with freshness metadata.</p>
+<p><strong>GitOps deployment failure:</strong> check desired revision, controller sync, rollout health, probes, PDBs, canary SLO and rollback feasibility.</p>
+<p><strong>SLO/incident response:</strong> establish customer impact, telemetry completeness, trace/deployment context and escalation. Document uncertain causality.</p>
+<p><strong>DBRE saturation:</strong> review disk latency, IOPS, connections, locks, replica lag, shard pressure, backups and RPO/RTO before failover or scaling.</p>
+<p><strong>Secrets incident:</strong> contain, audit, identify consumers, rotate with staged validation and rollback; never print values.</p>
+<p><strong>Cost/capacity:</strong> compare provider billing exports, demand, headroom, discounts and service SLO before rightsizing.</p>
+<p><strong>Approval failure:</strong> check plan digest, exact resource, ticket, expected revision, approver independence, expiry and rollback; no writes.</p>
+<h2 id="10-capstone-deliverables-and-acceptance">10. Capstone deliverables and acceptance</h2>
+<p>The <a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">hands-on lab</a> and <a href="labs/100/index.html">executable project</a> include a deterministic offline multi-cloud inventory, drift, SLO, incident, IAM/secrets and FinOps pipeline, <strong>55 automated tests</strong>, production simulations, runbooks and a 100-point assessment.</p>
+<p>See the <a href="../STATUS.html">validation record</a> for local test results and pending integrations.</p>
+<hr>
+<p><a href="099-python-cloud-platform-security-secrets-compliance-automation.html">Previous · 099</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Next · 101</a></p>
+</article></main><aside aria-label="Page navigation"><a href="100-python-cloud-native-platform-engineering-production-capstone.html">Chapter overview</a><a href="labs/100-cloud-native-platform-engineering-production-capstone-lab.html">Open the lab</a><a href="099-python-cloud-platform-security-secrets-compliance-automation.html">← Chapter 099</a><a href="../11-production-security-performance/101-python-production-security-architecture-secure-coding.html">Chapter 101 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#report-missing-stock">Report missing stock</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes-and-scope">Learning outcomes and scope</a><a href="#architecture">Architecture</a><a href="#1-inventory-and-cloud-identity">1. Inventory and cloud identity</a><a href="#2-kubernetes-and-gitops-reconciliation">2. Kubernetes and GitOps reconciliation</a><a href="#3-observability-opentelemetry-and-slos">3. Observability, OpenTelemetry and SLOs</a><a href="#4-incident-automation-and-deduplication">4. Incident automation and deduplication</a><a href="#5-iam-secrets-and-compliance">5. IAM, secrets and compliance</a><a href="#6-capacity-and-finops">6. Capacity and FinOps</a><a href="#7-approval-idempotency-safety-and-audit">7. Approval, idempotency, safety and audit</a><a href="#8-production-incident-scenarios">8. Production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-capstone-deliverables-and-acceptance">10. Capstone deliverables and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

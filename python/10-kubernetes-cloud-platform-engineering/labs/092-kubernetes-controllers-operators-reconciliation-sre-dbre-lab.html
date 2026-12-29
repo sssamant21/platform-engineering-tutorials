@@ -1,0 +1,207 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 092 — Kubernetes Controllers, Operators and Reconciliation SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-10">Part 10</a> / Lab 092 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 092 — Kubernetes Controllers, Operators and Reconciliation SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../092-python-kubernetes-controllers-operators-reconciliation-automation.html">Return to Chapter 092</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="092/index.html">Executable project</a> · <a href="092/controller.py" download="">Python controller</a> · <a href="092/test_controller.py" download="">Offline unit tests</a></p>
+<h2 id="objective">Objective</h2>
+<p>Build a level-based, safe controller that converges custom-resource desired and observed state <strong>as a plan</strong>, without touching a live Kubernetes cluster. Practice watch replay, informer-style relist, bounded work queues, simulated leader fencing, finalizers, idempotency and operational diagnostics.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Fake Kubernetes CR store
+       |
+synthetic watch -&gt; deduplicating queue -&gt; reconcile key
+       |                                     |
+    HTTP 410 -&gt; relist                    get latest CR
+                                             |
+                                   validate and compare state
+                                             |
+                               finalizer/status/noop/deletion plan
+                                             |
+                                JSON report; zero cluster writes
+</code></pre>
+<h2 id="lab-1-execute-tests">Lab 1 — Execute tests</h2>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/092
+python -m compileall -q controller.py test_controller.py
+python -m unittest -v test_controller.py
+python controller.py --dry-run
+</code></pre>
+<p>All commands are offline. No kubeconfig, Kubernetes Python client or cloud credentials are required.</p>
+<h2 id="lab-2-custom-resource-and-reconciliation">Lab 2 — Custom resource and reconciliation</h2>
+<p>Create an in-memory CR with a valid namespace/name, spec generation and desired health. Evaluate four conditions: absent finalizer, status drift, convergence, and deletionTimestamp with finalizer. Verify that a deleting resource retains its finalizer until an external cleanup process has been verified. The simulator does not add/remove finalizers or patch status.</p>
+<p>Once the observed generation matches, a health mismatch calls for investigation. Repeatedly writing the desired health into status would hide the problem. The simulator takes its measured health from the fixture.</p>
+<h2 id="lab-3-watch-informer-and-queue">Lab 3 — Watch, informer and queue</h2>
+<p>Replay ADDED/MODIFIED/DELETED and BOOKMARK notifications. Queue only namespace/name keys; deduplicate repeated events. Simulate an expired resourceVersion (410): discard watch state and relist current resources. Trigger queue overflow and reconcile budget limits.</p>
+<h2 id="lab-4-leader-election-and-retry">Lab 4 — Leader election and retry</h2>
+<p>Test holder identity, lease epoch and expiration. Stale leaders must not proceed to an apply path. The simulator's non-dry-run option tests fencing but performs no mutations. Simulate transient API failures and bounded retry exhaustion. Discuss why a real Kubernetes Lease alone does not fence stale external database writes.</p>
+<h2 id="lab-5-production-sre-dbre-incident-simulations">Lab 5 — Production SRE/DBRE incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Expected response</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid CR metadata</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate CR</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Resource absent</td>
+<td>Forget key</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Missing finalizer</td>
+<td>Plan addition only</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Spec/status drift</td>
+<td>Plan status update</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Converged resource</td>
+<td>No-op</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Deletion with finalizer</td>
+<td>Hold</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Duplicate watch events</td>
+<td>Deduplicate</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Watch HTTP 410</td>
+<td>Relist</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Queue budget exhausted</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Stale leader epoch</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Expired leader lease</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Transient read failure</td>
+<td>Retry bounded</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>Retry exhausted</td>
+<td>Surface failure</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>RBAC 403</td>
+<td>Escalate authorization</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Status conflict 409</td>
+<td>Refetch current state</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>API server throttling</td>
+<td>Rate limit and backoff</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>PostgreSQL primary failure</td>
+<td>Preserve quorum, backups</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>MongoDB election</td>
+<td>No blind stepdown</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Elasticsearch disk pressure</td>
+<td>No index deletion</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Kubernetes finalizer stuck</td>
+<td>Validate owner cleanup</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>Split-brain leaders</td>
+<td>Fence writes and reconcile</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Controller idle:</strong> check leader status, queue length, cache synchronization, resourceVersion, RBAC and API connectivity.</p>
+<p><strong>Hot loop:</strong> inspect spec validation, status feedback loops, retries, jitter, queue budgets and error classification.</p>
+<p><strong>Finalizer blocked:</strong> verify dependent resource cleanup and backup state; never remove another operator's finalizer.</p>
+<p><strong>Split brain:</strong> halt externally visible writes, inspect the Lease holder, renewal time and any external fencing token, reconcile authoritative state.</p>
+<p><strong>Database incident:</strong> inspect replication/quorum, PVCs, disk IOPS, backup and SLOs; require explicit owner approval before changes.</p>
+<p><strong>Watch gap:</strong> relist and rebuild cache after 410, reconnect or timeout.</p>
+<h2 id="100-point-capstone-assessment">100-point capstone assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CRD design and resource lifecycle</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Reconciliation, idempotency and finalizers</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Watches, queues and relist</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Leader election and retries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>RBAC, dry-run and safety</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests, incidents and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Acceptance:</strong> ≥90/100 plus independent test execution, dry-run verification and an operator-reviewed production extension plan.</p>
+<p><strong>Local checks</strong> · 38 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../092-python-kubernetes-controllers-operators-reconciliation-automation.html">← Chapter 092</a><a href="093-kubernetes-gitops-release-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../092-python-kubernetes-controllers-operators-reconciliation-automation.html">Return to chapter</a><a href="092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.html">Lab instructions</a><a href="../091-python-kubernetes-api-cloud-native-platform-engineering.html">← Chapter 091</a><a href="../093-python-kubernetes-deployment-gitops-release-automation.html">Chapter 093 →</a><details open><summary>On this page</summary><a href="#objective">Objective</a><a href="#architecture">Architecture</a><a href="#lab-1-execute-tests">Lab 1 — Execute tests</a><a href="#lab-2-custom-resource-and-reconciliation">Lab 2 — Custom resource and reconciliation</a><a href="#lab-3-watch-informer-and-queue">Lab 3 — Watch, informer and queue</a><a href="#lab-4-leader-election-and-retry">Lab 4 — Leader election and retry</a><a href="#lab-5-production-sre-dbre-incident-simulations">Lab 5 — Production SRE/DBRE incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#100-point-capstone-assessment">100-point capstone assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/092-kubernetes-controllers-operators-reconciliation-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

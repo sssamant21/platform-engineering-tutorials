@@ -1,0 +1,232 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 112 — Enterprise API Contracts and Data Access SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-12">Part 12</a> / Lab 112 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 112 — Enterprise API Contracts and Data Access SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../112-enterprise-python-api-services-contracts-data-access-integration.html">Return to Chapter 112</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="112/api_lab.py" download="">Offline API</a> · <a href="112/test_api_lab.py" download="">Unit tests</a> · <a href="112/index.html">Project guide</a></p>
+<h2 id="scenario">Scenario</h2>
+<p>A Python Kubernetes API integrates PostgreSQL authoritative records, Elasticsearch search projections, MongoDB documents and Redis cache. A deployment introduces pool exhaustion, stale cache and inconsistent search results. Diagnose safely in an offline simulation; design real production controls separately.</p>
+<h2 id="lab-1-run">Lab 1 — Run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/112
+python -m compileall -q api_lab.py test_api_lab.py
+python -m unittest -v test_api_lab.py
+python api_lab.py --dry-run
+</code></pre>
+<h2 id="lab-2-api-and-identity">Lab 2 — API and identity</h2>
+<p>Exercise POST/GET/search, exact-field validation, role denial, revision conflicts, stable HTTP error codes and idempotency-key replay. Specify OpenAPI 3.1 contracts and a production OIDC/JWT verification design with issuer/audience and tenant isolation. The lab role flag is not real authentication.</p>
+<h2 id="lab-3-data-adapters">Lab 3 — Data adapters</h2>
+<p>Test PostgreSQL-style bounded pool and optimistic revision updates; search query bounds and projection; MongoDB-style document validation; Redis TTL and defensive copying. Design a transactional outbox and replay/reconciliation workflow: the lab's inline projections are not atomic across real stores.</p>
+<h2 id="lab-4-timeout-and-observability">Lab 4 — Timeout and observability</h2>
+<p>Check end-to-end timeout budgets, error counts and p99; design OTel spans, RED/USE Prometheus metrics, structured log redaction and SLO burn-rate alerts. Analyze HPA replica scaling against aggregate DB connection limits.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Operational response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Invalid API payload</td>
+<td>Check contract/version rollout</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Injection-like path</td>
+<td>Reject and verify parameterized SQL</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Authentication failure</td>
+<td>Validate token trust and policy</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Tenant isolation failure</td>
+<td>Contain and audit</td>
+</tr>
+<tr>
+<td>5</td>
+<td>PostgreSQL pool exhaustion</td>
+<td>Bound replicas and pool size</td>
+</tr>
+<tr>
+<td>6</td>
+<td>PostgreSQL lock wait</td>
+<td>Inspect blocked sessions</td>
+</tr>
+<tr>
+<td>7</td>
+<td>PostgreSQL serialization failure</td>
+<td>Retry only safe transactions</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Uncertain DB commit</td>
+<td>Verify result before replay</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Elasticsearch 429</td>
+<td>Reduce fanout and backoff</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Elasticsearch disk bottleneck</td>
+<td>Inspect IOPS and shard size</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Search projection drift</td>
+<td>Replay outbox and reconcile</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Search alias regression</td>
+<td>Restore previous alias</td>
+</tr>
+<tr>
+<td>13</td>
+<td>MongoDB primary election</td>
+<td>Validate write concern</td>
+</tr>
+<tr>
+<td>14</td>
+<td>MongoDB pool pressure</td>
+<td>Inspect connection wait</td>
+</tr>
+<tr>
+<td>15</td>
+<td>MongoDB schema drift</td>
+<td>Validate/migrate documents</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Redis stampede</td>
+<td>Singleflight and origin protection</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Redis stale cache</td>
+<td>Repair invalidation</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Redis evictions</td>
+<td>Inspect memory and TTL</td>
+</tr>
+<tr>
+<td>19</td>
+<td>API p99 spike</td>
+<td>Correlate traces and pools</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Event-loop blocking</td>
+<td>Isolate blocking work</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Deadline cascade</td>
+<td>Propagate bounded timeouts</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Retry storm</td>
+<td>Cap attempts and jitter</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Idempotency collision</td>
+<td>Check request fingerprint</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Duplicate write</td>
+<td>Use durable deduplication</td>
+</tr>
+<tr>
+<td>25</td>
+<td>OTel outage</td>
+<td>Protect app, flag missing evidence</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Prometheus label explosion</td>
+<td>Remove high-cardinality labels</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Kubernetes OOM</td>
+<td>Inspect memory/limits</td>
+</tr>
+<tr>
+<td>28</td>
+<td>HPA DB overload</td>
+<td>Cap aggregate connections</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Unsafe migration</td>
+<td>Halt release and rollback</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Cross-store inconsistency</td>
+<td>Reconcile authoritative state</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="runbooks">Runbooks</h2>
+<p><strong>API security:</strong> restrict compromised identity, validate authorization and preserve privacy-safe audit evidence.</p>
+<p><strong>PostgreSQL:</strong> inspect <code>pg_stat_activity</code>, locks and pool waits; protect reserved connections.</p>
+<p><strong>Elasticsearch:</strong> inspect search rejections, query fanout, fetch latency and disk IOPS; lower pressure and verify SLO.</p>
+<p><strong>MongoDB:</strong> inspect replica state, pool wait and uncertain writes; reconcile before retrying.</p>
+<p><strong>Redis:</strong> protect source DB, bound misses and restore cache invalidation.</p>
+<p><strong>Rollback:</strong> stop canary, restore immutable artifact, verify migration compatibility and monitor error budget.</p>
+<h2 id="final-assessment-100-points">Final assessment (100 points)</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API contracts and validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Authentication and idempotency</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>PostgreSQL pools and transactions</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Elasticsearch, MongoDB and Redis adapters</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Observability and incident runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and validation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p>Pass at 90+ with locally executed tests, no-write evidence, an outbox/reconciliation design and reviewed rollback.</p>
+<p><strong>Local checks</strong> · 47 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../112-enterprise-python-api-services-contracts-data-access-integration.html">← Chapter 112</a><a href="113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../112-enterprise-python-api-services-contracts-data-access-integration.html">Return to chapter</a><a href="112-enterprise-python-api-contracts-data-access-sre-dbre-lab.html">Lab instructions</a><a href="../111-enterprise-python-sre-dbre-capstone-architecture-project-foundations.html">← Chapter 111</a><a href="../113-enterprise-python-event-driven-workers-kafka-reliable-data-pipelines.html">Chapter 113 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#lab-1-run">Lab 1 — Run</a><a href="#lab-2-api-and-identity">Lab 2 — API and identity</a><a href="#lab-3-data-adapters">Lab 3 — Data adapters</a><a href="#lab-4-timeout-and-observability">Lab 4 — Timeout and observability</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#runbooks">Runbooks</a><a href="#final-assessment-100-points">Final assessment (100 points)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/112-enterprise-python-api-contracts-data-access-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

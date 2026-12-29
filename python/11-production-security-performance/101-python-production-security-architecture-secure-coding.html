@@ -1,0 +1,216 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 101 — Python Production Security Architecture and Secure Coding · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-11">Part 11</a> / Chapter 101 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 101 — Python Production Security Architecture and Secure Coding</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Accept only known export formats. Test csv, json, a blank value and an unsupported format before opening any file.</p>
+<h2 id="validate-an-export-choice">Validate an export choice</h2>
+<pre tabindex="0"><code class="language-python">def export_format(value):
+    choices = ("csv", "json")
+    if value not in choices:
+        raise ValueError("Unsupported format")
+    return value
+
+for value in ["csv", "json", "", "html"]:
+    try:
+        print(export_format(value))
+    except ValueError:
+        print("rejected")
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">csv
+json
+rejected
+rejected
+</code></pre>
+<p>The function validates input before any file operation. Try uppercase CSV and decide whether the contract should allow it. When adding a command line, argparse can check a list of choices too.</p>
+<p><a href="https://docs.python.org/3.12/library/exceptions.html#ValueError">Python reference · ValueError</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Extended lab</a> · <a href="102-python-identity-authentication-authorization-production-systems.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 11 — Production Security and Performance | Chapter 101 of 120 | Python 3.11+</strong></p>
+<p><a href="labs/101/index.html">Executable lab</a> · <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<h2 id="objectives">Objectives</h2>
+<p>Apply defense in depth to production Python services and operational automation. Build a threat model, validate input and output, enforce authentication/authorization boundaries, mitigate common OWASP risks, protect credentials, verify dependency provenance and write regression tests. Distinguish an offline educational control from production-grade enforcement.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Untrusted API / CLI / event / CI input
+               |
+     strict schema, length, type, encoding
+               |
+    verified workload identity + authentication
+               |
+       resource-scoped authorization
+               |
+      safe business operation / least privilege
+               |
+      output encoding / secrets redaction
+               |
+  structured audit, trace IDs, metrics, alerting
+               |
+  independent change approval for risky actions
+</code></pre>
+<p>Separate a data plane (requests and telemetry), a control plane (cloud/Kubernetes/DB administration), and a trust plane (identity, signing, approval and audit). Do not allow low-trust telemetry or LLM output to become privileged instructions.</p>
+<h2 id="1-threat-modeling">1. Threat modeling</h2>
+<p>Define assets: patient/PII data, DB credentials, cloud IAM roles, Kubernetes tokens, CI artifacts, logs, backups, audit integrity and service availability. Enumerate actors and entry points: external clients, CI runners, build dependencies, webhooks, operators, third-party SDKs and compromised pods.</p>
+<p>Use STRIDE:</p>
+<ul>
+<li><strong>Spoofing:</strong> stolen service tokens; mitigate short-lived workload identity, verified issuers/audience and MFA for humans.</li>
+<li><strong>Tampering:</strong> altered build artifacts or change plans; verify trusted digests/signatures and protected branches.</li>
+<li><strong>Repudiation:</strong> missing audit attribution; preserve immutable actor, request, resource, decision and timestamp.</li>
+<li><strong>Information disclosure:</strong> secrets in logs, stack traces or Kubernetes Secret reads; redact and restrict.</li>
+<li><strong>Denial of service:</strong> unbounded input, expensive regex, retries and pagination; enforce budgets.</li>
+<li><strong>Elevation of privilege:</strong> overly broad cloud roles, confused deputy and missing object-level authorization; scope every operation.</li>
+</ul>
+<p>Build abuse cases: cross-tenant resource enumeration, unauthorized database failover, cloud metadata SSRF, dependency takeover, SQL injection, path traversal, replayed approval and log poisoning. Assign likelihood/impact, owners, controls, detection and residual risk. Review the model after architectural changes.</p>
+<h2 id="2-input-validation-and-output-safety">2. Input validation and output safety</h2>
+<p>Accept only known fields; reject unknown keys, booleans masquerading as integers, invalid types, excessive lengths and unsafe resource identifiers. Validate at trust boundaries, not just UI. Normalize Unicode and encodings deliberately. Parameterize SQL queries; never concatenate user input into SQL identifiers or shell commands. Use subprocess argument arrays with <code>shell=False</code> and allowlisted commands; never execute untrusted Python expressions.</p>
+<p>For filesystem paths, lexical checks alone cannot defeat symlink races. In production, use restricted directory handles, <code>openat</code>-style operations and <code>O_NOFOLLOW</code> where supported, plus OS sandboxing. For SSRF, validate the <strong>resolved destination at connection time</strong>, deny private/link-local/loopback/metadata endpoints, handle DNS rebinding, proxies and redirects, and preferably enforce egress network policy. The executable lab deliberately makes no HTTP or filesystem calls.</p>
+<p>Escape untrusted output according to context (HTML, JSON, shell, logs). Redaction is defense in depth: prevent secret material from entering telemetry at all. The lab demonstrates key-based redaction, which does not find secrets embedded in arbitrary strings.</p>
+<p>The lab parses an IP literal without making a connection. <code>is_global</code> classifications vary by Python version and do not authorize a destination. Prefer a fixed list of approved services, validate every resolved address, restrict redirects and enforce outbound network policy. The path exercise accepts simple workspace names only. Rejecting empty components before normalization keeps <code>logs//stage</code> from silently becoming <code>logs/stage</code>.</p>
+<h2 id="3-authentication-and-authorization">3. Authentication and authorization</h2>
+<p>Authentication establishes principal identity; authorization checks <strong>this principal may perform this action on this resource in this environment</strong>. Validate token signature, issuer, audience, expiry, nonce/replay properties and key rotation using vetted identity libraries. Do not implement JWT cryptography from scratch. For SRE automation, prefer AWS IAM roles, Azure managed identities, GCP Workload Identity Federation and Kubernetes service-account federation.</p>
+<p>Apply deny-by-default, least privilege, separation of duties and object-level authorization. Use distinct roles for read-only inventory, policy review and production remediation. Include tenant/account/subscription/project/namespace scope in every decision. Do not rely solely on group membership or a request-supplied <code>is_admin</code> flag. Log allow/deny decisions without logging bearer tokens.</p>
+<p>The executable lab models an already-authenticated principal with a tiny role matrix; it does <strong>not</strong> implement an authentication provider or cryptographic token validation.</p>
+<h2 id="4-owasp-aligned-secure-coding">4. OWASP-aligned secure coding</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Production Python mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Broken access control</td>
+<td>Object-level, tenant-scoped checks and deny-by-default</td>
+</tr>
+<tr>
+<td>Cryptographic failures</td>
+<td>TLS, vetted cryptography, KMS and rotation</td>
+</tr>
+<tr>
+<td>Injection</td>
+<td>SQL parameters, no <code>eval</code>, safe subprocess arguments</td>
+</tr>
+<tr>
+<td>Insecure design</td>
+<td>Threat models, abuse cases, security gates</td>
+</tr>
+<tr>
+<td>Security misconfiguration</td>
+<td>Secure defaults, IaC policy, no public debug endpoints</td>
+</tr>
+<tr>
+<td>Vulnerable/outdated components</td>
+<td>Lockfiles, provenance, scanning and patch SLAs</td>
+</tr>
+<tr>
+<td>Identification/authentication failures</td>
+<td>OIDC/OAuth verification, MFA and short-lived tokens</td>
+</tr>
+<tr>
+<td>Software/data integrity failures</td>
+<td>Signed releases, verified artifact provenance</td>
+</tr>
+<tr>
+<td>Logging/monitoring failures</td>
+<td>Structured redacted audit, retention and alerts</td>
+</tr>
+<tr>
+<td>SSRF</td>
+<td>Destination allowlists, egress controls, DNS/redirect protection</td>
+</tr>
+</tbody>
+</table>
+</div><p>OWASP Top 10 and API Security Top 10 are useful reference taxonomies; they are not a complete security standard or substitute for risk assessment.</p>
+<h2 id="5-dependencies-and-software-supply-chain">5. Dependencies and software supply chain</h2>
+<p>Pin exact versions with hashes in a lockfile, use approved package indexes, isolate builds and generate SBOMs. Run <code>pip-audit</code>, Bandit, Ruff and secret scanners in CI; review results and false positives. Use protected branches, signed provenance/attestations, least-privilege CI tokens and reproducible build strategies. Rotate compromised publishing credentials and quarantine suspicious packages.</p>
+<p>A SHA-256 digest proves bytes match a <strong>trusted expected digest</strong>; an attacker-controlled manifest and matching digest prove nothing about publisher authenticity. The lab verifies digest matching and checks dependency metadata but does not fetch packages or perform vulnerability scans.</p>
+<h2 id="6-secrets-handling">6. Secrets handling</h2>
+<p>Prefer identity federation over static cloud keys. Retrieve secret values only in a narrow runtime boundary when absolutely necessary, never in CI logs or exception traces. Avoid command-line secrets, environment dumps, core dumps and broad Kubernetes Secret listing. Use cloud secret managers, envelope encryption and restricted KMS access. Kubernetes Secret data is base64 encoded, not inherently encrypted.</p>
+<p>Rotation runbook: inventory consumers, stage a new version, validate connection pools, retain rollback path, monitor authentication errors, then revoke the old version. For PostgreSQL, MongoDB, Elasticsearch and Kafka, account for different credentials and application reload behaviors.</p>
+<p>The redaction helper handles selected keys in JSON-like lists and dictionaries. It cannot recognize a credential embedded in ordinary text. Emit only approved fields and fixed event names. Use the small <code>audit_event</code> record as a starting point.</p>
+<h2 id="7-safe-automation-and-change-control">7. Safe automation and change control</h2>
+<p>A production change workflow separates observation, advisory plan, independently authenticated approval, execution, verification and rollback. Bind provider, scope, resource ID, action, ticket, expected version and expiry. Idempotency keys, optimistic concurrency and write-side authorization must be enforced by the executor, not merely by a UI. SHA-256 plan fingerprints are not digital signatures.</p>
+<p>The Chapter 101 code implements advisory actions only; even valid simulated approval yields zero writes. It rejects <code>delete</code>, <code>restart</code> and other privileged actions.</p>
+<h2 id="8-sre-dbre-production-incident-scenarios">8. SRE/DBRE production incident scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Detection and response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL injection attempt in DBRE API</td>
+<td>Reject, parameterize and inspect audit</td>
+</tr>
+<tr>
+<td>Cross-tenant PostgreSQL inventory request</td>
+<td>Enforce resource-scoped authorization</td>
+</tr>
+<tr>
+<td>Cloud metadata SSRF</td>
+<td>Deny link-local and restrict egress</td>
+</tr>
+<tr>
+<td>Path traversal in log export</td>
+<td>Reject, enforce directory containment and no-follow</td>
+</tr>
+<tr>
+<td>Secret printed in exception</td>
+<td>Contain, redact, rotate and review log retention</td>
+</tr>
+<tr>
+<td>Malicious dependency update</td>
+<td>Quarantine, verify provenance, roll back</td>
+</tr>
+<tr>
+<td>CI token leaked</td>
+<td>Revoke, audit pipelines and rotate</td>
+</tr>
+<tr>
+<td>AWS role privilege escalation</td>
+<td>Review STS, IAM and CloudTrail</td>
+</tr>
+<tr>
+<td>Azure managed identity wrong scope</td>
+<td>Deny and verify tenant/subscription</td>
+</tr>
+<tr>
+<td>GCP workload identity mismatch</td>
+<td>Verify issuer, subject, audience and project</td>
+</tr>
+<tr>
+<td>Kubernetes overbroad RBAC</td>
+<td>Reduce Secret/list and pod/exec permissions</td>
+</tr>
+<tr>
+<td>Approval replay or self-approval</td>
+<td>Reject with expiry and separation of duties</td>
+</tr>
+<tr>
+<td>DB credential rotation outage</td>
+<td>Validate consumer refresh and rollback</td>
+</tr>
+<tr>
+<td>Unsafe regex/large payload DoS</td>
+<td>Bound lengths, timeouts and budgets</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-operational-runbooks">9. Operational runbooks</h2>
+<p><strong>Unauthorized access:</strong> identify principal/resource/action and trust boundary; deny, preserve audit, assess blast radius and remediate IAM.</p>
+<p><strong>Secret exposure:</strong> contain logs, revoke compromised tokens, rotate with consumer verification and investigate downstream access.</p>
+<p><strong>Dependency compromise:</strong> freeze builds, verify SBOM/provenance, isolate affected deployments and deploy trusted artifacts.</p>
+<p><strong>Injection/SSRF:</strong> block entry point, inspect telemetry, patch validation, test egress restrictions and perform forensic review.</p>
+<p><strong>Production database access incident:</strong> confirm role, credentials, TLS, pool state, audit and recovery path before changing auth.</p>
+<p><strong>Change gate failure:</strong> verify approved ticket, separate approver, expiry, exact plan digest and rollback; do not proceed.</p>
+<h2 id="10-labs-and-assessment">10. Labs and assessment</h2>
+<p>The <a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">complete lab</a> and <a href="labs/101/index.html">executable project</a> cover schema validation, RBAC, path and IP guards, redaction, dependency digests, audit records, approval gates and automated unit tests.</p>
+<p><strong>100-point assessment:</strong> threat modeling (20), input/OWASP defenses (20), authn/authz and least privilege (20), dependencies/secrets (15), operational safety and incident response (15), tests and runbooks (10). Passing score ≥90 with test evidence and reviewed production limitations.</p>
+<p><strong>Validation boundary:</strong> The local tests passed on Linux. Hosted CI, live identity providers and production security review remain pending.</p>
+<hr>
+<p><a href="../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">Previous · 100</a> · <a href="../index.html#part-11">Part 11 directory</a> · <a href="102-python-identity-authentication-authorization-production-systems.html">Next · 102</a></p>
+</article></main><aside aria-label="Page navigation"><a href="101-python-production-security-architecture-secure-coding.html">Chapter overview</a><a href="labs/101-production-security-secure-coding-sre-dbre-lab.html">Open the lab</a><a href="../10-kubernetes-cloud-platform-engineering/100-python-cloud-native-platform-engineering-production-capstone.html">← Chapter 100</a><a href="102-python-identity-authentication-authorization-production-systems.html">Chapter 102 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#validate-an-export-choice">Validate an export choice</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-threat-modeling">1. Threat modeling</a><a href="#2-input-validation-and-output-safety">2. Input validation and output safety</a><a href="#3-authentication-and-authorization">3. Authentication and authorization</a><a href="#4-owasp-aligned-secure-coding">4. OWASP-aligned secure coding</a><a href="#5-dependencies-and-software-supply-chain">5. Dependencies and software supply chain</a><a href="#6-secrets-handling">6. Secrets handling</a><a href="#7-safe-automation-and-change-control">7. Safe automation and change control</a><a href="#8-sre-dbre-production-incident-scenarios">8. SRE/DBRE production incident scenarios</a><a href="#9-operational-runbooks">9. Operational runbooks</a><a href="#10-labs-and-assessment">10. Labs and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/101-python-production-security-architecture-secure-coding.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,188 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 058 — Python AsyncIO Queues, Backpressure and Streaming Pipelines · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 058 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 058 — Python AsyncIO Queues, Backpressure and Streaming Pipelines</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="bound-a-queue">Bound a queue</h2>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    queue = asyncio.Queue(maxsize=1)
+    await queue.put("letter")
+    print(queue.full(), await queue.get())
+    queue.task_done()
+    await queue.join()
+
+asyncio.run(main())
+</code></pre>
+<p>Expected output is <code>True letter</code>.</p>
+<p>A second put would wait for space. Try put_nowait before get and handle QueueFull.</p>
+<h2 id="give-a-waiting-producer-room">Give a waiting producer room</h2>
+<p>Think of a one-slot returns tray. The first book fills it. A second put has to wait until someone takes a book.</p>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    tray = asyncio.Queue(maxsize=1)
+    await tray.put("Atlas")
+    waiting = asyncio.create_task(tray.put("Poems"))
+    await asyncio.sleep(0)
+    print(waiting.done())
+    print(await tray.get())
+    tray.task_done()
+    await waiting
+    print(await tray.get())
+    tray.task_done()
+    await tray.join()
+
+asyncio.run(main())
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">False
+Atlas
+Poems
+</code></pre>
+<p><code>get</code> frees a slot. <code>task_done</code> records completion. <code>join</code> waits for the unfinished count to reach zero. Change the capacity to two and predict the first line. The queue limits waiting items only.</p>
+<p><a href="https://docs.python.org/3.12/library/asyncio-queue.html">Python reference · asyncio-queue</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design producer–consumer systems with <code>asyncio.Queue</code>, bounded memory, cooperative backpressure, correct <code>task_done()</code> / <code>join()</code> accounting, task cancellation, structured concurrency and graceful shutdown. Build an offline SRE/DBRE telemetry pipeline with deterministic reports and explicit failure policies.</p>
+<h2 id="1-why-queues-matter-for-operations">1. Why queues matter for operations</h2>
+<p>An SRE poller may collect telemetry faster than a downstream analyzer or exporter can consume it. Without backpressure, the number of pending objects grows until the process exhausts memory. A bounded queue converts overload into producer waiting and makes capacity observable. Queue size is not a rate limit: set both concurrency and arrival-rate policies in production.</p>
+<h2 id="2-queue-api-and-invariants">2. Queue API and invariants</h2>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    q = asyncio.Queue(maxsize=2)
+    await q.put("item")       # suspends this task when full
+    item = await q.get()      # suspends this task when empty
+    try:
+        print(item)
+    finally:
+        q.task_done()         # exactly once for every successful get()
+    await q.join()            # waits for unfinished task count to reach zero
+
+asyncio.run(main())
+</code></pre>
+<p>Calling <code>task_done()</code> too many times raises <code>ValueError</code>; calling it too few times makes <code>join()</code> hang. <code>join()</code> confirms acknowledgement, <strong>not</strong> successful processing: if a worker acknowledges failed work, your application must separately record that failure and avoid publishing a misleading success report.</p>
+<h2 id="3-producer-and-consumer">3. Producer and consumer</h2>
+<p>A producer validates and enqueues immutable events. A consumer obtains events, processes them, records results and acknowledges every acquired item in a <code>finally</code> block. Keep the queue bounded and limit the number of consumer tasks. <code>asyncio.Queue</code> is designed for async tasks in one event loop; it is <strong>not thread-safe</strong> and must not be shared directly with OS threads.</p>
+<h2 id="4-backpressure-and-fairness">4. Backpressure and fairness</h2>
+<p><code>await queue.put(item)</code> suspends the producer when the queue reaches <code>maxsize</code>. This bounds queued items, but not items currently being processed, input already loaded into memory or downstream buffers. The lab uses an in-memory list capped at 100 items; a true large-scale streaming adapter should ingest incrementally with bounded parsing, byte limits and a fixed worker pool.</p>
+<h2 id="5-structured-concurrency-with-taskgroup">5. Structured concurrency with TaskGroup</h2>
+<p>Python 3.11 <code>asyncio.TaskGroup</code> scopes worker tasks and requests cancellation of its other workers when a worker raises an exception other than <code>CancelledError</code>. The lab places producer activity inside the same TaskGroup scope; producer validation failures cause the group to cancel consumers and wait for cleanup. TaskGroup reports worker failures through <code>ExceptionGroup</code>. The lab does not emit a partial report when a failure occurs.</p>
+<h2 id="6-graceful-shutdown">6. Graceful shutdown</h2>
+<p>After producing all data, enqueue <strong>one copy of a dedicated shutdown token per consumer</strong>, await <code>queue.join()</code>, and let the TaskGroup wait for workers to exit. The lab uses a private singleton sentinel, compared with <code>is</code>. Every sentinel acquired by a worker is acknowledged. Do not enqueue shutdown tokens before producers finish. On error, rely on TaskGroup cancellation rather than attempting a normal sentinel drain of an incomplete pipeline.</p>
+<h2 id="7-cancellation-and-timeouts">7. Cancellation and timeouts</h2>
+<p><code>asyncio.timeout</code> provides an overall operation deadline. On expiry, tasks are cancelled cooperatively and the outer scope raises <code>TimeoutError</code>. Avoid swallowing <code>CancelledError</code>. An async worker performing blocking synchronous I/O can still stall the loop. Use async drivers, per-request network timeouts and controlled shutdown budgets.</p>
+<h2 id="8-async-queue-lifecycle-and-python-versions">8. Async queue lifecycle and Python versions</h2>
+<p>Python 3.13 introduced <code>Queue.shutdown()</code>, including immediate shutdown semantics; these APIs are not available in Python 3.11. This lab deliberately uses portable sentinels for Python 3.11+. For <code>shutdown(immediate=True)</code>, understand that it can release <code>join()</code> even if work was not completed, so it must not be treated as proof of successful processing.</p>
+<p>The lab records queue depth immediately after each data item is added. It excludes shutdown tokens. This sampled peak can change with scheduling. Compare counts and sorted results across runs, and check the peak against the configured capacity separately. The input and output lists also consume memory. The lab limits the input to 100 events.</p>
+<h2 id="9-sre-dbre-architecture">9. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka readings
+   -&gt; strict schema validation
+   -&gt; producer (await queue.put)
+   -&gt; bounded asyncio.Queue (maxsize 1..32)
+   -&gt; 1..8 async consumers
+   -&gt; acknowledgement via task_done
+   -&gt; enqueue one sentinel per worker, then await queue.join()
+   -&gt; TaskGroup + overall timeout
+   -&gt; deterministic sanitized JSON summary
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>All readings and thresholds are synthetic. The lab has no live infrastructure connections or writes.</p>
+<h2 id="10-production-capacity-planning">10. Production capacity planning</h2>
+<p>Monitor queue depth, enqueue wait duration, oldest-item age, consumer utilization, processing rate, dropped/failed count and end-to-end latency. Use Little's Law as a sanity check for stable systems: average in-flight work ≈ arrival rate × average time in system. For example, 20 events/s with 0.25 s end-to-end latency implies roughly five events in the system on average. This does not determine safe burst capacity by itself.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer stalled</td>
+<td>Queue full, consumers too slow</td>
+<td>Check depth and downstream latency</td>
+</tr>
+<tr>
+<td><code>queue.join()</code> hangs</td>
+<td>Missing <code>task_done()</code></td>
+<td>Audit every successful <code>get()</code></td>
+</tr>
+<tr>
+<td><code>task_done()</code> raises</td>
+<td>Duplicate acknowledgement</td>
+<td>Ensure exactly one call</td>
+</tr>
+<tr>
+<td>Silent data loss</td>
+<td>Acknowledging failed processing</td>
+<td>Fail closed and record failure</td>
+</tr>
+<tr>
+<td>Task leak</td>
+<td>Workers not awaited</td>
+<td>Use TaskGroup</td>
+</tr>
+<tr>
+<td>Memory spike</td>
+<td>Unbounded input or task creation</td>
+<td>Bound input, queue and workers</td>
+</tr>
+<tr>
+<td>Deadline exceeded</td>
+<td>Slow consumer or blocking I/O</td>
+<td>Inspect lag and enforce timeouts</td>
+</tr>
+<tr>
+<td>Incomplete shutdown</td>
+<td>Missing sentinel</td>
+<td>Send one token per consumer</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>Queue saturation:</strong> identify the slow stage, reduce intake, validate consumer health, adjust bounded concurrency and replay only safe idempotent events.</p>
+<p><strong>Stuck join:</strong> inspect unfinished-task accounting and blocked consumers, stop new production, recover missing acknowledgements in a controlled test, and restart a known-good version.</p>
+<p><strong>Cancellation storm:</strong> inspect upstream deadlines, avoid suppressing cancellation, ensure async cleanup and reduce overloaded fan-out.</p>
+<p><strong>Telemetry schema failure:</strong> quarantine invalid input, fail the batch, fix exporter contract and replay synthetic fixtures before production rollout.</p>
+<p><strong>Rollback:</strong> restore previous queue capacity, consumer count and code; rerun backpressure, cancellation and shutdown tests.</p>
+<h2 id="13-hands-on-lab">13. Hands-on lab</h2>
+<p><a href="labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.html">Chapter 058 — Async Queue and Backpressure SRE/DBRE Lab</a> includes complete executable source, tests, failure injection, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="057-python-asyncio-asynchronous-io.html">Previous · 057</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Next · 059</a></p>
+</article></main><aside aria-label="Page navigation"><a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">Chapter overview</a><a href="labs/058-asyncio-queues-backpressure-streaming-sre-dbre-lab.html">Open the lab</a><a href="057-python-asyncio-asynchronous-io.html">← Chapter 057</a><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Chapter 059 →</a><details open><summary>On this page</summary><a href="#bound-a-queue">Bound a queue</a><a href="#give-a-waiting-producer-room">Give a waiting producer room</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-queues-matter-for-operations">1. Why queues matter for operations</a><a href="#2-queue-api-and-invariants">2. Queue API and invariants</a><a href="#3-producer-and-consumer">3. Producer and consumer</a><a href="#4-backpressure-and-fairness">4. Backpressure and fairness</a><a href="#5-structured-concurrency-with-taskgroup">5. Structured concurrency with TaskGroup</a><a href="#6-graceful-shutdown">6. Graceful shutdown</a><a href="#7-cancellation-and-timeouts">7. Cancellation and timeouts</a><a href="#8-async-queue-lifecycle-and-python-versions">8. Async queue lifecycle and Python versions</a><a href="#9-sre-dbre-architecture">9. SRE/DBRE architecture</a><a href="#10-production-capacity-planning">10. Production capacity planning</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-hands-on-lab">13. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/058-python-asyncio-queues-backpressure-streaming-pipelines.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

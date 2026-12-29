@@ -1,0 +1,139 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 048 — Python Dates, Times, Time Zones and Scheduling Fundamentals · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 048 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 048 — Python Dates, Times, Time Zones and Scheduling Fundamentals</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="calculate-a-return-date">Calculate a return date</h2>
+<pre tabindex="0"><code class="language-python">from datetime import date, timedelta
+print(date(2024, 2, 28) + timedelta(days=2))
+</code></pre>
+<p>Expected output is <code>2024-03-01</code>.</p>
+<p>Date arithmetic accounts for leap years. Compare 2025.</p>
+<h2 id="pick-the-right-calendar-day">Pick the right calendar day</h2>
+<p>A library closes its borrowing day at local midnight. Convert the instant to the library’s time zone before taking its date.</p>
+<pre tabindex="0"><code class="language-python">from datetime import date, datetime, timedelta, timezone
+
+instant = datetime(2024, 3, 1, 1, tzinfo=timezone.utc)
+local = instant.astimezone(timezone(timedelta(hours=-5)))
+due = date(2024, 2, 29)
+print(instant.date(), local.date())
+print(due &lt; local.date())
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2024-03-01 2024-02-29
+False
+</code></pre>
+<p>At a fixed offset of minus five hours, the clock still reads 8 pm on the due day. Try 06:00 UTC. For a region with seasonal changes use a named <code>ZoneInfo</code> zone. The project accepts a local day directly.</p>
+<p><a href="https://docs.python.org/3.12/library/datetime.html">Python reference · datetime</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="049-python-serialization-data-validation-configuration-integration.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+ | 5–7 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Work safely with aware <code>datetime</code> values, UTC timestamps, IANA time zones using <code>zoneinfo</code>, daylight-saving gaps and folds, elapsed durations, half-open maintenance windows, deterministic schedule calculations, operational error handling and automated tests.</p>
+<h2 id="1-time-models-for-sre-dbre">1. Time models for SRE/DBRE</h2>
+<ul>
+<li><strong>Instant:</strong> a unique point on the UTC timeline. Persist aware UTC timestamps.</li>
+<li><strong>Local civil time:</strong> human wall-clock time in an IANA zone, such as <code>America/New_York</code>.</li>
+<li><strong>Elapsed duration:</strong> calculate by converting instants to UTC before subtraction. Subtracting two datetimes with the same <code>tzinfo</code> may use wall-clock arithmetic across DST transitions.</li>
+<li><strong>Monotonic time:</strong> use <code>time.monotonic()</code> for elapsed timeout measurement, not <code>datetime.now()</code>.</li>
+<li><strong>Calendar schedule:</strong> local recurrence rules are different from adding 24 elapsed hours.</li>
+</ul>
+<pre tabindex="0"><code class="language-python">from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+instant = datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc)
+local = instant.astimezone(ZoneInfo("America/New_York"))
+assert local.fold == 0
+</code></pre>
+<h2 id="2-aware-versus-naive-datetimes">2. Aware versus naive datetimes</h2>
+<p>A naive datetime does not uniquely identify an instant. Never silently interpret naive timestamps as local server time. Require RFC 3339-like ISO strings with <code>Z</code> or a numeric offset. Normalize to UTC before comparing or persisting.</p>
+<p>The exercise accepts whole seconds with uppercase <code>T</code> and either <code>Z</code> or a signed <code>HH:MM</code> offset. This is a subset of RFC 3339. Fractional seconds and leap seconds are outside the lab format. An offset identifies the difference from UTC at one instant. It cannot supply the future transition rules of a named zone.</p>
+<h2 id="3-zoneinfo-and-deployment-dependencies">3. ZoneInfo and deployment dependencies</h2>
+<p><code>zoneinfo.ZoneInfo</code> uses system IANA timezone data or the optional <code>tzdata</code> package. Windows and minimal containers may need <code>tzdata</code> installed. Keep timezone databases current, pin test fixtures and record the time zone explicitly.</p>
+<h2 id="4-daylight-saving-time">4. Daylight saving time</h2>
+<p><strong>Fall-back fold:</strong> 2026-11-01 01:30 occurs twice in <code>America/New_York</code>, once at UTC−04:00 (<code>fold=0</code>) and once at UTC−05:00 (<code>fold=1</code>). Local timestamps alone cannot distinguish them.</p>
+<p><strong>Spring-forward gap:</strong> 2026-03-08 02:30 does not exist in <code>America/New_York</code>. Merely attaching <code>tzinfo=ZoneInfo(...)</code> does <strong>not</strong> reject this nonexistent local time. The lab validates by round-tripping both folds through UTC and back. For ambiguous times it requires an explicit <code>fold</code> choice.</p>
+<h2 id="5-operational-time-windows">5. Operational time windows</h2>
+<p>Represent windows as <code>[start_utc, end_utc)</code> to avoid double-counting adjacent boundaries. Reject zero/negative durations and impose a maximum duration for the lab. Store the original IANA zone for operator display.</p>
+<p>Both endpoints in this lab use the same local date. A window crossing midnight needs a separate end date in an extended model. On November 1, 2026 in New York, 01:30 at fold 0 and 01:30 at fold 1 are one elapsed hour apart. Convert both to UTC before subtracting. With the same <code>tzinfo</code> object, direct subtraction ignores the fold distinction.</p>
+<h2 id="6-schedule-calculations">6. Schedule calculations</h2>
+<p>The lab computes the next <strong>daily local wall-clock</strong> occurrence after a supplied UTC instant. On a DST spring gap, it rejects that local time rather than silently shifting it. On a fall fold, operators choose the first or second occurrence explicitly. This example is an educational daily schedule calculator, not a durable scheduler or cron replacement. It does not persist jobs, retry missed runs, enforce leader election or guarantee exactly-once execution.</p>
+<h2 id="7-architecture">7. Architecture</h2>
+<pre tabindex="0"><code class="language-text">JSON synthetic maintenance request
+  -&gt; strict schema and size checks
+  -&gt; aware timestamp and IANA zone validation
+  -&gt; local gap/fold resolution
+  -&gt; UTC half-open window or next occurrence
+  -&gt; deterministic JSON report (no infrastructure mutations)
+</code></pre>
+<h2 id="8-sre-dbre-use-cases">8. SRE/DBRE use cases</h2>
+<ul>
+<li>PostgreSQL: choose a backup/restore validation window without DST ambiguity.</li>
+<li>Elasticsearch: compare index maintenance times across regions.</li>
+<li>Kafka: avoid consumer-drain scheduling in nonexistent local time.</li>
+<li>Kubernetes: communicate a UTC maintenance window to globally distributed responders.</li>
+<li>Incident analysis: calculate elapsed time from UTC instants rather than local wall-clock subtraction.</li>
+</ul>
+<h2 id="9-troubleshooting-matrix">9. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Off-by-one-hour incident</td>
+<td>DST transition</td>
+<td>Convert to UTC, verify fold</td>
+</tr>
+<tr>
+<td>Nonexistent scheduled time</td>
+<td>Spring-forward gap</td>
+<td>Reject and choose a valid local time</td>
+</tr>
+<tr>
+<td>Duplicate execution</td>
+<td>Fall-back repeated hour</td>
+<td>Define first/second fold policy</td>
+</tr>
+<tr>
+<td>ZoneNotFoundError</td>
+<td>Missing IANA tzdata</td>
+<td>Install/update system data or <code>tzdata</code></td>
+</tr>
+<tr>
+<td>Negative elapsed time</td>
+<td>Naive or mixed timestamps</td>
+<td>Normalize aware instants to UTC</td>
+</tr>
+<tr>
+<td>Wrong recurrence</td>
+<td>Adding 24 hours to UTC</td>
+<td>Recalculate local calendar occurrence</td>
+</tr>
+<tr>
+<td>Missed schedule</td>
+<td>Host clock / scheduler restart</td>
+<td>Use durable scheduling infrastructure</td>
+</tr>
+<tr>
+<td>Bad timestamps</td>
+<td>Offset absent or malformed</td>
+<td>Fail closed with a clear error</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>DST-related maintenance failure:</strong> stop further execution, verify original IANA zone, UTC instants, fold policy and audit timestamps. Reschedule through change control.</p>
+<p><strong>Clock skew:</strong> compare host/NTP status and monotonic elapsed measurements; do not rewrite incident timestamps without preserving evidence.</p>
+<p><strong>Timezone-data drift:</strong> identify runtime and tzdata versions, test upcoming transitions in staging, roll out updated data consistently.</p>
+<p><strong>Scheduling rollback:</strong> cancel pending production jobs using the actual scheduler, restore prior schedule definition and verify next run in UTC and local time.</p>
+<p><strong>Incident timeline reconstruction:</strong> collect offset-aware timestamps, normalize to UTC, annotate clock-skew uncertainty and correlate traces/logs.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p><a href="labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Chapter 048 — DST-Safe Maintenance Windows and Scheduling SRE/DBRE Lab</a> provides complete standard-library Python source, CLI, synthetic fixtures, automated tests, failure injection, runbooks and a 100-point acceptance rubric.</p>
+<hr>
+<p><a href="047-python-regular-expressions-operational-text-parsing.html">Previous · 047</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="049-python-serialization-data-validation-configuration-integration.html">Next · 049</a></p>
+</article></main><aside aria-label="Page navigation"><a href="048-python-dates-times-time-zones-scheduling-fundamentals.html">Chapter overview</a><a href="labs/048-dst-safe-maintenance-windows-scheduling-sre-dbre-lab.html">Open the lab</a><a href="047-python-regular-expressions-operational-text-parsing.html">← Chapter 047</a><a href="049-python-serialization-data-validation-configuration-integration.html">Chapter 049 →</a><details open><summary>On this page</summary><a href="#calculate-a-return-date">Calculate a return date</a><a href="#pick-the-right-calendar-day">Pick the right calendar day</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-time-models-for-sre-dbre">1. Time models for SRE/DBRE</a><a href="#2-aware-versus-naive-datetimes">2. Aware versus naive datetimes</a><a href="#3-zoneinfo-and-deployment-dependencies">3. ZoneInfo and deployment dependencies</a><a href="#4-daylight-saving-time">4. Daylight saving time</a><a href="#5-operational-time-windows">5. Operational time windows</a><a href="#6-schedule-calculations">6. Schedule calculations</a><a href="#7-architecture">7. Architecture</a><a href="#8-sre-dbre-use-cases">8. SRE/DBRE use cases</a><a href="#9-troubleshooting-matrix">9. Troubleshooting matrix</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-hands-on-lab">11. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/048-python-dates-times-time-zones-scheduling-fundamentals.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

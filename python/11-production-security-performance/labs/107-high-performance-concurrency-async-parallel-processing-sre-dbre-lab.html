@@ -1,0 +1,334 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 107 — High-Performance Concurrency, Async and Parallel Processing SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-11">Part 11</a> / Lab 107 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 107 — High-Performance Concurrency, Async and Parallel Processing SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../107-python-high-performance-concurrency-async-parallel-processing.html">Return to Chapter 107</a> · <a href="../../index.html">Course directory</a></p>
+<p><a href="107/concurrency_lab.py" download="">Python engine</a> · <a href="107/test_concurrency_lab.py" download="">Automated tests</a> · <a href="107/index.html">Project README</a></p>
+<h2 id="mission">Mission</h2>
+<p>A Kubernetes Python API fans out to PostgreSQL, Elasticsearch and MongoDB while a Kafka consumer performs CPU-intensive transforms. The platform sees pool exhaustion, event-loop stalls, queue growth and p99 regression. Design bounded concurrency, correct cancellation and reliable SRE incident recovery.</p>
+<pre tabindex="0"><code class="language-text">Synthetic requests -&gt; bounded admission -&gt; thread/async/process work
+       -&gt; concurrency and queue budgets
+       -&gt; cancellation, timeout and lock correctness
+       -&gt; benchmark + p95/p99 + incident classification
+       -&gt; advisory recovery plan / zero production writes
+</code></pre>
+<h2 id="lab-1-execute">Lab 1 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/107
+python -m compileall -q concurrency_lab.py test_concurrency_lab.py
+python -m unittest -v test_concurrency_lab.py
+python concurrency_lab.py --dry-run
+python concurrency_lab.py --process-demo
+</code></pre>
+<h2 id="lab-2-threads-and-process-pools">Lab 2 — Threads and process pools</h2>
+<p>Compare <code>serial_cpu</code>, <code>threaded_cpu</code> and <code>process_cpu</code> on the same deterministic inputs. Validate output equality, bounded workers and top-level picklable functions. Explain the traditional GIL, free-threaded builds, process startup/IPC overhead and Kubernetes CPU quotas. Do not infer performance improvements from tiny workloads.</p>
+<h2 id="lab-3-async-and-cancellation">Lab 3 — Async and cancellation</h2>
+<p>Run <code>bounded_async</code> with different semaphore limits; confirm peak inflight never exceeds the limit. Exercise <code>cancel_example</code> and <code>timeout_example</code>, then design production cleanup using <code>finally</code>, bounded deadlines, cancellation propagation and idempotent remote operations.</p>
+<p>Compare five inputs at a limit of two. The async lab submits batches of two, two and one. A failure in one batch must stop submission of later batches. The results remain in input order.</p>
+<h2 id="lab-4-synchronization-and-backpressure">Lab 4 — Synchronization and backpressure</h2>
+<p>Use <code>SafeCounter</code> to avoid shared-state races. Calculate accepted/rejected requests using bounded queue capacity; explain actual <code>asyncio.Queue(maxsize=N)</code> and <code>queue.Queue(maxsize=N)</code> designs, producer blocking, graceful draining and overload responses.</p>
+<h2 id="lab-5-benchmark-and-production-incident">Lab 5 — Benchmark and production incident</h2>
+<p>Measure serial/thread/process approaches using <code>perf_counter_ns</code> and compare latency percentiles; record workload size, warmup and quota. Diagnose synthetic PostgreSQL connection-pool saturation and map real telemetry: <code>pg_stat_activity</code>, Elasticsearch threadpool rejections, MongoDB pool wait, Kafka lag and Kubernetes throttling.</p>
+<h2 id="production-incident-simulations">Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected outcome</th>
+<th>Mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Valid concurrency limit</td>
+<td>Accept</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Boolean/zero/oversized worker limit</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>CPU task expected sum</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Negative CPU work</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Thread CPU result</td>
+<td>Match serial</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Process CPU result</td>
+<td>Match serial</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Process worker budget exceeded</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Threaded synthetic I/O</td>
+<td>Ordered output</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Invalid I/O item</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Async I/O results</td>
+<td>Ordered output</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Async semaphore limit</td>
+<td>Never exceeded</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Invalid async item/limit</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Cancellation</td>
+<td>Cancelled</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Timeout</td>
+<td>Timed out</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Invalid timeout</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Thread-safe counter</td>
+<td>Correct total</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Invalid counter increment</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Queue overload</td>
+<td>Reject excess</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Queue below capacity</td>
+<td>No rejection</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Invalid arrival count</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>p50/p95/p99</td>
+<td>Correct</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Empty/NaN/invalid percentile</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Repeated benchmark</td>
+<td>Summarize</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Invalid benchmark iterations</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Pool saturation</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Queue growth</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Error rate ≥5%</td>
+<td>Flag</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Invalid incident metrics</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Offline CLI</td>
+<td>JSON report</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Zero network/mutations</td>
+<td>Preserve</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>31</td>
+<td>PostgreSQL connection pool exhaustion</td>
+<td>Bound per-replica pools</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Elasticsearch threadpool rejections</td>
+<td>Limit fanout/retries</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>33</td>
+<td>MongoDB pool wait</td>
+<td>Inspect blocking driver</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Kafka consumer lag</td>
+<td>Separate CPU work</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Kubernetes CPU throttling</td>
+<td>Right-size workers</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Async event-loop stall</td>
+<td>Remove blocking call</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Lock-order deadlock</td>
+<td>Capture stacks/reproduce</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Process worker crash</td>
+<td>Recover idempotently</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Cancellation during DB write</td>
+<td>Check remote outcome</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>40</td>
+<td>p99 regression after scaling</td>
+<td>Halt and roll back</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>Pool exhaustion:</strong> measure per-replica pool caps, backend max connections, leaked sessions, queue wait and retries; throttle ingress and adjust safely.</p>
+<p><strong>Event-loop blocking:</strong> inspect slow tasks, synchronous I/O, event-loop lag and stack traces; offload with bounded workers.</p>
+<p><strong>Deadlock:</strong> capture thread stacks, inspect lock order and shared-state contention, stop admissions and restart safely.</p>
+<p><strong>Process crash:</strong> inspect exit codes, OOM, serialization/pickling and resource quotas; replay idempotent work.</p>
+<p><strong>Queue overload:</strong> apply admission control, shed load, cap retries and drain with deadlines.</p>
+<p><strong>Kafka lag:</strong> correlate processing latency, partition ordering, heartbeat timeouts and offset commit correctness.</p>
+<p><strong>SLO regression:</strong> compare p95/p99, errors, throughput and resource pressure; roll back when budget breached.</p>
+<h2 id="final-100-point-assessment">Final 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GIL, free-threaded and execution model selection</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Threads/processes/async correctness</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Synchronization, cancellation and timeouts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Backpressure, resource limits and observability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Production SRE/DBRE incidents and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and reproducible benchmarks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90 points, offline tests executed, bounded resource and cancellation proof, no-write evidence and reviewed production rollout/rollback.</p>
+<p><strong>Local checks</strong> · 41 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article><div class="pager"><a href="../107-python-high-performance-concurrency-async-parallel-processing.html">← Chapter 107</a><a href="108-production-observability-tracing-reliability-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../107-python-high-performance-concurrency-async-parallel-processing.html">Return to chapter</a><a href="107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.html">Lab instructions</a><a href="../106-python-application-performance-profiling-optimization.html">← Chapter 106</a><a href="../108-python-production-observability-tracing-reliability-engineering.html">Chapter 108 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#lab-1-execute">Lab 1 — Execute</a><a href="#lab-2-threads-and-process-pools">Lab 2 — Threads and process pools</a><a href="#lab-3-async-and-cancellation">Lab 3 — Async and cancellation</a><a href="#lab-4-synchronization-and-backpressure">Lab 4 — Synchronization and backpressure</a><a href="#lab-5-benchmark-and-production-incident">Lab 5 — Benchmark and production incident</a><a href="#production-incident-simulations">Production incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#final-100-point-assessment">Final 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/107-high-performance-concurrency-async-parallel-processing-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

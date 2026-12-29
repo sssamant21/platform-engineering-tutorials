@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 079 — Python Database Migrations, Schema Evolution and Operational Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-8">Part 8</a> / Chapter 079 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 079 — Python Database Migrations, Schema Evolution and Operational Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="evolve-a-schema">Evolve a schema</h2>
+<pre tabindex="0"><code class="language-python">import sqlite3
+from contextlib import closing
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT)")
+    db.execute("INSERT INTO books VALUES ('Atlas')")
+    db.execute("ALTER TABLE books ADD COLUMN copies INTEGER DEFAULT 1")
+    print(db.execute("SELECT copies FROM books").fetchone()[0])
+</code></pre>
+<p>Expected output is <code>1</code>.</p>
+<p>Check that the title survives. What happens if the migration runs twice?</p>
+<h2 id="preserve-an-existing-book-during-a-change">Preserve an existing book during a change</h2>
+<p>Add a column in stages. Check that the old title survives and that the new column has a useful value.</p>
+<pre tabindex="0"><code class="language-python">from contextlib import closing
+import sqlite3
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.execute("CREATE TABLE books(title TEXT)")
+    with db:
+        db.execute("INSERT INTO books VALUES ('Atlas')")
+        db.execute("ALTER TABLE books ADD COLUMN copies INTEGER")
+        db.execute("UPDATE books SET copies = 1 WHERE copies IS NULL")
+    print(db.execute("SELECT title, copies FROM books").fetchone())
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">('Atlas', 1)
+</code></pre>
+<p>The update fills a value for existing rows. A future insert that omits copies can still produce NULL. Try it and decide whether new writes need a default. The lab uses migration revisions to track schema changes.</p>
+<p><a href="https://alembic.sqlalchemy.org/en/latest/tutorial.html">Reference for this lesson</a> · <a href="catalog/index.html">Catalog project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="080-python-apis-networking-databases-production-integration-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 08 — APIs, Networking and Databases | Python 3.11+ | SQLAlchemy 2 | Alembic | PostgreSQL</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Design versioned schema changes using Alembic, SQLAlchemy and PostgreSQL; deploy backward-compatible expand–migrate–contract changes; assess online DDL lock risks; test upgrades and downgrades; automate migration gates; and operate incident-safe rollbacks. The companion lab provides an executable local SQLite smoke profile and an <strong>explicitly opt-in disposable PostgreSQL profile</strong> for database-specific validation.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Git migration review -&gt; static checks -&gt; disposable upgrade/downgrade tests
+ -&gt; preflight backups / compatibility / capacity / lock monitoring
+ -&gt; Alembic revision -&gt; PostgreSQL transactional DDL where supported
+ -&gt; application dual-read/write / backfill / cutover
+ -&gt; contract after rollback window -&gt; audit trail and SLO checks
+</code></pre>
+<h2 id="1-migration-fundamentals">1. Migration fundamentals</h2>
+<p>A schema migration is a versioned change to tables, indexes, constraints, data shape or database objects. Application deployment and database migration are separate release steps. Use forward-only, reviewed revisions where rollback cannot be guaranteed; preserve compatibility until all old application versions are drained. Alembic stores applied revision state in <code>alembic_version</code>, but that table does not prove a migration's data correctness.</p>
+<h2 id="2-sqlalchemy-and-alembic">2. SQLAlchemy and Alembic</h2>
+<p>SQLAlchemy's <code>MetaData</code>, <code>Table</code>, <code>Column</code>, constraints and indexes describe schema. Alembic's <code>env.py</code> configures the migration context and <code>target_metadata</code>. <code>alembic revision --autogenerate</code> proposes changes, <strong>not</strong> a production-safe migration. Review inferred drops, renames, type changes, defaults, constraints and data transformations. Use <code>alembic upgrade head</code>, <code>alembic current</code>, <code>alembic history</code>, and <code>alembic downgrade</code> only with an approved rollback plan.</p>
+<p>The lab uses handwritten revisions. With <code>target_metadata = None</code> the example cannot compare application models with the database for autogeneration. To try that separately, load the application metadata in <code>env.py</code>, generate a candidate revision and review every operation. In particular a rename can appear as a drop and an addition.</p>
+<h2 id="3-expand-migrate-contract">3. Expand–migrate–contract</h2>
+<p>Suppose a directory needs to show a preferred name. The lab keeps the existing <code>patients.full_name</code> while introducing <code>display_name</code>. The same sequence works for a membership directory.</p>
+<ol>
+<li><strong>Expand:</strong> add nullable <code>display_name</code>; old clients continue using <code>full_name</code>.</li>
+<li><strong>Migrate:</strong> deploy compatible code, backfill in small idempotent batches with checkpoints, validate row counts and null ratios.</li>
+<li><strong>Cutover:</strong> switch reads to new column with feature flags; observe errors and replica lag.</li>
+<li><strong>Contract:</strong> only after old versions and rollback window are gone, enforce NOT NULL if justified, remove old reads/writes, and drop legacy column in a separately approved release.</li>
+</ol>
+<p>Never combine a destructive drop with an application rollout that still needs the old column.</p>
+<h2 id="4-postgresql-online-ddl-and-locks">4. PostgreSQL online DDL and locks</h2>
+<p>PostgreSQL DDL takes locks, even when execution is fast. <code>ALTER TABLE ADD COLUMN</code> can be metadata-only for some defaults and versions but still takes an ACCESS EXCLUSIVE lock. <code>CREATE INDEX CONCURRENTLY</code> avoids blocking ordinary writes for much of its operation, but <strong>cannot run inside a transaction block</strong> and can leave an invalid index after failure. <code>DROP INDEX CONCURRENTLY</code> has restrictions too. Validate lock compatibility, disk headroom, index build time, replica lag and transaction age. Set approved <code>lock_timeout</code> and <code>statement_timeout</code>; do not increase global timeouts casually.</p>
+<h2 id="5-data-migrations-and-backfills">5. Data migrations and backfills</h2>
+<p>Use stable primary-key ranges and small transactions, avoid large OFFSET scans, checkpoint progress and throttle by replication lag/IOPS. Backfills should be idempotent, restartable and observable. Consider <code>FOR UPDATE SKIP LOCKED</code> only when work partitioning semantics support it. Record processed rows, errors and lag without logging PII.</p>
+<p>The sample scans missing values again on restart. Its cursor is in memory. During a mixed-version rollout, an older writer may change <code>full_name</code> after a row has been copied. A null count cannot detect that drift. Coordinate writers and reconcile differences under a defined source-of-truth policy before switching reads.</p>
+<h2 id="6-transactional-ddl-and-downgrade-limits">6. Transactional DDL and downgrade limits</h2>
+<p>PostgreSQL supports transactional DDL for many operations, but not every command. SQLite has different DDL and locking behavior; its tests are smoke tests, not PostgreSQL proof. A downgrade may be structurally possible but unable to recover dropped data. For irreversible changes, favor restore or forward-fix plans, rehearsed backups and explicit approval rather than promising automatic rollback.</p>
+<h2 id="7-ci-cd-and-change-governance">7. CI/CD and change governance</h2>
+<p>Pipeline stages: syntax/format/lint, Alembic history consistency, migration dry-run against disposable clone, upgrade test, app compatibility tests, downgrade test where reversible, performance/lock rehearsal, approval, production canary and post-deploy validation. Ensure only one migration runner per environment through orchestration/advisory locking; avoid concurrent Alembic upgrades from every app pod.</p>
+<h2 id="8-production-incidents">8. Production incidents</h2>
+<ol>
+<li>Long transaction blocks <code>ALTER TABLE</code> and queues writes.</li>
+<li>New NOT NULL constraint fails on legacy null rows.</li>
+<li>Autogenerate proposes dropping a renamed column.</li>
+<li>Rolling deployment mixes old and new schema clients.</li>
+<li>Backfill overloads WAL and replica lag.</li>
+<li><code>CREATE INDEX CONCURRENTLY</code> fails and leaves invalid index.</li>
+<li>Index build runs out of disk space.</li>
+<li>Migration retries after ambiguous commit.</li>
+<li>Concurrent migration runners race.</li>
+<li>Application uses a column before expansion completes.</li>
+<li>Default expression rewrites a large table.</li>
+<li>Constraint validation scans too much data.</li>
+<li>Downgrade cannot restore dropped values.</li>
+<li>PostgreSQL failover interrupts migration.</li>
+<li>Schema drift exists between staging and production.</li>
+<li>Alembic revision graph has multiple heads.</li>
+<li>Secret exposure in migration logs.</li>
+<li>A rollback deploy restores old code but not old schema.</li>
+</ol>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Waiting DDL</td>
+<td>Conflicting locks</td>
+<td>Inspect <code>pg_locks</code> and blockers; cancel only by approval</td>
+</tr>
+<tr>
+<td>Invalid index</td>
+<td>Interrupted concurrent build</td>
+<td>Inspect <code>pg_index.indisvalid</code>; approved cleanup/retry</td>
+</tr>
+<tr>
+<td>Multiple Alembic heads</td>
+<td>Parallel revision branches</td>
+<td>Review and merge migration history</td>
+</tr>
+<tr>
+<td>NOT NULL violation</td>
+<td>Incomplete backfill</td>
+<td>Validate data, resume safe batches</td>
+</tr>
+<tr>
+<td>Replica lag</td>
+<td>Large migration/WAL</td>
+<td>Throttle backfill and monitor lag</td>
+</tr>
+<tr>
+<td>Downgrade data loss</td>
+<td>Destructive migration</td>
+<td>Use restore/forward-fix strategy</td>
+</tr>
+<tr>
+<td>Lock timeout</td>
+<td>Migration lock budget exceeded</td>
+<td>Retry during approved window after resolving blockers</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>Untracked schema changes</td>
+<td>Compare catalog to versioned expected state</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>Preflight:</strong> confirm owner approval, current Alembic revision, tested backup/restore, replica health, free disk, active long transactions, expected locks, rollout compatibility and rollback decision points.</p>
+<p><strong>Blocked migration:</strong> stop additional runners, inspect lock graph and transaction age, cancel or defer only through incident procedure, then rerun on disposable clone.</p>
+<p><strong>Failed concurrent index:</strong> inspect validity, check disk/replica lag and plan approved drop/rebuild outside transaction.</p>
+<p><strong>Backfill pressure:</strong> pause or throttle worker, preserve checkpoint, confirm data consistency and restart with smaller batches.</p>
+<p><strong>Rollback:</strong> distinguish app rollback, schema downgrade, forward-fix and PITR; select based on reversibility, verify data and audit change.</p>
+<h2 id="11-lab">11. Lab</h2>
+<p><a href="labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.html">Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab</a> includes full project files, Alembic revisions, automated smoke and PostgreSQL integration tests, incident drills, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="078-python-database-query-performance-batching-streaming-results.html">Previous · 078</a> · <a href="../index.html#part-8">Part 8 directory</a> · <a href="080-python-apis-networking-databases-production-integration-capstone.html">Next · 080</a></p>
+</article></main><aside aria-label="Page navigation"><a href="079-python-database-migrations-schema-evolution-operational-automation.html">Chapter overview</a><a href="labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.html">Open the lab</a><a href="078-python-database-query-performance-batching-streaming-results.html">← Chapter 078</a><a href="080-python-apis-networking-databases-production-integration-capstone.html">Chapter 080 →</a><details open><summary>On this page</summary><a href="#evolve-a-schema">Evolve a schema</a><a href="#preserve-an-existing-book-during-a-change">Preserve an existing book during a change</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#architecture">Architecture</a><a href="#1-migration-fundamentals">1. Migration fundamentals</a><a href="#2-sqlalchemy-and-alembic">2. SQLAlchemy and Alembic</a><a href="#3-expand-migrate-contract">3. Expand–migrate–contract</a><a href="#4-postgresql-online-ddl-and-locks">4. PostgreSQL online DDL and locks</a><a href="#5-data-migrations-and-backfills">5. Data migrations and backfills</a><a href="#6-transactional-ddl-and-downgrade-limits">6. Transactional DDL and downgrade limits</a><a href="#7-ci-cd-and-change-governance">7. CI/CD and change governance</a><a href="#8-production-incidents">8. Production incidents</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-lab">11. Lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/079-python-database-migrations-schema-evolution-operational-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

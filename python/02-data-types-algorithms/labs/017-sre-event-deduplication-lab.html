@@ -1,0 +1,170 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 017 — Hands-on Lab: SRE Event Deduplication · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-2">Part 2</a> / Lab 017 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 017 — Hands-on Lab: SRE Event Deduplication</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../017-hashing-lookup-tables-deduplication.html">Chapter 017</a> · <a href="../../index.html">Course directory</a></p>
+<p>Work in a separate folder for this optional exercise. Copy the sample data and both Python files into that folder before running the commands.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Analyze synthetic SRE events from a local JSON file. Group events by validated <code>(environment, service, signature)</code> keys, count occurrences, preserve first-seen information and emit a deterministic report. <strong>No alerts are deleted, suppressed or sent.</strong></p>
+<h2 id="step-1-events-json">Step 1 — <code>events.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"id":"EV-003","environment":"prod","service":"api","signature":"timeout"},
+  {"id":"EV-001","environment":"prod","service":"api","signature":"timeout"},
+  {"id":"EV-002","environment":"prod","service":"db","signature":"slow-query"},
+  {"id":"EV-004","environment":"staging","service":"api","signature":"timeout"},
+  {"id":"EV-005","environment":"prod","service":"api","signature":"timeout"}
+]
+</code></pre>
+<h2 id="step-2-event-dedupe-py">Step 2 — <code>event_dedupe.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only, deterministic batch event deduplication."""
+import argparse
+import json
+from pathlib import Path
+
+FIELDS = {"id", "environment", "service", "signature"}
+
+
+def validate(records: object) -&gt; list[dict]:
+    if not isinstance(records, list):
+        raise ValueError("expected a JSON array")
+    seen_ids = set()
+    result = []
+    for index, record in enumerate(records, 1):
+        if not isinstance(record, dict) or set(record) != FIELDS:
+            raise ValueError(f"event {index}: incorrect fields")
+        for field in FIELDS:
+            value = record[field]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"event {index}: invalid {field}")
+        if record["id"] in seen_ids:
+            raise ValueError(f"duplicate event id: {record['id']}")
+        seen_ids.add(record["id"])
+        result.append(dict(record))
+    return result
+
+
+def summarize(records: object) -&gt; dict:
+    events = validate(records)
+    groups = {}
+    for event in events:
+        key = (event["environment"], event["service"], event["signature"])
+        if key not in groups:
+            groups[key] = {"environment": key[0], "service": key[1],
+                           "signature": key[2], "first_seen_id": event["id"],
+                           "count": 0, "event_ids": []}
+        groups[key]["count"] += 1
+        groups[key]["event_ids"].append(event["id"])
+    ordered = []
+    for key in sorted(groups):
+        item = groups[key]
+        item["event_ids"].sort()
+        ordered.append(item)
+    return {
+        "input_count": len(events),
+        "unique_identity_count": len(ordered),
+        "duplicate_occurrence_count": len(events) - len(ordered),
+        "groups": ordered,
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only SRE event deduplication report")
+    parser.add_argument("--input", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        report = summarize(records)
+    except (OSError, ValueError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-test-event-dedupe-py">Step 3 — <code>test_event_dedupe.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from event_dedupe import summarize, validate
+
+def event(identifier="E1", env="prod", service="api", signature="timeout"):
+    return {"id": identifier, "environment": env, "service": service,
+            "signature": signature}
+
+class EventDedupeTests(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(summarize([])["unique_identity_count"], 0)
+    def test_single(self):
+        self.assertEqual(summarize([event()])["input_count"], 1)
+    def test_same_identity(self):
+        self.assertEqual(summarize([event("a"), event("b")])["unique_identity_count"], 1)
+    def test_duplicate_occurrence_count(self):
+        self.assertEqual(summarize([event("a"), event("b")])["duplicate_occurrence_count"], 1)
+    def test_distinct_environment(self):
+        self.assertEqual(summarize([event("a"), event("b", env="staging")])["unique_identity_count"], 2)
+    def test_distinct_service(self):
+        self.assertEqual(summarize([event("a"), event("b", service="db")])["unique_identity_count"], 2)
+    def test_distinct_signature(self):
+        self.assertEqual(summarize([event("a"), event("b", signature="latency")])["unique_identity_count"], 2)
+    def test_first_seen(self):
+        self.assertEqual(summarize([event("z"), event("a")])["groups"][0]["first_seen_id"], "z")
+    def test_sorted_event_ids(self):
+        self.assertEqual(summarize([event("z"), event("a")])["groups"][0]["event_ids"], ["a", "z"])
+    def test_sorted_groups(self):
+        rows = [event("z", service="z"), event("a", service="a")]
+        self.assertEqual(summarize(rows)["groups"][0]["service"], "a")
+    def test_duplicate_id(self):
+        with self.assertRaises(ValueError):
+            validate([event(), event()])
+    def test_missing_field(self):
+        with self.assertRaises(ValueError):
+            validate([{"id": "x"}])
+    def test_extra_field(self):
+        bad = event()
+        bad["secret"] = "value"
+        with self.assertRaises(ValueError):
+            validate([bad])
+    def test_invalid_type(self):
+        with self.assertRaises(ValueError):
+            validate([event(signature=42)])
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError):
+            validate({})
+    def test_original_unchanged(self):
+        rows = [event()]
+        summarize(rows)
+        self.assertEqual(rows[0]["id"], "E1")
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-execute">Step 4 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python event_dedupe.py --input events.json
+python -m unittest -v test_event_dedupe.py
+python -m py_compile event_dedupe.py
+</code></pre>
+<p>Expected: five input events, three unique composite identities, two duplicate occurrences, and a <code>prod/api/timeout</code> group with count three and first-seen ID EV-003. Sixteen unit tests are provided.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Repeat the same event ID: reject input.</li>
+<li>Remove <code>signature</code>: reject input.</li>
+<li>Change <code>service</code> to <code>null</code>: reject input.</li>
+<li>Add an unknown field: reject input.</li>
+<li>Use malformed JSON: reject input.</li>
+</ol>
+<h2 id="production-considerations">Production considerations</h2>
+<p>This lab only deduplicates <strong>within a single batch</strong>. It has no retention window, persistent state, concurrency control or alert-delivery guarantees. A production pipeline must define event identity, replay semantics, storage durability, audit trails, and safe handling of critical events.</p>
+<h2 id="acceptance">Acceptance</h2>
+<ul>
+<li>[ ] Composite identity grouping correct</li>
+<li>[ ] First-seen ID preserved</li>
+<li>[ ] Counts and sorted output correct</li>
+<li>[ ] Invalid records rejected</li>
+<li>[ ] Sixteen tests pass</li>
+<li>[ ] No production mutations</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only local files created for this lab.</p>
+</article><div class="pager"><a href="../017-hashing-lookup-tables-deduplication.html">← Chapter 017</a><a href="018-sre-streaming-log-analyzer-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../017-hashing-lookup-tables-deduplication.html">Return to chapter</a><a href="017-sre-event-deduplication-lab.html">Lab instructions</a><a href="../016-recursion-iteration-recursive-data-structures.html">← Chapter 016</a><a href="../018-iterators-generators-lazy-data-processing.html">Chapter 018 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#step-1-events-json">Step 1 — events.json</a><a href="#step-2-event-dedupe-py">Step 2 — event_dedupe.py</a><a href="#step-3-test-event-dedupe-py">Step 3 — test_event_dedupe.py</a><a href="#step-4-execute">Step 4 — Execute</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#production-considerations">Production considerations</a><a href="#acceptance">Acceptance</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/labs/017-sre-event-deduplication-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

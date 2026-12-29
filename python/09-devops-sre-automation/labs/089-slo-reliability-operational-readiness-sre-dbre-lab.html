@@ -1,0 +1,282 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 089 — Reliability Engineering, SLO Automation and Operational Readiness SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 089 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 089 — Reliability Engineering, SLO Automation and Operational Readiness SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../089-python-reliability-engineering-slo-automation-operational-readiness.html">Return to Chapter 089</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Executable project:</strong> <a href="089/index.html">089/README.md</a> · <a href="089/reliability.py" download="">reliability.py</a> · <a href="089/test_reliability.py" download="">offline tests</a></p>
+<h2 id="mission">Mission</h2>
+<p>Calculate request availability and latency SLIs, error budgets and burn rates; combine SLO health with operational readiness evidence to evaluate whether a release is safe. Use synthetic events and no production mutations.</p>
+<pre tabindex="0"><code class="language-text">synthetic requests -&gt; eligibility and latency classification
+ -&gt; short/long window SLI -&gt; error budget + burn
+ -&gt; readiness checks (telemetry, rollback, paging, backups, owner, capacity)
+ -&gt; release gate decision -&gt; operator-reviewed runbook
+</code></pre>
+<h2 id="exercise-1-run-automated-tests">Exercise 1 — Run automated tests</h2>
+<pre tabindex="0"><code class="language-bash">cd python/09-devops-sre-automation/labs/089
+python -m compileall -q reliability.py test_reliability.py
+python -m unittest -v test_reliability.py
+python reliability.py --dry-run
+python reliability.py --failures 0
+python reliability.py --failures 20 --target 0.99
+</code></pre>
+<p>The lab uses Python 3.11+ standard library only. No credentials, cluster access, exporter or database are required.</p>
+<h2 id="exercise-2-slis-and-error-budgets">Exercise 2 — SLIs and error budgets</h2>
+<p>For a 99.9% availability target and 100,000 eligible requests, approximately 100 bad requests are permitted. If 150 requests fail, remaining budget is -50. Compute the same quantities from the lab fixture and explain how low traffic affects statistical confidence. Compare availability and latency SLIs: a successful but slow request is good for availability yet bad for latency.</p>
+<h2 id="exercise-3-multiwindow-burn-rate-alerts">Exercise 3 — Multiwindow burn-rate alerts</h2>
+<p><code>multiwindow_burn</code> evaluates short and long half-open windows and requires minimum traffic in both. Test a burst of failures versus an extended degradation. Explain why production alerting uses multiple window pairs and distinct burn thresholds, and why missing telemetry must not be interpreted as good performance.</p>
+<h2 id="exercise-4-readiness-gates">Exercise 4 — Readiness gates</h2>
+<p>Use <code>readiness</code> to require fresh telemetry, tested rollback, assigned owner, paging-route test, backup/restore evidence and capacity review. Block a release if an active Sev1 incident exists, fast burn is active, evidence is missing, or sample volume is insufficient. In production, collect checks from authenticated systems; never trust client-provided booleans as change approval.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected behavior</th>
+<th>Coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Availability calculation</td>
+<td>Correct SLI</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Latency SLI</td>
+<td>Correct threshold ratio</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Excluded event</td>
+<td>Not counted</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Window boundary</td>
+<td>Half-open semantics</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>5</td>
+<td>No traffic</td>
+<td>Unknown SLI</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Missing traffic burn</td>
+<td>Unknown burn</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Budget exhaustion</td>
+<td>Negative remainder</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Burn-rate calculation</td>
+<td>Bad fraction / allowed fraction</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Minimum event gate</td>
+<td>Reject low-confidence alert</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Invalid target/window</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Invalid latency/classification</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Fast burn</td>
+<td>Alert active</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>13</td>
+<td>No burn</td>
+<td>Alert inactive</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Missing samples</td>
+<td>No false positive</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Invalid burn window policy</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Healthy readiness</td>
+<td>Pass</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Missing evidence</td>
+<td>Fail closed</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Backup not tested</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Active Sev1</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Fast burn</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Insufficient SLI samples</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Missing burn evidence</td>
+<td>Block release</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Invalid fixture</td>
+<td>Reject</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>24</td>
+<td>CLI dry-run</td>
+<td>No side effects</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Offline evaluation</td>
+<td>Structured JSON</td>
+<td>Automated</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Collector outage</td>
+<td>Restore telemetry</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>27</td>
+<td>PostgreSQL replica lag</td>
+<td>Review failover and RPO</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Elasticsearch disk IOPS saturation</td>
+<td>Correlate query SLI and storage</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>29</td>
+<td>MongoDB election</td>
+<td>Preserve quorum</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Kubernetes rollout regression</td>
+<td>Controlled rollback</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Kafka consumer freshness</td>
+<td>Check lag and ISR</td>
+<td>Guided</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Snowflake pipeline delay</td>
+<td>Evaluate freshness SLI</td>
+<td>Guided</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>SLO burn:</strong> validate eligible traffic, source freshness and error classification; correlate deployments, dependencies and incident timeline; pause risky changes.</p>
+<p><strong>Readiness blocked:</strong> inspect each failed check and collect fresh evidence; do not bypass through unreviewed CLI flags.</p>
+<p><strong>Missing telemetry:</strong> mark SLI unknown, restore exporters and scrape targets, validate timestamps and completeness.</p>
+<p><strong>Database pressure:</strong> check replication, backups, disk IOPS, lock waits and failover prerequisites before remediation.</p>
+<p><strong>Rollback:</strong> follow approved rollout history and service-specific restore procedures; verify user-visible SLIs after rollback.</p>
+<h2 id="100-point-final-assessment">100-point final assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Competency</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Availability and latency SLIs</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Error budgets and burn-rate alerts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Readiness and release safety gates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automated tests and incident drills</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE reliability scenarios</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Troubleshooting and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass target:</strong> ≥90/100, independently executed tests and an operator-reviewed incident/release runbook.</p>
+<p>Local Linux checks passed 34 tests. See the course status for scope and remaining integration checks. Hosted CI was not run.</p>
+</article><div class="pager"><a href="../089-python-reliability-engineering-slo-automation-operational-readiness.html">← Chapter 089</a><a href="090-devops-sre-automation-production-capstone-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../089-python-reliability-engineering-slo-automation-operational-readiness.html">Return to chapter</a><a href="089-slo-reliability-operational-readiness-sre-dbre-lab.html">Lab instructions</a><a href="../088-python-incident-response-diagnostics-automated-remediation.html">← Chapter 088</a><a href="../090-python-devops-sre-automation-production-capstone.html">Chapter 090 →</a><details open><summary>On this page</summary><a href="#mission">Mission</a><a href="#exercise-1-run-automated-tests">Exercise 1 — Run automated tests</a><a href="#exercise-2-slis-and-error-budgets">Exercise 2 — SLIs and error budgets</a><a href="#exercise-3-multiwindow-burn-rate-alerts">Exercise 3 — Multiwindow burn-rate alerts</a><a href="#exercise-4-readiness-gates">Exercise 4 — Readiness gates</a><a href="#incident-simulations">Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#100-point-final-assessment">100-point final assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/089-slo-reliability-operational-readiness-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

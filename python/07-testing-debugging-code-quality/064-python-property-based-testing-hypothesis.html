@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 064 — Python Property-Based Testing and Hypothesis · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-7">Part 7</a> / Chapter 064 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 064 — Python Property-Based Testing and Hypothesis</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="check-a-property">Check a property</h2>
+<pre tabindex="0"><code class="language-python">samples = ["", " A ", "a b"]
+print(all(s.strip().strip() == s.strip() for s in samples))
+</code></pre>
+<p>Expected output is <code>True</code>.</p>
+<p>This checks idempotence for three samples. Extend it to generated Unicode strings.</p>
+<h2 id="generate-examples-for-a-rule">Generate examples for a rule</h2>
+<p>The opening example checked three strings. Now ask Hypothesis to try many strings. Cleaning a title twice should give the same result as cleaning it once. This property is called idempotence.</p>
+<p>Save this block as <code>test_example.py</code>. Run <code>python -m pytest -q test_example.py</code> after the <a href="reading-goal/index.html">one-time setup</a>.</p>
+<pre tabindex="0"><code class="language-python">from hypothesis import given, strategies as st
+
+def clean(title):
+    return " ".join(title.split())
+
+@given(st.text())
+def test_clean_twice(title):
+    assert clean(clean(title)) == clean(title)
+
+def test_known_title():
+    assert clean("  Blue   Hills ") == "Blue Hills"
+</code></pre>
+<p>Expect two tests to pass. Try returning an empty string for every title. The property still holds, but the second test catches the lost words. Generated examples complement specific expected answers.</p>
+<p><a href="https://hypothesis.readthedocs.io/en/latest/quickstart.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="065-python-integration-testing-testcontainers.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 07 — Testing, Debugging and Code Quality | Python 3.11+</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Use Hypothesis strategies to generate structured SRE/DBRE telemetry, assert invariants, inspect shrinking, test stateful models, fuzz malformed data, exercise floating-point boundaries, and add safe CI quality gates.</p>
+<h2 id="theory">Theory</h2>
+<p>Example tests check selected inputs; property tests express contracts across generated inputs. Use <code>@given</code> with <code>st.integers</code>, <code>st.floats</code>, <code>st.text</code>, <code>st.sampled_from</code>, <code>st.lists</code> and <code>@st.composite</code>. Constrain valid inputs by construction; use separate invalid-input strategies to check rejection. Hypothesis shrinks failing inputs into smaller counterexamples. Preserve important counterexamples using <code>@example</code> and regression tests. The example database is a convenience, not a CI reproducibility guarantee.</p>
+<p>Core invariants: severity counts sum to total; reversing input preserves a sorted report; increasing a nonnegative metric cannot lower severity; valid records round-trip; malformed records fail closed. Use <code>math.nextafter</code> to test values immediately below floating-point boundaries. Test stateful upsert/remove operations with <code>RuleBasedStateMachine</code>, checking invariants after each transition. No randomized test should modify production infrastructure.</p>
+<p>Shrinking tries to simplify a failure. It does not guarantee the smallest possible input. <code>max_examples</code> is a budget for generated examples. Explicit <code>@example</code> cases run separately. The lab disables the per-example deadline, so give the whole job a timeout. The state machine checks the summary after operations on its own dictionary.</p>
+<h2 id="sre-dbre-architecture">SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">Hypothesis strategies -&gt; synthetic PostgreSQL/Elasticsearch/Kafka telemetry
+  -&gt; strict parser -&gt; severity classifier -&gt; deterministic report
+  -&gt; generated invariants + stateful model + shrinking
+  -&gt; CI test gate -&gt; incident runbook
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1000</td>
+<td style="text-align:right">10000</td>
+</tr>
+</tbody>
+</table>
+</div><p>These are synthetic thresholds, not production SLO recommendations.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<ul>
+<li><strong>Excessive filtering:</strong> build valid composite records directly instead of discarding most examples.</li>
+<li><strong>Flaky failures:</strong> isolate mutable state, remove wall-clock sleeps, pin dependencies and save regression examples.</li>
+<li><strong>Slow generation:</strong> bound list sizes, cap examples and use an external CI job timeout.</li>
+<li><strong>Incorrect property:</strong> compare the invariant against the contract, not merely the current implementation.</li>
+<li><strong>Floating-point surprises:</strong> explicitly handle NaN, Infinity, negative values and exact threshold neighbors.</li>
+<li><strong>Stateful mismatch:</strong> replay the minimized operation sequence against a verified reference model.</li>
+</ul>
+<h2 id="production-runbooks">Production runbooks</h2>
+<p><strong>Generated test regression:</strong> preserve minimized input, block deployment, reproduce in isolated CI, fix code, add <code>@example</code> and rerun.</p>
+<p><strong>Fuzz safety incident:</strong> disconnect live clients, audit credentials and side effects, rerun against synthetic adapters.</p>
+<p><strong>Coverage gap:</strong> combine property tests with branch coverage and targeted negative cases.</p>
+<p><strong>Rollback:</strong> restore last accepted release, rerun counterexamples and verify change approval.</p>
+<h2 id="hands-on-lab">Hands-on lab</h2>
+<p><a href="labs/064-property-based-testing-hypothesis-sre-dbre-lab.html">Chapter 064 — Hypothesis SRE/DBRE Lab</a> includes executable Python, generated tests, a stateful model, incident simulations, runbooks and a 100-point acceptance rubric.</p>
+<hr>
+<p><a href="063-python-test-fixtures-parameterization-coverage-engineering.html">Previous · 063</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="065-python-integration-testing-testcontainers.html">Next · 065</a></p>
+</article></main><aside aria-label="Page navigation"><a href="064-python-property-based-testing-hypothesis.html">Chapter overview</a><a href="labs/064-property-based-testing-hypothesis-sre-dbre-lab.html">Open the lab</a><a href="063-python-test-fixtures-parameterization-coverage-engineering.html">← Chapter 063</a><a href="065-python-integration-testing-testcontainers.html">Chapter 065 →</a><details open><summary>On this page</summary><a href="#check-a-property">Check a property</a><a href="#generate-examples-for-a-rule">Generate examples for a rule</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#theory">Theory</a><a href="#sre-dbre-architecture">SRE/DBRE architecture</a><a href="#troubleshooting">Troubleshooting</a><a href="#production-runbooks">Production runbooks</a><a href="#hands-on-lab">Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/064-python-property-based-testing-hypothesis.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

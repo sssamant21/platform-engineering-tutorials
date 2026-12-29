@@ -1,0 +1,381 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 025 — Hands-on Lab: Package a Reusable SRE Health Classifier · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-3">Part 3</a> / Lab 025 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 025 — Hands-on Lab: Package a Reusable SRE Health Classifier</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../025-python-modules-imports-package-organization.html">Chapter 025</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.</p>
+<p><strong>Python 3.10+ | Offline synthetic input | No cloud or database access</strong></p>
+<h2 id="goal-and-structure">Goal and structure</h2>
+<p>Build a standard-library-only package that classifies synthetic service latency and error rates. Separate validation, classification, reporting and CLI I/O.</p>
+<pre tabindex="0"><code class="language-text">sre-probe-kit/
+  pyproject.toml
+  sample.json
+  src/sre_probe_kit/__init__.py
+  src/sre_probe_kit/__main__.py
+  src/sre_probe_kit/models.py
+  src/sre_probe_kit/policy.py
+  src/sre_probe_kit/reporting.py
+  src/sre_probe_kit/cli.py
+  tests/test_policy.py
+  tests/test_cli.py
+</code></pre>
+<p>Create directories with <code>mkdir -p src/sre_probe_kit tests</code> on Linux/macOS/WSL, or <code>New-Item -ItemType Directory -Force src/sre_probe_kit,tests</code> in PowerShell.</p>
+<h2 id="1-pyproject-toml">1. <code>pyproject.toml</code></h2>
+<pre tabindex="0"><code class="language-toml">[build-system]
+requires = ["setuptools&gt;=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sre-probe-kit-lab"
+version = "0.1.0"
+description = "Offline SRE health classification lab"
+requires-python = "&gt;=3.10"
+dependencies = []
+
+[project.scripts]
+sre-probe = "sre_probe_kit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+</code></pre>
+<p>The setuptools version range is educational; production CI should pin an approved build-tool version and index.</p>
+<h2 id="2-src-sre-probe-kit-models-py">2. <code>src/sre_probe_kit/models.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Strict validation of synthetic telemetry records."""
+from dataclasses import dataclass
+import sys
+
+
+def nonnegative(value: object, field: str) -&gt; float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{field} must be numeric")
+    if not 0 &lt;= value &lt;= sys.float_info.max:
+        raise ValueError(f"{field} must be finite and nonnegative")
+    return float(value)
+
+
+@dataclass(frozen=True)
+class ServiceMetric:
+    service: str
+    latency_ms: float
+    errors: int
+    requests: int
+
+    @classmethod
+    def from_dict(cls, data: object) -&gt; "ServiceMetric":
+        expected = {"service", "latency_ms", "errors", "requests"}
+        if not isinstance(data, dict) or set(data) != expected:
+            raise ValueError("record must contain exactly service, latency_ms, errors, requests")
+        service = data["service"]
+        if not isinstance(service, str) or not service.strip():
+            raise ValueError("service must be a nonempty string")
+        latency = nonnegative(data["latency_ms"], "latency_ms")
+        errors, requests = data["errors"], data["requests"]
+        if isinstance(errors, bool) or isinstance(requests, bool):
+            raise TypeError("counts must be integers")
+        if not isinstance(errors, int) or not isinstance(requests, int):
+            raise TypeError("counts must be integers")
+        if requests &lt; 1 or not 0 &lt;= errors &lt;= requests:
+            raise ValueError("require requests &gt;= 1 and 0 &lt;= errors &lt;= requests")
+        return cls(service, latency, errors, requests)
+</code></pre>
+<h2 id="3-src-sre-probe-kit-policy-py">3. <code>src/sre_probe_kit/policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Pure SRE classification policy."""
+from .models import ServiceMetric, nonnegative
+
+
+def classify(metric: ServiceMetric, *, warning_ms=200.0, critical_ms=500.0,
+             warning_rate=0.02, critical_rate=0.10) -&gt; dict:
+    for name, threshold in (("warning_ms", warning_ms), ("critical_ms", critical_ms),
+                            ("warning_rate", warning_rate), ("critical_rate", critical_rate)):
+        nonnegative(threshold, name)
+    if not 0 &lt; warning_ms &lt; critical_ms:
+        raise ValueError("latency thresholds must increase")
+    if not 0 &lt; warning_rate &lt; critical_rate &lt;= 1:
+        raise ValueError("error-rate thresholds must increase")
+    rate = metric.errors / metric.requests
+    def level(value, warning, critical):
+        return "critical" if value &gt;= critical else "warning" if value &gt;= warning else "healthy"
+    latency_status = level(metric.latency_ms, warning_ms, critical_ms)
+    error_status = level(rate, warning_rate, critical_rate)
+    rank = {"healthy": 0, "warning": 1, "critical": 2}
+    return {
+        "service": metric.service,
+        "latency_ms": metric.latency_ms,
+        "error_rate": round(rate, 6),
+        "latency_status": latency_status,
+        "error_status": error_status,
+        "overall_status": max((latency_status, error_status), key=rank.__getitem__),
+    }
+</code></pre>
+<h2 id="4-src-sre-probe-kit-reporting-py">4. <code>src/sre_probe_kit/reporting.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Deterministic batch reporting with duplicate rejection."""
+from .models import ServiceMetric
+from .policy import classify
+
+
+def build_report(records: object) -&gt; dict:
+    if not isinstance(records, list):
+        raise ValueError("expected a JSON array")
+    seen = set()
+    decisions = []
+    for raw in records:
+        metric = ServiceMetric.from_dict(raw)
+        if metric.service in seen:
+            raise ValueError(f"duplicate service: {metric.service}")
+        seen.add(metric.service)
+        decisions.append(classify(metric))
+    decisions.sort(key=lambda record: record["service"])
+    return {
+        "service_count": len(decisions),
+        "critical_count": sum(item["overall_status"] == "critical" for item in decisions),
+        "warning_count": sum(item["overall_status"] == "warning" for item in decisions),
+        "services": decisions,
+    }
+</code></pre>
+<h2 id="5-src-sre-probe-kit-cli-py">5. <code>src/sre_probe_kit/cli.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Explicit CLI boundary; no I/O on import."""
+import argparse
+import json
+from pathlib import Path
+from .reporting import build_report
+
+
+def main(argv=None) -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only SRE health classifier")
+    parser.add_argument("--input", required=True, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        report = build_report(records)
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
+    return 0
+</code></pre>
+<h2 id="6-src-sre-probe-kit-main-py">6. <code>src/sre_probe_kit/__main__.py</code></h2>
+<pre tabindex="0"><code class="language-python">from .cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="7-src-sre-probe-kit-init-py">7. <code>src/sre_probe_kit/__init__.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Public interface for the offline SRE health classifier."""
+from .models import ServiceMetric
+from .policy import classify
+from .reporting import build_report
+
+__all__ = ["ServiceMetric", "classify", "build_report"]
+</code></pre>
+<h2 id="8-sample-json">8. <code>sample.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"service":"api","latency_ms":120,"errors":1,"requests":100},
+  {"service":"db","latency_ms":720,"errors":12,"requests":100},
+  {"service":"worker","latency_ms":280,"errors":4,"requests":100}
+]
+</code></pre>
+<h2 id="9-tests-test-policy-py">9. <code>tests/test_policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from sre_probe_kit import ServiceMetric, classify, build_report
+
+
+def row(service="api", latency=100, errors=1, requests=100):
+    return {"service": service, "latency_ms": latency, "errors": errors, "requests": requests}
+
+
+class PolicyTests(unittest.TestCase):
+    def test_model(self):
+        self.assertEqual(ServiceMetric.from_dict(row()).service, "api")
+    def test_frozen_model(self):
+        from dataclasses import FrozenInstanceError
+        metric = ServiceMetric.from_dict(row())
+        with self.assertRaises(FrozenInstanceError):
+            metric.service = "db"
+    def test_missing_field(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict({"service": "api"})
+    def test_unknown_field(self):
+        record = row()
+        record["extra"] = 1
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(record)
+    def test_empty_service(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(row(service=""))
+    def test_boolean_latency(self):
+        with self.assertRaises(TypeError):
+            ServiceMetric.from_dict(row(latency=True))
+    def test_negative_latency(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(row(latency=-1))
+    def test_nan_latency(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(row(latency=float("nan")))
+    def test_zero_requests(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(row(requests=0))
+    def test_excess_errors(self):
+        with self.assertRaises(ValueError):
+            ServiceMetric.from_dict(row(errors=200))
+    def test_boolean_count(self):
+        with self.assertRaises(TypeError):
+            ServiceMetric.from_dict(row(errors=True))
+    def test_healthy(self):
+        self.assertEqual(classify(ServiceMetric.from_dict(row()))["overall_status"], "healthy")
+    def test_warning(self):
+        self.assertEqual(classify(ServiceMetric.from_dict(row(latency=200)))["overall_status"], "warning")
+    def test_critical(self):
+        self.assertEqual(classify(ServiceMetric.from_dict(row(latency=500)))["overall_status"], "critical")
+    def test_error_critical(self):
+        self.assertEqual(classify(ServiceMetric.from_dict(row(errors=10)))["error_status"], "critical")
+    def test_invalid_policy(self):
+        with self.assertRaises(ValueError):
+            classify(ServiceMetric.from_dict(row()), warning_ms=500, critical_ms=200)
+    def test_sorted_report(self):
+        report = build_report([row("z"), row("a")])
+        self.assertEqual(report["services"][0]["service"], "a")
+    def test_duplicate_service(self):
+        with self.assertRaises(ValueError):
+            build_report([row(), row()])
+    def test_empty_report(self):
+        self.assertEqual(build_report([])["service_count"], 0)
+    def test_nonlist(self):
+        with self.assertRaises(ValueError):
+            build_report({})
+    def test_counts(self):
+        report = build_report([row("a", latency=600), row("b", latency=250)])
+        self.assertEqual((report["critical_count"], report["warning_count"]), (1, 1))
+    def test_no_mutation(self):
+        record = row()
+        build_report([record])
+        self.assertEqual(record["latency_ms"], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="10-tests-test-cli-py">10. <code>tests/test_cli.py</code></h2>
+<pre tabindex="0"><code class="language-python">import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from sre_probe_kit.cli import main
+
+
+class CliTests(unittest.TestCase):
+    def test_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json"
+            path.write_text(json.dumps([
+                {"service": "api", "latency_ms": 100, "errors": 0, "requests": 10}
+            ]), encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(main(["--input", str(path)]), 0)
+            self.assertEqual(json.loads(output.getvalue())["service_count"], 1)
+
+    def test_missing_file(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                main(["--input", "/unlikely-to-exist-ch025.json"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_bad_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.json"
+            path.write_text("{bad", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main(["--input", str(path)])
+            self.assertEqual(raised.exception.code, 2)
+
+    def test_import_metadata(self):
+        import sre_probe_kit
+        self.assertTrue(hasattr(sre_probe_kit, "build_report"))
+
+    def test_public_api(self):
+        from sre_probe_kit import __all__
+        self.assertEqual(__all__, ["ServiceMetric", "classify", "build_report"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="11-install-and-run">11. Install and run</h2>
+<p>From the project root:</p>
+<pre tabindex="0"><code class="language-bash">python -m venv .venv
+# Linux/macOS/WSL:
+source .venv/bin/activate
+# Windows PowerShell, instead:
+# .venv\Scripts\Activate.ps1
+
+python -m pip install -e .
+python -m sre_probe_kit --input sample.json
+sre-probe --input sample.json
+python -m unittest discover -s tests -v
+python -m compileall -q src
+python -m pip show sre-probe-kit-lab
+</code></pre>
+<p>Expected: <strong>3 services</strong>, one critical (<code>db</code>), one warning (<code>worker</code>), one healthy (<code>api</code>). <strong>27 unit tests</strong> are included. Local test execution is required.</p>
+<h2 id="12-failure-injection">12. Failure injection</h2>
+<ol>
+<li>Run <code>python src/sre_probe_kit/cli.py --input sample.json</code>: relative-import failure illustrates why direct module-file execution is wrong.</li>
+<li>Use a nonexistent input path: exit 2, no success JSON.</li>
+<li>Corrupt the JSON: exit 2, no success JSON.</li>
+<li>Set <code>requests</code> to 0: fail validation.</li>
+<li>Duplicate a service: fail closed.</li>
+<li>Rename a local file <code>json.py</code> and observe shadowing in an isolated disposable directory; restore the filename immediately.</li>
+<li>Run tests from outside the repository root after editable installation to verify package resolution.</li>
+</ol>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No module named sre_probe_kit</td>
+<td>Wrong interpreter or missing install</td>
+<td>Activate venv and reinstall</td>
+</tr>
+<tr>
+<td>Attempted relative import</td>
+<td>Direct script execution</td>
+<td>Use <code>python -m sre_probe_kit</code></td>
+</tr>
+<tr>
+<td>Missing sre-probe executable</td>
+<td>CLI installed in different venv</td>
+<td>Check interpreter and PATH</td>
+</tr>
+<tr>
+<td>Unexpected JSON import</td>
+<td>Local <code>json.py</code> shadows stdlib</td>
+<td>Rename file</td>
+</tr>
+<tr>
+<td>Tests pass only from repo root</td>
+<td>Import path leakage</td>
+<td>Use src layout and installed package</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="14-production-readiness-checklist">14. Production-readiness checklist</h2>
+<ul>
+<li>[ ] Package import has no network, credential or file I/O side effects.</li>
+<li>[ ] All 27 tests pass in an isolated environment.</li>
+<li>[ ] <code>python -m</code> and console entry point produce equivalent JSON.</li>
+<li>[ ] Validation rejects malformed or duplicate records.</li>
+<li>[ ] Wheel build and dependency provenance reviewed in CI.</li>
+<li>[ ] No production credentials, network calls or infrastructure changes.</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Deactivate the virtual environment and delete only this disposable lab directory. Never remove shared Python installations or production environments.</p>
+</article><div class="pager"><a href="../025-python-modules-imports-package-organization.html">← Chapter 025</a><a href="026-reproducible-sre-wheel-build-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../025-python-modules-imports-package-organization.html">Return to chapter</a><a href="025-packaged-sre-health-classifier-lab.html">Lab instructions</a><a href="../024-decorators-functools-reusable-operational-instrumentation.html">← Chapter 024</a><a href="../026-virtual-environments-dependency-management-reproducible-builds.html">Chapter 026 →</a><details open><summary>On this page</summary><a href="#goal-and-structure">Goal and structure</a><a href="#1-pyproject-toml">1. pyproject.toml</a><a href="#2-src-sre-probe-kit-models-py">2. src/sre_probe_kit/models.py</a><a href="#3-src-sre-probe-kit-policy-py">3. src/sre_probe_kit/policy.py</a><a href="#4-src-sre-probe-kit-reporting-py">4. src/sre_probe_kit/reporting.py</a><a href="#5-src-sre-probe-kit-cli-py">5. src/sre_probe_kit/cli.py</a><a href="#6-src-sre-probe-kit-main-py">6. src/sre_probe_kit/__main__.py</a><a href="#7-src-sre-probe-kit-init-py">7. src/sre_probe_kit/__init__.py</a><a href="#8-sample-json">8. sample.json</a><a href="#9-tests-test-policy-py">9. tests/test_policy.py</a><a href="#10-tests-test-cli-py">10. tests/test_cli.py</a><a href="#11-install-and-run">11. Install and run</a><a href="#12-failure-injection">12. Failure injection</a><a href="#13-troubleshooting">13. Troubleshooting</a><a href="#14-production-readiness-checklist">14. Production-readiness checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/labs/025-packaged-sre-health-classifier-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

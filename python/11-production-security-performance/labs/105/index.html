@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 105 — Secure Software Supply Chain Executable Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 105 — Secure Software Supply Chain Executable Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="supply_chain_lab.py" download="">Offline Python engine</a> · <a href="test_supply_chain_lab.py" download="">Automated tests</a> · <a href="../105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<h2 id="run-offline">Run offline</h2>
+<p>Python 3.11+ standard library only. No package installation, cloud credentials, network, signing keys, vulnerability-feed access or deployment writes.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/105
+python -m compileall -q supply_chain_lab.py test_supply_chain_lab.py
+python -m unittest -v test_supply_chain_lab.py
+python supply_chain_lab.py --dry-run
+python supply_chain_lab.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_supply_chain_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Synthetic PyPI dependency records with normalized package name, exact version, SHA-256-shaped digest, direct/transitive marker and source.</li>
+<li>Deterministic <strong>educational JSON</strong> inventory labeled as <strong>not CycloneDX/SPDX</strong>.</li>
+<li>Synthetic advisory matching, incomplete-inventory unknown status, dependency drift and artifact hash comparison.</li>
+<li>Bounded pagination and duplicate detection.</li>
+<li>SHA-256 advisory release fingerprint bound to repository, commit, artifact, SBOM and ticket.</li>
+<li>Simulated independent, expiring approval with rollback evidence.</li>
+<li><strong>No live vulnerability scans, signature verification, provenance attestation, package installs, CI execution or mutations.</strong></li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Reject invalid package names, mutable versions and malformed hashes.</li>
+<li>Detect normalized duplicate names and inspect transitive dependencies.</li>
+<li>Produce deterministic educational SBOM inventory.</li>
+<li>Design CycloneDX/SPDX generation with production tooling.</li>
+<li>Compare synthetic advisory matching and feed-completeness status.</li>
+<li>Detect dependency removal/changes only between complete snapshots.</li>
+<li>Detect local artifact byte tampering against trusted expected hash.</li>
+<li>Reject pagination loops and item/page budget violations.</li>
+<li>Bind release approval to immutable commit, artifact and SBOM.</li>
+<li>Reject self-approval, expired approval, wrong digest and missing rollback.</li>
+<li>Design SLSA provenance and Sigstore verification for CI/CD.</li>
+<li>Write compromised dependency and DBRE release rollback runbooks.</li>
+</ol>
+<h2 id="production-extension-blueprint-not-implemented">Production extension blueprint — NOT implemented</h2>
+<ul>
+<li>Generate a <strong>valid</strong> CycloneDX or SPDX SBOM using maintained tooling, validate schemas and include package URLs, licenses and dependency graph.</li>
+<li>Run <code>pip-audit</code>, OSV-Scanner or enterprise scanners with feed freshness and exception governance.</li>
+<li>Enforce <code>pip --require-hashes</code> with reviewed transitive lockfile and isolated build.</li>
+<li>Sign artifacts and provenance using Sigstore/cosign or managed keys; verify trusted issuer, identity, digest and attestation.</li>
+<li>Harden GitHub Actions with full commit SHA action pins, minimum token permissions, protected environments and OIDC workload federation.</li>
+<li>Integrate staged GitOps deployment, runtime SLO monitoring, idempotent release tracking and tested rollback.</li>
+</ul>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-105-supply-chain-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/105
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q supply_chain_lab.py test_supply_chain_lab.py
+      - run: python -m unittest -v test_supply_chain_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 46 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../105-secure-software-supply-chain-dependency-risk-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-offline">Run offline</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#production-extension-blueprint-not-implemented">Production extension blueprint — NOT implemented</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/105/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

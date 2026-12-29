@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 090 — Python DevOps/SRE Automation Production Capstone · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-9">Part 9</a> / Chapter 090 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 090 — Python DevOps/SRE Automation Production Capstone</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Build a dry-run organizer for a list of photos. Group by month, reject missing dates and prove that a second run plans no duplicate moves.</p>
+<h2 id="group-photos-by-month">Group photos by month</h2>
+<pre tabindex="0"><code class="language-python">from datetime import date
+
+def destination(name, taken):
+    day = date.fromisoformat(taken)
+    if day.isoformat() != taken or not name or name in (".","..") or "/" in name or "\\" in name:
+        raise ValueError("Use a simple filename and YYYY-MM-DD")
+    return f"{taken[:7]}/{name}"
+
+print(destination("lake.jpg", "2024-02-29"))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">2024-02/lake.jpg
+</code></pre>
+<p>Start with a single bare filename. Try an impossible date. Then <a href="photo-plan/index.html">run the photo planner</a> to detect naming collisions, simulate the moves in memory and check that a second pass has nothing left to do.</p>
+<p><a href="https://docs.python.org/3.12/library/datetime.html">Reference for this lesson</a> · <a href="photo-plan/index.html">Photo planner</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/090-devops-sre-automation-production-capstone-lab.html">Extended lab</a> · <a href="../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.html">Next example</a></p>
+<p>In this lab the release check blocks when no error budget remains. One failure in 100 requests meets a 99% target exactly and consumes the entire budget. The lab treats zero remaining budget as a reason to pause changes. This is a policy choice.</p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 09 — DevOps, SRE and Automation | Chapter 090 of 120 | Part 09 final capstone | Python 3.11+</strong></p>
+<p><a href="labs/090-devops-sre-automation-production-capstone-lab.html">Executable lab</a> · <a href="labs/090/index.html">Standalone source and tests</a></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Integrate infrastructure inventory, synthetic monitoring, SLI/SLO and error-budget evaluation, incident correlation, an approval-gated automation plan, dry-run by default, idempotency, audit logging, bounded failure handling and operational readiness into a single executable SRE/DevOps/DBRE workflow. Distinguish educational local safeguards from production-grade controls.</p>
+<h2 id="1-architecture-and-trust-boundaries">1. Architecture and trust boundaries</h2>
+<pre tabindex="0"><code class="language-text">synthetic inventory + metrics + request events
+      | schema validation, freshness, provenance
+      v
+  SLI/SLO and burn-rate calculation
+      |       incident signal correlation
+      +------------+
+                   v
+        incident assessment and immutable plan
+                   |
+         dry-run (default, no writes)
+                   |
+       authenticated approval REQUIRED in production
+                   |
+         lab approval simulation only
+                   |
+        exact digest + expiry + allowlist
+                   |
+        sandbox marker (atomic exclusive create)
+                   |
+      append-only local JSONL audit (educational)
+                   |
+       verification and readiness report
+</code></pre>
+<p>The code uses <strong>only synthetic telemetry and inventory</strong>. It does not access AWS, Azure, GCP, Kubernetes, Docker, databases, ticket systems, production metrics, or external incident managers. The sole apply action creates a marker file inside a user-created disposable sandbox. It cannot restart a Pod, delete an index, fail over a database, or modify infrastructure.</p>
+<h3>Component contracts</h3>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Input</th>
+<th>Output</th>
+<th>Safety</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inventory</td>
+<td>Synthetic resource records</td>
+<td>Health and ownership summary</td>
+<td>Bounded, read-only</td>
+</tr>
+<tr>
+<td>Monitoring</td>
+<td>CPU, memory, disk samples</td>
+<td>Pressure classification</td>
+<td>Percent validation</td>
+</tr>
+<tr>
+<td>Reliability</td>
+<td>Eligible request outcomes</td>
+<td>Availability, error budget, burn</td>
+<td>No-traffic = unknown</td>
+</tr>
+<tr>
+<td>Incident correlation</td>
+<td>SLI + infrastructure evidence</td>
+<td>Candidate incident and rationale</td>
+<td>Hypothesis, not causality</td>
+</tr>
+<tr>
+<td>Planner</td>
+<td>Service, incident, candidate</td>
+<td>Canonical plan + SHA-256 digest</td>
+<td>Action allowlist</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td>Plan, simulated approval, expiry</td>
+<td>Permit/deny</td>
+<td>Fail closed</td>
+</tr>
+<tr>
+<td>Executor</td>
+<td>Approved plan + sandbox</td>
+<td>Exclusive local marker</td>
+<td>Idempotent local side effect</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>Plan digest, event, actor reference</td>
+<td>JSONL evidence</td>
+<td>No credentials</td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>Monitoring, budget, backups, owner, rollback</td>
+<td>Go/no-go advisory</td>
+<td>Missing evidence blocks</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="2-inventory-and-monitoring">2. Inventory and monitoring</h2>
+<p>Inventory must be scoped by environment and namespace, validated against an allowlist and bounded by resource count. A resource marked unhealthy does not itself authorize remediation. Host CPU, memory and disk-space utilization are useful symptoms but do not measure query latency, filesystem IOPS or data integrity. Real Kubernetes inventories require least-privilege list/watch and correct pagination. Real Docker socket access is privileged. The capstone deliberately avoids those access paths.</p>
+<h2 id="3-sli-slo-and-error-budget">3. SLI, SLO and error budget</h2>
+<p>Availability SLI = successful eligible requests / all eligible requests. For target <code>T</code>, allowed failures = <code>N × (1-T)</code>; remaining = allowed - observed bad requests. Burn rate = observed failure fraction / allowed failure fraction. A negative remaining budget means overspend. Unknown telemetry and zero eligible traffic must <strong>not</strong> be interpreted as perfect reliability.</p>
+<p>For production, implement durable windows, late-event reconciliation, deduplication by event ID, minimum sample sizes and multiwindow/multiburn alert rules. This lab uses a single synthetic window with explicit minimum-event checks and a demonstration burn threshold.</p>
+<h2 id="4-incident-correlation">4. Incident correlation</h2>
+<p>The capstone combines SLI degradation, high CPU/disk, and inventory health to produce a <em>candidate</em> incident. Correlation is not proof of root cause. An Elasticsearch search regression with high disk utilization could be caused by IOPS saturation, excessive query concurrency, or an unrelated dependency. Database restart, force merge, index deletion, replica-set reconfiguration and cloud scaling remain manual, separately authorized workflows.</p>
+<p>Use an existing private sandbox with trusted parent directories and one writer. Approval must still be valid at the check, with at most one hour left. A matching digest binds the plan fields only. Anyone can supply the simulated approver name. A crash can leave an incomplete marker or a missing audit record. Stop and reconcile both before any retry.</p>
+<h2 id="5-approval-idempotency-and-audit">5. Approval, idempotency and audit</h2>
+<p>An action is represented by a canonical JSON plan and SHA-256 digest. Dry-run prints the digest and performs zero writes. Apply requires a matching digest, simulated approver and unexpired approval, and targets only a local sandbox. The marker is created using <code>O_CREAT|O_EXCL</code>; retrying the same plan returns <code>already-applied</code>, while a conflicting plan is rejected. The JSONL audit records applied and duplicate events with incident ID and digest.</p>
+<p><strong>Production gaps:</strong> a CLI approver string is not authenticated authorization; JSONL is not tamper-evident, durable distributed audit; a local exclusive marker does not guarantee exactly-once cloud or database writes; a filesystem path check is not a security boundary against a malicious local actor. Production implementation requires signed approvals, separation of duties, a transactional idempotency ledger, fencing/reconciliation, immutable audit, policy-as-code, rate limiting, bounded retries, and postcondition SLO verification.</p>
+<h2 id="6-reliability-release-gate">6. Reliability release gate</h2>
+<p>Require fresh monitoring, sufficient request samples, no active high-severity incident, nonexhausted error budget, tested rollback, owner assignment, paging route, backup/restore evidence and capacity review. Missing or invalid evidence blocks the release. The result is <strong>advisory</strong>: do not wire it directly to production deploy permissions without authenticated inputs and governance.</p>
+<h2 id="7-production-incident-simulations">7. Production incident simulations</h2>
+<ol>
+<li>Healthy inventory; 2. missing owner; 3. unhealthy workload; 4. CPU saturation; 5. memory pressure; 6. disk full; 7. NaN metric; 8. stale sample; 9. no traffic; 10. low traffic; 11. error budget exhausted; 12. high burn; 13. incorrect SLI denominator; 14. 5xx spike; 15. false-positive correlation; 16. missing rollback; 17. backup restore untested; 18. paging route broken; 19. active Sev1; 20. unauthorized action; 21. missing approval; 22. mismatched plan digest; 23. expired approval; 24. duplicate apply; 25. conflicting plan; 26. tampered marker; 27. audit write failure; 28. sandbox missing; 29. concurrent workers; 30. external side effect ambiguous; 31. PostgreSQL replication incident; 32. Elasticsearch storage IOPS bottleneck; 33. MongoDB election; 34. Kafka lag; 35. Kubernetes rollout; 36. Snowflake pipeline freshness.</li>
+</ol>
+<h2 id="8-troubleshooting-matrix">8. Troubleshooting matrix</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Validate</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Readiness blocked</td>
+<td>evidence freshness, budget, owner, rollback</td>
+<td>Repair evidence or halt change</td>
+</tr>
+<tr>
+<td>High burn</td>
+<td>SLI denominator, window, deployment history</td>
+<td>Page owner, pause risky rollout</td>
+</tr>
+<tr>
+<td>Metrics healthy but users impacted</td>
+<td>telemetry completeness, app SLI, dependencies</td>
+<td>Investigate blind spots</td>
+</tr>
+<tr>
+<td>Approval rejected</td>
+<td>exact digest, actor, expiry, scope</td>
+<td>Reapprove through proper authority</td>
+</tr>
+<tr>
+<td>Duplicate apply</td>
+<td>marker and digest</td>
+<td>Treat same plan as idempotent; reject conflict</td>
+</tr>
+<tr>
+<td>Unknown execution result</td>
+<td>downstream state, durable ledger</td>
+<td>Stop retries and reconcile</td>
+</tr>
+<tr>
+<td>Database/storage pressure</td>
+<td>replication, IOPS, locks, backup</td>
+<td>Use owner-approved DBRE runbook</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Triage:</strong> establish impact, UTC timeline, incident commander and owner; collect redacted evidence; verify telemetry freshness and recent changes.</p>
+<p><strong>SLO burn:</strong> validate eligible traffic, compare short and long windows, stop risky deployments, assess rollback and verify recovery.</p>
+<p><strong>Approval gate:</strong> verify independently authenticated approver, exact plan digest, expiry and separation of duties. Never use the lab's CLI approval as production authentication.</p>
+<p><strong>Idempotency conflict:</strong> halt, compare operation intent and downstream state, escalate; do not overwrite a prior marker.</p>
+<p><strong>DBRE escalation:</strong> preserve backups, replication quorum and RPO/RTO; do not blindly restart primaries or delete indices.</p>
+<p><strong>Post-incident:</strong> document cause vs correlation, corrective actions, alert quality, evidence gaps, and SLO/error-budget policy changes.</p>
+<h2 id="10-capstone-acceptance">10. Capstone acceptance</h2>
+<p><a href="labs/090-devops-sre-automation-production-capstone-lab.html">Hands-on lab</a> includes real standalone Python source and offline unit tests, incident drills, a CI template and a 100-point acceptance rubric. Production readiness is <strong>not</strong> conferred by passing the offline lab.</p>
+<hr>
+<p><a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">Previous · 089</a> · <a href="../index.html#part-9">Part 9 directory</a> · <a href="../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.html">Next · 091</a></p>
+</article></main><aside aria-label="Page navigation"><a href="090-python-devops-sre-automation-production-capstone.html">Chapter overview</a><a href="labs/090-devops-sre-automation-production-capstone-lab.html">Open the lab</a><a href="089-python-reliability-engineering-slo-automation-operational-readiness.html">← Chapter 089</a><a href="../10-kubernetes-cloud-platform-engineering/091-python-kubernetes-api-cloud-native-platform-engineering.html">Chapter 091 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#group-photos-by-month">Group photos by month</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-and-trust-boundaries">1. Architecture and trust boundaries</a><a href="#2-inventory-and-monitoring">2. Inventory and monitoring</a><a href="#3-sli-slo-and-error-budget">3. SLI, SLO and error budget</a><a href="#4-incident-correlation">4. Incident correlation</a><a href="#5-approval-idempotency-and-audit">5. Approval, idempotency and audit</a><a href="#6-reliability-release-gate">6. Reliability release gate</a><a href="#7-production-incident-simulations">7. Production incident simulations</a><a href="#8-troubleshooting-matrix">8. Troubleshooting matrix</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-capstone-acceptance">10. Capstone acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/090-python-devops-sre-automation-production-capstone.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

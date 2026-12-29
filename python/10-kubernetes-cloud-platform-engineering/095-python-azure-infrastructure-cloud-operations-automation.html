@@ -1,0 +1,155 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 095 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 095 — Python Azure Infrastructure and Cloud Operations Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Use a mock identity that can read a calendar but cannot edit it. Test both actions and deny an unknown action.</p>
+<h2 id="check-calendar-permissions">Check calendar permissions</h2>
+<pre tabindex="0"><code class="language-python">from unittest.mock import Mock
+
+identity = Mock(permissions={"calendar.read"})
+
+def allowed(action):
+    return action in identity.permissions
+
+print(allowed("calendar.read"), allowed("calendar.edit"), allowed("other"))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">True False False
+</code></pre>
+<p>The mock stands in for a signed-in user. Only listed actions pass. Add edit permission and verify the unknown action still fails. The example assumes that another component verified the identity.</p>
+<p><a href="https://docs.python.org/3.12/library/unittest.mock.html">Python reference · unittest.mock</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Extended lab</a> · <a href="096-python-google-cloud-infrastructure-operations-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 095 of 120 | Python 3.11+</strong></p>
+<p><a href="labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/095/index.html">Executable project</a></p>
+<h2 id="objectives">Objectives</h2>
+<p>Build least-privilege Azure operational automation using the Azure SDK for Python, Microsoft Entra ID, managed identities, Azure Resource Manager (ARM), Virtual Machines, AKS, Azure Database for PostgreSQL Flexible Server, Azure Monitor, cost and capacity analysis. Apply pagination, retries, approval gates, idempotency, dry-run and auditability. The lab is <strong>offline by default</strong>; optional live inventory is read-only.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Operator / scheduled workload
+   -&gt; Entra ID credential (managed identity / approved az login)
+   -&gt; tenant + subscription + resource-group allowlist
+   -&gt; Azure SDK clients and ARM pagination
+   -&gt; VM / AKS / PostgreSQL Flexible Server inventory
+   -&gt; Azure Monitor metrics (design exercise)
+   -&gt; capacity and cost policy evaluation
+   -&gt; advisory change plan + deterministic SHA-256 digest
+   -&gt; external approval and rollback evidence (production extension)
+   -&gt; JSON audit; zero mutations in supplied code
+</code></pre>
+<h2 id="1-authentication-and-microsoft-entra-id">1. Authentication and Microsoft Entra ID</h2>
+<p>Azure SDK clients accept <code>TokenCredential</code>. In Azure-hosted workloads, select <code>ManagedIdentityCredential</code> for a managed identity or <code>WorkloadIdentityCredential</code> for a configured federated workload. On a workstation, use <code>AzureCliCredential</code> after <code>az login</code> and explicit <code>az account set --subscription ...</code>. <code>DefaultAzureCredential</code> is convenient but its chain may select an unexpected identity; verify tenant, subscription, principal and role assignment. Do not store client secrets in code, commit token caches, disable TLS or log bearer tokens.</p>
+<p><strong>Authorization:</strong> Entra ID authenticates the principal; Azure RBAC grants actions at management-group, subscription, resource-group or resource scope. A Reader role can enumerate many resources, while Monitoring Reader supports metrics; some resource-provider operations have additional requirements. Use least privilege, Privileged Identity Management, Azure Policy and scope restrictions. A managed identity cannot automatically access Kubernetes objects: AKS authentication and Kubernetes RBAC/Azure RBAC are separate checks.</p>
+<h2 id="2-azure-sdk-packages-and-clients">2. Azure SDK packages and clients</h2>
+<p>Install reviewed/pinned versions of <code>azure-identity</code>, <code>azure-mgmt-compute</code>, <code>azure-mgmt-containerservice</code>, <code>azure-mgmt-postgresqlflexibleservers==3.0.0</code>, <code>azure-monitor-querymetrics</code>, <code>azure-monitor-query</code> for logs and <code>azure-mgmt-resource</code>. Examples:</p>
+<pre tabindex="0"><code class="language-python">from azure.identity import AzureCliCredential
+from azure.mgmt.compute import ComputeManagementClient
+from azure.mgmt.containerservice import ContainerServiceClient
+from azure.mgmt.postgresqlflexibleservers import PostgreSQLManagementClient
+
+# Placeholder for construction only. This example sends no API requests.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+credential = AzureCliCredential()
+compute = ComputeManagementClient(credential, subscription_id)
+aks = ContainerServiceClient(credential, subscription_id)
+postgres = PostgreSQLManagementClient(credential, subscription_id)
+for client in (compute, aks, postgres, credential):
+    client.close()
+</code></pre>
+<p>SDK import paths and API versions vary; pin and test the chosen releases. The optional adapter implements VM and AKS listing; PostgreSQL Flexible Server collection is a production extension because package compatibility and permissions vary.</p>
+<h2 id="3-vm-aks-and-postgresql-inventory">3. VM, AKS and PostgreSQL inventory</h2>
+<p><strong>VMs:</strong> <code>virtual_machines.list(resource_group_name)</code> returns pageable results. Record VM name, resource ID, location, size and provisioning state; power state may require an instance-view request. Do not assume <code>provisioning_state</code> means the VM is running.</p>
+<p><strong>AKS:</strong> <code>managed_clusters.list_by_resource_group(resource_group_name)</code> returns managed clusters. Record Kubernetes version, provisioning state, node-pool count and location. Diagnose node pools, identities, networking, upgrades and control-plane API separately.</p>
+<p><strong>PostgreSQL Flexible Server:</strong> use the supported <code>PostgreSQLManagementClient.servers.list_by_resource_group</code> for the installed SDK version. Record SKU, storage, HA, backup retention, state and maintenance configuration. Azure Database for PostgreSQL Single Server is retired; do not use old Single Server examples.</p>
+<p>Every inventory run must enforce subscription, resource-group, region and item/page/time budgets. SDK pageable iterators may fetch additional pages lazily; limit processing and avoid dumping full resource objects with sensitive configuration.</p>
+<p>The lab checks both subscription and resource group in each returned ARM ID, ignoring casing in the prefix. It uses a restricted ASCII subset for resource group names. A successful provisioning operation can leave a VM stopped. Check instance view for power state and a separate application probe for readiness.</p>
+<h2 id="4-azure-monitor-and-diagnostics">4. Azure Monitor and diagnostics</h2>
+<p>Use <code>MetricsClient</code> from <code>azure.monitor.querymetrics</code> with the regional metrics endpoint and <code>query_resources</code>. Group resource IDs by subscription, region and resource type. Version 2.0.0 of <code>azure-monitor-query</code> removed the metrics clients. Keep <code>LogsQueryClient</code> for logs. Depending on resource support, request CPU, memory where available, disk latency/IOPS, AKS node metrics and PostgreSQL CPU/storage/connections. Validate aggregation, unit, time grain, dimension, timestamp freshness, empty series and missing-data policy. Azure Monitor diagnostic settings, Log Analytics and Application Insights provide complementary logs/traces; do not assume metrics are enabled or complete.</p>
+<p>For DBRE, correlate PostgreSQL connections, locks, replication, storage and latency with VM/AKS node pressure. For Elasticsearch/OpenSearch on Azure VMs, storage SKU, provisioned IOPS/throughput and disk queue depth are critical; CPU-only scaling is insufficient.</p>
+<h2 id="5-capacity-and-finops">5. Capacity and FinOps</h2>
+<p>Evaluate utilization, storage headroom, quotas, AKS node-pool capacity, VM SKU availability and zone redundancy. Use Cost Management Query/Exports for authoritative subscription costs and budgets, with appropriate permissions and billing latency. A synthetic hourly-rate calculation is a <strong>planning proxy</strong>, not actual Azure billing. Consider disks, snapshots, network egress, Log Analytics ingestion, reservations, savings plans and licensing.</p>
+<h2 id="6-pagination-retries-and-idempotency">6. Pagination, retries and idempotency</h2>
+<p>Azure SDK pageable operations should be consumed with explicit resource budgets. For reads or safely replayable operations, handle transient 429/500/502/503/504 with capped exponential backoff and jitter, respecting Retry-After where available. Do not retry authorization failures (401/403) or invalid requests. Use request timeouts and per-service concurrency limits. For real mutations, Azure ARM long-running operations return pollers; record operation IDs, inspect final state, and do not repeat ambiguous writes blindly.</p>
+<h2 id="7-dry-run-approvals-and-audit">7. Dry-run, approvals and audit</h2>
+<p>Bind a proposed change to subscription, resource group, resource ID, action, incident ID, expected state, rollback plan and approver. Hash canonical JSON to produce a deterministic plan fingerprint; <strong>the hash is not authorization</strong>. Require authenticated, expiring approval outside the program, independent change governance, backup and SLO checks. The lab accepts simulated approval flags but <strong>never calls write APIs</strong>.</p>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Required response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong subscription/tenant</td>
+<td>Stop before inventory</td>
+</tr>
+<tr>
+<td>Managed identity token unavailable</td>
+<td>Diagnose federation/identity, no secret fallback</td>
+</tr>
+<tr>
+<td>Azure RBAC 403</td>
+<td>Inspect scoped role assignments</td>
+</tr>
+<tr>
+<td>ARM API 429</td>
+<td>Bounded retry and reduce concurrency</td>
+</tr>
+<tr>
+<td>Pageable API loop or item flood</td>
+<td>Fail closed</td>
+</tr>
+<tr>
+<td>VM provisioning failed</td>
+<td>Check Activity Log, VM extensions, disk/network</td>
+</tr>
+<tr>
+<td>AKS node pool not ready</td>
+<td>Inspect quota, CNI, identity and events</td>
+</tr>
+<tr>
+<td>AKS API login fails</td>
+<td>Check Entra ID and Kubernetes authorization</td>
+</tr>
+<tr>
+<td>PostgreSQL storage saturation</td>
+<td>Validate capacity, HA, backup, IOPS</td>
+</tr>
+<tr>
+<td>PostgreSQL failover</td>
+<td>Inspect HA and replication before remediation</td>
+</tr>
+<tr>
+<td>Azure Monitor missing metrics</td>
+<td>Mark unknown, not healthy</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>Correlate Cost Management and resource changes</td>
+</tr>
+<tr>
+<td>Elasticsearch on Standard SSD</td>
+<td>Investigate IOPS, throughput and queue</td>
+</tr>
+<tr>
+<td>Unauthorized production change</td>
+<td>Reject, audit, escalate</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-troubleshooting-runbooks">9. Troubleshooting runbooks</h2>
+<p><strong>Identity/RBAC:</strong> verify <code>az account show</code>, tenant, subscription, managed identity, role scope and token audience. Do not grant Owner to fix read access.</p>
+<p><strong>VM/AKS:</strong> inspect provisioning status, Activity Log, node-pool health, quota, identity, CNI and storage before change.</p>
+<p><strong>PostgreSQL:</strong> inspect HA, storage headroom, active sessions, IOPS/latency, backups and replication. Never restart a primary solely because one metric is high.</p>
+<p><strong>Azure Monitor:</strong> verify resource URI, metric namespace, dimensions, time grain, aggregation and data freshness; label missing telemetry unknown.</p>
+<p><strong>Cost:</strong> verify resource tags, scope, billing delay, disk and egress costs, reservations and budget alerts.</p>
+<p><strong>Change approval:</strong> check exact resource ID, expected state, rollback evidence, expiry and authenticated authorization before any production mutation.</p>
+<h2 id="10-lab-and-assessment">10. Lab and assessment</h2>
+<p>The <a href="labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Chapter 095 hands-on lab</a> provides executable Python, offline tests, optional read-only VM/AKS SDK adapter, incident drills, runbooks and a <strong>100-point assessment</strong>.</p>
+<p><strong>Scope:</strong> Live PostgreSQL inventory, Azure Monitor queries and Cost Management integration are documented extension exercises, not implemented API calls. No live Azure mutation is included.</p>
+<hr>
+<p><a href="094-python-aws-infrastructure-cloud-operations-automation.html">Previous · 094</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="096-python-google-cloud-infrastructure-operations-automation.html">Next · 096</a></p>
+</article></main><aside aria-label="Page navigation"><a href="095-python-azure-infrastructure-cloud-operations-automation.html">Chapter overview</a><a href="labs/095-azure-infrastructure-cloud-operations-sre-dbre-lab.html">Open the lab</a><a href="094-python-aws-infrastructure-cloud-operations-automation.html">← Chapter 094</a><a href="096-python-google-cloud-infrastructure-operations-automation.html">Chapter 096 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#check-calendar-permissions">Check calendar permissions</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#architecture">Architecture</a><a href="#1-authentication-and-microsoft-entra-id">1. Authentication and Microsoft Entra ID</a><a href="#2-azure-sdk-packages-and-clients">2. Azure SDK packages and clients</a><a href="#3-vm-aks-and-postgresql-inventory">3. VM, AKS and PostgreSQL inventory</a><a href="#4-azure-monitor-and-diagnostics">4. Azure Monitor and diagnostics</a><a href="#5-capacity-and-finops">5. Capacity and FinOps</a><a href="#6-pagination-retries-and-idempotency">6. Pagination, retries and idempotency</a><a href="#7-dry-run-approvals-and-audit">7. Dry-run, approvals and audit</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-troubleshooting-runbooks">9. Troubleshooting runbooks</a><a href="#10-lab-and-assessment">10. Lab and assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/095-python-azure-infrastructure-cloud-operations-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

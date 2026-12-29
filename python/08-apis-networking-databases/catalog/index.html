@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Import a book catalog · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Import a book catalog</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p>The server sends two pages. The client saves the same download twice. How many rows should you see?</p>
+<p>Use Python 3.11 or later in this folder. On Windows replace <code>python3</code> with <code>py -3</code>. No packages, accounts or external services are needed. Allow local loopback connections.</p>
+<pre tabindex="0"><code class="language-sh">python3 catalog.py
+python3 -m unittest -v
+</code></pre>
+<pre tabindex="0"><code class="language-text">1 Ada's Atlas
+2 Birds
+3 Poems
+</code></pre>
+<h2 id="trace-catalog-py-from-main">Trace <a href="catalog.py" download="">catalog.py</a> from main</h2>
+<ol>
+<li>Read <code>PAGES</code> first. The server listens on this computer only, using a port chosen by the operating system. <code>fetch</code> requests one page and checks the status before reading up to 4,097 bytes. The extra byte detects a page larger than 4 KiB.</li>
+<li><code>download</code> follows page numbers until it sees <code>None</code>. It validates every row before opening a database transaction. It keeps up to ten small pages in memory. The HTTP timeout applies to socket operations, so it cannot guarantee a total runtime.</li>
+<li><code>save</code> inserts a new ID, accepts an exact repeat and rejects a changed title for the same ID. The placeholders handle the apostrophe. The transaction rolls back if any row conflicts. This example assumes one writer.</li>
+<li><code>with db</code> handles the transaction. <code>closing</code> closes the connection. The in-memory database disappears when the program finishes.</li>
+</ol>
+<h2 id="experiment">Experiment</h2>
+<p>In a copy, change the last page’s <code>None</code> to <code>1</code>. Predict the error and check that no rows print. Restore <code>None</code> and run the <a href="test_catalog.py" download="">eight tests</a>. In <code>test_rollback</code>, explain why the earlier Atlas survives while Poems disappears.</p>
+<p>The server uses plain HTTP on loopback and sends no credentials. Use HTTPS and a suitable authentication mechanism for a real service.</p>
+<p><a href="../080-python-apis-networking-databases-production-integration-capstone.html">Back to Chapter 080</a></p>
+</article></main><aside aria-label="Page navigation"><a href="../../index.html">Browse all 120 chapters</a><details open><summary>On this page</summary><a href="#trace-catalog-py-from-main">Trace catalog.py from main</a><a href="#experiment">Experiment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/catalog/README.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

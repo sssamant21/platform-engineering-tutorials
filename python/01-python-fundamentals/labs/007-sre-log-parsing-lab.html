@@ -1,0 +1,178 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 007 — Hands-on Lab: SRE Log Parsing and Error Summary · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 007 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 007 — Hands-on Lab: SRE Log Parsing and Error Summary</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../007-strings-text-processing.html">Return to Chapter 007</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="goal">Goal</h2>
+<p>Parse a small local log file and produce an aggregate JSON summary by service and HTTP status. The lab never contacts production systems.</p>
+<p>This format requires ASCII digits and a literal <code>Z</code> indicating UTC. The parser attaches UTC to the clock reading because the format already specifies UTC. It does not convert local time.</p>
+<p>The limit applies after the file iterator reads a line. This exercise assumes a small trusted file. A huge line or many distinct service names could still consume substantial memory.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+ and a writable directory.</p>
+<h2 id="step-1-create-sample-log">Step 1 — Create <code>sample.log</code></h2>
+<pre tabindex="0"><code class="language-text">2026-10-16T21:00:00Z level=INFO service=api status=200 latency_ms=34
+2026-10-16T21:00:01Z level=ERROR service=api status=503 latency_ms=1200
+2026-10-16T21:00:02Z level=ERROR service=worker status=500 latency_ms=850
+malformed log record
+2026-10-16T21:00:03Z level=INFO service=api status=200 latency_ms=40
+</code></pre>
+<h2 id="step-2-create-log-summary-py">Step 2 — Create <code>log_summary.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Read-only parser for a deliberately fixed log schema."""
+import argparse
+from collections import Counter
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+
+LINE_PATTERN = re.compile(
+    r"(?P&lt;timestamp&gt;[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z) "
+    r"level=(?P&lt;level&gt;INFO|WARNING|ERROR) "
+    r"service=(?P&lt;service&gt;[A-Za-z0-9_-]{1,64}) "
+    r"status=(?P&lt;status&gt;[0-9]{3}) latency_ms=(?P&lt;latency&gt;[0-9]{1,9})"
+)
+MAX_LINE_CHARS = 4096  # Includes a trailing newline, if present.
+
+
+def parse_line(line: str) -&gt; dict | None:
+    if len(line) &gt; MAX_LINE_CHARS:
+        return None
+    match = LINE_PATTERN.fullmatch(line.rstrip("\r\n"))
+    if match is None:
+        return None
+    parts = match.groupdict()
+    try:
+        timestamp = datetime.strptime(parts["timestamp"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    status = int(parts["status"])
+    latency = int(parts["latency"])
+    if not 100 &lt;= status &lt;= 599:
+        return None
+    return {
+        "timestamp": timestamp.isoformat().replace("+00:00", "Z"),
+        "level": parts["level"],
+        "service": parts["service"],
+        "status": status,
+        "latency_ms": latency,
+    }
+
+
+def summarize(lines) -&gt; dict:
+    by_service = Counter()
+    by_status = Counter()
+    total = malformed = errors = 0
+    maximum_latency = 0
+    for line in lines:
+        total += 1
+        event = parse_line(line)
+        if event is None:
+            malformed += 1
+            continue
+        by_service[event["service"]] += 1
+        by_status[str(event["status"])] += 1
+        maximum_latency = max(maximum_latency, event["latency_ms"])
+        if event["status"] &gt;= 500:
+            errors += 1
+    return {
+        "total_lines": total,
+        "valid_lines": total - malformed,
+        "malformed_lines": malformed,
+        "http_5xx_events": errors,
+        "max_latency_ms": maximum_latency,
+        "by_service": dict(sorted(by_service.items())),
+        "by_status": dict(sorted(by_status.items())),
+    }
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only SRE log summary")
+    parser.add_argument("path", type=Path)
+    args = parser.parse_args()
+    try:
+        with args.path.open("r", encoding="utf-8") as handle:
+            result = summarize(handle)
+    except (OSError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, indent=2))
+    return 1 if result["malformed_lines"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-3-create-test-log-summary-py">Step 3 — Create <code>test_log_summary.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from log_summary import parse_line, summarize, MAX_LINE_CHARS
+
+GOOD = "2026-10-16T21:00:00Z level=ERROR service=api status=503 latency_ms=1200"
+
+
+class LogSummaryTests(unittest.TestCase):
+    def test_valid(self):
+        self.assertEqual(parse_line(GOOD)["status"], 503)
+
+    def test_bad_line(self):
+        self.assertIsNone(parse_line("invalid"))
+
+    def test_invalid_date(self):
+        self.assertIsNone(parse_line(GOOD.replace("10-16", "13-40")))
+
+    def test_invalid_status(self):
+        self.assertIsNone(parse_line(GOOD.replace("status=503", "status=999")))
+
+    def test_long_line(self):
+        self.assertIsNone(parse_line("x" * (MAX_LINE_CHARS + 1)))
+
+    def test_missing_field(self):
+        self.assertIsNone(parse_line(GOOD.replace(" latency_ms=1200", "")))
+
+    def test_aggregate(self):
+        report = summarize([GOOD + "\n", "invalid\n"])
+        self.assertEqual(report["total_lines"], 2)
+        self.assertEqual(report["malformed_lines"], 1)
+        self.assertEqual(report["http_5xx_events"], 1)
+
+    def test_empty(self):
+        self.assertEqual(summarize([])["valid_lines"], 0)
+
+    def test_service(self):
+        self.assertEqual(parse_line(GOOD)["service"], "api")
+
+    def test_latency(self):
+        self.assertEqual(parse_line(GOOD)["latency_ms"], 1200)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-4-execute">Step 4 — Execute</h2>
+<pre tabindex="0"><code class="language-bash">python log_summary.py sample.log
+python -m unittest -v test_log_summary.py
+python -m py_compile log_summary.py
+</code></pre>
+<p>Expected: five lines, four valid, one malformed, two HTTP 5xx events, max latency 1200 ms, and ten passing tests. The CLI exits 1 because the fixture intentionally contains a malformed line.</p>
+<h2 id="step-5-failure-injection">Step 5 — Failure injection</h2>
+<ol>
+<li>Change the timestamp to an impossible date; malformed count should increase.</li>
+<li>Add a line over 4096 characters; parser should reject it.</li>
+<li>Remove a required field; parser should reject it.</li>
+<li>Introduce an invalid UTF-8 byte in a separate test file; the CLI should return a readable decoding error.</li>
+<li>Restore the fixture after each experiment.</li>
+</ol>
+<h2 id="production-considerations">Production considerations</h2>
+<p>This parser intentionally accepts only a fixed text schema and counts 5xx status codes. It does not infer error rates without a valid denominator, compute latency percentiles, or handle arbitrary structured logs. Never emit raw sensitive log lines into summaries.</p>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] JSON summary generated</li>
+<li>[ ] Invalid records counted</li>
+<li>[ ] Ten unit tests pass</li>
+<li>[ ] Oversized lines rejected</li>
+<li>[ ] Error and latency aggregates verified</li>
+<li>[ ] No production systems contacted</li>
+</ul>
+<h2 id="cleanup">Cleanup</h2>
+<p>Delete only local lab files when finished.</p>
+</article><div class="pager"><a href="../007-strings-text-processing.html">← Chapter 007</a><a href="008-sre-inventory-reconciliation-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../007-strings-text-processing.html">Return to chapter</a><a href="007-sre-log-parsing-lab.html">Lab instructions</a><a href="../006-loops-iteration-control-flow.html">← Chapter 006</a><a href="../008-lists-tuples-sets-dictionaries.html">Chapter 008 →</a><details open><summary>On this page</summary><a href="#goal">Goal</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-sample-log">Step 1 — Create sample.log</a><a href="#step-2-create-log-summary-py">Step 2 — Create log_summary.py</a><a href="#step-3-create-test-log-summary-py">Step 3 — Create test_log_summary.py</a><a href="#step-4-execute">Step 4 — Execute</a><a href="#step-5-failure-injection">Step 5 — Failure injection</a><a href="#production-considerations">Production considerations</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/007-sre-log-parsing-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

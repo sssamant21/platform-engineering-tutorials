@@ -1,0 +1,517 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 074 — Async HTTP Clients and Concurrent API Operations SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 074 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 074 — Async HTTP Clients and Concurrent API Operations SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../074-python-async-http-clients-concurrent-api-operations.html">Return to Chapter 074</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | httpx | asyncio | Local synthetic HTTP integration tests</strong></p>
+<h2 id="1-file-tree">1. File tree</h2>
+<pre tabindex="0"><code class="language-text">ch074/
+  async_client.py
+  test_async_client.py
+  requirements.txt
+</code></pre>
+<p>The fixture server binds to <code>127.0.0.1</code> on an ephemeral port. It returns synthetic PostgreSQL, Elasticsearch and Kafka telemetry. No external APIs, production credentials or databases are contacted.</p>
+<h2 id="2-requirements-txt">2. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">httpx&gt;=0.27,&lt;1
+</code></pre>
+<p>This is an illustrative range; use reviewed, hash-pinned dependencies in production.</p>
+<p>When a request fails, <code>gather</code> propagates its error while other requests may continue. The cleanup block cancels and awaits unfinished tasks before the client closes.</p>
+<h2 id="3-complete-client-async-client-py">3. Complete client — async_client.py</h2>
+<pre tabindex="0"><code class="language-python">"""Bounded asynchronous loopback HTTP telemetry collector."""
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass
+import math
+import random
+import re
+from typing import Callable
+from urllib.parse import urlsplit
+
+import httpx
+
+NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+POLICY = {
+    "postgresql": ("replication_lag", "seconds"),
+    "elasticsearch": ("search_latency", "milliseconds"),
+    "kafka": ("consumer_lag", "messages"),
+}
+TRANSIENT = {429, 502, 503, 504}
+MAX_BYTES = 8192
+
+class APIError(RuntimeError): pass
+class ContractError(APIError): pass
+
+@dataclass(frozen=True)
+class Reading:
+    engine: str
+    service: str
+    value: float
+
+def validate(raw: object, engine: str) -&gt; Reading:
+    if engine not in POLICY or not isinstance(raw, dict):
+        raise ContractError("invalid telemetry")
+    if set(raw) != {"engine", "service", "metric", "unit", "value"}:
+        raise ContractError("invalid schema")
+    service = raw["service"]
+    if raw["engine"] != engine or not isinstance(service, str) or NAME.fullmatch(service) is None:
+        raise ContractError("invalid source")
+    metric, unit = POLICY[engine]
+    if raw["metric"] != metric or raw["unit"] != unit:
+        raise ContractError("invalid metric or unit")
+    value = raw["value"]
+    if type(value) not in (int, float):
+        raise ContractError("invalid value type")
+    try:
+        number = float(value)
+    except (ValueError, OverflowError) as exc:
+        raise ContractError("invalid value") from exc
+    if not math.isfinite(number) or number &lt; 0:
+        raise ContractError("invalid value")
+    return Reading(engine, service, number)
+
+class AsyncCollector:
+    def __init__(
+        self, base_url: str, *,
+        concurrency: int = 2,
+        attempts: int = 3,
+        timeout_seconds: float = 1.0,
+        max_delay: float = 0.05,
+        sleep: Callable[[float], object] | None = None,
+    ):
+        parsed = urlsplit(base_url)
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("invalid port") from exc
+        if (parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or not port
+                or parsed.username is not None or parsed.password is not None
+                or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+            raise ValueError("only local loopback URL allowed")
+        if type(concurrency) is not int or not 1 &lt;= concurrency &lt;= 20:
+            raise ValueError("invalid concurrency")
+        if type(attempts) is not int or not 1 &lt;= attempts &lt;= 5:
+            raise ValueError("invalid attempts")
+        if type(timeout_seconds) not in (int, float) or not 0 &lt; timeout_seconds &lt;= 10:
+            raise ValueError("invalid timeout")
+        if type(max_delay) not in (int, float) or not 0 &lt;= max_delay &lt;= 1:
+            raise ValueError("invalid delay")
+        self.base_url = base_url.rstrip("/")
+        self.attempts = attempts
+        self.max_delay = max_delay
+        self.semaphore = asyncio.Semaphore(concurrency)
+        self.inflight = 0
+        self.peak_inflight = 0
+        self.sleep = sleep or asyncio.sleep
+        self.client = httpx.AsyncClient(
+            timeout=httpx.Timeout(timeout_seconds),
+            limits=httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency),
+            follow_redirects=False,
+            trust_env=False,
+        )
+
+    async def __aenter__(self) -&gt; AsyncCollector:
+        return self
+
+    async def __aexit__(self, *args: object) -&gt; None:
+        await self.client.aclose()
+
+    async def fetch(self, engine: str) -&gt; Reading:
+        if engine not in POLICY:
+            raise ContractError("unknown engine")
+        async with self.semaphore:
+            self.inflight += 1
+            self.peak_inflight = max(self.peak_inflight, self.inflight)
+            try:
+                for attempt in range(self.attempts):
+                    try:
+                        async with self.client.stream(
+                            "GET", self.base_url + "/telemetry/" + engine,
+                            headers={"Accept": "application/json", "Accept-Encoding": "identity"},
+                        ) as response:
+                            status = response.status_code
+                            if status in TRANSIENT:
+                                if attempt + 1 == self.attempts:
+                                    raise APIError("transient status exhausted")
+                            elif status != 200:
+                                raise APIError("nonretryable status")
+                            else:
+                                if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                                    raise ContractError("invalid content type")
+                                if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                                    raise ContractError("expected uncompressed content")
+                                data = bytearray()
+                                async for chunk in response.aiter_raw(chunk_size=1024):
+                                    data.extend(chunk)
+                                    if len(data) &gt; MAX_BYTES:
+                                        raise ContractError("oversized response")
+                                try:
+                                    payload = json.loads(data.decode("utf-8"))
+                                except (ValueError, RecursionError) as exc:
+                                    raise ContractError("invalid JSON") from exc
+                                return validate(payload, engine)
+                    except (httpx.TimeoutException, httpx.TransportError):
+                        if attempt + 1 == self.attempts:
+                            raise APIError("transport exhausted") from None
+                    # Async backoff with jitter; no blocking time.sleep.
+                    jitter = random.uniform(0.5, 1.0)
+                    await self.sleep(min(self.max_delay, 0.01 * (2 ** attempt)) * jitter)
+                raise AssertionError("unreachable")
+            finally:
+                self.inflight -= 1
+
+    async def collect(self, engines: list[str], *, total_timeout: float = 5.0) -&gt; list[Reading]:
+        if not isinstance(engines, list) or len(engines) &gt; 100:
+            raise ValueError("invalid batch")
+        if any(not isinstance(engine, str) or engine not in POLICY for engine in engines):
+            raise ContractError("unknown engine")
+        if type(total_timeout) not in (int, float) or not 0 &lt; total_timeout &lt;= 60:
+            raise ValueError("invalid total timeout")
+        async with asyncio.timeout(total_timeout):
+            tasks = [asyncio.create_task(self.fetch(engine)) for engine in engines]
+            try:
+                return await asyncio.gather(*tasks)
+            finally:
+                # A failed gather can leave sibling requests running.
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+
+async def main() -&gt; None:
+    print("Run python -m unittest -v test_async_client.py to exercise the local server")
+
+if __name__ == "__main__":
+    asyncio.run(main())
+</code></pre>
+<h2 id="4-complete-unit-integration-tests-test-async-client-py">4. Complete unit/integration tests — test_async_client.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+import asyncio
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import math
+from threading import Lock, Thread
+import time
+import unittest
+
+from async_client import APIError, AsyncCollector, ContractError, validate
+
+PAYLOADS = {
+    "postgresql": {"engine":"postgresql","service":"pg-replica","metric":"replication_lag","unit":"seconds","value":45},
+    "elasticsearch": {"engine":"elasticsearch","service":"es-search","metric":"search_latency","unit":"milliseconds","value":650},
+    "kafka": {"engine":"kafka","service":"kafka-worker","metric":"consumer_lag","unit":"messages","value":10000},
+}
+
+class Fixture(ThreadingHTTPServer):
+    daemon_threads = True
+    def __init__(self, address):
+        super().__init__(address, Handler)
+        self.lock = Lock()
+        self.active = 0
+        self.peak = 0
+        self.calls = 0
+        self.fail_remaining = 0
+        self.fail_status = 0
+        self.delay = 0.0
+        self.override = None
+        self.content_type = "application/json"
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args): return
+    def do_GET(self):
+        with self.server.lock:
+            self.server.calls += 1
+            self.server.active += 1
+            self.server.peak = max(self.server.peak, self.server.active)
+            fail = self.server.fail_remaining &gt; 0
+            if fail:
+                self.server.fail_remaining -= 1
+        try:
+            if self.server.delay:
+                time.sleep(self.server.delay)
+            if fail:
+                self.send_response(self.server.fail_status)
+                if self.server.fail_status == 401:
+                    self.send_header("WWW-Authenticate", 'Bearer realm="synthetic"')
+                self.send_header("Content-Length","0")
+                self.end_headers()
+                return
+            engine = self.path.removeprefix("/telemetry/")
+            if not self.path.startswith("/telemetry/") or engine not in PAYLOADS:
+                self.send_error(404)
+                return
+            body = json.dumps(PAYLOADS[engine]).encode() if self.server.override is None else self.server.override
+            self.send_response(200)
+            self.send_header("Content-Encoding", getattr(self.server, "encoding", "identity"))
+            self.send_header("Content-Type",self.server.content_type)
+            self.send_header("Content-Length",str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        finally:
+            with self.server.lock:
+                self.server.active -= 1
+
+@contextmanager
+def server():
+    srv = Fixture(("127.0.0.1",0))
+    thread = Thread(target=srv.serve_forever,daemon=True)
+    thread.start()
+    try:
+        yield srv, f"http://127.0.0.1:{srv.server_port}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=3)
+
+class ContractTests(unittest.TestCase):
+    def test_valid(self):
+        for engine,payload in PAYLOADS.items():
+            self.assertEqual(validate(payload,engine).engine,engine)
+    def test_bad_values(self):
+        for value in (True,-1,math.nan,math.inf,"45"):
+            with self.assertRaises(ContractError):
+                validate({**PAYLOADS["postgresql"],"value":value},"postgresql")
+    def test_bad_schema(self):
+        with self.assertRaises(ContractError):
+            validate({"invalid":1},"postgresql")
+    def test_bad_unit(self):
+        with self.assertRaises(ContractError):
+            validate({**PAYLOADS["postgresql"],"unit":"ms"},"postgresql")
+
+class AsyncIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failure_waits_for_sibling_cleanup(self):
+        started = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def scripted(engine):
+            if engine == "postgresql":
+                await started.wait()
+                raise APIError("fixture failure")
+            try:
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+
+        async with AsyncCollector("http://127.0.0.1:8000") as collector:
+            collector.fetch = scripted
+            with self.assertRaises(APIError):
+                await collector.collect(["postgresql", "kafka"], total_timeout=2)
+            self.assertTrue(cleaned.is_set())
+
+    async def test_all_engines(self):
+        with server() as (_,base):
+            async with AsyncCollector(base) as collector:
+                result = await collector.collect(list(PAYLOADS))
+                self.assertEqual(len(result),3)
+
+    async def test_bounded_concurrency(self):
+        with server() as (srv,base):
+            srv.delay = 0.03
+            async with AsyncCollector(base,concurrency=2) as collector:
+                result = await collector.collect(["postgresql"]*8)
+                self.assertEqual(len(result),8)
+                self.assertLessEqual(collector.peak_inflight,2)
+                self.assertLessEqual(srv.peak,2)
+
+    async def test_503_then_success(self):
+        with server() as (srv,base):
+            srv.fail_remaining,srv.fail_status=1,503
+            async with AsyncCollector(base) as collector:
+                self.assertEqual((await collector.fetch("postgresql")).value,45)
+                self.assertEqual(srv.calls,2)
+
+    async def test_429_then_success(self):
+        with server() as (srv,base):
+            srv.fail_remaining,srv.fail_status=1,429
+            async with AsyncCollector(base) as collector:
+                self.assertEqual((await collector.fetch("kafka")).value,10000)
+
+    async def test_401_terminal(self):
+        with server() as (srv,base):
+            srv.fail_remaining,srv.fail_status=10,401
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(APIError):
+                    await collector.fetch("postgresql")
+                self.assertEqual(srv.calls,1)
+
+    async def test_503_exhausted(self):
+        with server() as (srv,base):
+            srv.fail_remaining,srv.fail_status=10,503
+            async with AsyncCollector(base,attempts=2) as collector:
+                with self.assertRaises(APIError):
+                    await collector.fetch("postgresql")
+                self.assertEqual(srv.calls,2)
+
+    async def test_malformed_json(self):
+        with server() as (srv,base):
+            srv.override=b"{bad"
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ContractError):
+                    await collector.fetch("postgresql")
+
+    async def test_wrong_content_type(self):
+        with server() as (srv,base):
+            srv.content_type="text/plain"
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ContractError):
+                    await collector.fetch("postgresql")
+
+                srv.content_type = "application/json"
+                srv.encoding = "gzip"
+                with self.assertRaises(ContractError):
+                    await collector.fetch("postgresql")
+
+    async def test_oversized(self):
+        with server() as (srv,base):
+            srv.override=b"x"*10000
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ContractError):
+                    await collector.fetch("postgresql")
+
+    async def test_total_deadline(self):
+        with server() as (srv,base):
+            srv.delay=0.2
+            async with AsyncCollector(base,timeout_seconds=1) as collector:
+                with self.assertRaises(TimeoutError):
+                    await collector.collect(["postgresql"],total_timeout=0.01)
+
+    async def test_cancellation(self):
+        with server() as (srv,base):
+            srv.delay=0.2
+            async with AsyncCollector(base) as collector:
+                task=asyncio.create_task(collector.fetch("postgresql"))
+                await asyncio.sleep(0.02)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+                self.assertEqual(collector.inflight,0)
+
+    async def test_bad_host(self):
+        for url in ("https://example.com","http://localhost:8000","http://127.0.0.1:8000/evil"):
+            with self.assertRaises(ValueError):
+                AsyncCollector(url)
+
+    async def test_bad_options(self):
+        with server() as (_,base):
+            with self.assertRaises(ValueError):
+                AsyncCollector(base, timeout_seconds=10**400)
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ValueError):
+                    await collector.collect([], total_timeout=10**400)
+            for concurrency in (0,21,True):
+                with self.assertRaises(ValueError):
+                    AsyncCollector(base,concurrency=concurrency)
+
+    async def test_unknown_engine(self):
+        with server() as (srv,base):
+            async with AsyncCollector(base) as collector:
+                with self.assertRaises(ContractError):
+                    await collector.fetch("mysql")
+                self.assertEqual(srv.calls,0)
+
+if __name__=="__main__":
+    unittest.main()
+</code></pre>
+<h2 id="5-run">5. Run</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q async_client.py test_async_client.py
+python -m unittest -v test_async_client.py
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.\.venv\Scripts\Activate.ps1</code>, <code>python -m pip install -r requirements.txt</code>, then <code>python -m unittest -v test_async_client.py</code>. The tests require loopback socket access.</p>
+<h2 id="6-ci-template">6. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-074-async
+on: workflow_dispatch
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted files
+        run: |
+          test -f async_client.py
+          test -f test_async_client.py
+          test -f requirements.txt
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Tests
+        run: python -m unittest -v test_async_client.py
+</code></pre>
+<p>This is a template only. Extract Markdown source to files, pin reviewed action SHAs and dependency hashes, and validate on a trusted runner.</p>
+<h2 id="7-incident-drills">7. Incident drills</h2>
+<ol>
+<li>Inject 503 then recovery.</li>
+<li>Inject 429 then recovery.</li>
+<li>Inject persistent 503; confirm bounded attempts.</li>
+<li>Inject 401; confirm no retry.</li>
+<li>Increase parallel work; verify concurrency cap.</li>
+<li>Simulate read timeout and global deadline.</li>
+<li>Cancel an in-flight task; verify cleanup.</li>
+<li>Return invalid JSON and content type.</li>
+<li>Return oversized response and reject.</li>
+<li>Return negative, boolean or NaN metrics.</li>
+<li>Attempt untrusted host; reject before network call.</li>
+<li>Introduce blocking <code>time.sleep</code> into coroutine in disposable branch; observe event-loop lag.</li>
+<li>Reduce pool limits and inspect PoolTimeout behavior.</li>
+<li>Add bounded queue producer/consumer as extension; verify backpressure.</li>
+<li>Simulate shared 429 quota across pods; document distributed limiter.</li>
+<li>Validate cancellation on service shutdown.</li>
+</ol>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p><strong>Queue overload:</strong> cap admission, inspect processing rate, pause producers or shed noncritical work.</p>
+<p><strong>Pool exhaustion:</strong> compare semaphore, pool limits and upstream latency; right-size and bound worker count.</p>
+<p><strong>429/503 storm:</strong> reduce concurrency, add bounded jitter/backoff and coordinate API quota.</p>
+<p><strong>Cancellation:</strong> ensure task cleanup, close async clients and record incomplete work.</p>
+<p><strong>Rollback:</strong> restore approved async settings, rerun integration tests and verify SLO.</p>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>asyncio and async client architecture</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Connection pools and concurrency limits</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Timeouts, retries and cancellation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Input validation and response size controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Real loopback integration tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks, CI and security review</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 with independently executed tests and security checks. The lab demonstrates bounded concurrency and async retry but does not implement a full distributed rate limiter or production bounded queue; these are documented extension exercises. Publication is not proof of test execution.</p>
+</article><div class="pager"><a href="../074-python-async-http-clients-concurrent-api-operations.html">← Chapter 074</a><a href="075-tcp-udp-dns-tls-network-troubleshooting-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../074-python-async-http-clients-concurrent-api-operations.html">Return to chapter</a><a href="074-async-http-concurrency-sre-dbre-lab.html">Lab instructions</a><a href="../073-python-http-requests-sessions-pagination-resilient-api-integrations.html">← Chapter 073</a><a href="../075-python-socket-programming-dns-network-troubleshooting.html">Chapter 075 →</a><details open><summary>On this page</summary><a href="#1-file-tree">1. File tree</a><a href="#2-requirements-txt">2. requirements.txt</a><a href="#3-complete-client-async-client-py">3. Complete client — async_client.py</a><a href="#4-complete-unit-integration-tests-test-async-client-py">4. Complete unit/integration tests — test_async_client.py</a><a href="#5-run">5. Run</a><a href="#6-ci-template">6. CI template</a><a href="#7-incident-drills">7. Incident drills</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-100-point-assessment">9. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/074-async-http-concurrency-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 041 — Files, Paths and Filesystem Operations · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 041 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 041 — Files, Paths and Filesystem Operations</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="rename-a-draft-on-paper">Rename a draft on paper</h2>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+path = Path("notes") / "draft.txt"
+print(path.with_suffix(".md").as_posix())
+</code></pre>
+<p>Expected output is <code>notes/draft.md</code>.</p>
+<p>The new path is a value. Check that the original path still ends in .txt.</p>
+<h2 id="write-and-read-a-small-file">Write and read a small file</h2>
+<p>A path describes a location. Writing creates the file. Use a temporary folder so you can repeat this experiment without replacing your own notes.</p>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "book.txt"
+    path.write_text("Atlas", encoding="utf-8")
+    print(path.read_text(encoding="utf-8"))
+print(path.exists())
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Atlas
+False
+</code></pre>
+<p>The folder and file disappear when the block ends. Move the last line inside the block and predict the second result.</p>
+<p><a href="https://docs.python.org/3.12/library/pathlib.html">Python reference · pathlib</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="042-file-formats-csv-json-structured-data-processing.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Use <code>pathlib.Path</code>, safe file reading/writing, <code>os.stat</code> and permissions, bounded JSON parsing, temporary files, <code>os.replace</code>, explicit ownership and exception-safe cleanup to implement a <strong>sandbox-only SRE/DBRE report store</strong>. Understand limitations of atomic replacement and race conditions.</p>
+<h2 id="1-file-and-path-foundations">1. File and path foundations</h2>
+<p><code>Path</code> provides platform-aware path composition, existence checks, file metadata and directory iteration.</p>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+root = Path("reports")
+path = root / "replication.json"
+print(path.name, path.suffix, path.parent)
+</code></pre>
+<p>Use <code>Path.resolve()</code> to normalize a trusted directory, but <strong>do not</strong> assume a resolved path or a string prefix check alone prevents traversal, symlink races or hostile filesystem attacks. The lab accepts only single-component <code>.json</code> names and rejects symlinks.</p>
+<h2 id="2-read-write-safely">2. Read/write safely</h2>
+<p>Prefer <code>with</code> for owned handles, explicit <code>encoding="utf-8"</code>, bounded input sizes and validated JSON types. For untrusted JSON, reject non-finite constants using <code>parse_constant</code>; Python's default decoder otherwise accepts NaN and Infinity. Validate the report schema after parsing.</p>
+<pre tabindex="0"><code class="language-python">from pathlib import Path
+
+# Use the small fixture from the lab.
+with Path("fixture.json").open("r", encoding="utf-8") as handle:
+    raw = handle.read()
+</code></pre>
+<p>Do not read unbounded files into memory. The lab caps payloads at <strong>1 MiB</strong> and uses binary reading to enforce the byte limit.</p>
+<p>A text stream counts decoded characters, while a binary stream counts bytes. For a 1 MiB file limit, read at most 1,048,577 bytes and reject the extra byte before decoding. The lab applies this rule to both the source fixture and stored reports. A short JSON number such as <code>1e500</code> can decode to infinity even with <code>parse_constant</code> set. The lab also checks the decoded object with <code>allow_nan=False</code>.</p>
+<h2 id="3-permissions-and-least-privilege">3. Permissions and least privilege</h2>
+<p>POSIX permissions distinguish owner, group and others. A new private report should normally use <code>0600</code> where supported. The lab creates a temporary file and calls <code>os.fchmod(fd, 0o600)</code> on POSIX. On Windows, file permissions are governed by ACLs; do not claim POSIX modes enforce confidentiality there. Restrict access to the parent directory and avoid writing secrets into reports.</p>
+<h2 id="4-atomic-file-replacement">4. Atomic file replacement</h2>
+<p>Never overwrite a critical report in place if partial writes are unacceptable.</p>
+<pre tabindex="0"><code class="language-text">validate payload -&gt; mkstemp in target directory
+ -&gt; write -&gt; flush -&gt; fsync(file)
+ -&gt; os.replace(temp, target)
+ -&gt; fsync(parent directory on POSIX)
+</code></pre>
+<p><code>os.replace</code> gives an atomic name replacement when the underlying filesystem supports it, <strong>not</strong> a distributed transaction, cross-filesystem atomicity, or unconditional crash durability. The directory fsync improves local durability on supported POSIX filesystems. A failure after replacement may mean the new file is already visible; retry policies must account for this.</p>
+<h2 id="5-symlinks-traversal-and-toctou">5. Symlinks, traversal and TOCTOU</h2>
+<p>Reject <code>../</code>, absolute paths, subdirectories, backslashes and symlink targets. For reads, <code>O_NOFOLLOW</code> where available and <code>fstat</code> help reject symlink and non-regular file targets. <strong>Important:</strong> this lab assumes a trusted, private sandbox directory. It is not hardened for a hostile multiuser directory, where attackers can race filesystem entries between checks and replacement. Production designs should use platform-specific dirfd/openat-style operations, ownership checks, appropriate ACLs and security review.</p>
+<h2 id="6-exceptions-and-resource-cleanup">6. Exceptions and resource cleanup</h2>
+<p>Use <code>try/finally</code> around temporary files. Do not publish partial reports if JSON serialization, writing or replacement fails. Propagate I/O errors; avoid broad exception handlers that claim success. Do not log raw sensitive payloads.</p>
+<h2 id="7-sre-dbre-architecture">7. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic health report -&gt; strict JSON validation
+       -&gt; sandbox ReportStore
+       -&gt; private temp file + fsync
+       -&gt; atomic replace
+       -&gt; stable JSON read/list
+</code></pre>
+<p>Examples: PostgreSQL backup validation reports, Elasticsearch index-maintenance inventory, Kafka consumer-lag snapshots, Kubernetes preflight evidence. The lab <strong>never deletes data or modifies live services</strong>.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Permission denied</td>
+<td>ACL/mode or ownership</td>
+<td>Inspect parent directory permissions and identity</td>
+</tr>
+<tr>
+<td>Report partially written</td>
+<td>Direct overwrite</td>
+<td>Switch to temp + atomic replacement</td>
+</tr>
+<tr>
+<td>Path traversal attempt</td>
+<td>Untrusted filename</td>
+<td>Reject any path separators</td>
+</tr>
+<tr>
+<td>Symlink read</td>
+<td>Link to unexpected file</td>
+<td>Reject links and use supported no-follow flags</td>
+</tr>
+<tr>
+<td>Oversized input</td>
+<td>No byte limit</td>
+<td>Bound reads and serialization</td>
+</tr>
+<tr>
+<td>NaN in JSON</td>
+<td>Permissive default parser</td>
+<td>Reject nonfinite constants</td>
+</tr>
+<tr>
+<td>Temporary files left behind</td>
+<td>Missing <code>finally</code></td>
+<td>Always unlink on failure</td>
+</tr>
+<tr>
+<td>Atomic replace fails</td>
+<td>Filesystem, ACL or locks</td>
+<td>Preserve old file; surface error</td>
+</tr>
+<tr>
+<td>Durability uncertainty</td>
+<td>No fsync or unsupported FS</td>
+<td>Validate platform guarantees</td>
+</tr>
+<tr>
+<td>Unexpected secret exposure</td>
+<td>Weak directory ACL</td>
+<td>Enforce least privilege and redact output</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Permission incident:</strong> identify effective process identity, inspect file/directory permissions and ACLs, avoid blanket <code>chmod 777</code>, repair ownership through approved change.</p>
+<p><strong>Report corruption:</strong> quarantine sanitized artifact, validate source JSON and size, reproduce with fixtures, verify atomic replacement path, restore last known-good report.</p>
+<p><strong>Symlink/path injection:</strong> stop ingestion, inspect directory ownership and unexpected entries, reject path traversal, require security review before resuming.</p>
+<p><strong>Disk full:</strong> stop writes, preserve existing report, inspect filesystem capacity/inodes and cleanup policy; never automatically delete unrelated files.</p>
+<p><strong>Rollback:</strong> pin known-good script, preserve original report, test in a private sandbox, verify new report schema before production adoption.</p>
+<h2 id="10-lab-and-acceptance">10. Lab and acceptance</h2>
+<p><a href="labs/041-safe-filesystem-atomic-sre-report-lab.html">Chapter 041 — Safe Filesystem and Atomic SRE Report Lab</a> includes complete Python code, CLI, synthetic fixtures, <strong>35 automated unit tests</strong>, failure injection and runbooks. The test suite was executed in a Linux sandbox (35 passed); learners should rerun on their own platform.</p>
+<hr>
+<p><a href="../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.html">Previous · 040</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="042-file-formats-csv-json-structured-data-processing.html">Next · 042</a></p>
+</article></main><aside aria-label="Page navigation"><a href="041-files-paths-filesystem-operations.html">Chapter overview</a><a href="labs/041-safe-filesystem-atomic-sre-report-lab.html">Open the lab</a><a href="../04-object-oriented-programming/040-object-oriented-sre-dbre-production-capstone.html">← Chapter 040</a><a href="042-file-formats-csv-json-structured-data-processing.html">Chapter 042 →</a><details open><summary>On this page</summary><a href="#rename-a-draft-on-paper">Rename a draft on paper</a><a href="#write-and-read-a-small-file">Write and read a small file</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-file-and-path-foundations">1. File and path foundations</a><a href="#2-read-write-safely">2. Read/write safely</a><a href="#3-permissions-and-least-privilege">3. Permissions and least privilege</a><a href="#4-atomic-file-replacement">4. Atomic file replacement</a><a href="#5-symlinks-traversal-and-toctou">5. Symlinks, traversal and TOCTOU</a><a href="#6-exceptions-and-resource-cleanup">6. Exceptions and resource cleanup</a><a href="#7-sre-dbre-architecture">7. SRE/DBRE architecture</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-lab-and-acceptance">10. Lab and acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/041-files-paths-filesystem-operations.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

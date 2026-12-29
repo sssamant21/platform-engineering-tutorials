@@ -1,0 +1,164 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 005 — Hands-on Lab: SRE Alert Classification Engine · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-1">Part 1</a> / Lab 005 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 005 — Hands-on Lab: SRE Alert Classification Engine</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../005-conditional-statements-decision-making.html">Return to Chapter 005</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional project. Run commands there with the same Python interpreter throughout.</p>
+<h2 id="scenario">Scenario</h2>
+<p>Build a deterministic, read-only command-line tool that classifies CPU, memory, and application error-rate percentages. It simulates telemetry input and does not connect to production monitoring systems.</p>
+<h2 id="prerequisites">Prerequisites</h2>
+<p>Python 3.10+, a terminal, and a writable lab directory. No third-party dependencies.</p>
+<h2 id="step-1-create-alert-engine-py">Step 1 — Create <code>alert_engine.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""SRE alert classification simulation. No external side effects."""
+import argparse
+import json
+from typing import Any
+
+SEVERITY_EXIT = {"healthy": 0, "warning": 1, "critical": 2, "unknown": 3}
+
+
+def classify(cpu: float | None, memory: float | None,
+             error_rate: float | None) -&gt; dict[str, Any]:
+    metrics = {"cpu_pct": cpu, "memory_pct": memory, "error_rate_pct": error_rate}
+    for name, value in metrics.items():
+        if value is None:
+            return {"severity": "unknown", "reason": f"missing {name}", "metrics": metrics}
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return {"severity": "unknown", "reason": f"invalid {name}", "metrics": metrics}
+        if not 0 &lt;= value &lt;= 100:
+            return {"severity": "unknown", "reason": f"out-of-range {name}", "metrics": metrics}
+
+    if cpu &gt;= 95 or memory &gt;= 95 or error_rate &gt;= 10:
+        severity = "critical"
+    elif cpu &gt;= 80 or memory &gt;= 85 or error_rate &gt;= 5:
+        severity = "warning"
+    else:
+        severity = "healthy"
+
+    return {"severity": severity, "reason": "threshold policy", "metrics": metrics}
+
+
+def percentage(raw: str) -&gt; float:
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected numeric percentage") from exc
+    if not 0 &lt;= value &lt;= 100:
+        raise argparse.ArgumentTypeError("expected finite percentage from 0 to 100")
+    return value
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Read-only SRE alert simulation")
+    parser.add_argument("--cpu", type=percentage)
+    parser.add_argument("--memory", type=percentage)
+    parser.add_argument("--errors", type=percentage)
+    args = parser.parse_args()
+    result = classify(args.cpu, args.memory, args.errors)
+    print(json.dumps(result, sort_keys=True))
+    return SEVERITY_EXIT[result["severity"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="step-2-create-test-alert-engine-py">Step 2 — Create <code>test_alert_engine.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import unittest
+from alert_engine import classify, percentage, SEVERITY_EXIT
+
+
+class AlertEngineTests(unittest.TestCase):
+    def test_healthy(self):
+        self.assertEqual(classify(30, 40, 0)["severity"], "healthy")
+
+    def test_cpu_warning_boundary(self):
+        self.assertEqual(classify(80, 40, 0)["severity"], "warning")
+
+    def test_memory_warning_boundary(self):
+        self.assertEqual(classify(30, 85, 0)["severity"], "warning")
+
+    def test_error_warning_boundary(self):
+        self.assertEqual(classify(30, 40, 5)["severity"], "warning")
+
+    def test_cpu_critical_boundary(self):
+        self.assertEqual(classify(95, 40, 0)["severity"], "critical")
+
+    def test_memory_critical_boundary(self):
+        self.assertEqual(classify(30, 95, 0)["severity"], "critical")
+
+    def test_error_critical_boundary(self):
+        self.assertEqual(classify(30, 40, 10)["severity"], "critical")
+
+    def test_critical_precedes_warning(self):
+        self.assertEqual(classify(80, 95, 5)["severity"], "critical")
+
+    def test_missing_metric_unknown(self):
+        self.assertEqual(classify(None, 40, 0)["severity"], "unknown")
+
+    def test_nan_unknown(self):
+        self.assertEqual(classify(float("nan"), 40, 0)["severity"], "unknown")
+
+    def test_invalid_bool_unknown(self):
+        self.assertEqual(classify(True, 40, 0)["severity"], "unknown")
+
+    def test_out_of_range_unknown(self):
+        self.assertEqual(classify(101, 40, 0)["severity"], "unknown")
+
+    def test_cli_parser_rejects_nan(self):
+        with self.assertRaises(argparse.ArgumentTypeError):
+            percentage("nan")
+
+    def test_exit_code_mapping(self):
+        self.assertEqual(SEVERITY_EXIT["critical"], 2)
+        self.assertEqual(SEVERITY_EXIT["unknown"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="step-3-run">Step 3 — Run</h2>
+<pre tabindex="0"><code class="language-bash">python alert_engine.py --cpu 30 --memory 40 --errors 0
+python alert_engine.py --cpu 80 --memory 40 --errors 0
+python alert_engine.py --cpu 95 --memory 40 --errors 0
+python alert_engine.py --cpu 30 --memory 40
+python -m unittest -v test_alert_engine.py
+python -m py_compile alert_engine.py
+</code></pre>
+<p>Expected severities: healthy, warning, critical, unknown. Exit codes: 0, 1, 2, 3 respectively. These nonzero codes are intentional classifications.</p>
+<h2 id="step-4-failure-injection">Step 4 — Failure injection</h2>
+<pre tabindex="0"><code class="language-bash">python alert_engine.py --cpu nan --memory 40 --errors 0
+python alert_engine.py --cpu 101 --memory 40 --errors 0
+python alert_engine.py --cpu abc --memory 40 --errors 0
+</code></pre>
+<p>Each command should fail argument validation with a clear usage error. Note that argparse's default error exit code is 2, also used here for critical severity; <strong>consumers must inspect JSON output as well as exit status</strong>, or choose a distinct exit-code scheme before production integration.</p>
+<h2 id="step-5-design-review">Step 5 — Design review</h2>
+<ul>
+<li>Severity precedence: critical &gt; warning &gt; healthy.</li>
+<li>Missing or invalid telemetry: unknown, not healthy.</li>
+<li>A point-in-time sample does not establish sustained SLO violation.</li>
+<li>No paging, ticket creation, remediation or production mutation occurs.</li>
+<li>Thresholds are examples and must be calibrated to workload baselines and alert policy.</li>
+</ul>
+<h2 id="step-6-exercises">Step 6 — Exercises</h2>
+<ol>
+<li>Add a latency metric with documented thresholds.</li>
+<li>Add a test for exactly 79.99% CPU.</li>
+<li>Add a test that <code>memory=94.99</code> is warning.</li>
+<li>Add an optional <code>--service</code> identifier and safely include it in JSON.</li>
+</ol>
+<h2 id="acceptance-checklist">Acceptance checklist</h2>
+<ul>
+<li>[ ] All four severity paths verified</li>
+<li>[ ] Fourteen unit tests pass</li>
+<li>[ ] Missing/invalid input handled</li>
+<li>[ ] Critical precedence validated</li>
+<li>[ ] JSON parsed successfully</li>
+<li>[ ] No production side effects</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><code>python</code> not found: use <code>py -3</code> on Windows or the Chapter 002 virtual environment. Import error: run the tests from the directory containing both files. Unexpected alert code: inspect JSON severity, not just the process exit status.</p>
+<h2 id="cleanup">Cleanup</h2>
+<p>Remove only files created for this lab when finished.</p>
+</article><div class="pager"><a href="../005-conditional-statements-decision-making.html">← Chapter 005</a><a href="006-multi-node-health-check-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../005-conditional-statements-decision-making.html">Return to chapter</a><a href="005-alert-classification-engine-lab.html">Lab instructions</a><a href="../004-operators-expressions-type-conversion.html">← Chapter 004</a><a href="../006-loops-iteration-control-flow.html">Chapter 006 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#prerequisites">Prerequisites</a><a href="#step-1-create-alert-engine-py">Step 1 — Create alert_engine.py</a><a href="#step-2-create-test-alert-engine-py">Step 2 — Create test_alert_engine.py</a><a href="#step-3-run">Step 3 — Run</a><a href="#step-4-failure-injection">Step 4 — Failure injection</a><a href="#step-5-design-review">Step 5 — Design review</a><a href="#step-6-exercises">Step 6 — Exercises</a><a href="#acceptance-checklist">Acceptance checklist</a><a href="#troubleshooting">Troubleshooting</a><a href="#cleanup">Cleanup</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/01-python-fundamentals/labs/005-alert-classification-engine-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

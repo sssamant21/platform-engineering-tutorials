@@ -1,0 +1,378 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 082 — OS, Process and Service Automation SRE/DevOps/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-9">Part 9</a> / Lab 082 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 082 — OS, Process and Service Automation SRE/DevOps/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../082-python-operating-system-process-service-automation.html">Return to Chapter 082</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | psutil | Standard library | Disposable local workspace</strong></p>
+<h2 id="project-and-safety">Project and safety</h2>
+<pre tabindex="0"><code class="language-text">ch082/
+  requirements.txt
+  os_service_lab.py
+  test_os_service_lab.py
+</code></pre>
+<p>The lab inspects the local host, writes only to a temporary workspace, and manages only subprocesses it launches. It does not restart real services, kill arbitrary PIDs, delete system files, or require administrator privileges.</p>
+<h3>requirements.txt</h3>
+<pre tabindex="0"><code class="language-text">psutil&gt;=5.9,&lt;8
+</code></pre>
+<h2 id="complete-application-os-service-lab-py">Complete application — os_service_lab.py</h2>
+<pre tabindex="0"><code class="language-python">"""Local-only OS, process and service-health automation lab."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import psutil
+
+class PolicyError(RuntimeError): pass
+class ProcessFailure(RuntimeError): pass
+
+@dataclass(frozen=True)
+class Health:
+    running: bool
+    exit_code: int | None
+    rss_bytes: int | None
+
+def workspace_file(root: Path, name: str) -&gt; Path:
+    if not root.is_dir() or root.is_symlink():
+        raise PolicyError("workspace must be existing non-symlink directory")
+    if not name or len(name) &gt; 64 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in name):
+        raise PolicyError("unsafe filename")
+    path = root.resolve() / (name + ".json")
+    if path.is_symlink():
+        raise PolicyError("symlink destination forbidden")
+    return path
+
+def write_marker(root: Path, name: str, state: str, *, apply: bool = False) -&gt; dict:
+    if type(apply) is not bool: raise PolicyError("invalid apply flag")
+    if state not in ("healthy","maintenance"):
+        raise ValueError("unsupported state")
+    path = workspace_file(root,name)
+    payload = (json.dumps({"name":name,"state":state},sort_keys=True) + "\n").encode()
+    existing = path.read_bytes() if path.exists() else None
+    changed = existing != payload
+    if apply and changed:
+        fd,tmp = tempfile.mkstemp(prefix=".ch082-",dir=str(root.resolve()))
+        try:
+            with os.fdopen(fd,"wb") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp,path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        if path.read_bytes() != payload:
+            raise ProcessFailure("marker verification failed")
+    return {"changed":changed,"applied":bool(apply and changed),
+            "sha256":hashlib.sha256(payload).hexdigest()}
+
+def resource_snapshot(path: Path) -&gt; dict:
+    disk = shutil.disk_usage(path)
+    memory = psutil.virtual_memory()
+    return {
+        "cpu_percent":float(psutil.cpu_percent(interval=0.05)),
+        "memory_total":int(memory.total),
+        "memory_available":int(memory.available),
+        "disk_total":int(disk.total),
+        "disk_free":int(disk.free),
+        "pid":os.getpid(),
+    }
+
+def start_owned_child(seconds: float = 0.2) -&gt; subprocess.Popen:
+    if type(seconds) not in (int,float) or not 0 &lt;= seconds &lt;= 5:
+        raise ValueError("invalid sleep duration")
+    return subprocess.Popen(
+        [sys.executable,"-c","import time; time.sleep(" + repr(seconds) + ")"],
+        shell=False,stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+    )
+
+def owned_child_health(child: subprocess.Popen) -&gt; Health:
+    code = child.poll()
+    if code is not None:
+        return Health(False,code,None)
+    try:
+        rss = int(psutil.Process(child.pid).memory_info().rss)
+    except (psutil.NoSuchProcess,psutil.AccessDenied,psutil.ZombieProcess):
+        rss = None
+    return Health(True,None,rss)
+
+def stop_owned_child(child: subprocess.Popen, *, grace: float = 0.2) -&gt; int:
+    """Only accepts an owned Popen handle; no arbitrary PID API."""
+    if not isinstance(child,subprocess.Popen):
+        raise TypeError("owned subprocess handle required")
+    if type(grace) not in (int,float) or not 0 &lt;= grace &lt;= 5:
+        raise ValueError("invalid grace")
+    if child.poll() is not None:
+        return int(child.returncode)
+    child.terminate()
+    try:
+        return int(child.wait(timeout=grace))
+    except subprocess.TimeoutExpired:
+        child.kill()
+        return int(child.wait(timeout=2))
+
+def run_probe(*, timeout: float = 1.0) -&gt; dict:
+    if type(timeout) not in (int,float) or not 0 &lt; timeout &lt;= 5:
+        raise ValueError("invalid timeout")
+    try:
+        result = subprocess.run(
+            [sys.executable,"-c","print('service-ready')"],
+            shell=False,check=True,capture_output=True,text=True,timeout=timeout,
+        )
+    except (subprocess.TimeoutExpired,subprocess.CalledProcessError,OSError) as exc:
+        raise ProcessFailure("probe execution failed") from exc
+    return {"ready":result.stdout.strip()=="service-ready","exit_code":result.returncode}
+
+def check_disk(path: Path, *, min_free_bytes: int = 1) -&gt; bool:
+    if type(min_free_bytes) is not int or min_free_bytes &lt; 0:
+        raise ValueError("invalid free-space threshold")
+    return shutil.disk_usage(path).free &gt;= min_free_bytes
+
+def main():
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--workspace",type=Path,required=True)
+    parser.add_argument("--snapshot",action="store_true")
+    parser.add_argument("--probe",action="store_true")
+    args=parser.parse_args()
+    if not args.workspace.is_dir():
+        parser.error("workspace must exist")
+    if args.snapshot:
+        print(json.dumps(resource_snapshot(args.workspace),sort_keys=True))
+    if args.probe:
+        print(json.dumps(run_probe(),sort_keys=True))
+
+if __name__=="__main__":
+    main()
+</code></pre>
+<h2 id="complete-tests-test-os-service-lab-py">Complete tests — test_os_service_lab.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import patch
+
+from os_service_lab import (
+    PolicyError,Health,check_disk,owned_child_health,
+    resource_snapshot,run_probe,start_owned_child,stop_owned_child,
+    workspace_file,write_marker,
+)
+
+class OSServiceLabTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=TemporaryDirectory()
+        self.root=Path(self.temp.name)
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_workspace_file(self):
+        self.assertEqual(workspace_file(self.root,"service").name,"service.json")
+
+    def test_path_traversal_rejected(self):
+        with self.assertRaises(PolicyError):
+            workspace_file(self.root,"../prod")
+
+    def test_empty_name_rejected(self):
+        with self.assertRaises(PolicyError):
+            workspace_file(self.root,"")
+
+    def test_symlink_target_rejected(self):
+        target=self.root/"service.json"
+        try:
+            target.symlink_to(self.root/"other")
+        except (OSError,NotImplementedError):
+            self.skipTest("symlinks unsupported")
+        with self.assertRaises(PolicyError):
+            workspace_file(self.root,"service")
+
+    def test_dry_run_no_mutation(self):
+        result=write_marker(self.root,"service","healthy")
+        self.assertTrue(result["changed"])
+        self.assertFalse((self.root/"service.json").exists())
+
+    def test_apply_writes(self):
+        result=write_marker(self.root,"service","healthy",apply=True)
+        import json
+        self.assertEqual(json.loads((self.root/"service.json").read_bytes()),
+                         {"name":"service","state":"healthy"})
+        self.assertTrue(result["applied"])
+        self.assertTrue((self.root/"service.json").exists())
+
+    def test_idempotent_repeat(self):
+        write_marker(self.root,"service","healthy",apply=True)
+        self.assertFalse(write_marker(self.root,"service","healthy",apply=True)["changed"])
+
+    def test_change_state(self):
+        write_marker(self.root,"service","healthy",apply=True)
+        self.assertTrue(write_marker(self.root,"service","maintenance",apply=True)["changed"])
+
+    def test_invalid_state(self):
+        with self.assertRaises(ValueError):
+            write_marker(self.root,"service","delete",apply=True)
+
+    def test_snapshot(self):
+        result=resource_snapshot(self.root)
+        self.assertGreater(result["memory_total"],0)
+        self.assertGreaterEqual(result["disk_free"],0)
+        self.assertGreaterEqual(result["cpu_percent"],0)
+
+    def test_disk_threshold(self):
+        self.assertTrue(check_disk(self.root,min_free_bytes=0))
+
+    def test_disk_threshold_invalid(self):
+        with self.assertRaises(ValueError):
+            check_disk(self.root,min_free_bytes=-1)
+
+    def test_probe(self):
+        self.assertEqual(run_probe()["ready"],True)
+
+    def test_invalid_probe_timeout(self):
+        with self.assertRaises(ValueError):
+            run_probe(timeout=0)
+
+    def test_child_lifecycle(self):
+        child=start_owned_child(1.0)
+        try:
+            self.assertIsNone(child.poll())
+            health=owned_child_health(child)
+            self.assertIsInstance(health,Health)
+            self.assertTrue(health.running)
+        finally:
+            stop_owned_child(child)
+        self.assertIsNotNone(child.returncode)
+
+    def test_child_natural_exit(self):
+        child=start_owned_child(0.01)
+        self.assertEqual(child.wait(timeout=2),0)
+        self.assertFalse(owned_child_health(child).running)
+
+    def test_repeated_stop(self):
+        child=start_owned_child(0.5)
+        stop_owned_child(child)
+        self.assertEqual(stop_owned_child(child),child.returncode)
+
+    def test_invalid_child_duration(self):
+        with self.assertRaises(ValueError):
+            start_owned_child(-1)
+
+    def test_invalid_stop_handle(self):
+        with self.assertRaises(TypeError):
+            stop_owned_child(12345)
+
+    def test_invalid_grace(self):
+        child=start_owned_child(0.5)
+        try:
+            with self.assertRaises(ValueError):
+                stop_owned_child(child,grace=-1)
+        finally:
+            stop_owned_child(child)
+
+if __name__=="__main__":
+    unittest.main()
+</code></pre>
+<h2 id="execute-locally">Execute locally</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q os_service_lab.py test_os_service_lab.py
+python -m unittest -v test_os_service_lab.py
+mkdir -p ./ch082-workspace
+python os_service_lab.py --workspace ./ch082-workspace --snapshot --probe
+</code></pre>
+<p>Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.venv\\Scripts\\Activate.ps1</code>, <code>New-Item -ItemType Directory -Force ch082-workspace</code>, <code>py -m unittest -v test_os_service_lab.py</code>.</p>
+<h2 id="incident-simulations">Incident simulations</h2>
+<ol>
+<li>Path traversal rejection.</li>
+<li>Symlink target rejection.</li>
+<li>Dry-run no mutation.</li>
+<li>Atomic marker write.</li>
+<li>Idempotent repeat.</li>
+<li>State drift.</li>
+<li>Invalid state.</li>
+<li>CPU resource sample.</li>
+<li>Memory capacity sample.</li>
+<li>Disk capacity sample.</li>
+<li>Disk threshold policy.</li>
+<li>Child process creation.</li>
+<li>Child natural exit.</li>
+<li>Child graceful termination.</li>
+<li>Repeat stop is safe.</li>
+<li>Invalid PID handle rejected.</li>
+<li>Probe readiness check.</li>
+<li>Probe timeout validation.</li>
+<li>Disk-full write (guided).</li>
+<li>Stubborn child requiring kill (guided).</li>
+<li>Container memory pressure (guided).</li>
+<li>OS service manager integration (guided).</li>
+<li>Process privilege failure (guided).</li>
+<li>Secret leakage in command lines (guided).</li>
+</ol>
+<p>Automated tests cover local exercises; OS service manager and production incidents are guided only.</p>
+<h2 id="troubleshooting-and-runbooks">Troubleshooting and runbooks</h2>
+<p><strong>High CPU:</strong> compare sampling intervals and cgroup limits, inspect workload and throttling. <strong>High memory:</strong> compare RSS with host/container limits, inspect OOM events. <strong>Disk pressure:</strong> inspect mount and service ownership, never delete unapproved data. <strong>Hung child:</strong> use retained Popen handle, terminate, wait, kill if necessary, collect exit code. <strong>Readiness:</strong> distinguish process liveness from service and dependency readiness. <strong>Rollback:</strong> restore approved marker/state and verify postconditions.</p>
+<h2 id="ci-template">CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-082-os-process
+on: workflow_dispatch
+jobs:
+  local-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v test_os_service_lab.py
+</code></pre>
+<p>Template only. Extract source from Markdown, pin reviewed action SHAs and dependencies, and enable in approved CI.</p>
+<h2 id="100-point-assessment">100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pathlib/os/shutil and path safety</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>subprocess lifecycle and timeouts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>psutil monitoring</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Service readiness and health checks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and incidents</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks and rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> ≥90/100 with independently executed tests. This lab is not an approved production service-management agent.</p>
+</article><div class="pager"><a href="../082-python-operating-system-process-service-automation.html">← Chapter 082</a><a href="083-scheduling-background-jobs-reliable-task-automation-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../082-python-operating-system-process-service-automation.html">Return to chapter</a><a href="082-os-process-service-automation-sre-devops-dbre-lab.html">Lab instructions</a><a href="../081-python-infrastructure-automation-cli-design-operational-workflows.html">← Chapter 081</a><a href="../083-python-scheduling-background-jobs-reliable-task-automation.html">Chapter 083 →</a><details open><summary>On this page</summary><a href="#project-and-safety">Project and safety</a><a href="#complete-application-os-service-lab-py">Complete application — os_service_lab.py</a><a href="#complete-tests-test-os-service-lab-py">Complete tests — test_os_service_lab.py</a><a href="#execute-locally">Execute locally</a><a href="#incident-simulations">Incident simulations</a><a href="#troubleshooting-and-runbooks">Troubleshooting and runbooks</a><a href="#ci-template">CI template</a><a href="#100-point-assessment">100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/09-devops-sre-automation/labs/082-os-process-service-automation-sre-devops-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

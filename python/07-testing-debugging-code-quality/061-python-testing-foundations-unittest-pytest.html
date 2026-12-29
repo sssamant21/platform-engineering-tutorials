@@ -1,0 +1,172 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 061 — Python Testing Foundations with unittest and pytest · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-7">Part 7</a> / Chapter 061 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 061 — Python Testing Foundations with unittest and pytest</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="test-a-boundary">Test a boundary</h2>
+<pre tabindex="0"><code class="language-python">import unittest
+case = unittest.TestCase()
+case.assertEqual("".split(), [])
+print("passed")
+</code></pre>
+<p>Expected output is <code>passed</code>.</p>
+<p>Make the expectation fail. Move the assertion into a test method.</p>
+<h2 id="does-the-exact-target-count">Does the exact target count?</h2>
+<p>A reader finishes two books and their goal is two. Write the expected answer before looking at the comparison.</p>
+<p>Save this block as <code>test_example.py</code>.</p>
+<pre tabindex="0"><code class="language-python">import unittest
+
+def reached(count, target):
+    return count &gt;= target
+
+class GoalTests(unittest.TestCase):
+    def test_exact_target(self):
+        self.assertTrue(reached(2, 2))
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<p>Run <code>python test_example.py</code>. Look for one test and <code>OK</code>. Change <code>&gt;=</code> to <code>&gt;</code> and read the failure. The equality case distinguishes these two rules. Restore the original comparison before moving on.</p>
+<p><a href="https://docs.python.org/3.12/library/unittest.html">Reference for this lesson</a> · <a href="reading-goal/index.html">Reading goal project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="062-python-mocking-test-doubles-dependency-injection.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 07 — Testing, Debugging and Code Quality | Python 3.11+ | 6–8 hours</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Design testable SRE/DBRE code; write assertions; distinguish unit, integration, contract and acceptance tests; use <code>unittest.TestCase</code>, pytest functions, fixtures and parameterization; isolate external dependencies with mocks; measure coverage and build safe CI quality gates.</p>
+<h2 id="1-test-pyramid-for-operational-automation">1. Test pyramid for operational automation</h2>
+<p><strong>Unit tests</strong> validate pure functions, thresholds, parsing and edge cases without live infrastructure. <strong>Integration tests</strong> validate adapters, serialization and persistence in isolated environments. <strong>Contract tests</strong> validate producer/consumer schemas and error handling. <strong>Acceptance tests</strong> exercise rollback, idempotency, safety and incident recovery. Never run destructive infrastructure tests against production by default.</p>
+<h2 id="2-assertions-and-boundary-testing">2. Assertions and boundary testing</h2>
+<p>Save <code>telemetry_tests_lab.py</code> from the linked lab beside each of these examples.</p>
+<pre tabindex="0"><code class="language-python">from telemetry_tests_lab import Sample, classify
+
+assert classify(Sample("pg", "postgresql", 30)).severity == "warning"
+</code></pre>
+<p>An assertion is appropriate for test code, not for validating untrusted production input: <code>python -O</code> can remove <code>assert</code> statements. Production validation should raise explicit exceptions. Test exact boundaries (29.99, 30, 119.99, 120), malformed data, duplicates, empty input and resource caps.</p>
+<h2 id="3-unittest">3. unittest</h2>
+<p><code>unittest</code> ships with Python. It supports <code>TestCase</code>, <code>assertEqual</code>, <code>assertRaises</code>, <code>setUp</code>, <code>tearDown</code>, <code>subTest</code>, test discovery and <code>unittest.mock</code>.</p>
+<pre tabindex="0"><code class="language-python">import unittest
+from telemetry_tests_lab import Sample, classify
+
+class TestThreshold(unittest.TestCase):
+    def test_warning(self):
+        self.assertEqual(classify(Sample("pg","postgresql",30)).severity, "warning")
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<p>Run <code>python -m unittest discover -v -p 'test_unittest_*.py'</code> from the lab directory. A <code>subTest</code> reports multiple cases in one test method but is not the same as pytest parameterization.</p>
+<h2 id="4-pytest">4. pytest</h2>
+<p>pytest uses simple test functions and plain <code>assert</code> with assertion introspection. Install and pin it in your project's development dependencies. Run <code>python -m pytest -q</code>. pytest can collect <code>unittest.TestCase</code> suites alongside pytest functions.</p>
+<h2 id="5-fixtures-and-dependency-isolation">5. Fixtures and dependency isolation</h2>
+<p>A pytest fixture is a reusable setup function decorated with <code>@pytest.fixture</code>; scope can be function, class, module, package or session. Prefer function scope for mutable test data. For cleanup, use <code>yield</code> fixtures so teardown runs even when a test fails. Use <code>tmp_path</code> for isolated files and <code>monkeypatch</code> for temporary environment changes.</p>
+<p>If setup raises before <code>yield</code>, pytest skips the code after that yield. Protect each acquired resource immediately with a context manager or a registered finalizer. A successfully yielded fixture still gets its teardown when the test fails.</p>
+<h2 id="6-parameterization">6. Parameterization</h2>
+<p><code>@pytest.mark.parametrize</code> expands input/output tables into separate test cases. It is ideal for threshold boundaries, invalid schemas, OS variations and configuration matrices. Keep case IDs descriptive in larger suites.</p>
+<h2 id="7-mocking">7. Mocking</h2>
+<p>Use <code>unittest.mock.Mock</code>, <code>AsyncMock</code>, <code>patch</code> or pytest's <code>monkeypatch</code> to replace network clients, clocks, randomness and error paths. <strong>Patch where the dependency is looked up</strong>, not where it was originally defined. Assert both outcomes and interactions (for example, <code>assert_called_once_with</code>). Over-mocking implementation details makes tests brittle; prefer dependency injection for operational adapters.</p>
+<h2 id="8-coverage">8. Coverage</h2>
+<p>Coverage answers which code ran, not whether the tests are meaningful. With optional <code>pytest-cov</code>:</p>
+<pre tabindex="0"><code class="language-bash">python -m pip install pytest pytest-cov
+python -m pytest -q --cov=telemetry_tests_lab --cov-branch --cov-report=term-missing
+</code></pre>
+<p>Aim for high coverage of safety-critical branches and failure paths. Avoid inventing a passing percentage without execution. Combine coverage with mutation testing, boundary cases and incident simulations.</p>
+<h2 id="9-ci-quality-gates">9. CI quality gates</h2>
+<p>Recommended stages: compile and lint, deterministic unit tests, pytest tests, branch coverage, dependency vulnerability scanning, isolated integration tests, manual approval for any production-impacting actions. Pin dependencies and isolate secrets. Treat flaky tests as defects, not as candidates for unconditional retries.</p>
+<h2 id="10-sre-dbre-lab-architecture">10. SRE/DBRE lab architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka telemetry
+  -&gt; Reader dependency injection
+  -&gt; strict schema validation
+  -&gt; deterministic alert classifier
+  -&gt; sanitized JSON summary
+  -&gt; unittest + pytest + mocks + parameterized boundaries
+  -&gt; optional coverage reporting
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>All values and thresholds are synthetic. No real database, cluster or broker connections.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tests not discovered</td>
+<td>Naming or working directory</td>
+<td>Use <code>test_*.py</code> and explicit discovery</td>
+</tr>
+<tr>
+<td>ImportError</td>
+<td>Wrong interpreter or path</td>
+<td>Run from project root with python -m</td>
+</tr>
+<tr>
+<td>Mock not applied</td>
+<td>Wrong patch target</td>
+<td>Patch lookup site</td>
+</tr>
+<tr>
+<td>Flaky tests</td>
+<td>Shared state, clock, sleeps</td>
+<td>Isolate fixtures, fake clock</td>
+</tr>
+<tr>
+<td>Coverage low</td>
+<td>Uncovered error branches</td>
+<td>Add negative and boundary cases</td>
+</tr>
+<tr>
+<td>CI differs from local</td>
+<td>Python/dependency drift</td>
+<td>Pin versions and environment</td>
+</tr>
+<tr>
+<td>Secrets in test output</td>
+<td>Unsafe fixture/logging</td>
+<td>Synthetic credentials and redaction</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>CI regression:</strong> identify first failing commit, reproduce in pinned environment, quarantine unsafe deployment and roll back changes.</p>
+<p><strong>Flaky test incident:</strong> capture failure seeds and environment, remove timing dependencies and repair isolation before restoring gate.</p>
+<p><strong>Mock drift:</strong> compare adapter contract with production API, add contract tests and update fake behavior.</p>
+<p><strong>Coverage regression:</strong> inspect missed branches, prioritize safety-critical validation and failure handling, and enforce reviewed thresholds.</p>
+<p><strong>Rollback:</strong> restore known-good tests and code, rerun all gates and document exceptions with approval.</p>
+<h2 id="13-hands-on-lab">13. Hands-on lab</h2>
+<p><a href="labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.html">Chapter 061 — Testing Foundations SRE/DBRE Lab</a> provides complete source, unittest and pytest suites, fixtures, parameterization, mocks, coverage commands, incident simulations and a 100-point assessment.</p>
+<hr>
+<p><a href="../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.html">Previous · 060</a> · <a href="../index.html#part-7">Part 7 directory</a> · <a href="062-python-mocking-test-doubles-dependency-injection.html">Next · 062</a></p>
+</article></main><aside aria-label="Page navigation"><a href="061-python-testing-foundations-unittest-pytest.html">Chapter overview</a><a href="labs/061-testing-foundations-unittest-pytest-sre-dbre-lab.html">Open the lab</a><a href="../06-advanced-python-typing-concurrency/060-advanced-python-concurrency-capstone.html">← Chapter 060</a><a href="062-python-mocking-test-doubles-dependency-injection.html">Chapter 062 →</a><details open><summary>On this page</summary><a href="#test-a-boundary">Test a boundary</a><a href="#does-the-exact-target-count">Does the exact target count?</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-test-pyramid-for-operational-automation">1. Test pyramid for operational automation</a><a href="#2-assertions-and-boundary-testing">2. Assertions and boundary testing</a><a href="#3-unittest">3. unittest</a><a href="#4-pytest">4. pytest</a><a href="#5-fixtures-and-dependency-isolation">5. Fixtures and dependency isolation</a><a href="#6-parameterization">6. Parameterization</a><a href="#7-mocking">7. Mocking</a><a href="#8-coverage">8. Coverage</a><a href="#9-ci-quality-gates">9. CI quality gates</a><a href="#10-sre-dbre-lab-architecture">10. SRE/DBRE lab architecture</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-hands-on-lab">13. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/07-testing-debugging-code-quality/061-python-testing-foundations-unittest-pytest.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

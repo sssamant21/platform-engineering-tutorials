@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 114 — Data Pipeline Orchestration, CDC and Reconciliation Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 114 — Data Pipeline Orchestration, CDC and Reconciliation Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="pipeline_lab.py" download="">Offline pipeline simulator</a> · <a href="test_pipeline_lab.py" download="">Automated tests</a> · <a href="../114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<p>The simulator numbers each source’s inputs from zero without gaps. If a sink fails, retry the same event at that offset before advancing. This is a teaching convention. Production sources may have gaps or opaque resume tokens.</p>
+<p>The tutorial loop saves the next index. The simulator saves the last completed offset, starting at 0 for its first completed event. After a warehouse failure, retry <code>ingest</code> with the original offset and event. A separate <code>repair</code> can replay the pending event to both projections, but only successful ingestion advances the checkpoint. Check both sinks for missing, extra and changed records.</p>
+<h2 id="run-locally">Run locally</h2>
+<p>Python 3.11+ standard library only. No PostgreSQL, MongoDB, Kafka, Elasticsearch, Snowflake, orchestration engine, credentials, network or production mutations.</p>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/114
+python -m compileall -q pipeline_lab.py test_pipeline_lab.py
+python -m unittest -v test_pipeline_lab.py
+python pipeline_lab.py --dry-run
+python pipeline_lab.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_pipeline_lab.py</code>.</p>
+<h2 id="implemented-modules">Implemented modules</h2>
+<ul>
+<li><code>event</code>: bounded PostgreSQL/MongoDB-style CDC envelope and sequence validation.</li>
+<li><code>Checkpoints</code>: monotonic, source-specific illustrative integer positions.</li>
+<li><code>Projection</code>: per-entity versions, idempotent replay, tombstone/delete and snapshot.</li>
+<li><code>Pipeline</code>: canonical state, search and warehouse projections, sink-failure simulation and checkpoint gating.</li>
+<li><code>diff</code>: missing/extra/mismatched record reconciliation.</li>
+<li><code>plan_backfill</code>: inclusive bounded batch ranges.</li>
+<li><code>dag</code>: dependency validation, deterministic topological ordering and cycle detection.</li>
+<li><code>gate</code>: advisory reconciliation, CDC lag and human-approval checks.</li>
+<li><code>demo</code>: synthetic successful and partial-failure workflows; zero network calls and production writes.</li>
+</ul>
+<h2 id="hands-on-exercises">Hands-on exercises</h2>
+<ol>
+<li>Validate PostgreSQL/MongoDB CDC event envelopes.</li>
+<li>Model separate source checkpoint namespaces.</li>
+<li>Reject checkpoint regression and sequence gaps.</li>
+<li>Build DAG and reject dependency cycles.</li>
+<li>Apply source events to search/warehouse projections.</li>
+<li>Simulate warehouse failure and verify checkpoint is not advanced.</li>
+<li>Replay safely using per-entity idempotency.</li>
+<li>Reconcile missing/extra/mismatched records.</li>
+<li>Plan bounded backfill batches.</li>
+<li>Gate promotion on lag, reconciliation and approval.</li>
+<li>Design real PostgreSQL LSN/MongoDB resume-token handling.</li>
+<li>Draft Kafka, Elasticsearch, Snowflake and CDC recovery runbooks.</li>
+</ol>
+<h2 id="ci-example-not-enabled">CI example (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-114-cdc-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/114
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q pipeline_lab.py test_pipeline_lab.py
+      - run: python -m unittest -v test_pipeline_lab.py
+</code></pre>
+<p>Pin reviewed action SHAs before enabling. This is an illustrative workflow, not a configured CI job.</p>
+<p><strong>Safety:</strong> Checkpoints and projections are in-memory, not crash-durable or atomic across external sinks. The synthetic source sequence is not a PostgreSQL LSN or MongoDB resume token. Real backfills and repairs require approved plans, fencing, durable checkpoints and reconciliation.</p>
+<p><strong>Local checks</strong> · 47 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../114-data-pipeline-orchestration-cdc-reconciliation-recovery-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run-locally">Run locally</a><a href="#implemented-modules">Implemented modules</a><a href="#hands-on-exercises">Hands-on exercises</a><a href="#ci-example-not-enabled">CI example (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/114/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

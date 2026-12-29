@@ -1,0 +1,195 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 011 — Advanced List Operations and Comprehensions · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-2">Part 2</a> / Chapter 011 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 011 — Advanced List Operations and Comprehensions</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="select-and-square-even-numbers">Select and square even numbers</h2>
+<pre tabindex="0"><code class="language-python">print([n * n for n in range(6) if n % 2 == 0])
+</code></pre>
+<p>Expected output is <code>[0, 4, 16]</code>.</p>
+<p>The filter applies before squaring. Rewrite it as a loop.</p>
+<h2 id="choose-days-for-a-reading-club">Choose days for a reading club</h2>
+<p>Keep the page counts for days when the club read at least ten pages. Start with a loop. Then read the comprehension as “keep each count from days if it reaches ten.”</p>
+<pre tabindex="0"><code class="language-python"># Reading club
+days = [0, 12, 8, 10, 12]
+selected = []
+for pages in days:
+    if pages &gt;= 10:
+        selected.append(pages)
+
+short_form = [pages for pages in days if pages &gt;= 10]
+print(selected)
+print(short_form)
+</code></pre>
+<pre tabindex="0"><code class="language-text">[12, 10, 12]
+[12, 10, 12]
+</code></pre>
+<p>Both versions look at every item once. For n days and m matches, each takes O(n) time and stores O(m) results. O(n) means the work grows at most linearly here. Repeated counts stay in order. Change &gt;= to &gt; in both versions. The day with exactly ten pages should disappear.</p>
+<p><a href="https://docs.python.org/3.12/tutorial/datastructures.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="012-advanced-dictionaries-sets-data-modeling.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 02 — Data Types and Algorithms | Python 3.10+ | 75–100 minutes</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Manipulate lists safely, use slicing and unpacking, distinguish in-place methods from functions returning new lists, apply comprehensions and generator expressions, understand aliasing and complexity, and implement a deterministic SRE metric transformation.</p>
+<h2 id="1-lists-and-mutability">1. Lists and mutability</h2>
+<pre tabindex="0"><code class="language-python">nodes = ["node-a", "node-b"]
+nodes.append("node-c")
+nodes.extend(["node-d", "node-e"])
+nodes.insert(1, "node-x")
+removed = nodes.pop()
+print(nodes, removed)
+</code></pre>
+<p><code>append</code> adds one object; <code>extend</code> iterates over its argument. <code>pop</code> raises <code>IndexError</code> on an empty list. Appending is amortized O(1); inserting at the front is O(n).</p>
+<h2 id="2-slicing-and-unpacking">2. Slicing and unpacking</h2>
+<pre tabindex="0"><code class="language-python">latencies = [20, 50, 90, 150, 300]
+print(latencies[:3], latencies[-2:], latencies[::-1])
+first, *middle, last = latencies
+print(first, middle, last)
+</code></pre>
+<p>Slicing produces a shallow copy. For a very large dataset, copying slices repeatedly can waste memory.</p>
+<h2 id="3-sorting">3. Sorting</h2>
+<pre tabindex="0"><code class="language-python">hosts = [{"name": "b", "cpu": 80}, {"name": "a", "cpu": 30}]
+ordered = sorted(hosts, key=lambda row: (row["cpu"], row["name"]))
+print(ordered)
+hosts.sort(key=lambda row: row["name"])
+</code></pre>
+<p><code>sorted()</code> creates a new list. <code>list.sort()</code> sorts in place and returns <code>None</code>. Python's sort is stable, preserving original order for equal keys.</p>
+<h2 id="4-list-comprehensions">4. List comprehensions</h2>
+<pre tabindex="0"><code class="language-python">cpu_values = [15, 75, 90, 40]
+warnings = [cpu for cpu in cpu_values if cpu &gt;= 75]
+labels = ["high" if cpu &gt;= 75 else "normal" for cpu in cpu_values]
+print(warnings, labels)
+</code></pre>
+<p>Comprehensions are concise for simple transformations. Prefer explicit loops when validation, exception handling, logging or multi-step business logic would make a comprehension difficult to read.</p>
+<h2 id="5-nested-comprehensions-and-flattening">5. Nested comprehensions and flattening</h2>
+<pre tabindex="0"><code class="language-python">regions = [[{"name": "a"}], [{"name": "b"}, {"name": "c"}]]
+flat = [node for region in regions for node in region]
+</code></pre>
+<p>The iteration order follows the equivalent nested loops: outer <code>for region</code>, then inner <code>for node</code>.</p>
+<h2 id="6-generator-expressions">6. Generator expressions</h2>
+<pre tabindex="0"><code class="language-python">cpu = [20, 85, 91]
+critical_count = sum(1 for value in cpu if value &gt;= 90)
+any_critical = any(value &gt;= 90 for value in cpu)
+</code></pre>
+<p>Generator expressions yield items lazily; <code>any</code> and <code>all</code> short-circuit. <code>all([])</code> is <code>True</code> and <code>any([])</code> is <code>False</code>; validate empty telemetry sets explicitly.</p>
+<h2 id="7-aliasing-and-copying">7. Aliasing and copying</h2>
+<pre tabindex="0"><code class="language-python">original = [[1], [2]]
+shallow = original.copy()
+shallow[0].append(9)
+assert original[0] == [1, 9]
+</code></pre>
+<p>A shallow copy does not clone nested objects. Use <code>copy.deepcopy</code> selectively when independent nested state is needed.</p>
+<h2 id="8-common-pitfalls">8. Common pitfalls</h2>
+<pre tabindex="0"><code class="language-python"># BAD: every row refers to the same inner list
+bad = [[]] * 3
+bad[0].append("x")
+# GOOD: independent inner lists
+good = [[] for _ in range(3)]
+</code></pre>
+<p>Avoid modifying a list while iterating over it; build a new list or iterate over a deliberate snapshot.</p>
+<h2 id="9-complexity-and-operational-considerations">9. Complexity and operational considerations</h2>
+<p>The table models CPython lists. Assume constant-cost element comparisons and key extraction. Amortized cost spreads an occasional resize across many appends. Searching for a missing item can visit the entire list.</p>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Typical cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Index access</td>
+<td>O(1)</td>
+</tr>
+<tr>
+<td>Append</td>
+<td>Amortized O(1)</td>
+</tr>
+<tr>
+<td>Membership</td>
+<td>O(n)</td>
+</tr>
+<tr>
+<td>Front insert/delete</td>
+<td>O(n)</td>
+</tr>
+<tr>
+<td>Sort</td>
+<td>O(n log n) worst case, O(n) for an already ordered run</td>
+</tr>
+<tr>
+<td>Full copy</td>
+<td>O(n)</td>
+</tr>
+<tr>
+<td>Slice containing k items</td>
+<td>O(k) time and extra space</td>
+</tr>
+</tbody>
+</table>
+</div><p>For large metrics files, streaming iteration and bounded memory may be preferable to constructing intermediate lists. Use deterministic sorting for reproducible CI and incident reports.</p>
+<h2 id="10-sre-example">10. SRE example</h2>
+<pre tabindex="0"><code class="language-python">samples = [
+    {"node": "a", "cpu_pct": 45},
+    {"node": "b", "cpu_pct": 88},
+    {"node": "c", "cpu_pct": 96},
+]
+high = [sample["node"] for sample in samples if sample["cpu_pct"] &gt;= 80]
+top = sorted(samples, key=lambda sample: (-sample["cpu_pct"], sample["node"]))
+print(high, top)
+</code></pre>
+<p>Validate missing, non-finite or out-of-range values <strong>before</strong> calculating rankings.</p>
+<h2 id="11-hands-on-lab">11. Hands-on lab</h2>
+<p><a href="labs/011-fleet-metrics-transformation-lab.html">Chapter 011 — SRE Fleet Metrics Transformation Lab</a> builds a read-only JSON metrics ranking CLI with explicit validation, deterministic ordering, filters and unit tests.</p>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TypeError: NoneType is not iterable</code></td>
+<td>Assigned <code>list.sort()</code> result</td>
+<td>Use <code>sorted()</code> or sort then read list</td>
+</tr>
+<tr>
+<td><code>IndexError</code></td>
+<td>Empty list access</td>
+<td>Validate nonempty input</td>
+</tr>
+<tr>
+<td>Incorrect shared data</td>
+<td>Nested list multiplication</td>
+<td>Use comprehension</td>
+</tr>
+<tr>
+<td><code>KeyError</code></td>
+<td>Missing metric key</td>
+<td>Validate schema</td>
+</tr>
+<tr>
+<td>Unexpected NaN sorting</td>
+<td>Non-finite values</td>
+<td>Reject non-finite metrics</td>
+</tr>
+<tr>
+<td>Excess memory</td>
+<td>Repeated full copies</td>
+<td>Stream or batch</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="exercises">Exercises</h2>
+<ol>
+<li>Compare <code>append</code> and <code>extend</code>.</li>
+<li>Remove the node-name tie breaker, reverse the input and compare the order of equal CPU readings. Restore the secondary key and run both inputs again.</li>
+<li>Explain why <code>all([])</code> should not mean healthy fleet.</li>
+<li>Refactor a complex comprehension into a loop.</li>
+<li>Analyze time and memory costs for one million samples.</li>
+</ol>
+<hr>
+<p><a href="../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.html">Previous · 010</a> · <a href="../index.html#part-2">Part 2 directory</a> · <a href="012-advanced-dictionaries-sets-data-modeling.html">Next · 012</a></p>
+</article></main><aside aria-label="Page navigation"><a href="011-advanced-list-operations-comprehensions.html">Chapter overview</a><a href="labs/011-fleet-metrics-transformation-lab.html">Open the lab</a><a href="../01-python-fundamentals/010-python-fundamentals-system-health-checker-capstone.html">← Chapter 010</a><a href="012-advanced-dictionaries-sets-data-modeling.html">Chapter 012 →</a><details open><summary>On this page</summary><a href="#select-and-square-even-numbers">Select and square even numbers</a><a href="#choose-days-for-a-reading-club">Choose days for a reading club</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-objectives">Learning objectives</a><a href="#1-lists-and-mutability">1. Lists and mutability</a><a href="#2-slicing-and-unpacking">2. Slicing and unpacking</a><a href="#3-sorting">3. Sorting</a><a href="#4-list-comprehensions">4. List comprehensions</a><a href="#5-nested-comprehensions-and-flattening">5. Nested comprehensions and flattening</a><a href="#6-generator-expressions">6. Generator expressions</a><a href="#7-aliasing-and-copying">7. Aliasing and copying</a><a href="#8-common-pitfalls">8. Common pitfalls</a><a href="#9-complexity-and-operational-considerations">9. Complexity and operational considerations</a><a href="#10-sre-example">10. SRE example</a><a href="#11-hands-on-lab">11. Hands-on lab</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#exercises">Exercises</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/02-data-types-algorithms/011-advanced-list-operations-comprehensions.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

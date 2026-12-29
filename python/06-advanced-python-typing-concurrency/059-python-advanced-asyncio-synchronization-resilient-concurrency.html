@@ -1,0 +1,177 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-6">Part 6</a> / Chapter 059 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 059 — Advanced AsyncIO Synchronization and Resilient Concurrency</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="limit-concurrency">Limit concurrency</h2>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    slots = asyncio.Semaphore(1)
+    async with slots:
+        print(slots.locked())
+
+asyncio.run(main())
+</code></pre>
+<p>Expected output is <code>True</code>.</p>
+<p>One acquisition consumes the only slot. Repeat with two slots.</p>
+<h2 id="release-a-slot-after-an-error">Release a slot after an error</h2>
+<p>One scanner is available. A failed scan should leave it ready for the next book.</p>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    scanner = asyncio.Semaphore(1)
+    try:
+        async with scanner:
+            print(scanner.locked())
+            raise ValueError("Unreadable label")
+    except ValueError as error:
+        print(error)
+    print(scanner.locked())
+
+asyncio.run(main())
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">True
+Unreadable label
+False
+</code></pre>
+<p>The context manager releases the permit as the exception leaves the block. Try two permits. <code>locked()</code> tells you whether another acquire would have to wait. It does not count active tasks.</p>
+<p><a href="https://docs.python.org/3.12/library/asyncio-sync.html">Python reference · asyncio-sync</a> · <a href="reading-lists/index.html">Reading club project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="060-advanced-python-concurrency-capstone.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 06 — Advanced Python, Typing and Concurrency | Python 3.11+ | 6–8 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Implement correct coordination with <code>asyncio.Lock</code>, <code>Event</code>, <code>Condition</code>, <code>Semaphore</code>, and <code>Barrier</code>; prevent coroutine races; apply bounded retries and deadlines; use <code>TaskGroup</code> to contain failures; and instrument an offline SRE/DBRE telemetry workflow.</p>
+<h2 id="1-concurrency-is-not-automatically-thread-safety">1. Concurrency is not automatically thread safety</h2>
+<p>Coroutines usually switch at <code>await</code> points, but interleavings can still violate shared-state invariants. A read–await–write sequence can lose updates. Async synchronization primitives protect tasks on one event loop; they are <strong>not</strong> OS-thread synchronization primitives. Use <code>threading.Lock</code> when multiple threads share data.</p>
+<h2 id="2-lock">2. Lock</h2>
+<pre tabindex="0"><code class="language-python">import asyncio
+
+async def main():
+    counters = {"processed": 0}
+    lock = asyncio.Lock()
+    async with lock:
+        counters["processed"] += 1
+    print(counters["processed"])
+
+asyncio.run(main())
+</code></pre>
+<p>Protect an invariant, not an entire network call. Never hold a lock across slow I/O. <code>asyncio.Lock</code> acquisition is documented as fair among waiting tasks, but do not build strict global scheduling guarantees around this.</p>
+<h2 id="3-event">3. Event</h2>
+<p><code>asyncio.Event</code> is a one-to-many readiness signal. <code>set()</code> wakes waiters and stays set until <code>clear()</code>. It is not a counting semaphore or durable message queue; consumers can miss transient state changes if a producer clears it prematurely.</p>
+<h2 id="4-condition">4. Condition</h2>
+<p><code>asyncio.Condition</code> combines a lock with notifications. Always wait using <code>wait_for(predicate)</code> while holding the condition; a notification alone does not prove that the desired state is true. The lab implements a versioned readiness condition and demonstrates waiting for a minimum version.</p>
+<h2 id="5-semaphore">5. Semaphore</h2>
+<p>A semaphore bounds active work. Use <code>async with semaphore</code> so permits are released even on exceptions. Avoid holding a permit during retry backoff; doing so wastes capacity and can cause starvation. A semaphore does not bound the number of queued tasks; cap submission separately.</p>
+<h2 id="6-barrier">6. Barrier</h2>
+<p><code>asyncio.Barrier(parties)</code> coordinates a fixed number of tasks at a phase boundary. Every participant must reach the barrier, or peers may wait indefinitely. Wrap barriers in deadlines and handle cancellation/broken-barrier behavior. Prefer queues or events for open-ended producer–consumer systems.</p>
+<p>Cancelling a task while an asyncio barrier is filling reduces the waiting count. It leaves the barrier usable and does not reduce the required number of parties. If the group can no longer assemble, <code>await barrier.abort()</code> wakes waiting peers with <code>BrokenBarrierError</code>. Give the whole exercise a deadline.</p>
+<h2 id="7-retry-engineering">7. Retry engineering</h2>
+<p>Retries are safe only for idempotent operations or operations with deduplication guarantees. The lab retries <strong>synthetic read-only</strong> telemetry, limits attempts to 1–4, and applies small exponential backoff. In production, use jitter, a total deadline, per-attempt timeouts, rate limits and a circuit breaker where appropriate. Never automatically retry a database write whose outcome is unknown.</p>
+<h2 id="8-structured-concurrency-and-deadlines">8. Structured concurrency and deadlines</h2>
+<p><code>asyncio.TaskGroup</code> owns child tasks and cancels siblings after a non-cancellation failure. Ordinary failures are collected in an <code>ExceptionGroup</code>. See Chapter 057 for the special handling of base exceptions and interrupts. <code>asyncio.timeout</code> enforces a cooperative deadline; blocking synchronous I/O and cancellation suppression can prevent prompt shutdown. Always preserve <code>CancelledError</code> and verify cleanup.</p>
+<h2 id="9-architecture">9. Architecture</h2>
+<pre tabindex="0"><code class="language-text">synthetic PostgreSQL / Elasticsearch / Kafka telemetry
+  -&gt; strict validation
+  -&gt; TaskGroup + overall timeout
+  -&gt; Semaphore (bounded active I/O)
+  -&gt; retry loop (bounded attempts, exponential backoff)
+  -&gt; Lock-protected counters
+  -&gt; deterministic sorted JSON report
+  -&gt; optional Event / Condition readiness and Barrier phase lab
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Metric</th>
+<th style="text-align:right">Warning</th>
+<th style="text-align:right">Critical</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>replication_lag seconds</td>
+<td style="text-align:right">30</td>
+<td style="text-align:right">120</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>search_latency milliseconds</td>
+<td style="text-align:right">200</td>
+<td style="text-align:right">500</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>consumer_lag messages</td>
+<td style="text-align:right">1,000</td>
+<td style="text-align:right">10,000</td>
+</tr>
+</tbody>
+</table>
+</div><p>All readings, thresholds and failures are synthetic. No live datastore access.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lost counters</td>
+<td>Unsynchronized read–await–write</td>
+<td>Lock the invariant</td>
+</tr>
+<tr>
+<td>Event waiter hangs</td>
+<td>Event never set or cleared early</td>
+<td>Inspect signal lifecycle</td>
+</tr>
+<tr>
+<td>Condition waiter hangs</td>
+<td>Wrong predicate or missed notification</td>
+<td>Predicate + notify under lock</td>
+</tr>
+<tr>
+<td>Semaphore exhaustion</td>
+<td>Permit leaked or slow I/O</td>
+<td>Use async context manager and timeouts</td>
+</tr>
+<tr>
+<td>Barrier hangs</td>
+<td>Participant missing</td>
+<td>Fixed parties and deadline</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>No budget or jitter</td>
+<td>Bound attempts, backoff, rate limit</td>
+</tr>
+<tr>
+<td>Partial results</td>
+<td>Worker failure</td>
+<td>Fail closed with TaskGroup</td>
+</tr>
+<tr>
+<td>Slow shutdown</td>
+<td>Blocking call ignores cancellation</td>
+<td>Async driver and I/O timeout</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>Deadlock or stuck condition:</strong> capture task stacks and lock ownership, inspect predicates and notification ordering, then restore a known-good implementation.</p>
+<p><strong>Retry storm:</strong> disable retries, preserve read-only fallback, inspect downstream error rates, apply bounded backoff and rate limits.</p>
+<p><strong>Semaphore saturation:</strong> measure wait time and active permits, reduce input, identify slow adapters and tune bounded concurrency.</p>
+<p><strong>Cancellation incident:</strong> inspect TaskGroup errors, preserve cancellation propagation and validate cleanup.</p>
+<p><strong>Rollback:</strong> restore previous concurrency and retry budgets, rerun deterministic synthetic tests, and compare output.</p>
+<h2 id="12-hands-on-lab">12. Hands-on lab</h2>
+<p><a href="labs/059-advanced-asyncio-synchronization-sre-dbre-lab.html">Chapter 059 — Advanced AsyncIO Synchronization SRE/DBRE Lab</a> includes complete Python source, automated tests, failure injection, troubleshooting, runbooks and a 100-point assessment.</p>
+<hr>
+<p><a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">Previous · 058</a> · <a href="../index.html#part-6">Part 6 directory</a> · <a href="060-advanced-python-concurrency-capstone.html">Next · 060</a></p>
+</article></main><aside aria-label="Page navigation"><a href="059-python-advanced-asyncio-synchronization-resilient-concurrency.html">Chapter overview</a><a href="labs/059-advanced-asyncio-synchronization-sre-dbre-lab.html">Open the lab</a><a href="058-python-asyncio-queues-backpressure-streaming-pipelines.html">← Chapter 058</a><a href="060-advanced-python-concurrency-capstone.html">Chapter 060 →</a><details open><summary>On this page</summary><a href="#limit-concurrency">Limit concurrency</a><a href="#release-a-slot-after-an-error">Release a slot after an error</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-concurrency-is-not-automatically-thread-safety">1. Concurrency is not automatically thread safety</a><a href="#2-lock">2. Lock</a><a href="#3-event">3. Event</a><a href="#4-condition">4. Condition</a><a href="#5-semaphore">5. Semaphore</a><a href="#6-barrier">6. Barrier</a><a href="#7-retry-engineering">7. Retry engineering</a><a href="#8-structured-concurrency-and-deadlines">8. Structured concurrency and deadlines</a><a href="#9-architecture">9. Architecture</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-hands-on-lab">12. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/06-advanced-python-typing-concurrency/059-python-advanced-asyncio-synchronization-resilient-concurrency.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

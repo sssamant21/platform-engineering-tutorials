@@ -1,0 +1,434 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-8">Part 8</a> / Lab 079 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 079 — Alembic, Expand–Contract and Schema Migration SRE/DBRE Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../079-python-database-migrations-schema-evolution-operational-automation.html">Return to Chapter 079</a> · <a href="../../index.html">Course directory</a></p>
+<p><strong>Python 3.11+ | SQLAlchemy 2.x | Alembic | SQLite smoke tests | Optional disposable PostgreSQL</strong></p>
+<h2 id="safety-and-project-layout">Safety and project layout</h2>
+<p>The default tests create a temporary SQLite file and never touch external databases. The optional PostgreSQL profile is <strong>explicitly opt-in</strong> and must use a dedicated disposable database/role. Never use production or shared staging. The lab demonstrates reversible expansion and backfill; the destructive contract phase is a reviewed exercise, not automatically executed.</p>
+<pre tabindex="0"><code class="language-text">ch079/
+  requirements.txt
+  alembic.ini
+  env.py
+  versions/
+    0001_create_patients.py
+    0002_expand_display_name.py
+  migration_ops.py
+  test_migrations.py
+</code></pre>
+<h2 id="1-requirements-txt">1. requirements.txt</h2>
+<pre tabindex="0"><code class="language-text">SQLAlchemy&gt;=2.0,&lt;3
+alembic&gt;=1.13,&lt;2
+psycopg[binary]&gt;=3.2,&lt;4
+</code></pre>
+<p>Use hash-pinned, reviewed versions in production.</p>
+<h2 id="2-alembic-ini">2. alembic.ini</h2>
+<pre tabindex="0"><code class="language-ini">[alembic]
+script_location = .
+prepend_sys_path = .
+path_separator = os
+sqlalchemy.url = sqlite:///placeholder.db
+
+[loggers]
+keys = root
+
+[handlers]
+keys = console
+
+[formatters]
+keys = generic
+
+[logger_root]
+level = WARN
+handlers = console
+
+[handler_console]
+class = StreamHandler
+args = (sys.stderr,)
+level = WARN
+formatter = generic
+
+[formatter_generic]
+format = %(levelname)s %(message)s
+</code></pre>
+<p>The database URL is set programmatically in tests. Do not put production DSNs in this file.</p>
+<h2 id="3-env-py">3. env.py</h2>
+<pre tabindex="0"><code class="language-python">"""Alembic environment; database URL supplied by approved caller."""
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+
+config = context.config
+target_metadata = None
+
+def run_migrations_offline():
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(url=url, target_metadata=target_metadata, literal_binds=True)
+    with context.begin_transaction():
+        context.run_migrations()
+
+def run_migrations_online():
+    with engine_from_config(
+        config.get_section(config.config_ini_section),
+        prefix="sqlalchemy.", poolclass=pool.NullPool,
+    ).connect() as connection:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
+</code></pre>
+<h2 id="4-versions-0001-create-patients-py">4. versions/0001_create_patients.py</h2>
+<pre tabindex="0"><code class="language-python">"""Create patients base schema.
+
+Revision ID: 0001
+Revises:
+"""
+from alembic import op
+import sqlalchemy as sa
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+def upgrade():
+    op.create_table(
+        "patients",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("full_name", sa.String(length=120), nullable=False),
+    )
+
+def downgrade():
+    op.drop_table("patients")
+</code></pre>
+<h2 id="5-versions-0002-expand-display-name-py">5. versions/0002_expand_display_name.py</h2>
+<pre tabindex="0"><code class="language-python">"""Expand schema with backward-compatible display_name.
+
+Revision ID: 0002
+Revises: 0001
+"""
+from alembic import op
+import sqlalchemy as sa
+
+revision = "0002"
+down_revision = "0001"
+branch_labels = None
+depends_on = None
+
+def upgrade():
+    op.add_column(
+        "patients",
+        sa.Column("display_name", sa.String(length=120), nullable=True),
+    )
+
+def downgrade():
+    op.drop_column("patients", "display_name")
+</code></pre>
+<p>Downgrading revision 0002 <strong>drops data stored only in display_name</strong>. The lab tests downgrade only before meaningful new-column data exists, or on a disposable database. A production downgrade requires explicit data-loss assessment.</p>
+<h2 id="6-migration-ops-py">6. migration_ops.py</h2>
+<pre tabindex="0"><code class="language-python">"""Idempotent bounded backfill and safe migration checks."""
+from __future__ import annotations
+
+import os
+from sqlalchemy import bindparam, create_engine, inspect, text
+from sqlalchemy.engine import Engine
+
+class MigrationError(RuntimeError): pass
+
+def make_engine(url: str) -&gt; Engine:
+    if not isinstance(url, str) or not url:
+        raise ValueError("database URL required")
+    return create_engine(url, pool_pre_ping=True)
+
+def seed_legacy(engine: Engine, *, count: int = 25) -&gt; None:
+    if type(count) is not int or not 1 &lt;= count &lt;= 100:
+        raise ValueError("invalid count")
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO patients(id,full_name) VALUES (:id,:name)"),
+            [{"id":i, "name":f"Patient-{i}"} for i in range(1,count+1)],
+        )
+
+def backfill(engine: Engine, *, batch_size: int = 10) -&gt; int:
+    """Bounded, restartable primary-key backfill; each batch commits."""
+    if type(batch_size) is not int or not 1 &lt;= batch_size &lt;= 1000:
+        raise ValueError("invalid batch size")
+    if "display_name" not in {c["name"] for c in inspect(engine).get_columns("patients")}:
+        raise MigrationError("expand migration not applied")
+    updated = 0
+    last_id = None
+    while True:
+        with engine.begin() as conn:
+            rows = conn.execute(text("""
+                SELECT id FROM patients
+                WHERE (CAST(:last_id AS INTEGER) IS NULL OR id &gt; :last_id)
+                  AND display_name IS NULL
+                ORDER BY id LIMIT :limit
+            """), {"last_id":last_id,"limit":batch_size}).scalars().all()
+            if not rows:
+                break
+            result = conn.execute(text("""
+                UPDATE patients SET display_name=full_name
+                WHERE id IN :ids AND display_name IS NULL
+            """).bindparams(bindparam("ids", expanding=True)),
+            {"ids":rows})
+            if result.rowcount &lt; 0:
+                raise MigrationError("driver did not report affected rows")
+            updated += result.rowcount
+            last_id = rows[-1]
+    return updated
+
+def validate_expansion(engine: Engine) -&gt; tuple[int,int]:
+    with engine.connect() as conn:
+        total = conn.execute(text("SELECT COUNT(*) FROM patients")).scalar_one()
+        missing = conn.execute(
+            text("SELECT COUNT(*) FROM patients WHERE display_name IS NULL")
+        ).scalar_one()
+        return int(total),int(missing)
+
+def require_disposable_postgres() -&gt; str:
+    if os.environ.get("CH079_ALLOW_DESTRUCTIVE_TESTS") != "YES":
+        raise MigrationError("destructive PostgreSQL tests not approved")
+    url = os.environ.get("CH079_TEST_PG_URL", "")
+    if not url.startswith("postgresql+psycopg://"):
+        raise MigrationError("explicit psycopg SQLAlchemy URL required")
+    return url
+</code></pre>
+<h2 id="7-test-migrations-py">7. test_migrations.py</h2>
+<pre tabindex="0"><code class="language-python">from __future__ import annotations
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import unittest
+from unittest.mock import patch
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect, text
+
+from migration_ops import (
+    MigrationError, backfill, make_engine, require_disposable_postgres,
+    seed_legacy, validate_expansion,
+)
+
+def config_for(url: str) -&gt; Config:
+    cfg = Config(str(Path(__file__).with_name("alembic.ini")))
+    cfg.set_main_option("script_location", str(Path(__file__).parent))
+    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    return cfg
+
+class SQLiteMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=TemporaryDirectory()
+        self.url="sqlite:///" + str(Path(self.temp.name)/"lab.db")
+        self.engine=make_engine(self.url)
+        self.cfg=config_for(self.url)
+
+    def tearDown(self):
+        self.engine.dispose()
+        self.temp.cleanup()
+
+    def test_upgrade_backfill_idempotency(self):
+        command.upgrade(self.cfg,"0001")
+        seed_legacy(self.engine,count=25)
+        command.upgrade(self.cfg,"head")
+        self.assertEqual(backfill(self.engine,batch_size=7),25)
+        self.assertEqual(backfill(self.engine,batch_size=7),0)
+        self.assertEqual(validate_expansion(self.engine),(25,0))
+
+    def test_expand_keeps_old_column(self):
+        command.upgrade(self.cfg,"head")
+        cols={c["name"] for c in inspect(self.engine).get_columns("patients")}
+        self.assertEqual(cols,{"id","full_name","display_name"})
+
+    def test_revision_tracking(self):
+        command.upgrade(self.cfg,"head")
+        with self.engine.connect() as conn:
+            self.assertEqual(conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one(),"0002")
+
+    def test_safe_downgrade_on_empty_database(self):
+        command.upgrade(self.cfg,"head")
+        command.downgrade(self.cfg,"0001")
+        cols={c["name"] for c in inspect(self.engine).get_columns("patients")}
+        self.assertEqual(cols,{"id","full_name"})
+
+    def test_invalid_batch_size(self):
+        with self.assertRaises(ValueError):
+            backfill(self.engine,batch_size=0)
+
+    def test_requires_expand_first(self):
+        command.upgrade(self.cfg,"0001")
+        with self.assertRaises(MigrationError):
+            backfill(self.engine)
+
+    def test_legacy_write_compatibility(self):
+        command.upgrade(self.cfg,"head")
+        with self.engine.begin() as conn:
+            conn.execute(text("INSERT INTO patients(id,full_name) VALUES (1,'Legacy')"))
+        self.assertEqual(validate_expansion(self.engine),(1,1))
+        with self.engine.begin() as conn:
+            conn.execute(text("INSERT INTO patients(id,full_name) VALUES (-1,'Earlier'),(0,'Zero')"))
+        self.assertEqual(backfill(self.engine, batch_size=1), 3)
+        self.assertEqual(validate_expansion(self.engine), (3, 0))
+        self.assertEqual(backfill(self.engine), 0)
+
+    def test_guard(self):
+        with patch.dict(os.environ,{"CH079_ALLOW_DESTRUCTIVE_TESTS":"NO"},clear=True):
+            with self.assertRaises(MigrationError):
+                require_disposable_postgres()
+
+@unittest.skipUnless(
+    os.environ.get("CH079_ALLOW_DESTRUCTIVE_TESTS")=="YES"
+    and bool(os.environ.get("CH079_TEST_PG_URL")),
+    "requires approved disposable PostgreSQL and explicit guard",
+)
+class PostgreSQLMigrationTests(unittest.TestCase):
+    """Requires a dedicated EMPTY disposable database; Alembic uses public schema."""
+    @classmethod
+    def setUpClass(cls):
+        cls.url=require_disposable_postgres()
+        cls.cfg=config_for(cls.url)
+        cls.engine=make_engine(cls.url)
+        command.upgrade(cls.cfg,"head")
+
+    @classmethod
+    def tearDownClass(cls):
+        # DROP TABLE via downgrade: only in verified dedicated empty test DB.
+        try:
+            command.downgrade(cls.cfg,"base")
+        finally:
+            cls.engine.dispose()
+
+    def setUp(self):
+        with self.engine.begin() as conn:
+            conn.execute(text("TRUNCATE patients"))
+
+    def test_postgres_expand_backfill(self):
+        seed_legacy(self.engine,count=12)
+        self.assertEqual(backfill(self.engine,batch_size=5),12)
+        self.assertEqual(validate_expansion(self.engine),(12,0))
+
+    def test_postgres_idempotent_resume(self):
+        seed_legacy(self.engine,count=5)
+        self.assertEqual(backfill(self.engine,batch_size=2),5)
+        self.assertEqual(backfill(self.engine,batch_size=2),0)
+
+if __name__=="__main__":
+    unittest.main()
+</code></pre>
+<h2 id="8-execute">8. Execute</h2>
+<pre tabindex="0"><code class="language-bash">python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m compileall -q env.py migration_ops.py test_migrations.py versions
+python -m unittest -v test_migrations.py
+</code></pre>
+<p>The default run executes local SQLite smoke tests and skips PostgreSQL. For a <strong>verified empty disposable PostgreSQL database</strong>, set <code>CH079_TEST_PG_URL</code> to a SQLAlchemy psycopg URL and <code>CH079_ALLOW_DESTRUCTIVE_TESTS=YES</code>; then run the same test command. PostgreSQL tests use the public schema and downgrade to base: <strong>never run on any database containing valuable objects</strong>. Avoid pasting real credentials into shell history. Windows PowerShell: <code>py -3 -m venv .venv</code>, <code>.\.venv\Scripts\Activate.ps1</code>, <code>python -m pip install -r requirements.txt</code>, then <code>python -m unittest -v test_migrations.py</code>.</p>
+<h2 id="9-online-ddl-postgresql-extension-not-automated">9. Online DDL PostgreSQL extension (not automated)</h2>
+<p>The tests downgrade to base and remove <code>patients</code>. In the same disposable database, restore the schema first. From the lab directory with both test variables still set, run <code>python -c "from test_migrations import config_for, command, require_disposable_postgres; command.upgrade(config_for(require_disposable_postgres()), 'head')"</code>. Connect a SQL client to that same database with autocommit enabled. Run the two statements separately.</p>
+<pre tabindex="0"><code class="language-sql">-- Must be outside an explicit transaction block:
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patients_full_name_idx ON patients(full_name);
+-- Inspect invalid indexes after interrupted concurrent builds:
+SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE NOT indisvalid;
+</code></pre>
+<p>Review locks, free disk and rollback path. Concurrent index creation is not executed by the default lab. Use <code>lock_timeout</code> and <code>statement_timeout</code> under approved test settings.</p>
+<p>Verify the index with <code>SELECT indisvalid, pg_get_indexdef(indexrelid) FROM pg_index WHERE indexrelid = 'patients_full_name_idx'::regclass</code>. Check both the definition and validity. <code>IF NOT EXISTS</code> can preserve an invalid or differently defined index. Disconnect, clean up the disposable database and clear the opt-in variables.</p>
+<h2 id="10-incident-drills">10. Incident drills</h2>
+<ol>
+<li>Run upgrade to head and inspect Alembic version.</li>
+<li>Seed old schema then expand.</li>
+<li>Backfill in small primary-key batches.</li>
+<li>Rerun backfill; verify idempotency.</li>
+<li>Verify old clients can still write <code>full_name</code>.</li>
+<li>Downgrade empty test database and inspect columns.</li>
+<li>Block backfill before expand; verify failure.</li>
+<li>Reject invalid batch size.</li>
+<li>Simulate migration runner race (guided).</li>
+<li>Create a long transaction that blocks DDL (guided).</li>
+<li>Interrupt <code>CREATE INDEX CONCURRENTLY</code> and inspect validity (guided).</li>
+<li>Measure WAL/replica lag during backfill (guided).</li>
+<li>Simulate NOT NULL validation failure (guided).</li>
+<li>Test Alembic multiple heads resolution (guided).</li>
+<li>Review a misleading autogenerate rename/drop (guided).</li>
+<li>Simulate failover during migration (guided).</li>
+<li>Reconcile ambiguous migration commit (guided).</li>
+<li>Rehearse app rollback without schema downgrade (guided).</li>
+<li>Verify backup/restore plan (guided).</li>
+<li>Record change evidence and post-deploy SLO (guided).</li>
+</ol>
+<h2 id="11-ci-template">11. CI template</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-079-migrations
+on: workflow_dispatch
+jobs:
+  sqlite-smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify extracted source
+        run: |
+          test -f alembic.ini
+          test -f env.py
+          test -f migration_ops.py
+          test -f test_migrations.py
+          test -f versions/0001_create_patients.py
+          test -f versions/0002_expand_display_name.py
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Smoke tests
+        run: python -m unittest -v test_migrations.py
+</code></pre>
+<p>This is a template, not an enabled pipeline. Extract Markdown code blocks, pin reviewed action SHAs/dependency hashes and run only in approved CI.</p>
+<h2 id="12-runbooks">12. Runbooks</h2>
+<p><strong>Preflight:</strong> verify migration history, backups, compatibility, lock budget, replica lag and change approval.</p>
+<p><strong>Blocked DDL:</strong> inspect blockers and xact age, stop duplicate runners, resolve through approved incident process.</p>
+<p><strong>Backfill overload:</strong> pause, preserve checkpoint, throttle and verify counts.</p>
+<p><strong>Invalid concurrent index:</strong> inspect <code>pg_index</code>, schedule approved cleanup/rebuild.</p>
+<p><strong>Rollback:</strong> distinguish app rollback, safe downgrade, forward-fix and PITR; rehearse and document data-loss risks.</p>
+<h2 id="13-100-point-assessment">13. 100-point assessment</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alembic revision management</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Expand–migrate–contract safety</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Idempotent backfill and validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>PostgreSQL online DDL and locking</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and incident response</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>CI, rollback and governance</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Pass:</strong> at least 90/100 with tests independently executed. SQLite smoke tests do not validate PostgreSQL online DDL or locking. Publishing this lab does not establish execution.</p>
+</article><div class="pager"><a href="../079-python-database-migrations-schema-evolution-operational-automation.html">← Chapter 079</a><a href="080-apis-networking-databases-production-integration-capstone-sre-dbre-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../079-python-database-migrations-schema-evolution-operational-automation.html">Return to chapter</a><a href="079-alembic-schema-migrations-expand-contract-sre-dbre-lab.html">Lab instructions</a><a href="../078-python-database-query-performance-batching-streaming-results.html">← Chapter 078</a><a href="../080-python-apis-networking-databases-production-integration-capstone.html">Chapter 080 →</a><details open><summary>On this page</summary><a href="#safety-and-project-layout">Safety and project layout</a><a href="#1-requirements-txt">1. requirements.txt</a><a href="#2-alembic-ini">2. alembic.ini</a><a href="#3-env-py">3. env.py</a><a href="#4-versions-0001-create-patients-py">4. versions/0001_create_patients.py</a><a href="#5-versions-0002-expand-display-name-py">5. versions/0002_expand_display_name.py</a><a href="#6-migration-ops-py">6. migration_ops.py</a><a href="#7-test-migrations-py">7. test_migrations.py</a><a href="#8-execute">8. Execute</a><a href="#9-online-ddl-postgresql-extension-not-automated">9. Online DDL PostgreSQL extension (not automated)</a><a href="#10-incident-drills">10. Incident drills</a><a href="#11-ci-template">11. CI template</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-100-point-assessment">13. 100-point assessment</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/08-apis-networking-databases/labs/079-alembic-schema-migrations-expand-contract-sre-dbre-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

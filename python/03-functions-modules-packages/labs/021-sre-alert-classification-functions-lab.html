@@ -1,0 +1,246 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 021 — Hands-on Lab: Reusable SRE Alert Classification Functions · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-3">Part 3</a> / Lab 021 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 021 — Hands-on Lab: Reusable SRE Alert Classification Functions</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../021-functions-reusable-interfaces-parameters-returns-contracts.html">Chapter 021</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.</p>
+<p><strong>Python 3.10+ | Standard library | Read-only</strong></p>
+<h2 id="objective">Objective</h2>
+<p>Separate pure decision functions from JSON file I/O. Implement contracts, inclusive thresholds, strict validation, and automated tests. No production alerts are sent.</p>
+<h2 id="fixture-metrics-json">Fixture: <code>metrics.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"service":"api","latency_ms":120,"errors":1,"requests":100},
+  {"service":"db","latency_ms":720,"errors":12,"requests":100},
+  {"service":"worker","latency_ms":280,"errors":4,"requests":100}
+]
+</code></pre>
+<h2 id="library-sre-policy-py">Library: <code>sre_policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Pure SRE metric classification functions with explicit contracts."""
+import sys
+
+
+def nonnegative(value, name):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be numeric")
+    if not 0 &lt;= value &lt;= sys.float_info.max:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return float(value)
+
+
+def classify_latency(latency_ms, *, warning_ms=200, critical_ms=500):
+    latency = nonnegative(latency_ms, "latency_ms")
+    warning = nonnegative(warning_ms, "warning_ms")
+    critical = nonnegative(critical_ms, "critical_ms")
+    if not 0 &lt; warning &lt; critical:
+        raise ValueError("require 0 &lt; warning_ms &lt; critical_ms")
+    if latency &gt;= critical:
+        return "critical"
+    if latency &gt;= warning:
+        return "warning"
+    return "healthy"
+
+
+def error_rate(errors, requests):
+    if isinstance(errors, bool) or isinstance(requests, bool):
+        raise TypeError("counts must be integers")
+    if not isinstance(errors, int) or not isinstance(requests, int):
+        raise TypeError("counts must be integers")
+    if requests &lt; 1 or not 0 &lt;= errors &lt;= requests:
+        raise ValueError("require requests &gt;= 1 and 0 &lt;= errors &lt;= requests")
+    return errors / requests
+
+
+def classify_error_rate(rate, *, warning_rate=0.02, critical_rate=0.10):
+    fraction = nonnegative(rate, "rate")
+    warning = nonnegative(warning_rate, "warning_rate")
+    critical = nonnegative(critical_rate, "critical_rate")
+    if fraction &gt; 1 or not 0 &lt; warning &lt; critical &lt;= 1:
+        raise ValueError("invalid error-rate policy")
+    if fraction &gt;= critical:
+        return "critical"
+    if fraction &gt;= warning:
+        return "warning"
+    return "healthy"
+
+
+def classify_service(record, *, warning_ms=200, critical_ms=500,
+                     warning_rate=0.02, critical_rate=0.10):
+    if not isinstance(record, dict) or set(record) != {"service", "latency_ms", "errors", "requests"}:
+        raise ValueError("expected service, latency_ms, errors, requests")
+    service = record["service"]
+    if not isinstance(service, str) or not service.strip():
+        raise ValueError("service must be nonempty")
+    latency = nonnegative(record["latency_ms"], "latency_ms")
+    rate = error_rate(record["errors"], record["requests"])
+    latency_status = classify_latency(latency, warning_ms=warning_ms, critical_ms=critical_ms)
+    error_status = classify_error_rate(rate, warning_rate=warning_rate, critical_rate=critical_rate)
+    priority = {"healthy": 0, "warning": 1, "critical": 2}
+    return {
+        "service": service,
+        "latency_ms": latency,
+        "error_rate": round(rate, 6),
+        "latency_status": latency_status,
+        "error_status": error_status,
+        "overall_status": max((latency_status, error_status), key=priority.__getitem__),
+    }
+
+
+def classify_all(records, **policy):
+    if not isinstance(records, list):
+        raise ValueError("expected JSON array")
+    seen = set()
+    decisions = []
+    for record in records:
+        result = classify_service(record, **policy)
+        if result["service"] in seen:
+            raise ValueError("duplicate service")
+        seen.add(result["service"])
+        decisions.append(result)
+    decisions.sort(key=lambda item: item["service"])
+    return {
+        "service_count": len(decisions),
+        "critical_count": sum(x["overall_status"] == "critical" for x in decisions),
+        "warning_count": sum(x["overall_status"] == "warning" for x in decisions),
+        "services": decisions,
+    }
+</code></pre>
+<h2 id="cli-classify-metrics-py">CLI: <code>classify_metrics.py</code></h2>
+<pre tabindex="0"><code class="language-python">import argparse
+import json
+from pathlib import Path
+from sre_policy import classify_all
+
+def main():
+    parser = argparse.ArgumentParser(description="Offline SRE metric classifier")
+    parser.add_argument("--input", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            report = classify_all(json.load(source))
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="automated-tests-test-sre-policy-py">Automated tests: <code>test_sre_policy.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from sre_policy import classify_all, classify_error_rate, classify_latency, classify_service, error_rate
+
+def row(service="api", latency=100, errors=1, requests=100):
+    return {"service": service, "latency_ms": latency, "errors": errors, "requests": requests}
+
+class PolicyTests(unittest.TestCase):
+    def test_latency_healthy(self): self.assertEqual(classify_latency(100), "healthy")
+    def test_latency_warning(self): self.assertEqual(classify_latency(200), "warning")
+    def test_latency_critical(self): self.assertEqual(classify_latency(500), "critical")
+    def test_latency_negative(self):
+        with self.assertRaises(ValueError): classify_latency(-1)
+    def test_latency_boolean(self):
+        with self.assertRaises(TypeError): classify_latency(True)
+    def test_latency_nan(self):
+        with self.assertRaises(ValueError): classify_latency(float("nan"))
+    def test_threshold_order(self):
+        with self.assertRaises(ValueError): classify_latency(10, warning_ms=500, critical_ms=200)
+    def test_keyword_only(self):
+        with self.assertRaises(TypeError): classify_latency(100, 200, 500)
+    def test_error_rate(self): self.assertEqual(error_rate(2, 100), 0.02)
+    def test_zero_requests(self):
+        with self.assertRaises(ValueError): error_rate(0, 0)
+    def test_excess_errors(self):
+        with self.assertRaises(ValueError): error_rate(5, 4)
+    def test_boolean_count(self):
+        with self.assertRaises(TypeError): error_rate(True, 10)
+    def test_error_warning(self): self.assertEqual(classify_error_rate(0.02), "warning")
+    def test_error_critical(self): self.assertEqual(classify_error_rate(0.10), "critical")
+    def test_error_over_one(self):
+        with self.assertRaises(ValueError): classify_error_rate(1.1)
+    def test_service_latency_critical(self): self.assertEqual(classify_service(row(latency=700))["overall_status"], "critical")
+    def test_service_error_critical(self): self.assertEqual(classify_service(row(errors=15))["overall_status"], "critical")
+    def test_service_warning(self): self.assertEqual(classify_service(row(latency=250))["overall_status"], "warning")
+    def test_missing_field(self):
+        with self.assertRaises(ValueError): classify_service({"service": "api"})
+    def test_empty_service(self):
+        with self.assertRaises(ValueError): classify_service(row(service=""))
+    def test_sort(self): self.assertEqual(classify_all([row("z"), row("a")])["services"][0]["service"], "a")
+    def test_duplicate(self):
+        with self.assertRaises(ValueError): classify_all([row(), row()])
+    def test_empty(self): self.assertEqual(classify_all([])["service_count"], 0)
+    def test_summary(self):
+        result = classify_all([row("a", latency=700), row("b", latency=250)])
+        self.assertEqual((result["critical_count"], result["warning_count"]), (1, 1))
+    def test_no_mutation(self):
+        sample = row()
+        classify_service(sample)
+        self.assertEqual(sample["latency_ms"], 100)
+    def test_invalid_root(self):
+        with self.assertRaises(ValueError): classify_all({})
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="run-and-verify">Run and verify</h2>
+<pre tabindex="0"><code class="language-bash">python classify_metrics.py --input metrics.json
+python -m unittest -v test_sre_policy.py
+python -m py_compile sre_policy.py classify_metrics.py
+</code></pre>
+<p>Expected: three services, <code>api</code> healthy, <code>db</code> critical, <code>worker</code> warning. Summary: one critical, one warning. <strong>26 automated tests</strong> are included.</p>
+<h2 id="failure-injection">Failure injection</h2>
+<ol>
+<li>Set <code>requests</code> to 0 or <code>errors &gt; requests</code>: reject.</li>
+<li>Set latency to <code>true</code>, <code>-1</code> or <code>NaN</code>: reject.</li>
+<li>Duplicate service name: reject.</li>
+<li>Remove <code>errors</code>: reject.</li>
+<li>Pass malformed JSON: nonzero CLI exit without success report.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing argument</td>
+<td>Required keyword omitted</td>
+<td>Pass named thresholds</td>
+</tr>
+<tr>
+<td>Invalid threshold order</td>
+<td>Warning &gt;= critical</td>
+<td>Correct policy</td>
+</tr>
+<tr>
+<td>Unexpected healthy</td>
+<td>Input validation missing</td>
+<td>Reject bad metrics</td>
+</tr>
+<tr>
+<td>Flaky tests</td>
+<td>External dependencies</td>
+<td>Keep pure logic separate</td>
+</tr>
+<tr>
+<td>Duplicate output</td>
+<td>Duplicate service records</td>
+<td>Reject or define aggregation policy</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="production-caveats">Production caveats</h2>
+<p>Thresholds are educational, not approved alert policies. No telemetry freshness, multiwindow burn-rate, notification routing or incident lifecycle management is implemented. Review policy and test independently before production use.</p>
+<h2 id="acceptance">Acceptance</h2>
+<ul>
+<li>[ ] Pure functions separated from I/O</li>
+<li>[ ] Explicit input and return contracts</li>
+<li>[ ] Deterministic, read-only JSON report</li>
+<li>[ ] 26 tests pass</li>
+<li>[ ] Failure injection rejects invalid data</li>
+</ul>
+</article><div class="pager"><a href="../021-functions-reusable-interfaces-parameters-returns-contracts.html">← Chapter 021</a><a href="022-sre-policy-factory-callback-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../021-functions-reusable-interfaces-parameters-returns-contracts.html">Return to chapter</a><a href="021-sre-alert-classification-functions-lab.html">Lab instructions</a><a href="../../02-data-types-algorithms/020-sre-telemetry-analyzer-capstone.html">← Chapter 020</a><a href="../022-function-scope-closures-higher-order-functions.html">Chapter 022 →</a><details open><summary>On this page</summary><a href="#objective">Objective</a><a href="#fixture-metrics-json">Fixture: metrics.json</a><a href="#library-sre-policy-py">Library: sre_policy.py</a><a href="#cli-classify-metrics-py">CLI: classify_metrics.py</a><a href="#automated-tests-test-sre-policy-py">Automated tests: test_sre_policy.py</a><a href="#run-and-verify">Run and verify</a><a href="#failure-injection">Failure injection</a><a href="#troubleshooting">Troubleshooting</a><a href="#production-caveats">Production caveats</a><a href="#acceptance">Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/labs/021-sre-alert-classification-functions-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 115 — Enterprise Python Observability and Reliability Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 115 — Enterprise Python Observability and Reliability Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="observability_lab.py" download="">Offline engine</a> · <a href="test_observability_lab.py" download="">Automated tests</a> · <a href="../115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Complete SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library only. No external packages, network, OTel exporters, monitoring services, paging or production mutations.</p>
+<p>The simulated span names are local IDs. A real export has its own trace and span ID rules. Use nested windows over the same eligible requests. Neither failures nor successes in the shorter window can exceed the corresponding long-window counts. The lab returns unknown with no traffic. Its log filter masks unapproved values and assumes fixed, nonsensitive field names.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/115
+python -m compileall -q observability_lab.py test_observability_lab.py
+python -m unittest -v test_observability_lab.py
+python observability_lab.py --dry-run
+python observability_lab.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_observability_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Synthetic parent/child span graph validation, cycle/missing-parent checks and service correlation.</li>
+<li>Fixed-value sample log filtering (not complete PII detection).</li>
+<li>Interpolated p50/p95/p99 latency percentile helper.</li>
+<li>RED request/error/latency and USE utilization/saturation/error summaries.</li>
+<li>Availability SLI, remaining error budget and explicit no-traffic unknown state.</li>
+<li>Simplified multiwindow burn-rate decision (no real paging).</li>
+<li>Grouped incident signals across logs, metrics, traces and changes.</li>
+<li>Advisory release gate for SLO, trace coverage, rollback, owner and approval.</li>
+<li>Deterministic SHA-256 report fingerprint, <code>--partial</code> failure simulation and zero network/writes.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Validate distributed span parent relationships and errors.</li>
+<li>Reject malformed spans, cycles and missing parents.</li>
+<li>Redact sensitive sample log fields.</li>
+<li>Compute p99 latency and RED request/error metrics.</li>
+<li>Interpret USE saturation/CPU signals.</li>
+<li>Calculate SLI and remaining error budget.</li>
+<li>Compare fast and slow burn windows.</li>
+<li>Correlate API and PostgreSQL incident signals.</li>
+<li>Hold promotion when telemetry coverage is incomplete.</li>
+<li>Design live OTel/Prometheus instrumentation and on-call escalation.</li>
+<li>Write an incident timeline and postmortem action plan.</li>
+<li>Draft rollback, alert tuning and operational acceptance criteria.</li>
+</ol>
+<h2 id="illustrative-ci-not-enabled">Illustrative CI (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-115-observability-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/115
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q observability_lab.py test_observability_lab.py
+      - run: python -m unittest -v test_observability_lab.py
+</code></pre>
+<p>Pin reviewed action SHAs before enabling. This template does not create a CI workflow by itself.</p>
+<p><strong>Safety:</strong> No real alerts, production dashboards, collector, token handling or data mutations. The release gate is advisory only.</p>
+<p><strong>Local checks</strong> · 52 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../115-enterprise-observability-slo-incident-response-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#execute">Execute</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#illustrative-ci-not-enabled">Illustrative CI (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/115/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

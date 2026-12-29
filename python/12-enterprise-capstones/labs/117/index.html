@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 117 — Enterprise Capacity, Performance and FinOps Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 117 — Enterprise Capacity, Performance and FinOps Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="capacity_lab.py" download="">Offline simulator</a> · <a href="test_capacity_lab.py" download="">Automated tests</a> · <a href="../117-capacity-performance-finops-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library only. No Kubernetes, databases, cloud accounts, network calls, load generation, real billing or production changes.</p>
+<p>Report the sampling policy with the result. Here 1,000 requests require 1,000 latency values and p99 is the 990th sorted value. The demo repeats four synthetic timings. The overload example uses 500 requests per second for both CPU and replica estimates. Each replica in the storage formula adds one full copy. Billing, measured performance and autoscaler behavior require separate evidence.</p>
+<h2 id="run">Run</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/117
+python -m compileall -q capacity_lab.py test_capacity_lab.py
+python -m unittest -v test_capacity_lab.py
+python capacity_lab.py --dry-run
+python capacity_lab.py --overload
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_capacity_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li><code>forecast</code>: compound demand forecast and configurable headroom.</li>
+<li><code>cpu_cores</code>: CPU-seconds/second sizing with target utilization.</li>
+<li><code>replicas</code>: per-pod throughput, replica bounds and saturation.</li>
+<li><code>storage</code>: ingest, retention, replication, compression and headroom.</li>
+<li><code>iops</code>: disk IO amplification, utilization and safe threshold.</li>
+<li><code>pool</code>: aggregate per-pod database connections vs reserved capacity.</li>
+<li><code>cost</code>: illustrative hourly resource spend and team allocation.</li>
+<li><code>loadtest</code>: offline sample p99/error SLO evaluation (no load generated).</li>
+<li><code>gate</code>: advisory CPU, IO, connections, SLO, budget and approval decision.</li>
+<li><code>demo</code>: deterministic normal/overload scenarios, zero network/production changes.</li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Forecast 30-day API demand and compare headroom assumptions.</li>
+<li>Convert RPS and CPU milliseconds into cores.</li>
+<li>Model HPA/KEDA replica caps and saturation.</li>
+<li>Estimate Elasticsearch retention and replica storage.</li>
+<li>Compare disk IOPS requirement against safe throughput.</li>
+<li>Bound PostgreSQL connections as pod replicas increase.</li>
+<li>Allocate synthetic Kubernetes/compute costs to teams.</li>
+<li>Evaluate latency and error SLOs from sample load-test results.</li>
+<li>Hold promotion for overload or budget risk.</li>
+<li>Design real profiling, soak and canary experiments.</li>
+<li>Define Kafka/MongoDB/Redis/Snowflake capacity boundaries.</li>
+<li>Draft operational runbooks and a FinOps savings proposal.</li>
+</ol>
+<h2 id="illustrative-ci-not-enabled">Illustrative CI (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-117-capacity-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/117
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q capacity_lab.py test_capacity_lab.py
+      - run: python -m unittest -v test_capacity_lab.py
+</code></pre>
+<p>Pin reviewed GitHub Action commit SHAs before enabling. No CI job is installed by this snippet.</p>
+<p><strong>Safety:</strong> No real load, cloud billing or production modifications. Forecast and prices are illustrative, not calibrated to a live environment.</p>
+<p><strong>Local checks</strong> · 48 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../117-capacity-performance-finops-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run">Run</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#illustrative-ci-not-enabled">Illustrative CI (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/117/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

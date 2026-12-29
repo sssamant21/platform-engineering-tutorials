@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 108 — Production Observability, Tracing and Reliability Engineering Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 108 — Production Observability, Tracing and Reliability Engineering Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="observability_lab.py" download="">Offline telemetry engine</a> · <a href="test_observability_lab.py" download="">Automated tests</a> · <a href="../108-production-observability-tracing-reliability-sre-dbre-lab.html">Full SRE/DBRE lab</a></p>
+<h2 id="run">Run</h2>
+<p>Python 3.11+ standard library only; no OpenTelemetry/Prometheus packages, exporters, cloud credentials, database access, network or production writes.</p>
+<pre tabindex="0"><code class="language-bash">cd python/11-production-security-performance/labs/108
+python -m compileall -q observability_lab.py test_observability_lab.py
+python -m unittest -v test_observability_lab.py
+python observability_lab.py --dry-run
+python observability_lab.py --partial
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_observability_lab.py</code>.</p>
+<h2 id="implemented">Implemented</h2>
+<ul>
+<li>Synthetic trace/span IDs, parent relationships, duplicate/orphan/cycle detection and span status.</li>
+<li>RED request rate, error ratio, p95/p99; USE utilization, saturation and error ratio.</li>
+<li>SLI, error-budget accounting and illustrative short/long burn-rate signals.</li>
+<li>Structured JSON log event generation with <strong>limited key-based teaching redaction</strong>.</li>
+<li>SHA-256 report fingerprint (not digital signature).</li>
+<li>Coverage-aware incident classification: partial evidence → unknown.</li>
+<li><strong>Zero live exporters, network calls, alerts or mutations.</strong></li>
+</ul>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Validate trace ID/span ID format and parent graph.</li>
+<li>Reject orphan, duplicate and cyclic spans.</li>
+<li>Calculate RED rate, error ratio, p95 and p99.</li>
+<li>Handle zero traffic as missing SLI, not success.</li>
+<li>Compare USE resource saturation against RED user impact.</li>
+<li>Compute SLO error budget and fast-burn signals.</li>
+<li>Generate structured logs and redact known sensitive keys.</li>
+<li>Explain why key-based redaction does not replace privacy scanning.</li>
+<li>Model incomplete telemetry as unknown.</li>
+<li>Design OTel SDK/Collector and Prometheus exporter architecture.</li>
+<li>Correlate PostgreSQL, Elasticsearch, MongoDB, Kafka and Kubernetes incidents.</li>
+<li>Create actionable on-call runbooks and rollback gates.</li>
+</ol>
+<h2 id="production-extension-not-implemented">Production extension — NOT implemented</h2>
+<p>Use reviewed OpenTelemetry API/SDK, instrumentations and OTLP exporters; W3C context propagation; Prometheus histogram/counter instrumentation; safe labels; secure collector configuration; tail sampling capacity; log retention and access control; error-budget recording rules and multi-window alerts. Verify metric names/semantic convention versions and load-test exporter failure behavior.</p>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-108-observability-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/11-production-security-performance/labs/108
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q observability_lab.py test_observability_lab.py
+      - run: python -m unittest -v test_observability_lab.py
+</code></pre>
+<p>Pin reviewed action commit SHAs before enabling. <strong>Local checks</strong> · 51 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../108-production-observability-tracing-reliability-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#run">Run</a><a href="#implemented">Implemented</a><a href="#exercises">Exercises</a><a href="#production-extension-not-implemented">Production extension — NOT implemented</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/11-production-security-performance/labs/108/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

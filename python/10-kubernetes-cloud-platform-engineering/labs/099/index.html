@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 099 — Cloud Platform Security, Secrets and Compliance Executable Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 099 — Cloud Platform Security, Secrets and Compliance Executable Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="security_lab.py" download="">Source</a> · <a href="test_security_lab.py" download="">37 unit tests</a> · <a href="../099-cloud-security-secrets-compliance-sre-dbre-lab.html">Full lab</a></p>
+<h2 id="execute-offline">Execute offline</h2>
+<p>Python 3.11+ standard library only. No AWS, Azure, GCP or Kubernetes credentials, network access or secret values are required.</p>
+<pre tabindex="0"><code class="language-bash">cd python/10-kubernetes-cloud-platform-engineering/labs/099
+python -m compileall -q security_lab.py test_security_lab.py
+python -m unittest -v test_security_lab.py
+python security_lab.py --dry-run
+</code></pre>
+<p>PowerShell: <code>py -3 -m unittest -v test_security_lab.py</code>.</p>
+<p>The simulator inspects <strong>synthetic metadata only</strong> for AWS Secrets Manager, Azure Key Vault, GCP Secret Manager and Kubernetes Secrets. It checks ownership, workload identity, public-access indicator, audit enablement and credential age. It generates an advisory rotation proposal bound to scope, resource ID, ticket and expected version, then checks simulated independent approval, expiration and rollback evidence. <strong>Zero secret payload reads, cloud API calls or mutations.</strong></p>
+<h2 id="hands-on-exercises">Hands-on exercises</h2>
+<ol>
+<li>Validate all four provider resource scopes and native identifiers.</li>
+<li>Reject malformed metadata, negative ages and duplicate resources.</li>
+<li>Detect overdue credential rotation and unknown credential age.</li>
+<li>Flag production owner missing, public exposure and disabled audit.</li>
+<li>Enforce synthetic pagination, page/item budgets and loop detection.</li>
+<li>Reject destructive plan actions.</li>
+<li>Verify deterministic SHA-256 plan digest.</li>
+<li>Reject wrong digest, self-approval, expired approval and missing rollback evidence.</li>
+<li>Confirm simulated approval never enables cloud writes.</li>
+<li>Design a safe database credential rotation with consumer validation and rollback.</li>
+<li>Explain why Kubernetes Secret base64 is not encryption.</li>
+<li>Propose real audit evidence mapping and exemption lifecycle.</li>
+</ol>
+<h2 id="production-extension-blueprint-not-implemented">Production extension blueprint (not implemented)</h2>
+<ul>
+<li>AWS: boto3 STS and Secrets Manager <code>list_secrets</code>/<code>describe_secret</code>, IAM and CloudTrail metadata, without <code>get_secret_value</code>.</li>
+<li>Azure: <code>azure-identity</code> and <code>azure-keyvault-secrets</code> metadata/version listing, Entra ID managed identity and RBAC, without reading values.</li>
+<li>GCP: <code>google-cloud-secret-manager</code> list/get secret metadata, IAM and Cloud Audit Logs, without accessing secret version payloads.</li>
+<li>Kubernetes: minimal scoped metadata inventory, Kubernetes RBAC, audit and encryption-at-rest checks; avoid listing Secret data fields.</li>
+<li>Add provider deadlines, bounded retry/backoff, principal/scope allowlists, credential redaction, exception expiry and authenticated approvals.</li>
+<li>Real rotation requires dual-version overlap, consumer readiness, rollback, provider-specific APIs and staging validation. No mutation adapter is included.</li>
+</ul>
+<h2 id="ci-example-not-enabled">CI example (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-099-cloud-security-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/10-kubernetes-cloud-platform-engineering/labs/099
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q security_lab.py test_security_lab.py
+      - run: python -m unittest -v test_security_lab.py
+</code></pre>
+<p>Pin reviewed GitHub Actions SHAs before enabling. <strong>Local checks</strong> · 37 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a> for scope. Hosted CI, external integrations and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../099-cloud-security-secrets-compliance-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#execute-offline">Execute offline</a><a href="#hands-on-exercises">Hands-on exercises</a><a href="#production-extension-blueprint-not-implemented">Production extension blueprint (not implemented)</a><a href="#ci-example-not-enabled">CI example (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/labs/099/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

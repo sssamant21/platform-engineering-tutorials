@@ -1,0 +1,252 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 022 — Hands-on Lab: SRE Policy Factories and Higher-Order Callbacks · Python course</title><link rel="stylesheet" href="../../site.css"><script defer src="../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../index.html"><b>Py</b> Python programming</a><a href="../../index.html">Directory</a><a href="../../QUALITY.html">Validation</a><a href="../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../index.html">Python</a> / <a href="../../index.html#part-3">Part 3</a> / Lab 022 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 022 — Hands-on Lab: SRE Policy Factories and Higher-Order Callbacks</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../QUALITY.html">Review limitations</a></div><p><a href="../022-function-scope-closures-higher-order-functions.html">Chapter 022</a> · <a href="../../index.html">Course directory</a></p>
+<p>Use a separate folder for this optional lab. Keep its files and virtual environments separate from the reading planner.</p>
+<p><strong>Python 3.10+ | Standard library only | Read-only, offline</strong></p>
+<h2 id="scenario">Scenario</h2>
+<p>Analyze sanitized synthetic SRE events using environment-specific closure policies. Keep policy construction separate from evaluation. Count evaluations in isolated closure state, and output a deterministic JSON report without sending alerts.</p>
+<h2 id="1-fixture-events-json">1. Fixture: <code>events.json</code></h2>
+<pre tabindex="0"><code class="language-json">[
+  {"environment":"prod","service":"api","latency_ms":310},
+  {"environment":"staging","service":"api","latency_ms":310},
+  {"environment":"prod","service":"db","latency_ms":800},
+  {"environment":"staging","service":"db","latency_ms":100},
+  {"environment":"prod","service":"worker","latency_ms":250}
+]
+</code></pre>
+<h2 id="2-create-policy-factory-py">2. Create <code>policy_factory.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Pure closure policies and callback-driven SRE event evaluation."""
+from collections.abc import Callable, Iterable
+from functools import wraps
+import sys
+
+
+def nonnegative(value: object, name: str) -&gt; float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be numeric")
+    if not 0 &lt;= value &lt;= sys.float_info.max:
+        raise ValueError(f"{name} must be finite and nonnegative")
+    return float(value)
+
+
+def make_latency_policy(threshold_ms: float) -&gt; Callable[[dict], bool]:
+    """Create an immutable-threshold, side-effect-free predicate."""
+    threshold = nonnegative(threshold_ms, "threshold_ms")
+    def is_slow(event: dict) -&gt; bool:
+        return nonnegative(event["latency_ms"], "latency_ms") &gt;= threshold
+    return is_slow
+
+
+def counted(predicate: Callable[[dict], bool]):
+    """Wrap predicate with an isolated call counter; not thread-safe."""
+    calls = 0
+    @wraps(predicate)
+    def wrapper(event: dict) -&gt; bool:
+        nonlocal calls
+        calls += 1
+        return predicate(event)
+    wrapper.call_count = lambda: calls
+    return wrapper
+
+
+def validate_event(event: object) -&gt; dict:
+    if not isinstance(event, dict) or set(event) != {"environment", "service", "latency_ms"}:
+        raise ValueError("expected environment, service, latency_ms")
+    for field in ("environment", "service"):
+        if not isinstance(event[field], str) or not event[field].strip():
+            raise ValueError(f"invalid {field}")
+    nonnegative(event["latency_ms"], "latency_ms")
+    return dict(event)
+
+
+def evaluate(events: Iterable[dict], policies: dict[str, Callable[[dict], bool]]) -&gt; dict:
+    """Validate, invoke a callback per event, and summarize matches."""
+    if not isinstance(policies, dict) or not policies:
+        raise ValueError("policies must be a nonempty dictionary")
+    counts = {}
+    slow = {}
+    for raw in events:
+        event = validate_event(raw)
+        environment = event["environment"]
+        if environment not in policies:
+            raise ValueError(f"missing policy for environment {environment}")
+        policy = policies[environment]
+        if not callable(policy):
+            raise TypeError("policy must be callable")
+        key = (environment, event["service"])
+        counts[key] = counts.get(key, 0) + 1
+        matched = policy(event)
+        if not isinstance(matched, bool):
+            raise TypeError("policy must return a Boolean")
+        slow[key] = slow.get(key, 0) + int(matched)
+    groups = [
+        {"environment": env, "service": service,
+         "events": counts[(env, service)], "slow_events": slow[(env, service)]}
+        for env, service in sorted(counts)
+    ]
+    return {"event_count": sum(counts.values()), "groups": groups}
+</code></pre>
+<h2 id="3-create-evaluate-events-py">3. Create <code>evaluate_events.py</code></h2>
+<pre tabindex="0"><code class="language-python">"""Offline CLI adapter. No production notifications or infrastructure access."""
+import argparse
+import json
+from pathlib import Path
+from policy_factory import counted, evaluate, make_latency_policy
+
+
+def main() -&gt; int:
+    parser = argparse.ArgumentParser(description="Dry-run SRE closure policy evaluator")
+    parser.add_argument("--input", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        with args.input.open(encoding="utf-8") as source:
+            records = json.load(source)
+        if not isinstance(records, list):
+            raise ValueError("expected JSON array")
+        policies = {
+            "prod": counted(make_latency_policy(250)),
+            "staging": counted(make_latency_policy(500)),
+        }
+        report = evaluate(records, policies)
+        report["policy_invocations"] = {
+            env: policies[env].call_count() for env in sorted(policies)
+        }
+    except (OSError, ValueError, TypeError, RecursionError, UnicodeError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+</code></pre>
+<h2 id="4-create-test-policy-factory-py">4. Create <code>test_policy_factory.py</code></h2>
+<pre tabindex="0"><code class="language-python">import unittest
+from policy_factory import counted, evaluate, make_latency_policy, nonnegative, validate_event
+
+
+def row(env="prod", service="api", latency=300):
+    return {"environment": env, "service": service, "latency_ms": latency}
+
+
+class PolicyFactoryTests(unittest.TestCase):
+    def test_callback_contract(self):
+        with self.assertRaises(TypeError):
+            evaluate([row()], {"prod": lambda event: 2})
+
+    def test_threshold_below(self):
+        self.assertFalse(make_latency_policy(250)(row(latency=249)))
+    def test_threshold_inclusive(self):
+        self.assertTrue(make_latency_policy(250)(row(latency=250)))
+    def test_separate_thresholds(self):
+        self.assertNotEqual(make_latency_policy(250)(row()), make_latency_policy(500)(row()))
+    def test_negative_threshold(self):
+        with self.assertRaises(ValueError):
+            make_latency_policy(-1)
+    def test_boolean_threshold(self):
+        with self.assertRaises(TypeError):
+            make_latency_policy(True)
+    def test_nan_threshold(self):
+        with self.assertRaises(ValueError):
+            make_latency_policy(float("nan"))
+    def test_counter_zero(self):
+        policy = counted(make_latency_policy(250))
+        self.assertEqual(policy.call_count(), 0)
+    def test_counter_increment(self):
+        policy = counted(make_latency_policy(250))
+        policy(row())
+        self.assertEqual(policy.call_count(), 1)
+    def test_counter_isolation(self):
+        first = counted(make_latency_policy(250))
+        second = counted(make_latency_policy(250))
+        first(row())
+        self.assertEqual(second.call_count(), 0)
+    def test_wraps_metadata(self):
+        policy = counted(make_latency_policy(250))
+        self.assertEqual(policy.__name__, "is_slow")
+    def test_valid_event(self):
+        self.assertEqual(validate_event(row())["service"], "api")
+    def test_missing_field(self):
+        with self.assertRaises(ValueError):
+            validate_event({"service": "api"})
+    def test_invalid_service(self):
+        with self.assertRaises(ValueError):
+            validate_event(row(service=""))
+    def test_boolean_latency(self):
+        with self.assertRaises(TypeError):
+            validate_event(row(latency=True))
+    def test_negative_latency(self):
+        with self.assertRaises(ValueError):
+            validate_event(row(latency=-1))
+    def test_nonfinite_latency(self):
+        with self.assertRaises(ValueError):
+            nonnegative(float("inf"), "latency")
+    def test_empty_policy_map(self):
+        with self.assertRaises(ValueError):
+            evaluate([], {})
+    def test_missing_environment_policy(self):
+        with self.assertRaises(ValueError):
+            evaluate([row(env="dev")], {"prod": make_latency_policy(250)})
+    def test_noncallable_policy(self):
+        with self.assertRaises(TypeError):
+            evaluate([row()], {"prod": 250})
+    def test_evaluation(self):
+        report = evaluate([row(latency=300), row(latency=100)], {"prod": make_latency_policy(250)})
+        self.assertEqual(report["groups"][0]["slow_events"], 1)
+    def test_group_sort(self):
+        report = evaluate([row(service="z"), row(service="a")], {"prod": make_latency_policy(250)})
+        self.assertEqual(report["groups"][0]["service"], "a")
+    def test_event_count(self):
+        report = evaluate([row(), row()], {"prod": make_latency_policy(250)})
+        self.assertEqual(report["event_count"], 2)
+    def test_empty_events(self):
+        self.assertEqual(evaluate([], {"prod": make_latency_policy(250)})["event_count"], 0)
+    def test_no_input_mutation(self):
+        event = row()
+        evaluate([event], {"prod": make_latency_policy(250)})
+        self.assertEqual(event["latency_ms"], 300)
+    def test_callback_invocations(self):
+        policy = counted(make_latency_policy(250))
+        evaluate([row(), row()], {"prod": policy})
+        self.assertEqual(policy.call_count(), 2)
+    def test_policy_failure_propagates(self):
+        def broken(_event):
+            raise RuntimeError("simulated policy failure")
+        with self.assertRaises(RuntimeError):
+            evaluate([row()], {"prod": broken})
+
+
+if __name__ == "__main__":
+    unittest.main()
+</code></pre>
+<h2 id="5-execute">5. Execute</h2>
+<pre tabindex="0"><code class="language-bash">python evaluate_events.py --input events.json
+python -m unittest -v test_policy_factory.py
+python -m py_compile policy_factory.py evaluate_events.py
+</code></pre>
+<p>Expected: five events, three prod policy invocations, two staging policy invocations. Slow matches: <code>prod/api</code> 1, <code>prod/db</code> 1, <code>prod/worker</code> 1; staging groups 0. The lab includes <strong>27 unit tests</strong>.</p>
+<h2 id="6-failure-injection">6. Failure injection</h2>
+<ol>
+<li>Add an unknown environment: fail with missing-policy error.</li>
+<li>Replace a latency with <code>true</code> or <code>-1</code>: fail validation.</li>
+<li>Remove <code>service</code>: reject the record.</li>
+<li>Use malformed JSON: nonzero exit, no success report.</li>
+<li>Replace a policy with a noncallable: reject.</li>
+<li>Inject a callback that raises: verify the exception is not silently swallowed.</li>
+</ol>
+<h2 id="7-production-considerations">7. Production considerations</h2>
+<p>A closure counter is local to one Python process and is not thread-safe. It is not a distributed incident counter. Avoid retaining sensitive event objects in closures, and do not use unreviewed callbacks from arbitrary plugins. For production, use approved metrics backends, immutable policy configuration, rate-limited alert delivery, explicit error handling and audit logs.</p>
+<h2 id="8-acceptance">8. Acceptance</h2>
+<ul>
+<li>[ ] Closures retain independent immutable thresholds.</li>
+<li>[ ] Counter wrappers isolate state.</li>
+<li>[ ] Higher-order evaluator accepts injectable callbacks.</li>
+<li>[ ] Inputs remain unchanged.</li>
+<li>[ ] Deterministic report and fail-closed validation.</li>
+<li>[ ] All 27 tests pass locally.</li>
+<li>[ ] No infrastructure mutations or alert delivery.</li>
+</ul>
+</article><div class="pager"><a href="../022-function-scope-closures-higher-order-functions.html">← Chapter 022</a><a href="023-functional-sre-telemetry-pipeline-lab.html">Next lab →</a></div></main><aside aria-label="Page navigation"><a href="../022-function-scope-closures-higher-order-functions.html">Return to chapter</a><a href="022-sre-policy-factory-callback-lab.html">Lab instructions</a><a href="../021-functions-reusable-interfaces-parameters-returns-contracts.html">← Chapter 021</a><a href="../023-lambda-map-filter-reduce-functional-composition.html">Chapter 023 →</a><details open><summary>On this page</summary><a href="#scenario">Scenario</a><a href="#1-fixture-events-json">1. Fixture: events.json</a><a href="#2-create-policy-factory-py">2. Create policy_factory.py</a><a href="#3-create-evaluate-events-py">3. Create evaluate_events.py</a><a href="#4-create-test-policy-factory-py">4. Create test_policy_factory.py</a><a href="#5-execute">5. Execute</a><a href="#6-failure-injection">6. Failure injection</a><a href="#7-production-considerations">7. Production considerations</a><a href="#8-acceptance">8. Acceptance</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/03-functions-modules-packages/labs/022-sre-policy-factory-callback-lab.md">Markdown source</a><a href="../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

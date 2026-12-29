@@ -1,0 +1,249 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-4">Part 4</a> / Chapter 032 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 032 — Instance Methods, Class Methods, Static Methods and Object Lifecycle</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="construct-from-text">Construct from text</h2>
+<pre tabindex="0"><code class="language-python">class Ticket:
+    def __init__(self, seat):
+        self.seat = seat
+
+    @classmethod
+    def parse(cls, text):
+        return cls(int(text))
+
+print(Ticket.parse("07").seat)
+</code></pre>
+<p>Expected output is <code>7</code>.</p>
+<p>The class method calls the receiving class. Try an invalid seat.</p>
+<h2 id="choose-the-right-kind-of-method">Choose the right kind of method</h2>
+<p>A new library card needs a name. Sometimes you receive the name directly and sometimes it arrives as a line of text. Keep the rule for valid names in one place.</p>
+<pre tabindex="0"><code class="language-python">class Card:
+    def __init__(self, name):
+        if not self.valid(name):
+            raise ValueError("Name required")
+        self.name = name.strip()
+
+    @staticmethod
+    def valid(name):
+        return isinstance(name, str) and bool(name.strip())
+
+    @classmethod
+    def from_line(cls, line):
+        return cls(line)
+
+    def greeting(self):
+        return f"Welcome, {self.name}"
+
+card = Card.from_line("  Ana  ")
+print(Card.valid(" "))
+print(card.greeting())
+</code></pre>
+<pre tabindex="0"><code class="language-text">False
+Welcome, Ana
+</code></pre>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Python supplies</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>greeting</td>
+<td>The card instance as self</td>
+<td>You need this object's name</td>
+</tr>
+<tr>
+<td>from_line</td>
+<td>The receiving class as cls</td>
+<td>You want a named way to create an instance</td>
+</tr>
+<tr>
+<td>valid</td>
+<td>No implicit argument</td>
+<td>The helper only needs its input</td>
+</tr>
+</tbody>
+</table>
+</div><p>Try Card.from_line(" "). Validation still runs because cls(line) calls the constructor. When a class owns an open file, use an explicit lifetime as shown in Chapter 039.</p>
+<p><a href="https://docs.python.org/3.12/library/functions.html">Python reference</a> · <a href="../index.html">Course directory</a> · <a href="033-inheritance-method-overriding-super.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 04 — Object-Oriented Programming | Python 3.10+ | 3–4 hours</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Distinguish bound instance methods, class methods, and static methods; use alternative constructors for validated SRE/DBRE configurations; understand <code>__new__</code>, <code>__init__</code>, object references, and garbage collection; design explicit resource lifecycle with context managers; ensure idempotent cleanup; implement a safe read-only adapter; test failure paths.</p>
+<h2 id="1-the-three-method-types">1. The three method types</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>First argument</th>
+<th>Primary purpose</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instance method</td>
+<td><code>self</code></td>
+<td>Work with one object's state</td>
+<td><code>probe.describe()</code></td>
+</tr>
+<tr>
+<td>Class method</td>
+<td><code>cls</code></td>
+<td>Alternate constructors and polymorphic factories</td>
+<td><code>Probe.from_mapping(data)</code></td>
+</tr>
+<tr>
+<td>Static method</td>
+<td>None injected</td>
+<td>Pure helper logically grouped with class</td>
+<td><code>Probe.is_valid_name(name)</code></td>
+</tr>
+</tbody>
+</table>
+</div><pre tabindex="0"><code class="language-python">class Probe:
+    def __init__(self, service):
+        self.service = service
+
+    def describe(self):  # instance method
+        return self.service
+
+    @classmethod
+    def from_mapping(cls, mapping):  # alternative constructor
+        return cls(mapping["service"])
+
+    @staticmethod
+    def is_valid_name(name):  # utility
+        return isinstance(name, str) and bool(name.strip())
+</code></pre>
+<p>A function stored on the class acts as a descriptor. Reading <code>obj.describe</code> produces a bound method that supplies <code>obj</code> as <code>self</code>. A class method receives the class used for lookup. An inherited factory that calls <code>cls(...)</code> constructs the subclass if its constructor accepts those arguments. Hard-coding <code>Probe(...)</code> would always construct a Probe. A static method receives no automatic first argument and can still have side effects.</p>
+<h2 id="2-factory-methods-and-validation">2. Factory methods and validation</h2>
+<p>Factories provide named construction paths such as <code>from_mapping</code>, <code>from_json</code>, and <code>for_staging</code>. Validate inputs before opening a resource; fail with safe error messages that never echo credentials. A class method calling <code>cls(...)</code> respects subclasses better than hard-coding the base class.</p>
+<pre tabindex="0"><code class="language-python">class ProbeConfig:
+    def __init__(self, service, environment):
+        self.service = service
+        self.environment = environment
+
+    @classmethod
+    def for_staging(cls, service):
+        return cls(service=service, environment="staging")
+
+assert ProbeConfig.for_staging("api").environment == "staging"
+</code></pre>
+<p>Factories are not dependency injection by themselves: pass a transport, clock, or data source explicitly when external interactions are introduced.</p>
+<h2 id="3-object-lifecycle">3. Object lifecycle</h2>
+<pre tabindex="0"><code class="language-text">__new__ allocates object → __init__ validates and initializes
+  → object used through methods
+  → close() releases owned resources
+  → references may be collected later
+</code></pre>
+<p>Do <strong>not</strong> depend on <code>__del__</code> for timely cleanup. Reference cycles, interpreter shutdown, and implementation-specific garbage collection make finalizers unreliable. For files, connections, sessions and locks, use explicit <code>close()</code> plus <code>with</code> (context manager) or <code>contextlib.closing</code>. An object may be reused only if its lifecycle contract permits it.</p>
+<h2 id="4-context-managers">4. Context managers</h2>
+<pre tabindex="0"><code class="language-python">from io import StringIO
+
+resource = StringIO("example")
+with resource as handle:
+    assert handle.read() == "example"
+assert resource.closed
+# __exit__ runs even if body raises
+</code></pre>
+<p><code>__enter__</code> supplies the value bound by <code>as</code>, which can differ from the manager itself. After a successful entry, <code>__exit__</code> performs cleanup. Returning <code>False</code> (or <code>None</code>) does not suppress exceptions. Cleanup should be idempotent, including repeated <code>close()</code>. If resource acquisition fails before entering the context, the factory/acquisition method must clean up partial state.</p>
+<h2 id="5-sre-dbre-architecture">5. SRE/DBRE architecture</h2>
+<pre tabindex="0"><code class="language-text">reviewed synthetic fixture
+      |
+      v
+ProbeConfig.from_mapping()  [classmethod]
+      |
+      v
+ProbeSession(config, source) [instance state]
+      |
+      +-- ProbeConfig.valid_service() [staticmethod]
+      +-- sample()           [instance method]
+      +-- __enter__/__exit__ [lifecycle]
+      |
+      v
+sanitized JSON summary
+</code></pre>
+<p>The lab's source is an in-memory sequence; it never contacts PostgreSQL, Elasticsearch, Kafka, Kubernetes, or cloud APIs. Production adapters should be separately authorized, read-only, bounded by timeouts, and observable.</p>
+<h2 id="6-production-reliability-patterns">6. Production reliability patterns</h2>
+<ul>
+<li><strong>Ownership:</strong> the creator of a connection should have an explicit contract for who closes it.</li>
+<li><strong>Retries:</strong> never retry non-idempotent actions automatically; this lab has no mutations.</li>
+<li><strong>Cancellation:</strong> cleanup must run on ordinary exceptions; test the context-manager path.</li>
+<li><strong>Concurrency:</strong> do not share a mutable session across threads without synchronization.</li>
+<li><strong>Leak prevention:</strong> track active resources, ensure no hidden allocation in imports or constructors.</li>
+<li><strong>Secrets:</strong> use references/identity, not passwords in object representations or exceptions.</li>
+<li><strong>Error taxonomy:</strong> distinguish bad configuration, closed-session use, and source failures.</li>
+<li><strong>Observability:</strong> emit sanitized lifecycle state and durations without raw payloads.</li>
+</ul>
+<h2 id="7-common-mistakes">7. Common mistakes</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Mistake</th>
+<th>Result</th>
+<th>Better design</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing <code>self</code></td>
+<td><code>TypeError</code></td>
+<td>Define instance method correctly</td>
+</tr>
+<tr>
+<td>Calling instance method on class</td>
+<td>Missing argument</td>
+<td>Use instance or explicit classmethod</td>
+</tr>
+<tr>
+<td>Hard-coded base class in factory</td>
+<td>Subclass not preserved</td>
+<td>Return <code>cls(...)</code></td>
+</tr>
+<tr>
+<td>Static method needs mutable state</td>
+<td>Hidden globals</td>
+<td>Make it instance method</td>
+</tr>
+<tr>
+<td>I/O inside <code>__init__</code></td>
+<td>Hard-to-test partial failures</td>
+<td>Separate <code>open()</code> / context manager</td>
+</tr>
+<tr>
+<td>Relying on <code>__del__</code></td>
+<td>Leaked resources</td>
+<td>Explicit close + <code>with</code></td>
+</tr>
+<tr>
+<td>Returning <code>True</code> from <code>__exit__</code></td>
+<td>Exception suppressed</td>
+<td>Return <code>False</code></td>
+</tr>
+<tr>
+<td>Reusing closed session</td>
+<td>Stale state</td>
+<td>Raise clear lifecycle error</td>
+</tr>
+<tr>
+<td>Repeated close crashes</td>
+<td>Fragile cleanup</td>
+<td>Make close idempotent</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-incident-and-change-runbooks">8. Incident and change runbooks</h2>
+<p><strong>Resource leak:</strong> inspect active session count, compare opens/closes, reproduce exception path, and add a regression test before release.</p>
+<p><strong>Unexpected closed-session error:</strong> verify the session's ownership boundary and whether it escaped a <code>with</code> block; create a new session rather than bypassing the state check.</p>
+<p><strong>Factory mismatch:</strong> inspect input schema and version; reject unknown fields, correct the reviewed configuration and retest.</p>
+<p><strong>Production rollout:</strong> validate in staging, use read-only identity, monitor errors and resource counts, pin the package version, and keep a rollback artifact.</p>
+<h2 id="9-hands-on-lab">9. Hands-on lab</h2>
+<p><a href="labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Chapter 032 — SRE/DBRE Probe Factories and Lifecycle Lab</a> includes offline Python scripts, sample data, 32 automated unit tests, exception-injection exercises, troubleshooting and acceptance.</p>
+<hr>
+<p><a href="031-python-classes-objects-encapsulation.html">Previous · 031</a> · <a href="../index.html#part-4">Part 4 directory</a> · <a href="033-inheritance-method-overriding-super.html">Next · 033</a></p>
+</article></main><aside aria-label="Page navigation"><a href="032-instance-class-static-methods-object-lifecycle.html">Chapter overview</a><a href="labs/032-sre-dbre-probe-factories-lifecycle-lab.html">Open the lab</a><a href="031-python-classes-objects-encapsulation.html">← Chapter 031</a><a href="033-inheritance-method-overriding-super.html">Chapter 033 →</a><details open><summary>On this page</summary><a href="#construct-from-text">Construct from text</a><a href="#choose-the-right-kind-of-method">Choose the right kind of method</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#objectives">Objectives</a><a href="#1-the-three-method-types">1. The three method types</a><a href="#2-factory-methods-and-validation">2. Factory methods and validation</a><a href="#3-object-lifecycle">3. Object lifecycle</a><a href="#4-context-managers">4. Context managers</a><a href="#5-sre-dbre-architecture">5. SRE/DBRE architecture</a><a href="#6-production-reliability-patterns">6. Production reliability patterns</a><a href="#7-common-mistakes">7. Common mistakes</a><a href="#8-incident-and-change-runbooks">8. Incident and change runbooks</a><a href="#9-hands-on-lab">9. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/04-object-oriented-programming/032-instance-class-static-methods-object-lifecycle.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

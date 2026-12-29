@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 113 — Kafka Event-Driven Worker Lab · Python course</title><link rel="stylesheet" href="../../../site.css"><script defer src="../../../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../../../index.html"><b>Py</b> Python programming</a><a href="../../../index.html">Directory</a><a href="../../../QUALITY.html">Validation</a><a href="../../../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../../../index.html">Python</a> / Course resources</div>
+<div class="layout"><main id="main"><article><h1>Chapter 113 — Kafka Event-Driven Worker Lab</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../../../QUALITY.html">Review limitations</a></div><p><a href="event_lab.py" download="">Offline simulator</a> · <a href="test_event_lab.py" download="">Automated tests</a> · <a href="../113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Complete SRE/DBRE lab</a></p>
+<p>Python 3.11+ standard library. No Kafka broker, database, credentials, network calls or production writes.</p>
+<p>Call <code>relay(broker, 10)</code> to publish a batch. The lab keeps the head event until publication succeeds. A lost acknowledgement can still cause a replay. After processing offset 0, <code>committed</code> stores 1, the next position. A reused event ID with changed content stops processing. Quarantining version 1 leaves version 2 blocked until the missing change is resolved.</p>
+<h2 id="execute">Execute</h2>
+<pre tabindex="0"><code class="language-bash">cd python/12-enterprise-capstones/labs/113
+python -m compileall -q event_lab.py test_event_lab.py
+python -m unittest -v test_event_lab.py
+python event_lab.py --dry-run
+</code></pre>
+<p>The simulator includes validated event envelopes, stable hash-based partitioning (not Kafka's default partitioner), in-memory outbox/version tracking (not ACID), per-partition offsets, sequential consumer/idempotency, simulated DLQ, lag, bounded queues, capped retry delays (no real jitter), SLO and synthetic end-to-end flow.</p>
+<h2 id="exercises">Exercises</h2>
+<ol>
+<li>Validate event IDs, versions and payloads.</li>
+<li>Preserve per-key partition routing.</li>
+<li>Reject out-of-order aggregate versions.</li>
+<li>Use <code>drain</code> to preview a batch and <code>relay</code> to publish it. Simulate a publish failure and verify the pending list.</li>
+<li>Publish and read ordered offsets.</li>
+<li>Suppress duplicate event IDs.</li>
+<li>Simulate poison message and DLQ handling.</li>
+<li>Measure lag before and after consumption.</li>
+<li>Model worker/queue admission.</li>
+<li>Evaluate retry and error-budget policy.</li>
+<li>Design durable PostgreSQL outbox/CDC connector integration.</li>
+<li>Draft Kafka outage, consumer lag and DLQ replay runbooks.</li>
+</ol>
+<h2 id="ci-template-not-enabled">CI template (not enabled)</h2>
+<pre tabindex="0"><code class="language-yaml">name: chapter-113-kafka-offline
+on: workflow_dispatch
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python/12-enterprise-capstones/labs/113
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q event_lab.py test_event_lab.py
+      - run: python -m unittest -v test_event_lab.py
+</code></pre>
+<p>Pin action commit SHAs before enabling. <strong>Safety:</strong> In-memory DLQ recording and offset advancement are not crash-durable or transactional. Production requires durable DLQ publication before offset commit, idempotent external effects and reviewed security controls.</p>
+<p><strong>Local checks</strong> · 47 offline tests passed on Linux with CPython 3.12.16. See the <a href="../../../STATUS.html">validation record</a>. Hosted CI, live integration and production acceptance remain unverified.</p>
+</article></main><aside aria-label="Page navigation"><a href="../../../index.html">Browse all 120 chapters</a><a href="../113-event-driven-kafka-reliable-pipelines-sre-dbre-lab.html">Lab instructions</a><details open><summary>On this page</summary><a href="#execute">Execute</a><a href="#exercises">Exercises</a><a href="#ci-template-not-enabled">CI template (not enabled)</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/12-enterprise-capstones/labs/113/README.md">Markdown source</a><a href="../../../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

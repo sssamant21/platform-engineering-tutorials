@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-10">Part 10</a> / Chapter 093 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 093 — Python Kubernetes Deployment, GitOps and Release Automation</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="local-exercise">Local exercise</h2>
+<p>Publish a new draft to a simulated two-version catalog. If the draft lacks a title, keep the previous version active.</p>
+<h2 id="keep-the-last-good-draft">Keep the last good draft</h2>
+<pre tabindex="0"><code class="language-python">from copy import deepcopy
+
+def publish(active, draft):
+    if not isinstance(draft.get("title"), str) or not draft["title"].strip():
+        return active
+    return deepcopy(draft)
+
+active = {"title": "First"}
+active = publish(active, {"title": "Second"})
+active = publish(active, {"title": " "})
+print(active["title"])
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">Second
+</code></pre>
+<p>Validate the draft before changing the active copy. A blank title leaves the second version in place. Try changing a valid draft after publishing and check that the active copy stays independent.</p>
+<p><a href="https://docs.python.org/3.12/library/copy.html">Python reference · copy</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Extended lab</a> · <a href="094-python-aws-infrastructure-cloud-operations-automation.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 10 — Kubernetes, AWS, Azure and GCP | Chapter 093/120 | Python 3.11+</strong></p>
+<p><a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Hands-on lab</a> · <a href="labs/093/index.html">Executable project</a></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Build a safe, Git-driven Kubernetes release workflow using immutable image digests, declarative desired state, Kubernetes Python client concepts, Argo CD and Flux reconciliation, progressive delivery, rollout status checks, error-rate and latency gates, approval controls, rollback proposals, dry-run, idempotency and auditability.</p>
+<h2 id="architecture">Architecture</h2>
+<pre tabindex="0"><code class="language-text">Pull request -&gt; reviewed Git commit -&gt; image digest -&gt; GitOps repository
+  -&gt; Argo CD / Flux reconciler -&gt; Kubernetes API -&gt; Deployment/ReplicaSet/Pods
+                                         |
+                              observed generation, replicas
+                                         |
+                            canary telemetry + SLO gates
+                                         |
+                      approval + plan digest + rollback evidence
+                                         |
+                     promote / hold / rollback proposal (offline)
+</code></pre>
+<p>The accompanying <strong>offline lab</strong> evaluates synthetic deployments and canary metrics. It never connects to or mutates a Kubernetes cluster. A production system needs authenticated approval, Git provider integration, verified metrics, change governance, controller permissions and audit retention.</p>
+<h2 id="1-kubernetes-python-client-and-deployment-orchestration">1. Kubernetes Python client and deployment orchestration</h2>
+<p>The official <code>kubernetes</code> Python package exposes <code>AppsV1Api</code>, <code>CoreV1Api</code>, <code>Watch</code> and <code>config</code>. Use explicit kubeconfig context in development and projected service-account identity in-cluster. List/get Deployments and Pods to inspect rollout state. For writes, use a GitOps source-of-truth workflow rather than patching live Deployment specs outside Git. Direct writes can be overwritten by GitOps reconciliation.</p>
+<p>Readiness must compare <code>metadata.generation</code> with <code>status.observed_generation</code>, desired replicas with updated and available replicas, the running image digest with the intended image digest, and the deployed Git revision with the intended commit. Also inspect conditions, events, image pulls, scheduling, PVCs and app-level SLOs. A Deployment showing available replicas does not guarantee application health.</p>
+<h2 id="2-gitops-architecture-argo-cd-and-flux">2. GitOps architecture: Argo CD and Flux</h2>
+<p><strong>Argo CD:</strong> An ApplicationSet generates Applications. The application controller compares rendered desired state with live objects and reports sync and health separately. Automatic correction of live drift depends on the sync policy and self-heal settings. Sync windows, RBAC, Projects, sync waves and hooks constrain change rollout. Avoid unreviewed automated prune/self-heal for stateful resources.</p>
+<p><strong>Flux:</strong> source-controller fetches Git/OCI/Helm sources; kustomize-controller and helm-controller reconcile desired state. Suspend/resume, dependency ordering and health checks support maintenance and recovery.</p>
+<p>Git remains authoritative. A rollback is normally a <strong>reviewed Git revert or promotion of a known-good immutable image digest</strong>; a live kubectl rollback can be immediately undone by the GitOps controller. Validate repository revision, deployment health and metrics after rollback.</p>
+<h2 id="3-release-artifact-and-idempotency">3. Release artifact and idempotency</h2>
+<p>A release plan should bind environment, namespace, service, image by <code>sha256</code> digest, replica count, Git revision, expected current revision, approval identity, expiration and rollback reference. Canonical JSON plus SHA-256 provides an idempotency fingerprint; the fingerprint itself is <strong>not</strong> authentication. Require branch protections, signed/verified provenance where applicable, and independently authorized changes.</p>
+<p>The lab rejects mutable image tags, invalid namespace/service names and malformed release revisions. It produces only advisory proposals.</p>
+<p>A Git revision can match while a rollout is still progressing. The lab models sync using only the release revision and image. A real GitOps comparison also checks rendered manifests. The simulator stores just the digest. A Pod image reference needs the repository too, for example <code>registry.example.invalid/catalog@sha256:&lt;64 hex digits&gt;</code>. The canary uses nearest-rank p95 across individual observations. Never average per-Pod percentiles.</p>
+<h2 id="4-progressive-delivery">4. Progressive delivery</h2>
+<p>Canary strategy: baseline -&gt; 5% -&gt; 20% -&gt; 50% -&gt; 100% (illustrative; real stages depend on traffic and risk). Gate each step using enough eligible requests, error rate, latency p95, availability SLI, saturation and telemetry freshness. Compare with baseline and control for low-traffic services. Hold if telemetry is missing or sample volume is insufficient; propose rollback when guardrails fail. Avoid treating one-minute averages as statistical proof.</p>
+<p>Blue/green strategies switch traffic after health checks, requiring backward-compatible schema changes and fast rollback paths. Stateful DB migrations should use expand/migrate/contract; never automatically roll back destructive schema changes.</p>
+<h2 id="5-approval-and-release-gates">5. Approval and release gates</h2>
+<p>Require an authenticated owner-approved plan, exact immutable digest, tested rollback, capacity readiness, fresh telemetry, no active Sev1, adequate error budget, and policy-compliant change window. Dry-run must be default. The offline lab uses booleans to <em>simulate</em> approval and emits no writes. Production enforcement belongs in CI/CD and GitOps policy, not user-supplied flags.</p>
+<h2 id="6-watch-and-retry-semantics">6. Watch and retry semantics</h2>
+<p>Kubernetes watch streams can disconnect or return 410 Gone; relist and rebuild cache from a fresh resourceVersion. Handle API 429 and transient 5xx with bounded exponential backoff, jitter and Retry-After. Do not retry 403. Avoid duplicate actions: re-read authoritative Git and Kubernetes state before applying changes.</p>
+<h2 id="7-sre-dbre-incident-simulations">7. SRE/DBRE incident simulations</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Diagnostic response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git revision drift</td>
+<td>Halt promotion; inspect sync</td>
+</tr>
+<tr>
+<td>Observed generation behind</td>
+<td>Wait or investigate rollout</td>
+</tr>
+<tr>
+<td>Insufficient available replicas</td>
+<td>Inspect scheduling, probes and image pull</td>
+</tr>
+<tr>
+<td>Canary 5xx spike</td>
+<td>Hold, propose reviewed rollback</td>
+</tr>
+<tr>
+<td>Latency p95 regression</td>
+<td>Hold/rollback proposal</td>
+</tr>
+<tr>
+<td>Missing/low-volume metrics</td>
+<td>Hold, never assume healthy</td>
+</tr>
+<tr>
+<td>Approval digest mismatch</td>
+<td>Deny promotion</td>
+</tr>
+<tr>
+<td>Rollback untested</td>
+<td>Block promotion</td>
+</tr>
+<tr>
+<td>Argo CD out-of-sync</td>
+<td>Inspect Application conditions, repo access</td>
+</tr>
+<tr>
+<td>Flux reconciliation stalled</td>
+<td>Inspect source/Kustomization/HelmRelease</td>
+</tr>
+<tr>
+<td>Kubernetes API 429</td>
+<td>Rate limit, backoff</td>
+</tr>
+<tr>
+<td>Kubernetes API 410</td>
+<td>Relist, recover watch</td>
+</tr>
+<tr>
+<td>PostgreSQL migration failure</td>
+<td>Protect schema/data and rollback plan</td>
+</tr>
+<tr>
+<td>Elasticsearch query latency spike</td>
+<td>Correlate IOPS, shard pressure and rollout</td>
+</tr>
+<tr>
+<td>MongoDB primary election</td>
+<td>Preserve quorum; no blind restart</td>
+</tr>
+<tr>
+<td>Kafka consumer lag</td>
+<td>Diagnose broker/client/backpressure</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-operational-runbooks">8. Operational runbooks</h2>
+<p><strong>Pre-release:</strong> verify immutable image, signed/approved Git change, namespace scope, capacity, rollback, SLOs, backup/restore evidence, paging route and on-call ownership.</p>
+<p><strong>Stalled rollout:</strong> inspect desired/updated/available replicas, observed generation, conditions, Pod events, quota, PVC and readiness. Pause risky promotion and escalate.</p>
+<p><strong>GitOps drift:</strong> compare desired Git revision with cluster state, inspect Argo CD or Flux controller status, confirm whether emergency changes are being reverted. Repair in Git rather than fighting reconciliation.</p>
+<p><strong>Canary failure:</strong> validate sample size and metric freshness; stop traffic increase, request reviewed rollback to known-good Git commit/image digest, and verify SLO recovery.</p>
+<p><strong>Stateful DBRE failure:</strong> validate backups, replication/quorum, migration compatibility, disk IOPS and RPO/RTO before any change.</p>
+<p><strong>API failure:</strong> bound retries and concurrency, preserve context/namespace, investigate 403/429/410 separately.</p>
+<h2 id="9-acceptance-and-limitations">9. Acceptance and limitations</h2>
+<p>The <a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">executable lab</a> includes deterministic Python, offline automated tests, 20+ incident exercises, runbooks and a <strong>100-point assessment</strong>.</p>
+<p>The implementation does <strong>not</strong> call the Kubernetes Python SDK, Argo CD, Flux or a Git provider: those integrations are taught conceptually and are production extension exercises. Offline simulation is not a production-ready deployment controller.</p>
+<hr>
+<p><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">Previous · 092</a> · <a href="../index.html#part-10">Part 10 directory</a> · <a href="094-python-aws-infrastructure-cloud-operations-automation.html">Next · 094</a></p>
+</article></main><aside aria-label="Page navigation"><a href="093-python-kubernetes-deployment-gitops-release-automation.html">Chapter overview</a><a href="labs/093-kubernetes-gitops-release-sre-dbre-lab.html">Open the lab</a><a href="092-python-kubernetes-controllers-operators-reconciliation-automation.html">← Chapter 092</a><a href="094-python-aws-infrastructure-cloud-operations-automation.html">Chapter 094 →</a><details open><summary>On this page</summary><a href="#local-exercise">Local exercise</a><a href="#keep-the-last-good-draft">Keep the last good draft</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#learning-outcomes">Learning outcomes</a><a href="#architecture">Architecture</a><a href="#1-kubernetes-python-client-and-deployment-orchestration">1. Kubernetes Python client and deployment orchestration</a><a href="#2-gitops-architecture-argo-cd-and-flux">2. GitOps architecture: Argo CD and Flux</a><a href="#3-release-artifact-and-idempotency">3. Release artifact and idempotency</a><a href="#4-progressive-delivery">4. Progressive delivery</a><a href="#5-approval-and-release-gates">5. Approval and release gates</a><a href="#6-watch-and-retry-semantics">6. Watch and retry semantics</a><a href="#7-sre-dbre-incident-simulations">7. SRE/DBRE incident simulations</a><a href="#8-operational-runbooks">8. Operational runbooks</a><a href="#9-acceptance-and-limitations">9. Acceptance and limitations</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/10-kubernetes-cloud-platform-engineering/093-python-kubernetes-deployment-gitops-release-automation.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>

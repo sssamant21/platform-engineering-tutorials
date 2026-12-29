@@ -1,0 +1,181 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chapter 042 — File Formats, CSV, JSON and Structured Data Processing · Python course</title><link rel="stylesheet" href="../site.css"><script defer src="../layout.js"></script></head>
+<body id="top"><a class="skip" href="#main">Skip to content</a><header><nav aria-label="Course"><a class="brand" href="../index.html"><b>Py</b> Python programming</a><a href="../index.html">Directory</a><a href="../QUALITY.html">Validation</a><a href="../../index.html">All tutorials</a></nav></header>
+<div class="path"><a href="../index.html">Python</a> / <a href="../index.html#part-5">Part 5</a> / Chapter 042 of 120</div>
+<div class="layout"><main id="main"><article><h1>Chapter 042 — File Formats, CSV, JSON and Structured Data Processing</h1>
+<div class="notice"><strong>Educational release.</strong> Tested locally on Linux. Five Docker tests skipped. Hosted CI, other operating systems and live infrastructure remain unverified. <a href="../QUALITY.html">Review limitations</a></div><h2 id="read-quoted-fields">Read quoted fields</h2>
+<pre tabindex="0"><code class="language-python">import csv
+row = next(csv.reader(['"Lee, Ana",4']))
+print(row[0], int(row[1]) + 1)
+</code></pre>
+<p>Expected output is <code>Lee, Ana 5</code>.</p>
+<p>The comma inside quotes belongs to the name. Compare split(",").</p>
+<h2 id="read-a-loan-by-column-name">Read a loan by column name</h2>
+<p>The first line names the columns. A dictionary lets you ask for the title even if its position changes.</p>
+<pre tabindex="0"><code class="language-python">import csv
+import json
+
+lines = ["id,title,due", 'BK-012,"Birds, Volume 1",2024-02-28']
+loan = next(csv.DictReader(lines))
+print(json.dumps(loan))
+</code></pre>
+<p>Expected output</p>
+<pre tabindex="0"><code class="language-text">{"id": "BK-012", "title": "Birds, Volume 1", "due": "2024-02-28"}
+</code></pre>
+<p>The date is still text. Replace the last line with <code>print(loan["title"])</code>. Check that the comma survives. For files, open with <code>newline=""</code> so the CSV reader handles line endings.</p>
+<p><a href="https://docs.python.org/3.12/library/csv.html">Python reference · csv</a> · <a href="loan-report/index.html">Loan report project</a></p>
+<p><a href="../index.html">Course directory</a> · <a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Next example</a></p>
+<h2 id="optional-engineering-extension">Optional engineering extension</h2>
+<p><strong>Part 05 — Files, Exceptions, Logging and Configuration | Python 3.10+</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Parse and validate CSV, JSON, and JSON Lines operational exports; enforce explicit schemas and metric units; normalize heterogeneous telemetry; produce deterministic, privacy-conscious reports; implement streaming input and atomic output; test data-quality failure modes.</p>
+<h2 id="1-why-formats-matter-in-sre-dbre">1. Why formats matter in SRE/DBRE</h2>
+<p>PostgreSQL query/replication exports, Elasticsearch slow-log extracts, Kafka consumer-lag snapshots, Kubernetes events and cloud cost reports frequently arrive as CSV or JSON. Correct parsing is an operational safety control: a malformed value, unknown unit, or silently dropped row can turn an incident report into misinformation.</p>
+<h2 id="2-csv-semantics">2. CSV semantics</h2>
+<p>Use <code>csv.DictReader</code> with <code>newline=""</code> and <code>encoding="utf-8-sig"</code> when accepting optional UTF-8 BOM. CSV has no intrinsic types: values arrive as strings and require explicit conversion. Check required headers, duplicates, extra columns, missing values and line counts. Never assume <code>split(",")</code> handles quoted commas.</p>
+<pre tabindex="0"><code class="language-python">import csv
+with open("telemetry.csv", newline="", encoding="utf-8-sig") as source:
+    reader = csv.DictReader(source)
+    for row in reader:
+        print(row["service"], row["value"])
+</code></pre>
+<p>A spreadsheet may interpret untrusted CSV cells as formulas. CSV quoting alone does not prevent this. For spreadsheet use, import untrusted columns explicitly as text and test the target application. This lab emits JSON.</p>
+<h2 id="3-json-and-jsonl">3. JSON and JSONL</h2>
+<p><code>json.load</code> materializes an entire document. JSON Lines supports incremental processing of one object per line. Reject NaN/Infinity via <code>parse_constant</code>; Python's default decoder accepts them despite strict JSON forbidding them. Limit line sizes and file sizes, reject duplicate JSON keys when data integrity matters, and validate schema after parsing.</p>
+<pre tabindex="0"><code class="language-python">def unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+</code></pre>
+<p>The telemetry format requires one object per nonblank line. Its reader requests at most 4,097 characters to detect a line longer than 4,096, including its line ending. CSV can contain newlines inside quoted fields. A CSV record number can therefore differ from the physical line number. The CSV example assumes a small, trusted file and imposes no overall file limit.</p>
+<h2 id="4-schema-contracts">4. Schema contracts</h2>
+<p>The lab normalizes each record to:</p>
+<pre tabindex="0"><code class="language-json">{"service":"pg-replica","kind":"postgresql_lag","unit":"seconds","value":45}
+</code></pre>
+<p>Required keys must match exactly. Numeric values must be finite, nonnegative and not booleans. Valid kinds/units are PostgreSQL lag in seconds, Elasticsearch latency in milliseconds and Kafka lag in messages. Synthetic warning/critical thresholds are not universal SLO recommendations.</p>
+<h2 id="5-data-quality-gates">5. Data quality gates</h2>
+<ul>
+<li><strong>Completeness:</strong> reject missing columns, fields and empty required values.</li>
+<li><strong>Uniqueness:</strong> reject duplicate JSON object keys; allow repeated telemetry samples by design.</li>
+<li><strong>Validity:</strong> reject unknown metrics, units, NaN, infinity, negative values and malformed rows.</li>
+<li><strong>Consistency:</strong> normalize CSV strings and JSON numeric types to one canonical model.</li>
+<li><strong>Freshness:</strong> real systems must verify observation timestamps and sampling gaps; the lab uses untimestamped synthetic records.</li>
+<li><strong>Volume:</strong> cap record sizes and output preview; do not load an entire export unnecessarily.</li>
+</ul>
+<h2 id="6-architecture">6. Architecture</h2>
+<pre tabindex="0"><code class="language-text">CSV / JSONL / bounded JSON
+        |
+   strict decoder
+        |
+   schema validation
+        |
+ normalized Observation
+        |
+ one-pass severity counters
+        |
+ deterministic JSON report
+</code></pre>
+<p>A format adapter yields observations. A common classifier and report builder make behavior independent of input encoding.</p>
+<h2 id="7-operational-scenarios">7. Operational scenarios</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Example</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CSV</td>
+<td>PostgreSQL replication export</td>
+<td>Quoted values and missing columns</td>
+</tr>
+<tr>
+<td>JSONL</td>
+<td>Elasticsearch latency events</td>
+<td>Corrupt line halfway through</td>
+</tr>
+<tr>
+<td>JSON array</td>
+<td>Kafka lag snapshot</td>
+<td>Oversized document and duplicate keys</td>
+</tr>
+<tr>
+<td>Mixed source</td>
+<td>Daily datastore inventory</td>
+<td>Unit mismatch</td>
+</tr>
+<tr>
+<td>Spreadsheet CSV</td>
+<td>Incident evidence</td>
+<td>Formula injection on export</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<div class="grid" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unexpected column count</td>
+<td>Quoting or delimiter issue</td>
+<td>Use <code>csv.DictReader</code>, reject extras</td>
+</tr>
+<tr>
+<td>Invalid numeric value</td>
+<td>Empty, NaN, bool, negative</td>
+<td>Strict conversion</td>
+</tr>
+<tr>
+<td>Silent JSON overwrite</td>
+<td>Duplicate key</td>
+<td><code>object_pairs_hook</code> rejection</td>
+</tr>
+<tr>
+<td>Wrong severity</td>
+<td>Incorrect unit</td>
+<td>Enforce kind/unit contract</td>
+</tr>
+<tr>
+<td>Memory growth</td>
+<td>Full-file materialization</td>
+<td>Prefer JSONL or CSV streaming</td>
+</tr>
+<tr>
+<td>Encoding failure</td>
+<td>BOM or non-UTF-8</td>
+<td>Specify encoding; reject invalid bytes</td>
+</tr>
+<tr>
+<td>Truncated report</td>
+<td>Output written before validation</td>
+<td>Complete validation before publishing</td>
+</tr>
+<tr>
+<td>Sensitive fields leak</td>
+<td>Unreviewed schema</td>
+<td>Allowlist fields only</td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>Schema drift:</strong> halt report publication, identify safe row/line number, compare producer contract, fix parser or upstream data, replay sanitized fixture.</p>
+<p><strong>Data quality incident:</strong> preserve counts and rejected reasons without sensitive payloads; determine whether a bad sample is isolated or systematic; do not silently skip bad records.</p>
+<p><strong>Memory pressure:</strong> inspect eager parsing and retained rows; use JSONL/CSV streaming, line-size limits, capped preview and bounded counters.</p>
+<p><strong>CSV formula risk:</strong> ensure any future CSV export applies a reviewed spreadsheet-cell escaping policy, and test with leading <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code> values.</p>
+<p><strong>Release:</strong> run tests, review schema version, sample representative sanitized exports, pin dependency versions, and verify rollback.</p>
+<h2 id="10-hands-on-lab">10. Hands-on lab</h2>
+<p><a href="labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Chapter 042 — Structured SRE/DBRE Telemetry Ingestion Lab</a> provides executable Python, CSV/JSON/JSONL fixtures, automated tests, failure injection, CLI and production runbooks.</p>
+<hr>
+<p><a href="041-files-paths-filesystem-operations.html">Previous · 041</a> · <a href="../index.html#part-5">Part 5 directory</a> · <a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Next · 043</a></p>
+</article></main><aside aria-label="Page navigation"><a href="042-file-formats-csv-json-structured-data-processing.html">Chapter overview</a><a href="labs/042-structured-sre-dbre-telemetry-ingestion-lab.html">Open the lab</a><a href="041-files-paths-filesystem-operations.html">← Chapter 041</a><a href="043-python-exceptions-custom-errors-resilient-failure-handling.html">Chapter 043 →</a><details open><summary>On this page</summary><a href="#read-quoted-fields">Read quoted fields</a><a href="#read-a-loan-by-column-name">Read a loan by column name</a><a href="#optional-engineering-extension">Optional engineering extension</a><a href="#outcomes">Outcomes</a><a href="#1-why-formats-matter-in-sre-dbre">1. Why formats matter in SRE/DBRE</a><a href="#2-csv-semantics">2. CSV semantics</a><a href="#3-json-and-jsonl">3. JSON and JSONL</a><a href="#4-schema-contracts">4. Schema contracts</a><a href="#5-data-quality-gates">5. Data quality gates</a><a href="#6-architecture">6. Architecture</a><a href="#7-operational-scenarios">7. Operational scenarios</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-hands-on-lab">10. Hands-on lab</a></details></aside></div>
+<footer>Python · Educational edition <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/d137f00f55ad2580e740122d0d125d57093d2079/python/05-files-exceptions-logging-configuration/042-file-formats-csv-json-structured-data-processing.md">Markdown source</a><a href="../STATUS.html">Review history</a><a href="#top">Back to top ↑</a></footer></body></html>
