@@ -219,7 +219,7 @@ logged_in=0
 cleanup() {
   if [[ -n "$cid" ]]; then docker stop "$cid" &gt;/dev/null || true; fi
   if [[ "$logged_in" == 1 ]]; then docker logout "$registry" || true; fi
-  rm -f "$work/push.log" "$work/inspect.txt"
+  rm -f "$work/health.json" "$work/push.log" "$work/inspect.txt"
   rmdir "$work" || true
 }
 trap cleanup EXIT
@@ -248,15 +248,26 @@ ok = (cfg.get("ReadonlyRootfs") is True and "ALL" in (cfg.get("CapDrop") or [])
       and any(x in ("no-new-privileges", "no-new-privileges=true") for x in opts))
 sys.exit(0 if ok else 1)'
 docker exec "$cid" python -c 'import os, sys; sys.exit((os.getuid(), os.getgid()) != (65532, 65532))'
-curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
-  --max-time 3 --fail --silent --show-error http://127.0.0.1:8080/healthz |
-  python -c 'import json, sys; data=json.load(sys.stdin); print(json.dumps(data)); sys.exit(data != {"status":"ok"})'
+status=$(curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 \
+  --max-time 3 --fail --silent --show-error --max-filesize 4096 \
+  --output "$work/health.json" --write-out '%{http_code}' http://127.0.0.1:8080/healthz)
+[[ "$status" == 200 ]] || exit 1
+python - "$work/health.json" &lt;&lt;'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if len(raw) &gt; 4096 or json.loads(raw, object_pairs_hook=list) != [("status", "ok")]:
+    raise SystemExit("Unexpected health response")
+print(json.dumps({"status": "ok"}))
+PYTHON
 docker logs "$cid"
 docker stop "$cid"
 cid=""</code></pre>
 <p>Expected response:</p>
 <pre class="json" tabindex="0"><code>{"status": "ok"}</code></pre>
-<p>The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.</p>
+<p>Require HTTP 200. The curl fail option alone can accept redirects. The body must contain exactly one status field. The read-only filesystem works for this simple app; more complex applications may require an explicitly mounted writable temporary directory. If the port is already occupied, choose another local host port.</p>
 <h3 id="step-7--tag-for-a-disposable-registry">Step 7 — Tag for a disposable registry</h3>
 <p>Use a dotted, lowercase registry hostname and simple lowercase path components. A short name such as <code>group/project</code> can default to Docker Hub. This lab deliberately accepts a subset of valid names. Independently verify the host, port and project against the registry owner’s record before entering credentials. Enter the exact disposable repository path from the project, including any registry port, without a URL scheme or tag. Never use a release repository. The unique suffix reduces collisions on rebuilds.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Training registry host[:port]/group/project: " repo
@@ -611,27 +622,29 @@ Open risks and owners:</code></pre>
 <p><strong>Pass:</strong> You build and run a non-root image, publish it to an authorized disposable registry, retrieve and pull by its real digest, demonstrate the operational risks of mutable tags, and document trusted publishing and GitOps promotion boundaries.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
-<li><a href="https://docs.docker.com/reference/cli/docker/image/tag/">Docker image references and default registry</a></li>
-<li><a href="https://docs.python.org/3.12/library/unittest.html">Python test outcomes and skips</a></li>
-<li><a href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a></li>
-<li><a href="https://docs.docker.com/build/concepts/context/">Build context and ignore rules</a></li>
-<li><a href="https://docs.docker.com/reference/cli/docker/image/push/">Docker push</a></li>
-<li><a href="https://docs.docker.com/reference/cli/docker/login/">Docker login</a></li>
-<li><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">Buildx registry inspection</a></li>
-<li><a href="https://docs.docker.com/engine/containers/run/">Container runtime options</a></li>
-<li><a href="https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/">GitLab registry authentication</a></li>
-<li><a href="https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/">Immutable container tags</a></li>
-<li><a href="https://docs.gitlab.com/ci/jobs/ci_job_token/">Job token access</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
-<li><a href="https://docs.python.org/3.12/library/http.server.html">Python HTTP server</a></li>
-<li><a href="https://github.com/opencontainers/image-spec/blob/main/image-index.md">OCI image index</a></li>
-<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
-<li><a href="https://docs.docker.com/build/building/secrets/">Build secrets</a></li>
-<li><a href="https://docs.docker.com/reference/cli/docker/image/pull/">Pulling by digest</a></li>
+<li><p><a href="https://curl.se/docs/manpage.html">curl response codes and output options</a></p></li>
+<li><p><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding and repeated names</a></p></li>
+<li><p><a href="https://docs.docker.com/reference/cli/docker/image/tag/">Docker image references and default registry</a></p></li>
+<li><p><a href="https://docs.python.org/3.12/library/unittest.html">Python test outcomes and skips</a></p></li>
+<li><p><a href="https://docs.docker.com/build/building/multi-stage/">Multi-stage builds</a></p></li>
+<li><p><a href="https://docs.docker.com/build/concepts/context/">Build context and ignore rules</a></p></li>
+<li><p><a href="https://docs.docker.com/reference/cli/docker/image/push/">Docker push</a></p></li>
+<li><p><a href="https://docs.docker.com/reference/cli/docker/login/">Docker login</a></p></li>
+<li><p><a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">Buildx registry inspection</a></p></li>
+<li><p><a href="https://docs.docker.com/engine/containers/run/">Container runtime options</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/packages/container_registry/authenticate_with_container_registry/">GitLab registry authentication</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/">Immutable container tags</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/ci_job_token/">Job token access</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></p></li>
+<li><p><a href="https://docs.python.org/3.12/library/http.server.html">Python HTTP server</a></p></li>
+<li><p><a href="https://github.com/opencontainers/image-spec/blob/main/image-index.md">OCI image index</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></p></li>
+<li><p><a href="https://docs.docker.com/build/building/secrets/">Build secrets</a></p></li>
+<li><p><a href="https://docs.docker.com/reference/cli/docker/image/pull/">Pulling by digest</a></p></li>
 </ul>
 <hr>
 <p><a href="../04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">← Previous · 020</a> · <a href="../index.html">GitOps index</a> · <a href="022-container-image-vulnerability-scanning-sbom-dependency-security.html">Next · 022 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.md">Markdown source</a></footer></main></div></body></html>

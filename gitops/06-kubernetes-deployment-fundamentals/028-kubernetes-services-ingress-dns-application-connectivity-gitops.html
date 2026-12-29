@@ -141,7 +141,7 @@
 </div><p>Headless is a Service configuration, not a fifth <code>spec.type</code> value. It uses <code>spec.clusterIP: None</code> and provides no virtual IP. Ingress is not itself a Service type. It requires a compatible controller. Gateway API similarly requires installed CRDs and an implementing controller.</p>
 <h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
 <ul>
-<li>Use Bash, curl and kubectl in a fresh disposable <code>demo-dev</code> namespace. Create a local <code>k8s/</code> directory. Avoid existing Chapter 026 or 027 objects and matching Pod labels. Do not run these manual changes against GitOps-managed resources.</li>
+<li>Use Bash, Python 3.12, curl and kubectl in a fresh disposable <code>demo-dev</code> namespace. Create a local <code>k8s/</code> directory. Avoid existing Chapter 026 or 027 objects and matching Pod labels. Do not run these manual changes against GitOps-managed resources.</li>
 <li>Use the verified Python image from Chapter 026 or 027 with <code>GET /healthz</code> on port 8080. Confirm runtime architecture and read-only registry access. Do not use a floating tag.</li>
 <li>For the optional edge lab, use only an approved private controller, hostname, certificate and listener. Creating an Ingress can provision a chargeable or public load balancer.</li>
 </ul>
@@ -291,9 +291,39 @@ lab get pods -l app.kubernetes.io/name=demo-app -o wide</code></pre>
 <p>Use local port forwarding:</p>
 <pre class="bash" tabindex="0"><code>lab port-forward --address 127.0.0.1 service/demo-app 8080:80</code></pre>
 <p>In a second terminal:</p>
-<pre class="bash" tabindex="0"><code>curl --noproxy '*' --max-time 5 --fail --silent --show-error http://127.0.0.1:8080/healthz</code></pre>
+<pre class="bash" tabindex="0"><code>python - &lt;&lt;'PYTHON'
+import http.client
+import json
+
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON field")
+    return fields
+
+
+expected = {
+    "/healthz": {"status": "ok"},
+}
+for path, wanted in expected.items():
+    conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read(4097)
+        if response.status != 200 or len(body) &gt; 4096:
+            raise SystemExit(f"Unexpected status or size at {path}")
+        actual = json.loads(body, object_pairs_hook=unique)
+        if actual != wanted or any(type(actual[k]) is not type(v) for k, v in wanted.items()):
+            raise SystemExit(f"Unexpected response at {path}")
+        print(json.dumps(actual))
+    finally:
+        conn.close()
+PYTHON</code></pre>
+<p>Run this check with Python 3.12. Require HTTP 200 and the expected JSON on the selected Pod. Redirects and repeated fields fail.</p>
 <p>Expected: <code>{"status":"ok"}</code>.</p>
-<p>Stop port forwarding with Ctrl+C. On Windows PowerShell, use <code>Invoke-RestMethod http://127.0.0.1:8080/healthz</code>.</p>
+<p>Stop port forwarding with Ctrl+C. For a manual PowerShell preview only, use <code>Invoke-RestMethod http://127.0.0.1:8080/healthz</code>. Use the Python check above for acceptance because the preview can hide redirects and repeated fields.</p>
 <p><strong>Interpretation:</strong> A successful port-forward validates a path to a selected backend, but does not by itself validate all cluster DNS, CNI or NetworkPolicy paths.</p>
 <h2 id="8-lab-c--dns-and-service-discovery">8. Lab C — DNS and service discovery</h2>
 <p>The short name <code>demo-app</code> uses the client namespace search list. From another namespace use <code>demo-app.demo-dev</code> or the full name <code>demo-app.demo-dev.svc.&lt;cluster-domain&gt;</code>. Confirm the suffix in the client’s resolver configuration. A normal ClusterIP Service resolves to its virtual IPs, even if no backends are ready. A selector-based headless Service normally returns ready backend addresses.</p>
@@ -360,7 +390,7 @@ for target in [*sorted(map(str, ips)), "demo-app", f"demo-app.demo-dev.svc.{doma
         response = conn.getresponse()
         payload = response.read(4097)
         if (response.status != 200 or len(payload) &gt; 4096
-                or json.loads(payload) != {"status": "ok"}):
+                or json.loads(payload, object_pairs_hook=list) != [("status", "ok")]):
             raise ValueError(f"unexpected health result, HTTP {response.status}")
         print(target, "healthy")
     except (OSError, ValueError, http.client.HTTPException) as error:
@@ -408,7 +438,7 @@ spec:
 lab get ingress demo-app -o wide
 read -r -p "Approved private hostname: " host
 [[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] &amp;&amp;
-  curl --noproxy '*' --fail --silent --show-error --max-time 10 "https://$host/healthz"</code></pre>
+  curl --noproxy '*' --fail --silent --show-error --max-time 10 --write-out '\nHTTP %{http_code}\n' "https://$host/healthz"</code></pre>
 <p>Require HTTP 200 and the expected JSON. Confirm that the controller does not expose unrelated application paths.</p>
 <h2 id="10-gateway-api-overview">10. Gateway API overview</h2>
 <p>Gateway API separates infrastructure ownership and application routing:</p>
@@ -738,30 +768,32 @@ Open risks / owners:</code></pre>
 <p><strong>Pass:</strong> The operator demonstrates a healthy digest-pinned Deployment behind a ClusterIP Service, validates EndpointSlices and DNS, diagnoses common routing failures, and documents safe ingress/gateway and NetworkPolicy practices.</p>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Services</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Service DNS</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Ingress</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policies</a></li>
-<li><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">Debugging Services</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
-<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">Port forwarding</a></li>
-<li><a href="https://gateway-api.sigs.k8s.io/reference/api-types/gatewayclass/">GatewayClass scope and parameters</a></li>
-<li><a href="https://gateway-api.sigs.k8s.io/guides/user-guides/multiple-ns/">Gateway cross-namespace routing</a></li>
-<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1beta1/referencegrant_types.go">ReferenceGrant semantics</a></li>
-<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/shared_types.go">Route conditions</a></li>
-<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html">EKS load balancing</a></li>
-<li><a href="https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview">Azure Application Gateway for Containers</a></li>
-<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">GKE Gateway API</a></li>
-<li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
-<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/gateway_types.go">Gateway listener defaults</a></li>
-<li><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes 1.34 strict schemas</a></li>
-<li><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml">HTTPRoute v1.4.0 CRD</a></li>
+<li><p><a href="https://docs.python.org/3.12/library/http.client.html">Python HTTP response status and reads</a></p></li>
+<li><p><a href="https://docs.python.org/3.12/library/json.html">Python JSON decoding and repeated names</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Services</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Service DNS</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/ingress/">Ingress</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policies</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/">Debugging Services</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/">Port forwarding</a></p></li>
+<li><p><a href="https://gateway-api.sigs.k8s.io/reference/api-types/gatewayclass/">GatewayClass scope and parameters</a></p></li>
+<li><p><a href="https://gateway-api.sigs.k8s.io/guides/user-guides/multiple-ns/">Gateway cross-namespace routing</a></p></li>
+<li><p><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1beta1/referencegrant_types.go">ReferenceGrant semantics</a></p></li>
+<li><p><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/shared_types.go">Route conditions</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/aws-load-balancer-controller.html">EKS load balancing</a></p></li>
+<li><p><a href="https://learn.microsoft.com/en-us/azure/application-gateway/for-containers/overview">Azure Application Gateway for Containers</a></p></li>
+<li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">GKE Gateway API</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></p></li>
+<li><p><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/apis/v1/gateway_types.go">Gateway listener defaults</a></p></li>
+<li><p><a href="https://github.com/yannh/kubernetes-json-schema/tree/master/v1.34.0-standalone-strict">Kubernetes 1.34 strict schemas</a></p></li>
+<li><p><a href="https://github.com/kubernetes-sigs/gateway-api/blob/v1.4.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml">HTTPRoute v1.4.0 CRD</a></p></li>
 </ul>
 <hr>
 <p><a href="027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">← Previous · 027</a> · <a href="../index.html">GitOps index</a> · <a href="029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">Next · 029 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md">Markdown source</a></footer></main></div></body></html>

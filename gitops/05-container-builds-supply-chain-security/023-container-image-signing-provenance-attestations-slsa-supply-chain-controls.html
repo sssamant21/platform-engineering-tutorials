@@ -188,11 +188,12 @@ printf 'Check against the approved Chapter 021 record: %s\n' "$IMAGE_REF"
 read -r -p "Paste the independently approved full reference: " approved
 [[ "$approved" == "$IMAGE_REF" ]] || exit 1</code></pre>
 <p>Compare the full repository and digest with the approved record. Syntax checks cannot authorize a target. Confirm that the reader can resolve it:</p>
-<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" docker buildx imagetools inspect "$IMAGE_REF"</code></pre>
+<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" docker buildx imagetools inspect "$IMAGE_REF" || exit 1</code></pre>
+<p>Run these commands in the dedicated lab shell. A failed lookup, signing operation or verification ends that shell. A signature or attestation from an earlier run cannot demonstrate that this attempt succeeded.</p>
 <p>Sign the exact digest:</p>
-<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$writer" cosign sign --key ./cosign.key "$IMAGE_REF"</code></pre>
+<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$writer" cosign sign --key ./cosign.key "$IMAGE_REF" || exit 1</code></pre>
 <p>Verify using the corresponding public key:</p>
-<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF"</code></pre>
+<pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF" || exit 1</code></pre>
 <p>Expected: verification succeeds and reports a signature associated with the exact digest. Do not hardcode an expected signature count; registries can contain multiple signatures.</p>
 <p><strong>Security control:</strong> Verification with a public key proves the signature corresponds to its private key, not that the key is trusted. In production, pin the approved public key or signer identity through independently governed policy.</p>
 <h2 id="8-lab-c--create-a-signed-provenance-attestation">8. Lab C — Create a signed provenance attestation</h2>
@@ -222,7 +223,7 @@ read -r -p "Paste the independently approved full reference: " approved
 <pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$writer" cosign attest --key ./cosign.key \
   --type https://example.com/training/provenance/v1 \
   --predicate training-provenance.json \
-  "$IMAGE_REF"</code></pre>
+  "$IMAGE_REF" || exit 1</code></pre>
 <p>Verify the signed attestation:</p>
 <pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" cosign verify-attestation --key ./cosign.pub \
   --type https://example.com/training/provenance/v1 \
@@ -242,7 +243,7 @@ jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   | select(.subject[0].name == $repo and .subject[0].digest.sha256 == $hex)
   | select(.predicate == $expected[0])
   ' verified-envelopes.json &gt; checked-statement.json || exit 1
-test -s checked-statement.json</code></pre>
+test -s checked-statement.json || exit 1</code></pre>
 <p>This inspection assumes one verified DSSE envelope on standard output, one subject and a custom URI predicate represented as a JSON object. Use a fresh test key and one attestation for the exercise. If your version emits another structure, normalizes the repository name or returns multiple envelopes, stop and inspect the verified output before adapting the parser. The jq comparison checks content only. Never use it on its own as signature verification. An index signature binds the index digest. Check separately whether policy requires individual platform signatures.</p>
 <p><strong>Version caveat:</strong> Some Cosign versions enforce specific predicate type names, accepted payload schemas or alternative OCI storage formats. If this command is rejected, inspect <code>cosign attest --help</code> and use a supported custom predicate type/format; record the deviation rather than claiming the lab succeeded. Do not mislabel the self-declared payload as a standard SLSA predicate.</p>
 <h3 id="evidence-to-inspect">Evidence to inspect</h3>
@@ -261,7 +262,7 @@ if DOCKER_CONFIG="$reader" cosign verify --key ./other-key/cosign.pub "$IMAGE_RE
   echo "Unexpected wrong-key acceptance" &gt;&amp;2
   exit 1
 fi
-DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF"</code></pre>
+DOCKER_CONFIG="$reader" cosign verify --key ./cosign.pub "$IMAGE_REF" || exit 1</code></pre>
 <p>Require a key or signature mismatch diagnostic and a successful repeat with the original key. Treat registry, connectivity, log, authentication and invalid-key errors as inconclusive. A nonzero status alone does not establish rejection for the expected reason.</p>
 <h3 id="test-2--unsigned-image">Test 2 — Unsigned image</h3>
 <p>Build and push a second disposable image under a different digest, without signing it, then attempt <code>cosign verify</code> with the original public key.</p>
@@ -611,4 +612,4 @@ Open risks and owners:</code></pre>
 <p><a href="022-container-image-vulnerability-scanning-sbom-dependency-security.html">← Previous · 022</a> · <a href="../index.html">GitOps index</a> · <a href="024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">Next · 024 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1b3ef4480999ac103e1f3320877d9ff242dab2b5/gitops/05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/7aaae1d8a471f6183e23f0ecc1d993491e82794b/gitops/05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md">Markdown source</a></footer></main></div></body></html>
