@@ -464,6 +464,8 @@ k71 get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pr
 stages: [validate, compatibility, report]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -475,6 +477,8 @@ validate:
     expire_in: 1 day
 
 compatibility:
+  rules:
+    - when: on_success
   stage: compatibility
   image: registry.example.internal/ci/azure-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -486,6 +490,8 @@ compatibility:
     expire_in: 1 day
 
 report:
+  rules:
+    - when: on_success
   stage: report
   needs: [validate, compatibility]
   image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
@@ -929,6 +935,7 @@ Recovery time and approver:</code></pre>
 </ol>
 <h2 id="50-references">50. References</h2>
 <ul>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules and merge request defaults</a></p></li>
 <li><p><a href="https://learn.microsoft.com/azure/aks/entra-id-control-plane-authentication">AKS Microsoft Entra integration</a></p></li>
 <li><p><a href="https://learn.microsoft.com/azure/aks/entra-id-authorization">AKS Azure RBAC</a></p></li>
 <li><p><a href="https://learn.microsoft.com/azure/aks/workload-identity-overview">AKS Workload Identity</a></p></li>
@@ -956,4 +963,4 @@ Recovery time and approver:</code></pre>
 <p><a href="073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">← Previous · 073</a> · <a href="../index.html">GitOps index</a> · <a href="075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 075 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

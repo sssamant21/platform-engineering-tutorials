@@ -116,6 +116,7 @@
     ├── service.yaml
     └── serviceaccount.yaml</code></pre>
 <p><code>Chart.yaml</code> describes the chart. <code>values.yaml</code> supplies defaults. Files in <code>templates/</code> render Kubernetes resources. Helper templates reduce duplication. A JSON schema validates expected value types and required fields.</p>
+<p>Use an explicit dotted registry host for this lab. Validate the actual port, repository and digest separately. Keep release names lowercase and letter-led. The generated Service name must fit 63 characters without truncation. An explicit fullnameOverride must be unique in the namespace.</p>
 <h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
 <ul>
 <li>Bash and a pinned Helm CLI. This lab targets Helm 4 and retains Helm 3 compatibility. Helm 3 security support is scheduled to end February 10, 2027. Record the actual Helm version used by Argo CD separately. Only the optional live lab needs kubectl.</li>
@@ -200,14 +201,21 @@ securityContext:
 <h2 id="8-helpers-for-names-and-labels">8. Helpers for names and labels</h2>
 <p><code>charts/demo-app/templates/_helpers.tpl</code>:</p>
 <pre class="gotemplate" tabindex="0"><code>{{- define "demo-app.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimAll "-" -}}
 {{- end -}}
 
 {{- define "demo-app.fullname" -}}
 {{- if .Values.fullnameOverride -}}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- .Values.fullnameOverride | trunc 63 | trimAll "-" -}}
 {{- else -}}
-{{- printf "%s-%s" .Release.Name (include "demo-app.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- $name := printf "%s-%s" .Release.Name (include "demo-app.name" .) -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $name) -}}
+{{- fail "use a letter-led release name with lowercase letters, digits and hyphens" -}}
+{{- end -}}
+{{- if gt (len $name) 63 -}}
+{{- fail "combined name exceeds 63 characters, choose a shorter name" -}}
+{{- end -}}
+{{- $name -}}
 {{- end -}}
 {{- end -}}
 
@@ -436,7 +444,7 @@ config:
       "additionalProperties": false,
       "required": ["repository","digest","pullPolicy"],
       "properties": {
-        "repository": {"type":"string","pattern":"^[a-z0-9]+([.-][a-z0-9]+)*(:[0-9]+)?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
+        "repository": {"type":"string","pattern":"^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+(:[1-9][0-9]{0,4})?/[a-z0-9]+([._/-][a-z0-9]+)*$"},
         "digest": {"type":"string","pattern":"^sha256:[a-f0-9]{64}$","maxLength":71},
         "pullPolicy": {"enum":["IfNotPresent","Always"]}
       }
@@ -573,9 +581,22 @@ labhelm() {
   labhelm history demo-dev
 )</code></pre>
 <p>Proceed only after successful installation. Record the release history and inspect ready backends and HTTP responses using the Chapter 028 checks with Service <code>demo-dev-demo-app</code>. A server dry run tests the submitted objects, not Pod scheduling or image pulls. For an optional configuration upgrade, change only the Dev feature flag and recheck the rendered digest and checksum. Keep the approved image fixed.</p>
-<pre class="bash" tabindex="0"><code>labhelm upgrade demo-dev charts/demo-app --reset-values \
-  -f environments/dev/values.yaml --wait --timeout 5m &amp;&amp;
-  labhelm history demo-dev</code></pre>
+<pre class="bash" tabindex="0"><code>(
+  set -euo pipefail
+  file=environments/dev/values.yaml
+  read -r -p "Re-enter the approved installed repository@digest: " expected
+  image_of() {
+    kubectl --context="$ctx" -n demo-dev create --dry-run=client -f - \
+      -o jsonpath='{.spec.template.spec.containers[0].image}'
+  }
+  current=$(kubectl --context="$ctx" -n demo-dev get deployment demo-dev-demo-app \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  candidate=$(labhelm template demo-dev charts/demo-app --is-upgrade -f "$file" \
+    --show-only templates/deployment.yaml | image_of)
+  [[ -n "$expected" &amp;&amp; "$expected" == "$current" &amp;&amp; "$candidate" == "$current" ]]
+  labhelm upgrade demo-dev charts/demo-app --reset-values -f "$file" --wait --timeout 5m
+  labhelm history demo-dev
+)</code></pre>
 <p>Use section 21 for a reviewed rollback. Keep secret values out of Helm release storage.</p>
 <h2 id="18-gitlab-ci-validation">18. GitLab CI validation</h2>
 <p>Example <code>.gitlab-ci.yml</code> job:</p>
@@ -837,4 +858,4 @@ Open risks and owners:</code></pre>
 <p><a href="../06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.html">← Previous · 030</a> · <a href="../index.html">GitOps index</a> · <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Next · 032 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.md">Markdown source</a></footer></main></div></body></html>

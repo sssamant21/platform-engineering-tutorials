@@ -146,15 +146,31 @@
 <li>For the optional edge lab, use only an approved private controller, hostname, certificate and listener. Creating an Ingress can provision a chargeable or public load balancer.</li>
 </ul>
 <p>Keep one Bash session. Check the displayed API endpoint against the approved training cluster before confirming the context.</p>
-<pre class="bash" tabindex="0"><code>kubectl config get-contexts
-read -r -p "Training context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype the verified context: " confirmed
+<pre class="bash" tabindex="0"><code># Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" &amp;&amp; -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." &gt;&amp;2
 for resource in deployments.apps services pods; do
   lab auth can-i create "$resource"
 done
@@ -246,10 +262,11 @@ spec:
       port: 80
       targetPort: http</code></pre>
 <p>Server-side validation and deployment:</p>
+<p>Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.</p>
 <pre class="bash" tabindex="0"><code>check_image() {
   local found
   found=$(lab create --dry-run=client -f "$1" -o "jsonpath=$2") || return 1
-  [[ "$found" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ &amp;&amp; "$found" == "$approved" ]]
+  [[ "$found" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ &amp;&amp; "$found" == "$approved" ]]
 }
 read -r -p "Independently approved full image reference: " approved
 (
@@ -341,7 +358,9 @@ for target in [*sorted(map(str, ips)), "demo-app", f"demo-app.demo-dev.svc.{doma
             print(target, "resolved to", sorted(map(str, answers)))
         conn.request("GET", "/healthz")
         response = conn.getresponse()
-        if response.status != 200 or json.loads(response.read(4096)) != {"status": "ok"}:
+        payload = response.read(4097)
+        if (response.status != 200 or len(payload) &gt; 4096
+                or json.loads(payload) != {"status": "ok"}):
             raise ValueError(f"unexpected health result, HTTP {response.status}")
         print(target, "healthy")
     except (OSError, ValueError, http.client.HTTPException) as error:
@@ -636,7 +655,7 @@ lab rollout status deployment/demo-app --timeout=240s</code></pre>
 <li>Identify the affected namespace, hostname, application and change commit.</li>
 <li>Confirm DNS resolves to the intended ingress/load balancer.</li>
 <li>Inspect ingress/gateway controller health, configuration and route conditions.</li>
-<li>Check Service selector, port and ready EndpointSlices.</li>
+<li>Check Service selector, port and ready endpoints in EndpointSlices.</li>
 <li>Check Deployment rollout, Pod readiness, restarts and application logs.</li>
 <li>Review NetworkPolicy and cloud firewall changes.</li>
 <li>Compare Git desired state with Argo CD live state.</li>
@@ -744,4 +763,4 @@ Open risks / owners:</code></pre>
 <p><a href="027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">← Previous · 027</a> · <a href="../index.html">GitOps index</a> · <a href="029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">Next · 029 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.md">Markdown source</a></footer></main></div></body></html>

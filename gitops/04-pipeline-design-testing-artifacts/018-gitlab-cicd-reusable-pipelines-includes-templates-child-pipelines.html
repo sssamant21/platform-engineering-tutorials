@@ -4,7 +4,7 @@
 <body><header><nav><a href="../../index.html">Platform Engineering</a>
 <a href="../index.html">GitOps</a><a href="../../kubernetes/">Kubernetes</a>
 <a href="../../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-reuse-mechanisms-compared">3. Reuse mechanisms compared</a><a href="#4-merge-semantics-and-template-inheritance">4. Merge semantics and template inheritance</a><a href="#5-parent-child-and-multi-project-pipelines">5. Parent-child and multi-project pipelines</a><a href="#6-hands-on-lab--modular-parent-and-child-pipelines">6. Hands-on lab — modular parent and child pipelines</a><a href="#7-negative-tests-and-recovery">7. Negative tests and recovery</a><a href="#8-shared-templates-in-a-central-repository">8. Shared templates in a central repository</a><a href="#9-advanced-pipeline-design-considerations">9. Advanced pipeline design considerations</a><a href="#10-troubleshooting-runbook">10. Troubleshooting runbook</a><a href="#11-production-acceptance-checklist">11. Production acceptance checklist</a><a href="#12-evidence-template">12. Evidence template</a><a href="#13-knowledge-checks">13. Knowledge checks</a><a href="#14-completion-criteria">14. Completion criteria</a><a href="#official-gitlab-references">Official GitLab references</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture">2. Architecture</a><a href="#3-reuse-mechanisms-compared">3. Reuse mechanisms compared</a><a href="#4-merge-semantics-and-template-inheritance">4. Merge semantics and template inheritance</a><a href="#5-parent-child-and-multi-project-pipelines">5. Parent-child and multi-project pipelines</a><a href="#6-hands-on-lab--modular-parent-and-child-pipelines">6. Hands-on lab — modular parent and child pipelines</a><a href="#7-negative-tests-and-recovery">7. Negative tests and recovery</a><a href="#8-shared-templates-in-a-central-repository">8. Shared templates in a central repository</a><a href="#9-advanced-pipeline-design-considerations">9. Advanced pipeline design considerations</a><a href="#10-troubleshooting-runbook">10. Troubleshooting runbook</a><a href="#11-production-acceptance-checklist">11. Production acceptance checklist</a><a href="#12-evidence-template">12. Evidence template</a><a href="#13-knowledge-checks">13. Knowledge checks</a><a href="#14-completion-criteria">14. Completion criteria</a><a href="#official-references">Official references</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="../READINESS.html">Review coverage</a></p>
@@ -130,7 +130,7 @@ lint:
 <pre class="yaml" tabindex="0"><code>.validation_rules:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 lint:
@@ -161,13 +161,13 @@ child_pipeline:
 </ul>
 <h3 id="step-a--repository-layout">Step A — Repository layout</h3>
 <p>Replace the example URL with your training project. Run the remaining steps from its root.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch018-reusable-pipelines
-mkdir -p ci src tests scripts
-touch src/__init__.py</code></pre>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git &amp;&amp;
+cd demo-app &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch018-reusable-pipelines &amp;&amp;
+mkdir -p ci src tests scripts &amp;&amp;
+touch src/__init__.py tests/__init__.py</code></pre>
 <pre class="text" tabindex="0"><code>demo-app/
 ├── .gitlab-ci.yml
 ├── README.md
@@ -179,12 +179,13 @@ touch src/__init__.py</code></pre>
 │   ├── __init__.py
 │   └── calculator.py
 ├── tests/
+│   ├── __init__.py
 │   └── test_calculator.py
 └── scripts/
     ├── policy.py
     ├── package.py
     └── verify.py</code></pre>
-<p>Keep <code>src/__init__.py</code> empty. Save each example under the indicated path.</p>
+<p>Keep <code>src/__init__.py</code> and <code>tests/__init__.py</code> empty. Save each example under the indicated path.</p>
 <p><code>src/calculator.py</code>:</p>
 <pre class="python" tabindex="0"><code>def add(a: int, b: int) -&gt; int:
     return a + b
@@ -212,7 +213,12 @@ class CalculatorTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()</code></pre>
+    names = ("test_add", "test_divide", "test_zero_division")
+    suite = unittest.TestSuite(CalculatorTests(name) for name in names)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if (result.testsRun != len(names) or not result.wasSuccessful()
+            or result.skipped or result.expectedFailures):
+        raise SystemExit("Required calculator tests did not all pass")</code></pre>
 <p><code>README.md</code>:</p>
 <pre class="markdown" tabindex="0"><code># demo-app
 
@@ -251,6 +257,7 @@ required = [
     Path(".gitlab-ci.yml"),
     Path("src/__init__.py"),
     Path("src/calculator.py"),
+    Path("tests/__init__.py"),
     Path("tests/test_calculator.py"),
     Path("scripts/package.py"),
     Path("scripts/verify.py"),
@@ -292,11 +299,13 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 (out / "manifest.json").write_text(json.dumps({
     "application": "demo-app",
     "commit": os.environ.get("CI_COMMIT_SHA", "local"),
+    "pipeline": os.environ.get("CI_PIPELINE_ID", "local"),
     "sha256": digest,
 }, indent=2) + "\n", encoding="utf-8")
 print("PASS: package created")</code></pre>
 <p><code>scripts/verify.py</code>:</p>
 <pre class="python" tabindex="0"><code>import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -309,12 +318,24 @@ if manifest.get("application") != "demo-app":
     raise SystemExit("wrong application")
 if manifest.get("commit") != os.environ.get("CI_COMMIT_SHA", "local"):
     raise SystemExit("wrong commit")
+if manifest.get("pipeline") != os.environ.get("CI_PIPELINE_ID", "local"):
+    raise SystemExit("wrong child pipeline")
 if digest != manifest.get("sha256"):
     raise SystemExit("archive checksum mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/calculator.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: artifact integrity verified")</code></pre>
-<p>These checks detect inconsistent files and a mismatched commit. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.</p>
+<p>The child manifest uses the child pipeline ID, not its parent’s ID. Both local scripts use <code>local</code> for absent CI identifiers. Verification checks the commit, pipeline, checksum, exact archive member list and source bytes against the consumer checkout. A compromised packaging job could replace all three files together. Independent provenance verification is required before trusting a release.</p>
 <h3 id="step-d--parent-pipeline">Step D — Parent pipeline</h3>
 <p><code>.gitlab-ci.yml</code>:</p>
 <pre class="yaml" tabindex="0"><code>include:
@@ -339,7 +360,7 @@ unit_tests:
     - job: lint
       artifacts: false
   script:
-    - python -m unittest discover -s tests -v
+    - python -B -m tests.test_calculator
 
 child_pipeline:
   extends: .validation_rules
@@ -356,6 +377,7 @@ child_pipeline:
       - local: ci/child.yml
     strategy: mirror</code></pre>
 <p>The root workflow admits MR pipelines and default-branch pushes. The four parent jobs inherit matching rules from <code>ci/common.yml</code> because jobs without rules can be omitted from MR pipelines. Keep the root MR rule in <code>.gitlab-ci.yml</code> itself. Unit tests can start after lint while policy is still running.</p>
+<p>The test module runs three required methods by name. Discovery by itself can return success with zero tests. An absent method, skipped test or expected failure must block the child. Update the required list when adding a new mandatory test.</p>
 <p><strong>Gate logic:</strong> The child pipeline is not created until <code>lint</code>, <code>policy</code> and <code>unit_tests</code> all succeed. If any mandatory check fails, the trigger job cannot proceed.</p>
 <h3 id="step-e--child-pipeline">Step E — Child pipeline</h3>
 <p><code>ci/child.yml</code>:</p>
@@ -410,7 +432,7 @@ child_verify:
 set -e
 python -m compileall -q src tests scripts
 python scripts/policy.py
-python -m unittest discover -s tests -v
+python -B -m tests.test_calculator
 python scripts/package.py
 python scripts/verify.py
 )</code></pre>
@@ -421,10 +443,11 @@ OK
 PASS: package created
 PASS: artifact integrity verified</code></pre>
 <h3 id="step-g--gitlab-mr-validation">Step G — GitLab MR validation</h3>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: modularize validation and child pipeline"
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py &amp;&amp;
+git diff --cached --check &amp;&amp;
+git diff --cached</code></pre>
+<p>Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: modularize validation and child pipeline" &amp;&amp;
 git push -u origin feature/ch018-reusable-pipelines</code></pre>
 <p>Open an MR into <code>main</code> to create the first pipeline. A feature push alone is excluded. Validate the parent with CI Lint in the project, inspect the expanded configuration at the feature ref and check the child YAML separately. Default-branch push simulation cannot prove MR or child behavior. Confirm the actual graphs and the shared commit SHA in GitLab.</p>
 <p>Expected parent jobs:</p>
@@ -590,8 +613,10 @@ Open issues and owners:</code></pre>
 </ol>
 <h2 id="14-completion-criteria">14. Completion criteria</h2>
 <p><strong>Pass:</strong> A reusable, modular parent pipeline runs all mandatory gates, triggers a child pipeline, verifies child-produced artifacts and correctly reports downstream failures. Negative tests and security reviews are documented.</p>
-<h2 id="official-gitlab-references">Official GitLab references</h2>
+<h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/tarfile.html">Python archive member inspection</a></li>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest results and skips</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">CI/CD YAML syntax and trigger settings</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/includes/">Include order and overrides</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">YAML reuse</a></li>
@@ -605,4 +630,4 @@ Open issues and owners:</code></pre>
 <p><a href="017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">← Previous · 017</a> · <a href="../index.html">GitOps index</a> · <a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">Next · 019 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.md">Markdown source</a></footer></main></div></body></html>

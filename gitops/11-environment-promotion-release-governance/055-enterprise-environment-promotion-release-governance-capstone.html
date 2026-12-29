@@ -218,6 +218,7 @@ done</code></pre>
 /argocd/                           @platform/argocd-admins
 /CODEOWNERS                         @platform/argocd-admins
 /.gitlab-ci.yml                     @platform/argocd-admins
+/ci/                                @platform/argocd-admins
 
 [Security]
 /apps/demo-web/overlays/prod/      @security/reviewers
@@ -225,6 +226,7 @@ done</code></pre>
 /argocd/                           @security/reviewers
 /CODEOWNERS                         @security/reviewers
 /.gitlab-ci.yml                     @security/reviewers
+/ci/                                @security/reviewers
 /changes/                           @security/reviewers
 /runbooks/                          @security/reviewers
 /policies/                          @security/reviewers</code></pre>
@@ -355,7 +357,7 @@ lab_kube -n demo-prod get deployment demo-web -o json |
     .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
     .status.availableReplicas == 3 and
     [.spec.template.spec.containers[] | select(.name=="web") | .image] == [$image]'</code></pre>
-<p>This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.</p>
+<p>This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.</p>
 <h2 id="12-lab-a--unauthorized-release-denial">12. Lab A — Unauthorized release denial</h2>
 <p>Use a normal developer identity, not an administrator.</p>
 <ul>
@@ -702,6 +704,7 @@ Follow-up owner and due date:</code></pre>
 <h2 id="28-references">28. References</h2>
 <ul>
 <li><p><a href="https://docs.gitlab.com/user/project/codeowners/reference/">GitLab Code Owners syntax</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">Kubernetes EndpointSlice conditions</a></p></li>
 <li><p><a href="https://docs.gitlab.com/ci/yaml/needs/">GitLab job dependencies</a></p></li>
 <li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_diff/">Argo CD diff flags</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes images and multi-architecture indexes</a></p></li>
@@ -721,4 +724,4 @@ Follow-up owner and due date:</code></pre>
 <p><a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">← Previous · 054</a> · <a href="../index.html">GitOps index</a> · <a href="../12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">Next · 056 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.md">Markdown source</a></footer></main></div></body></html>

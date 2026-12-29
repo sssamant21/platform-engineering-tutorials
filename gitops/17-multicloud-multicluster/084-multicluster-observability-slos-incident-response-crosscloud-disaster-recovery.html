@@ -205,7 +205,7 @@ Error budget fraction =
   1 - SLO target</code></pre>
 <p>Count one outcome per eligible request at a single agreed boundary. Document exclusions, retry handling, timeouts and partial responses. A process that never sees a failed request cannot count it. Use independent probes or edge telemetry to detect upstream failures.</p>
 <p>For a 99.9% request SLO, 100,000 eligible requests allow 100 failures. The 43.2 minutes in a 30-day period apply to 99.9% time-based availability. Request loss depends on traffic during the outage. Aggregate fleet availability by dividing summed good counts by summed eligible counts. For example, 99,900/99,900 and 0/100 together meet 99.9% while the smaller cluster is completely down.</p>
-<p>Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.</p>
+<p>Use counter increases over the full window and account for resets before aggregation. Require complete coverage and sufficient retention. Avoid averaging per-instance summary quantiles across clusters. Those values discard the distribution needed for a fleet percentile. For a classic latency histogram use the cumulative le="0.5" bucket in seconds over the matching count. Confirm that every eligible outcome is represented. Zero traffic or missing evidence leaves the SLI unknown.</p>
 <h2 id="11-example-slo-contract">11. Example SLO contract</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -390,6 +390,18 @@ tests:
 <li>Observed downtime equals validated client recovery time minus disruption time. Include approval, provisioning, restore and cutover delays.</li>
 <li>With a 09:48 point, 10:00 interruption and 10:52 validated recovery on the same UTC day, the gap is 12 minutes and downtime is 52 minutes. These meet <a href="../16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Chapter 080</a>'s illustrative 15- and 60-minute limits. Missing timestamps, clock ambiguity or failed integrity checks prevent acceptance.</li>
 </ul>
+<p>Score the same stopped-write case with the Chapter 085 limits. Supply trusted UTC epoch seconds for the last contiguous recovered commit, disruption, confirmed fencing, first promotion and verified client recovery. A late fence cannot establish safe promotion. The Boolean checks represent independently reviewed evidence. Set history_complete only after reconciling every acknowledgement, including the known loss interval.</p>
+<pre class="python" tabindex="0"><code>def score_dr(point, disruption, fenced, promoted, recovered, *,
+             history_complete, checksum_ok, old_writer_blocked, clients_ok):
+    times = (point, disruption, fenced, promoted, recovered)
+    if any(type(t) is not int or t &lt; 0 for t in times) or tuple(sorted(times)) != times:
+        raise ValueError("Invalid stopped-write timeline")
+    if fenced == promoted:
+        raise ValueError("Need finer timestamps to establish fence order")
+    gap, outage = disruption - point, recovered - disruption
+    evidence = (history_complete, checksum_ok, old_writer_blocked, clients_ok)
+    return gap, outage, gap &lt;= 900 and outage &lt;= 3600 and all(x is True for x in evidence)</code></pre>
+<p>For the example above use seconds since midnight added to the same UTC date, with fencing at 10:20 and promotion at 10:40. Expect (720, 3120, True) only when all four checks pass. An exception leaves the drill unscored. Apply separate objectives for other services.</p>
 <p>A snapshot may be crash-consistent rather than application-consistent. Use database-native backups, WAL/binlog/oplog or approved replication as appropriate.</p>
 <h2 id="19-data-integrity-and-split-brain">19. Data integrity and split-brain</h2>
 <p>For active-passive stateful systems, fence the old writer before promoting a new writer. Validate replication lag, transaction durability, backup consistency and idempotent replay.</p>
@@ -922,4 +934,4 @@ RCA and preventive action owner:</code></pre>
 <p><a href="083-multicloud-workload-identity-secrets-network-security-policy-enforcement.html">← Previous · 083</a> · <a href="../index.html">GitOps index</a> · <a href="085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">Next · 085 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.md">Markdown source</a></footer></main></div></body></html>

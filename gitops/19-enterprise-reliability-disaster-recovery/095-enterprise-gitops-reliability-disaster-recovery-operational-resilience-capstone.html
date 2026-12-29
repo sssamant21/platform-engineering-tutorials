@@ -115,9 +115,10 @@
 <h3 id="lab-04--git-recovery-validation">Lab 04 — Git recovery validation</h3>
 <p>Compare the mirror’s main branch tip to an independently approved release commit and verify its signature. Check server-side branch rules, CI protections, submodules and large file availability separately.</p>
 <p><strong>Acceptance.</strong> Reject an unsigned, untrusted or different tip. Object integrity alone cannot prove release authorization.</p>
-<p>Run in a trusted local mirror with modern Git and OpenSSH. Supply the full commit ID and SSH fingerprint from a separate signed release record. Use an absolute path to an independently managed allowed signers file containing only the current authorized release key. Verify key validity and revocation policy before running. This example assumes SSH-signed commits on main.</p>
+<p>Run in a trusted local mirror with modern Git and OpenSSH. Supply the full commit ID and SSH fingerprint from a separate signed release record. Use an absolute path to an independently managed allowed signers file containing only the current authorized release key. Verify key validity and revocation policy before running. This example assumes a SHA-1 repository and SSH-signed commits on main. Use a clean client configuration, an independently trusted mirror and no repository-supplied verification programs. Verify the exact release commit even when a different commit also has a valid signature.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 : "${APPROVED_COMMIT:?}" "${SIGNERS:?}" "${KEY_FP:?}"
+[[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
 [[ "$SIGNERS" == /* &amp;&amp; -s "$SIGNERS" &amp;&amp; "$KEY_FP" == SHA256:?* ]]
 export GIT_NO_REPLACE_OBJECTS=1
 g=(git -c "gpg.ssh.allowedSignersFile=$SIGNERS")
@@ -460,4 +461,4 @@ Approvals / next drill:</code></pre>
 <p><a href="094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">← Previous · 094</a> · <a href="../index.html">GitOps index</a> · <a href="../20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">Next · 096 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.md">Markdown source</a></footer></main></div></body></html>

@@ -224,9 +224,10 @@ spec:
               sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) &lt;= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) &lt;= 45)
             ) or vector(-1)</code></pre>
-<p>Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.</p>
+<p>The two age checks cover all responses and the 2xx subset separately. A historical 2xx increase can remain in the range after that series disappears from the instant vector. Each overlapping window requires at least 100 estimated requests and 99% 2xx. The first failed measurement fails the metric. Missing matches, insufficient volume or visible samples older than 45 seconds yield −1. Scrape timestamps alone cannot expose all missing targets, cached metrics or requests lost before the app. Monitor target completeness and client-side failures independently. Block promotion on incomplete evidence, provider errors or inconclusive results. Post-promotion Failed or Error can automatically switch traffic back. Verify the actual routing outcome immediately.</p>
 <h3 id="version-and-readiness-checks">Version and readiness checks</h3>
 <p>Run this Bash block in a separate approved in-cluster test client with curl, jq and cluster DNS. Each image must expose a unique build identifier as JSON, for example <code>{"version":"build-42"}</code>. Use the signed release record to map versions to digests. Use separate connections for fresh routing observations.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
@@ -481,6 +482,7 @@ Audit archive reference:</code></pre>
 </ol>
 <h2 id="references">References</h2>
 <ul>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL comparison and set operators</a></p></li>
 <li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Blue-green analysis and rollback</a></p></li>
 <li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a></p></li>
 <li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></p></li>
@@ -494,4 +496,4 @@ Audit archive reference:</code></pre>
 <p><a href="057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">← Previous · 057</a> · <a href="../index.html">GitOps index</a> · <a href="059-feature-flags-experimentation-progressive-release-observability.html">Next · 059 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.md">Markdown source</a></footer></main></div></body></html>

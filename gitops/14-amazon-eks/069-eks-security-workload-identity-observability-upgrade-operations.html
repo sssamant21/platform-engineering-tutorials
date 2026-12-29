@@ -408,19 +408,29 @@ next_minor="1.$((BASH_REMATCH[1]+1))"
 aws66 eks list-insights --cluster-name "$cluster"
 aws66 eks list-nodegroups --cluster-name "$cluster"
 addons=$(aws66 eks list-addons --cluster-name "$cluster" --output json |
-  jq -er '.addons | select(type == "array" and length &gt; 0 and all(.[]; type == "string" and length &gt; 0)) | .[]') || exit 1
+  jq -er '.addons | select(type == "array" and all(.[]; type == "string" and length &gt; 0)) |
+    select((["vpc-cni","coredns","kube-proxy","eks-pod-identity-agent"] - .) == []) | .[]') || exit 1
 [[ -n "$addons" ]] || exit 1
 while IFS= read -r addon; do
   aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" \
-    --query 'addon.{Name:addonName,Installed:addonVersion,Status:status,Issues:health.issues}'
+    --output json |
+    jq -er --arg name "$addon" --arg cluster "$cluster" '
+      .addon | select(.addonName == $name and .clusterName == $cluster and
+        .status == "ACTIVE" and .health.issues == [] and
+        (.addonVersion | type == "string" and length &gt; 0)) |
+      [.addonName,.addonVersion] | @tsv' || exit 1
   aws66 eks describe-addon-versions --addon-name "$addon" --kubernetes-version "$next_minor" \
-    --output json | jq -er '[.addons[].addonVersions[].addonVersion] | unique | select(length &gt; 0)' || exit 1
+    --output json | jq -er --arg name "$addon" --arg minor "$next_minor" '
+      [.addons[] | select(.addonName == $name) | .addonVersions[] |
+       select(any(.compatibilities[]?; .clusterVersion == $minor)) |
+       .addonVersion | select(type == "string" and length &gt; 0)] |
+      unique | select(length &gt; 0)' || exit 1
 done &lt;&lt;&lt; "$addons"
 k66 version
 k66 get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion
 k66 get apiservices
 k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pre>
-<p>This inventory assumes the <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a> managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.</p>
+<p>The loop requires all four managed add-ons from the lab baseline, ACTIVE status, an explicit empty issue list and a named target-version match. Adapt the expected inventory to the approved installation before testing. This inventory assumes the <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a> managed add-ons. Empty results require investigation. A nonempty catalog does not establish installed compatibility. Compare each pinned build, architecture, compute type, configuration and platform version. Inventory Helm and GitOps components separately. Review insight timestamps and status, including unknown results, and check actual deprecated clients as well as manifests.</p>
 <p>Use AWS EKS upgrade insights where supported to identify deprecated API use and upgrade blockers. Review current AWS compatibility documentation rather than hard-coding a version matrix in a long-lived tutorial.</p>
 <h2 id="21-managed-node-group-upgrade">21. Managed node group upgrade</h2>
 <p>Use a controlled node rotation strategy with PodDisruptionBudgets, topology spread, capacity headroom, readiness probes and validated workload rollback. Managed node group upgrades may drain nodes and can fail when Pods cannot be evicted. Check disruptionsAllowed, replacement capacity and workload readiness before starting another batch. Avoid forced eviction as an automatic retry.</p>
@@ -432,6 +442,7 @@ k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pr
 <p>Terraform should own EKS infrastructure, IAM, core networking and selected managed add-ons. Argo CD should own approved Kubernetes add-ons and applications. If ownership is delegated, document a handoff to prevent Terraform and Argo CD from repeatedly overwriting the same resource.</p>
 <p>Use protected MRs for both infrastructure and GitOps changes; require a plan diff and security review for IAM or network modifications.</p>
 <h2 id="24-gitlab-upgrade-validation-pipeline">24. GitLab upgrade validation pipeline</h2>
+<p>The workflow admits merge requests and default-branch pushes. Explicit job rules include these checks in both pipelines. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -439,6 +450,8 @@ k66 get validatingwebhookconfigurations,mutatingwebhookconfigurations</code></pr
 stages: [validate, compatibility, report]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -449,6 +462,8 @@ validate:
     expire_in: 1 day
 
 compatibility:
+  rules:
+    - when: on_success
   stage: compatibility
   image: registry.example.internal/ci/aws-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -459,6 +474,8 @@ compatibility:
     expire_in: 1 day
 
 readiness_report:
+  rules:
+    - when: on_success
   stage: report
   needs: [validate, compatibility]
   image: registry.example.internal/ci/report-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
@@ -905,6 +922,9 @@ Audit archive:</code></pre>
 </ol>
 <h2 id="50-references">50. References</h2>
 <ul>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html">Add-on health</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon-versions.html">Add-on compatibility results</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">Access policies and authorization review limits</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html">Pod Identity trust</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html">Default envelope encryption</a></p></li>
@@ -932,4 +952,4 @@ Audit archive:</code></pre>
 <p><a href="068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">← Previous · 068</a> · <a href="../index.html">GitOps index</a> · <a href="070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 070 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

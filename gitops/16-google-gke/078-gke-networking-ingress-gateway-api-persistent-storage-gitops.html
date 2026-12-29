@@ -40,7 +40,7 @@
 <tbody>
 <tr class="odd">
 <td>Pod → cluster DNS → Service</td>
-<td>Name, ClusterIP, selector and ready EndpointSlices</td>
+<td>Name, ClusterIP, selector and ready endpoints in EndpointSlices</td>
 </tr>
 <tr class="even">
 <td>VPC client → internal passthrough load balancer → node → Pod</td>
@@ -87,7 +87,7 @@ Service range:        10.70.0.0/20</code></pre>
 <p>Inspect actual routes, NAT configuration and firewall rules. Avoid broad allow-all egress changes during incidents.</p>
 <h2 id="8-cloud-dns-and-cluster-dns">8. Cloud DNS and cluster DNS</h2>
 <p>Inspect dnsConfig and the configured resolver. Standard clusters can use kube-dns or Cloud DNS for GKE. NodeLocal DNSCache may sit in front of either. VPC private zones and forwarding are separate dependencies. A normal ClusterIP Service can resolve even if it has no ready backends.</p>
-<p>Use the <a href="./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077 Deployment</a> with label app=demo-api and HTTP 200 on /ready at port 8080. Add ports: [{containerPort: 8080}] to the api container in Git for the NEG health check example. Publish this internal discovery Service first.</p>
+<p>Use the <a href="./077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077 Deployment</a> with label app=demo-api and HTTP 200 on /ready at port 8080. Retain the api container’s named HTTP port 8080 for NEG health checks. Publish this internal discovery Service first.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: v1
 kind: Service
 metadata:
@@ -276,11 +276,28 @@ spec:
       backendRefs:
         - name: gateway-api
           port: 80</code></pre>
-<p>The listener authorizes cross-namespace attachment. The backend is local to the route, so this design needs no ReferenceGrant. A cross-namespace backend would need controller support and permission from its target namespace.</p>
-<pre class="bash" tabindex="0"><code>"${k[@]}" get gatewayclass gke-l7-rilb
+<p>Set APPROVED_PRIVATE_VIP from the allocated internal Gateway address in the approved inventory before the status check. Verify the GatewayClass controller identity independently. This gate requires current condition generations. Missing conditions require investigation of controller support and reconciliation before proceeding. The listener authorizes cross-namespace attachment. The backend is local to the route, so this design needs no ReferenceGrant. A cross-namespace backend would need controller support and permission from its target namespace.</p>
+<pre class="bash" tabindex="0"><code>set -euo pipefail
+controller=$("${k[@]}" get gatewayclass gke-l7-rilb -o json |
+  jq -er '.spec.controllerName | strings | select(length &gt; 0)')
+current78='def ok($kind; $gen):
+  any(.conditions[]?; .type == $kind and .status == "True" and
+    .observedGeneration == $gen and ($gen | type) == "number");'
 kubectl --kubeconfig="$KUBECONFIG" --context="$ctx" -n platform-ingress \
-  get gateway internal-apps -o json | jq '.status | {addresses,conditions,listeners}'
-"${k[@]}" get httproute demo-api -o json | jq '.status.parents'
+  get gateway internal-apps -o json |
+  jq -e --arg vip "${APPROVED_PRIVATE_VIP:?}" "$current78"'
+    .metadata.generation as $g |
+    .spec.gatewayClassName == "gke-l7-rilb" and
+    (.status | ok("Accepted"; $g) and ok("Programmed"; $g) and
+      any(.addresses[]?; .value == $vip) and
+      any(.listeners[]?; .name == "https" and ok("Accepted"; $g) and
+        ok("ResolvedRefs"; $g)))'
+"${k[@]}" get httproute demo-api -o json |
+  jq -e --arg owner "$controller" "$current78"'
+    .metadata.generation as $g |
+    any(.status.parents[]?; .controllerName == $owner and
+      .parentRef.name == "internal-apps" and .parentRef.namespace == "platform-ingress" and
+      .parentRef.sectionName == "https" and ok("Accepted"; $g) and ok("ResolvedRefs"; $g))'
 "${k[@]}" get healthcheckpolicy gateway-ready -o yaml</code></pre>
 <p>Check current observed generations. Require Gateway Accepted and Programmed, listener readiness and the intended route parent with Accepted and ResolvedRefs true. Verify backend health separately.</p>
 <h2 id="18-tls-certificates-and-dns">18. TLS, certificates and DNS</h2>
@@ -930,6 +947,7 @@ Measured recovery, owner and approval:</code></pre>
 <h2 id="52-references">52. References</h2>
 <ul>
 <li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">GKE VPC-native clusters</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">Kubernetes EndpointSlice conditions</a></li>
 <li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">GKE private clusters</a></li>
 <li><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2">GKE Dataplane V2</a></li>
 <li><a href="https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy">GKE NetworkPolicy</a></li>
@@ -959,4 +977,4 @@ Measured recovery, owner and approval:</code></pre>
 <p><a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">← Previous · 077</a> · <a href="../index.html">GitOps index</a> · <a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">Next · 079 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.md">Markdown source</a></footer></main></div></body></html>

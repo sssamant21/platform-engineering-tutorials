@@ -113,9 +113,19 @@ team: platform-sre</code></pre>
 <h2 id="8-argo-cd-observability">8. Argo CD observability</h2>
 <p>Collect controller, repo-server, API server, ApplicationSet controller and notifications component telemetry according to the installed version.</p>
 <p>Run this read-only Bash script against the approved management cluster. Supply a trusted single-file kubeconfig, context and independently recorded kube-system UID. The example assumes Argo CD runs in the argocd namespace.</p>
+<p>Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 : "${KUBECONFIG:?}" "${MGMT_CONTEXT:?}" "${EXPECTED_UID:?}"
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$MGMT_CONTEXT" --request-timeout=15s)
+: "${EXPECTED_SERVER:?}"
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$MGMT_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null
 uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "$EXPECTED_UID" ]]
 "${k[@]}" -n argocd get deployment,statefulset,pod,service
@@ -790,6 +800,7 @@ Cost, owner and approval:</code></pre>
 </ol>
 <h2 id="52-references">52. References</h2>
 <ul>
+<li><p><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">Kubernetes context inspection</a></p></li>
 <li><p><a href="https://docs.gitlab.com/runner/monitoring/">GitLab Runner monitoring</a></p></li>
 <li><p><a href="https://prometheus-operator.dev/docs/api-reference/api/">Prometheus Operator API</a></p></li>
 <li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></p></li>
@@ -806,7 +817,7 @@ Cost, owner and approval:</code></pre>
 <li><p><a href="https://opentelemetry.io/docs/collector/">OpenTelemetry Collector</a></p></li>
 <li><p><a href="https://prometheus.io/docs/">Prometheus</a></p></li>
 <li><p><a href="https://prometheus.io/docs/alerting/latest/overview/">Prometheus alerting</a></p></li>
-<li><p><a href="https://grafana.com/docs/grafana/latest/">Grafana</a></p></li>
+<li><p><a href="https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/">Grafana dashboard best practices</a></p></li>
 <li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD metrics</a></p></li>
 <li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/">Argo CD ApplicationSet</a></p></li>
 <li><p><a href="https://docs.gitlab.com/ci/">GitLab CI/CD</a></p></li>
@@ -819,4 +830,4 @@ Cost, owner and approval:</code></pre>
 <p><a href="../17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">← Previous · 085</a> · <a href="../index.html">GitOps index</a> · <a href="087-gitops-slis-slos-error-budgets-reliability-alerting.html">Next · 087 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.md">Markdown source</a></footer></main></div></body></html>

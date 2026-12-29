@@ -81,8 +81,9 @@
 </div><p>Prefer SSO for humans, least-privilege short-lived credentials for automation and an audited break-glass process. Do not use shared admin tokens for routine tasks.</p>
 <h2 id="4-lab-a--verify-prerequisites-read-only">4. Lab A — Verify prerequisites (read-only)</h2>
 <p>These examples use Argo CD v3.6.7. Check your installed CLI help. Use a dedicated Bash session. Kubernetes access is optional for the Argo CD API exercises. For cluster reads, verify the context and endpoint against the approved inventory first. Run only the commands permitted by your role.</p>
-<pre class="bash" tabindex="0"><code>argocd version --client --short
-read -r -p "Approved Kubernetes context: " ctx
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+argocd version --client --short
+read -r -p "Approved Kubernetes context: " ctx || exit 1
 kubectl --context="${ctx:?}" config view --minify -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 read -r -p "Retype verified context: " confirm
 [[ "$ctx" == "$confirm" ]] || exit 1
@@ -124,10 +125,11 @@ session_dir=$(mktemp -d) || exit 1
 cfg="$session_dir/config"
 readonly cfg
 transport=()
-argocd login "$server" --sso --config "$cfg" "${transport[@]}" || exit 1
+argocd login "$server" --sso --name "$server" --config "$cfg" "${transport[@]}" || exit 1
 lab_argo() {
   argocd "$@" --config "$cfg" --argocd-context "$server" "${transport[@]}"
 }
+# Confirm the mapped SSO identity before proceeding to the authorization checks.
 lab_argo account get-user-info
 lab_argo version
 lab_argo account can-i get applications demo-platform/demo-app-dev</code></pre>
@@ -221,6 +223,8 @@ lab_kube logs -n argocd deployment/argocd-repo-server -c argocd-repo-server --si
 <p>This changes Argo CD configuration. Use a disposable instance and an authorized repository administrator. Choose either this public example or the private configuration in section 14. Verify the URL, Project and absence of an existing registration first. Check that no credential template matches the public URL.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Approved public GitLab HTTPS clone URL: " repo
 [[ "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
+read -r -p "Paste the exact authorized Project source URL: " expected_repo
+[[ "$repo" == "$expected_repo" ]] || exit 1
 lab_argo repo add "$repo" --type git --project demo-platform --name demo-gitops &amp;&amp;
   lab_argo repo get "$repo" --project demo-platform --refresh hard</code></pre>
 <p>This command assumes the repository is publicly readable and the operator has repository-management permission. For private repositories, <strong>do not</strong> use personal credentials or inline <code>--password</code> flags as the default workflow. Instead, use a reviewed Kubernetes Secret or approved external secret controller.</p>
@@ -602,4 +606,4 @@ Final decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">← Previous · 037</a> · <a href="../index.html">GitOps index</a> · <a href="039-argocd-application-creation-synchronization-health-drift-detection.html">Next · 039 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.md">Markdown source</a></footer></main></div></body></html>

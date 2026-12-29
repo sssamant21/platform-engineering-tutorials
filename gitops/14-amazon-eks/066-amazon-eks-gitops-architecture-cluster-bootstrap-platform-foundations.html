@@ -361,14 +361,24 @@ module "eks" {
 <p>Use describe-addon-versions for the selected minor. Establish CNI permissions before node startup, preferably with a dedicated workload identity. Check the module’s node-role defaults, IAM policies, encryption, logging and AMI settings in the plan. Remove redundant node permissions only after validating the dedicated identity. Ensure dependencies and egress are ready before starting nodes.</p>
 <p><strong>Cost:</strong> single NAT gateway is a low-cost staging compromise and a single-AZ network egress failure domain; use multi-AZ NAT/endpoints where reliability requires it.</p>
 <h2 id="10-terraform-lifecycle-and-approval">10. Terraform lifecycle and approval</h2>
-<pre class="bash" tabindex="0"><code>terraform -chdir=infra/environments/staging init
+<p>Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
+umask 077
+set +x
+[[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
+root=$(cd "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd "$repo" &amp;&amp; pwd -P)
+[[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir &gt;/dev/null 2&gt;&amp;1; then exit 1; fi
+plan_dir=$(mktemp -d "$root/eks-plan.XXXXXXXX")
+plan_dir=$(cd "$plan_dir" &amp;&amp; pwd -P)
+terraform -chdir=infra/environments/staging init -lockfile=readonly
 terraform -chdir=infra/environments/staging fmt -check
 terraform -chdir=infra/environments/staging validate
-plan_dir=$(mktemp -d)
-plan_dir=$(cd "$plan_dir" &amp;&amp; pwd -P)
 terraform -chdir=infra/environments/staging plan -out="$plan_dir/staging.tfplan"
 terraform -chdir=infra/environments/staging show "$plan_dir/staging.tfplan"</code></pre>
-<p>Run in a separate approved provisioning session with umask 077, secure temporary storage outside Git and no transcript capture. Commit the reviewed provider lock file. Review replacements and destroys, pin the exact plan to its source revision and reject stale plans. Apply only after independent review of the plan, account, region and expected resources. A Terraform plan file may contain sensitive data; store it in approved restricted CI artifacts, never in public repositories.</p>
+<p>For first-time setup, generate and review the provider lock file separately before using this read-only initialization. Review replacements and destroys, pin the exact plan to its source revision and reject stale plans. Apply only after independent review of the plan, account, region and expected resources. A Terraform plan file may contain sensitive data; store it in approved restricted CI artifacts, never in public repositories.</p>
 <p>Do not put Kubernetes workloads and long-lived Argo CD Application manifests under the same Terraform ownership unless there is an explicit, documented reason. Avoid conflicting controllers.</p>
 <h2 id="11-eks-access-entries-and-kubernetes-authorization">11. EKS access entries and Kubernetes authorization</h2>
 <p>EKS access entries provide an AWS-supported way to associate IAM principals with cluster access. Access policy associations and Kubernetes RBAC are distinct mechanisms.</p>
@@ -388,7 +398,7 @@ cluster66() {
 target=$(cluster66)
 aws66 eks list-access-entries --cluster-name "$cluster"</code></pre>
 <p>Verify the ARN, creation time, endpoint and CA against independent inventory. A replacement cluster can reuse the name. Standard role entries use permanent IAM role ARNs. EKS policies and group-based Kubernetes RBAC can both grant permissions. Enabling API access entries is a one-way migration.</p>
-<p>Choose authentication mode (API, API_AND_CONFIG_MAP or CONFIG_MAP where supported) intentionally. Migrating away from legacy aws-auth must preserve required access and recovery paths. Access entries are not automatically created for every existing aws-auth mapping.</p>
+<p>Check the cluster authentication mode before using access entries. They require <code>API_AND_CONFIG_MAP</code> or <code>API</code>. Legacy <code>CONFIG_MAP</code> alone cannot use them. Switching to <code>API</code> permanently disables ConfigMap authentication, so verify the replacement identities and recovery path first. Migrating away from legacy aws-auth must preserve required access and recovery paths. Access entries are not automatically created for every existing aws-auth mapping.</p>
 <p>Restrict cluster-admin permissions. Use named operational roles, time-bound elevated access and audited break-glass.</p>
 <h2 id="12-kubeconfig-and-api-connectivity">12. kubeconfig and API connectivity</h2>
 <pre class="bash" tabindex="0"><code>identity66
@@ -400,13 +410,16 @@ k66() { kubectl --kubeconfig "$cfg" --context "$cluster" "$@"; }
 actual=$(k66 config view --minify --raw -o json |
   jq -er --arg arn "$arn" --arg name "$cluster" '
     select(."current-context" == $name and (.clusters | length) == 1 and
+        (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["proxy-url"] == null and
+        .clusters[0].cluster["tls-server-name"] == null and
       .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
       .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
     .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv')
 [[ "$actual" == "$target" ]] || exit 1
 k66 get nodes -L topology.kubernetes.io/zone
 k66 auth can-i list pods -n demo-staging</code></pre>
-<p>Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.</p>
+<p>This lab uses direct private routing without a kubeconfig proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.</p>
 <p>An updated kubeconfig does not prove IAM or Kubernetes authorization. For private endpoint clusters, DNS resolution and network routing must work from the operator workstation or CI runner.</p>
 <h2 id="13-eks-add-on-baseline">13. EKS add-on baseline</h2>
 <p>At minimum, validate:</p>
@@ -420,12 +433,13 @@ k66 auth can-i list pods -n demo-staging</code></pre>
 <li>EKS Pod Identity Agent: when using EKS Pod Identity.</li>
 <li>CloudWatch/Prometheus collectors and log routing.</li>
 </ul>
-<p>Some are EKS-managed add-ons; others require separate Helm or GitOps installation. Check version compatibility with the EKS Kubernetes version and cluster operating mode.</p>
+<p>The health checks below and in the node group lab require an explicit empty issues array. Treat an omitted health field as incomplete evidence and inspect the provider response before continuing. Some are EKS-managed add-ons; others require separate Helm or GitOps installation. Check version compatibility with the EKS Kubernetes version and cluster operating mode.</p>
 <pre class="bash" tabindex="0"><code>aws66 eks list-addons --cluster-name "$cluster"
 for addon in vpc-cni coredns kube-proxy eks-pod-identity-agent; do
   aws66 eks describe-addon --cluster-name "$cluster" --addon-name "$addon" --output json |
-    jq -e --arg addon "$addon" '.addon | .addonName == $addon and
-      .status == "ACTIVE" and (.health.issues | length == 0)'
+    jq -e --arg addon "$addon" --arg cluster "$cluster" '.addon |
+      .clusterName == $cluster and .addonName == $addon and
+      .status == "ACTIVE" and .health.issues == []'
 done
 k66 -n kube-system get deploy,daemonsets,pods
 k66 get storageclasses</code></pre>
@@ -669,10 +683,11 @@ propose_gitops:
 <pre class="bash" tabindex="0"><code>identity66
 [[ "$(cluster66)" == "$target" ]] || exit 1
 groups=$(aws66 eks list-nodegroups --cluster-name "$cluster" --output json |
-  jq -er '.nodegroups | select(length &gt; 0) | .[]')
+  jq -er '.nodegroups | select(type == "array" and length &gt; 0 and all(.[]; type == "string" and length &gt; 0)) | .[]')
 while IFS= read -r group; do
   aws66 eks describe-nodegroup --cluster-name "$cluster" --nodegroup-name "$group" --output json |
-    jq -e '.nodegroup | .status == "ACTIVE" and (.health.issues | length == 0)'
+    jq -e --arg name "$group" --arg cluster "$cluster" '.nodegroup |
+      .nodegroupName == $name and .clusterName == $cluster and .status == "ACTIVE" and .health.issues == []'
 done &lt;&lt;&lt; "$groups"
 k66 get nodes -L topology.kubernetes.io/zone</code></pre>
 <p><strong>Pass:</strong> healthy control plane and Ready nodes in intended AZs.</p>
@@ -1067,6 +1082,10 @@ Evidence archive and owner:</code></pre>
 </ol>
 <h2 id="49-references">49. References</h2>
 <ul>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html">Add-on health</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-nodegroup.html">Managed node group health</a></p></li>
+<li><p><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plan handling</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">EKS kubeconfig generation</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">EKS version rollback</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html">Private EKS cluster requirements</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-policies.html">EKS access policies</a></p></li>
@@ -1075,6 +1094,7 @@ Evidence archive and owner:</code></pre>
 <li><p><a href="https://github.com/terraform-aws-modules/terraform-aws-eks/blob/v21.0.0/variables.tf">EKS module v21 inputs</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html">Amazon EKS User Guide</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html">EKS Cluster Access Entries</a></p></li>
+<li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html">EKS authentication modes for access entries</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/eks-networking.html">EKS Networking</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html">Amazon VPC CNI</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html">EKS Pod Identity</a></p></li>
@@ -1089,4 +1109,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="../13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">← Previous · 065</a> · <a href="../index.html">GitOps index</a> · <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Next · 067 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md">Markdown source</a></footer></main></div></body></html>

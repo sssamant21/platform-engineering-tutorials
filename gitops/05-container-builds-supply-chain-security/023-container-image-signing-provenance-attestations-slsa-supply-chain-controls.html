@@ -155,7 +155,7 @@ docker version
 docker buildx version
 jq --version
 git --version</code></pre>
-<p><strong>Compatibility note:</strong> Cosign signature storage, key handling, attestation payloads and verification options vary by version and registry capabilities. This chapter uses the established key-pair CLI workflow; confirm with <code>cosign sign --help</code>, <code>cosign verify --help</code> <code>cosign attest --help</code> and <code>cosign verify-attestation --help</code> on the installed release.</p>
+<p><strong>Compatibility note:</strong> Cosign signature storage, key handling, attestation payloads and verification options vary by version and registry capabilities. This chapter uses the established key-pair CLI workflow; confirm with <code>cosign sign --help</code>, <code>cosign verify --help</code>, <code>cosign attest --help</code> and <code>cosign verify-attestation --help</code> on the installed release.</p>
 <h2 id="6-lab-a--generate-a-disposable-signing-identity">6. Lab A — Generate a disposable signing identity</h2>
 <p>Create a temporary directory with restricted permissions:</p>
 <pre class="bash" tabindex="0"><code>set +x
@@ -175,15 +175,18 @@ test -s cosign.key &amp;&amp; test -s cosign.pub || exit 1</code></pre>
 <p><strong>Production:</strong> Prefer a supported keyless OIDC flow or a protected KMS/HSM signing key, with identity policy and audited access. Local key files are useful for learning but inappropriate for shared production signing.</p>
 <h2 id="7-lab-b--sign-an-actual-image-digest">7. Lab B — Sign an actual image digest</h2>
 <p>Set values to the <strong>real</strong> registry repository and digest from <a href="021-secure-container-image-builds-registries-immutable-tags.html">Chapter 021</a>:</p>
+<p>Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Approved training repository (host/path): " IMAGE_REPO
 read -r -p "Recorded registry digest: " IMAGE_DIGEST
-[[ "$IMAGE_REPO" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+$ ]] || exit 1
+[[ "$IMAGE_REPO" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || exit 1
 [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 IMAGE_REF="$IMAGE_REPO@$IMAGE_DIGEST"
 read -r -p "Writer Docker config directory: " writer
 read -r -p "Reader Docker config directory: " reader
 [[ -d "$writer" &amp;&amp; -d "$reader" &amp;&amp; ! "$writer" -ef "$reader" ]] || exit 1
-printf 'Check against the approved Chapter 021 record: %s\n' "$IMAGE_REF"</code></pre>
+printf 'Check against the approved Chapter 021 record: %s\n' "$IMAGE_REF"
+read -r -p "Paste the independently approved full reference: " approved
+[[ "$approved" == "$IMAGE_REF" ]] || exit 1</code></pre>
 <p>Compare the full repository and digest with the approved record. Syntax checks cannot authorize a target. Confirm that the reader can resolve it:</p>
 <pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" docker buildx imagetools inspect "$IMAGE_REF"</code></pre>
 <p>Sign the exact digest:</p>
@@ -223,9 +226,10 @@ printf 'Check against the approved Chapter 021 record: %s\n' "$IMAGE_REF"</code>
 <p>Verify the signed attestation:</p>
 <pre class="bash" tabindex="0"><code>DOCKER_CONFIG="$reader" cosign verify-attestation --key ./cosign.pub \
   --type https://example.com/training/provenance/v1 \
-  "$IMAGE_REF" &gt; verified-envelopes.json
+  "$IMAGE_REF" &gt; verified-envelopes.json || exit 1
 
 # Inspect only after successful Cosign verification in this session.
+# Do not reuse output files from a previous attempt.
 jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   --slurpfile expected training-provenance.json '
   if length != 1 or ($expected | length) != 1 then error("ambiguous input") else .[0] end
@@ -237,7 +241,7 @@ jq -es --arg repo "$IMAGE_REPO" --arg hex "${IMAGE_DIGEST#sha256:}" \
   | select((.subject | type) == "array" and (.subject | length) == 1)
   | select(.subject[0].name == $repo and .subject[0].digest.sha256 == $hex)
   | select(.predicate == $expected[0])
-  ' verified-envelopes.json &gt; checked-statement.json
+  ' verified-envelopes.json &gt; checked-statement.json || exit 1
 test -s checked-statement.json</code></pre>
 <p>This inspection assumes one verified DSSE envelope on standard output, one subject and a custom URI predicate represented as a JSON object. Use a fresh test key and one attestation for the exercise. If your version emits another structure, normalizes the repository name or returns multiple envelopes, stop and inspect the verified output before adapting the parser. The jq comparison checks content only. Never use it on its own as signature verification. An index signature binds the index digest. Check separately whether policy requires individual platform signatures.</p>
 <p><strong>Version caveat:</strong> Some Cosign versions enforce specific predicate type names, accepted payload schemas or alternative OCI storage formats. If this command is rejected, inspect <code>cosign attest --help</code> and use a supported custom predicate type/format; record the deviation rather than claiming the lab succeeded. Do not mislabel the self-declared payload as a standard SLSA predicate.</p>
@@ -607,4 +611,4 @@ Open risks and owners:</code></pre>
 <p><a href="022-container-image-vulnerability-scanning-sbom-dependency-security.html">← Previous · 022</a> · <a href="../index.html">GitOps index</a> · <a href="024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">Next · 024 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.md">Markdown source</a></footer></main></div></body></html>

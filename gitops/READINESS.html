@@ -4,16 +4,751 @@
 <body><header><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
 <a href="../openshift/">OpenShift</a></nav></header>
-<div class="layout"><aside><b>On this page</b><a href="#scope-and-corrections">Scope and corrections</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#remaining-publication-gates">Remaining publication gates</a></aside>
+<div class="layout"><aside><b>On this page</b><a href="#final-cross-chapter-audit">Final cross-chapter audit</a><a href="#detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</a><a href="#original-publication-audit">Original publication audit</a><a href="#reproducible-offline-checks">Reproducible offline checks</a><a href="#additional-regression-evidence">Additional regression evidence</a><a href="#reference-coverage">Reference coverage</a><a href="#chapter-source-review">Chapter source review</a><a href="#remaining-checks">Remaining checks</a></aside>
 <main><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
 <div><h1 id="gitops-publication-readiness">GitOps publication readiness</h1>
 <p><strong>2026-12-28 · 100 chapters · 20 modules</strong></p>
-<p><strong>Decision — ready for editorial and staging-site review.</strong> The source checks passed. Keep the tutorials on the review branch until publication is approved. The repository landing page lists Kubernetes and OpenShift. GitOps still needs site integration and a preview build that preserves both existing tracks. No production system, live lab or individual graduation is certified by this audit.</p>
+<p><strong>Status — published baseline, proposed citation revisions.</strong> The original integration shipped in <a href="https://github.com/sssamant21/platform-engineering-tutorials/pull/6">PR #6</a>. The <a href="#chapter-source-review">chapter source review</a> covers proposed changes against that baseline. Publication and live operational acceptance are separate decisions.</p>
 <p><a href="index.html">Curriculum</a> · <a href="VALIDATION.html">Chapter evidence</a> · <a href="references.csv">Reference inventory</a></p>
-<h2 id="scope-and-corrections">Scope and corrections</h2>
-<p>The audit covers the GitOps track at baseline <code>9e78dfc72daa1c6f8e156f6fbb08cf6ed9568132</code> plus the corrections in this change. It does not regrade the other tracks.</p>
+<h2 id="final-cross-chapter-audit">Final cross-chapter audit</h2>
+<p><strong>2026-12-28 · Ready for editorial review and publication with the lab limitations retained.</strong> This pass started at <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/57cb9ac68a38bdf8de6c7a806395887996136451">57cb9ac</a>. The original public site remains separate. The checks below cover a local candidate. They do not establish production readiness or independent verification of every assertion.</p>
+<h3 id="cross-chapter-findings">Cross-chapter findings</h3>
+<ul>
+<li><strong>096–097</strong> · At 75 requests per second per replica the surviving two zones need 16 replicas. Equal placement requires 24 across three zones. The chart requests 200 millicores and 256 MiB across two lab replicas. It cannot substantiate the larger sizing example. Record actual <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">zone placement</a> and measured load after a loss. A <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">disruption budget</a> cannot prevent involuntary failures.</li>
+<li><strong>082, 087 and 098</strong> · The final review now checks the approved stable image independently and requires the whole observation window to follow rollout readiness. The exact boundary passes. One second early, an unexpected baseline, identical digests and a Boolean readiness value all stop review. These are course acceptance rules. Verify observer provenance, <a href="https://docs.gitlab.com/ci/variables/">variable precedence</a> and <a href="https://docs.gitlab.com/ci/jobs/job_control/">manual job controls</a> on the target instance.</li>
+<li><strong>References and navigation</strong> · Reconciled chapter assignments for all 588 URLs and corrected the method counts below. Checked numbering and linked chapter labels. The inventory includes historical retrieval evidence. This pass did not revisit every external destination.</li>
+</ul>
+<h3 id="regression-results">Regression results</h3>
+<p>Run lesson code only from a trusted checkout in an isolated environment. Reproduction details for each batch follow below.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Scope</th>
+<th>Evidence from this pass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001–030</td>
+<td>Run <code>python scripts/test_gitops_foundations.py</code>. All 85 tests across 20 embedded suites passed in temporary directories with a synthetic CI job ID. Chapter 030 used loopback HTTP. These are selected unit examples.</td>
+</tr>
+<tr class="even">
+<td>031–050</td>
+<td>Helm suite passed. Repeated fleet checks including all 164 local Argo CD RBAC decisions and 39 synthetic child, ownership and revision checks. The pinned 10.20.14 archive was unavailable, so the Chapter 047 HA render retains prior evidence only.</td>
+</tr>
+<tr class="odd">
+<td>051–100</td>
+<td>Release, EKS security, AKS/GKE, reliability and capstone suites passed offline. Chapter 097 rendered two schema-valid resources. Chapter 098 freshness and baseline cases passed. All 1,024 final gate combinations passed.</td>
+</tr>
+<tr class="even">
+<td>Combined site</td>
+<td>Built against a cached Pages snapshot of 34bc2f2. The build compared Kubernetes and OpenShift files with that input. All 356 local HTTP files and four directory routes passed. Chromium checked 313 HTML pages at 390 and 1,440 pixels, yielding 626 passes for a single main heading, page width and image loading. External requests were blocked.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Still open.</strong> Repeat the pinned HA chart render and run native promtool evaluation. Obtain GitLab lint and protected workflow results, provider plans, live identity and policy decisions, cluster reconciliation, representative load, recovery and rollback evidence before claiming operational acceptance. After an approved release, verify the deployed revision and routes. No deployment was performed in this audit.</p>
+<h2 id="detailed-verification-and-outstanding-live-checks">Detailed verification and outstanding live checks</h2>
+<p><strong>2026-12-28 · Baseline <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/cecce7083114dc4dba043e6c39f515a25c90d654">cecce70</a>.</strong> The previous source table samples one claim per chapter. The expanded review includes course-wide checks with <a href="#governance-and-recovery-evidence">detailed evidence for Chapters 001–010</a>, <a href="#gitlab-ci-and-runner-verification">Chapters 011–020</a>, <a href="#container-supply-chain-and-kubernetes-delivery-verification">Chapters 021–030</a>, <a href="#helm-and-argo-cd-verification">Chapters 031–040</a>, <a href="#applicationsets-and-fleet-verification">Chapters 041–050</a>, <a href="#promotion-and-progressive-delivery-verification">Chapters 051–060</a>, <a href="#security-and-eks-verification">Chapters 061–070</a>, <a href="#aks-and-gke-verification">Chapters 071–080</a>, <a href="#fleet-and-reliability-verification">Chapters 081–090</a> and <a href="#resilience-and-final-capstone-verification">Chapters 091–100</a>. Live control validation remains open. All 100 chapters have a documented review pass. Coverage varies by example and source. A passing syntax, schema or example test does not clear the surrounding explanation, full lab or production procedure.</p>
+<h3 id="foundations-evidence">Foundations evidence</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter and scope</th>
+<th>Evidence and result</th>
+<th>Still open</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001 §§1–5</td>
+<td>OpenGitOps principles, Argo CD Helm rendering, <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/">external values</a> and <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">sync policy</a> support the controller behavior. A values source with a path can also generate manifests. The four environments and promotion order are course decisions.</td>
+<td>Validate the cloud-specific configurations against installed versions.</td>
+</tr>
+<tr class="even">
+<td>001 §6</td>
+<td>Tested kubectl 1.35.0 with two local contexts pointing at different synthetic URLs. The explicit context selected the intended server even with a different default. The <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/">namespace lookup</a> now precedes all writes. Eight mock cases covered fresh names, collision at the last name, denied creation rights, failed lookup, a concurrent conflict, active namespaces, termination and forbidden workload listing.</td>
+<td>Real authorization, admission, creation races, traffic and cleanup. Earlier writes may survive a later failure.</td>
+</tr>
+<tr class="odd">
+<td>002 §§3–6</td>
+<td>Checked <a href="https://docs.gitlab.com/user/project/repository/branches/protected/">branch rule precedence</a>, <a href="https://docs.gitlab.com/user/project/codeowners/">target-branch ownership</a> and <a href="https://docs.gitlab.com/user/project/merge_requests/auto_merge/">pipeline requirements</a>. Tested exact heading checks on baseline, edited and restored files plus empty and near-match inputs on each merge path.</td>
+<td>GitLab tier, effective inherited rules, approvals and remote evidence.</td>
+</tr>
+<tr class="even">
+<td>002 §6 recovery</td>
+<td>Local Git 2.56.1 restored the first-parent tree after both a squash commit and a two-parent merge. In each case an extra change prevented the simulated push through the <a href="https://git-scm.com/docs/git-diff">diff exit status</a>. No remote push was made by the lab.</td>
+<td>Server-side MR recovery, conflicts and cleanup.</td>
+</tr>
+<tr class="odd">
+<td>003 §§2–4</td>
+<td>Reviewed workflow conditions against <a href="https://docs.gitlab.com/ci/yaml/workflow/">GitLab workflow</a>. Ran compilation, the named unit test and packaging locally. A wrong result failed the test. In 003 and 004 a second regular package named tests broke discovery before the fix. Local package markers fixed both cases, consistent with <a href="https://peps.python.org/pep-0420/">Python import resolution</a>.</td>
+<td>Event creation, actual runner selection, cancellation and retention.</td>
+</tr>
+<tr class="even">
+<td>004 §§1–6</td>
+<td>Checked <a href="https://docs.gitlab.com/ci/caching/">cache partitioning</a> including the role exception from 18.4.5 and the global fallback exception. Ran four job scripts with a synthetic file variable. The wrong release channel, wrong calculation and corrupt archive each failed their respective checks.</td>
+<td>Cache storage and separation across real runners, masking and broker trust.</td>
+</tr>
+<tr class="odd">
+<td>005 §§4–7</td>
+<td>Ran validate, unit tests, package and verify locally. Wrong arithmetic, a damaged archive and a changed pipeline ID failed. The checksum and metadata checks establish consistency within this fixture. They do not authenticate a publisher.</td>
+<td>GitLab report ingestion, independent provenance and enforced merge gates.</td>
+</tr>
+<tr class="even">
+<td>002 and 006–020</td>
+<td>All 16 clone blocks now chain setup commands. Simulated clone failure and failed directory change for each. All 32 cases stopped before later Git commands.</td>
+<td>Branch and runner operations on a disposable GitLab instance.</td>
+</tr>
+</tbody>
+</table>
+</div><h3 id="governance-and-recovery-evidence">Governance and recovery evidence</h3>
+<p>Reviewed against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/afa499fa42980e8ce11c35a8542b963201c8ab30">afa499f</a>. Chapters 001–010 contain 115 numbered sections and 139 fenced examples. The checks below cover individual product behaviors, the exercises and their failure paths. Architecture choices, recommended controls and sample approval thresholds are course policies. The counts describe the material in scope, not the number of assertions proved.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Reviewed claim and local result</th>
+<th>Remaining live evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>001</td>
+<td>The helper now compares the context’s <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">configured server</a> to a separately supplied lab value before each request. Four further simulations rejected a different server, empty result, failed config command and HTTP URL before creation. URL matching depends on a trusted kubeconfig.</td>
+<td>Actual TLS identity, RBAC, admission and network isolation.</td>
+</tr>
+<tr class="even">
+<td>002</td>
+<td>Restricted the default-branch rule to pushes. The <a href="https://docs.gitlab.com/ci/yaml/workflow/">pipeline source</a> distinguishes a push from a web run or schedule on the same branch. The protected-branch exercise now distinguishes permissive grants from the <a href="https://docs.gitlab.com/user/project/repository/branches/protection_rules/">stricter owner rule</a>.</td>
+<td>Effective group and project rules and MR merge checks.</td>
+</tr>
+<tr class="odd">
+<td>003–005</td>
+<td>Each setup now captures <a href="https://git-scm.com/docs/git-status">porcelain status</a>, stops on errors or dirty state and compares HEAD with the fetched main commit. Across three local repositories, a clean checkout advanced. Staged, untracked, modified, locally ahead and failed-status cases stopped before setup. All 18 cases passed. Ignored files remain outside the status check. Use a fresh disposable checkout.</td>
+<td>Runner workspace reuse and pipeline execution.</td>
+</tr>
+<tr class="even">
+<td>004</td>
+<td>Checked <a href="https://docs.gitlab.com/ci/variables/">variable precedence</a>, <a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">protected MR resources</a> and <a href="https://docs.gitlab.com/ci/secrets/id_token_authentication/">ID token claims</a>. Missing, blank and incorrect file inputs failed. The manual job rejected a missing variable and accepted a nonempty synthetic string. This demonstrates precisely why the broker must authenticate it.</td>
+<td>Issuance, trust claims, job permissions, protected runners and actual broker denial.</td>
+</tr>
+<tr class="odd">
+<td>005</td>
+<td>The report contained three successful cases. A missing or skipped required test failed and appeared in XML. Missing CODEOWNERS, README or verification script failed validation. Repacking unchanged inputs in one environment produced identical archive bytes. A changed checksum or checkout failed verification. <a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a> require a separate failing process status to stop a job.</td>
+<td>Independent builder trust, GitLab uploads and cross-platform reproduction.</td>
+</tr>
+<tr class="even">
+<td>006</td>
+<td>Compared <a href="https://docs.gitlab.com/api/project_members/">effective membership</a> with the <a href="https://docs.gitlab.com/user/project/members/sharing_projects_groups/">invited group limit</a>. Eight comparisons covered unchanged, higher and indirect access, duplicate IDs, malformed fields and missing membership. Ran the local feature exercise. <a href="https://docs.gitlab.com/user/permissions/">Planner access</a> changed in 18.7. Removing membership differs from blocking a <a href="https://docs.gitlab.com/user/project/deploy_keys/">deploy key owner</a>.</td>
+<td>Endpoint visibility and pagination for the actual caller, identity lifecycle, custom roles and inherited grants.</td>
+</tr>
+<tr class="odd">
+<td>007</td>
+<td>Checked <a href="https://docs.gitlab.com/user/project/codeowners/advanced/">owner eligibility</a>, <a href="https://docs.gitlab.com/user/project/merge_requests/approvals/settings/">approval reset</a> and <a href="https://docs.gitlab.com/user/project/protected_tags/">tag protection</a>. Tested two CI edits plus a rejecting local hook, existing local tag, unexpected remote creation and existing remote tag. An unrelated annotated tag stayed local even with automatic following enabled. A failed push alone cannot prove policy enforcement.</td>
+<td>Explicit GitLab denial, tag isolation, independent approvers and observed reset on changed diff.</td>
+</tr>
+<tr class="even">
+<td>008</td>
+<td>Reproduced an initial test failure, corrected the response contract, tested independent responses, merged a competing documentation edit, resolved a README-only conflict and rebased a scratch commit. Reversed parent IDs blocked recovery. The correct <a href="https://git-scm.com/docs/git-revert">mainline revert</a> restored the documentation tree while removing the feature.</td>
+<td>Record actual MR, <a href="https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/">merged result</a>, <a href="https://docs.gitlab.com/ci/pipelines/merge_trains/">train</a> and post-merge SHAs where supported.</td>
+</tr>
+<tr class="odd">
+<td>009</td>
+<td>Both repository checkers in 009 and 010 accepted a file of exactly 1 MiB and rejected a larger file, symlink, absent or blank README and synthetic marker. Recreating the marker failed safely. Removal restored a passing check. A clean checkout says nothing about earlier commits. <a href="https://docs.gitlab.com/user/application_security/secret_detection/secret_push_protection/">Push protection</a>, <a href="https://docs.gitlab.com/user/application_security/secret_detection/pipeline/">pipeline detection</a> and <a href="https://docs.gitlab.com/user/compliance/audit_events/">audit evidence</a> are independent controls.</td>
+<td>Native scanner coverage, historical scan, merge policy, audit delivery and alerting.</td>
+</tr>
+<tr class="even">
+<td>010</td>
+<td>Split the application ownership examples in 009 and 010 into Platform and Security <a href="https://docs.gitlab.com/user/project/codeowners/reference/">sections</a>. Verify disjoint eligible groups because <a href="https://docs.gitlab.com/user/project/merge_requests/approvals/rules/">one approval can satisfy multiple rules</a>. Check for <a href="https://docs.gitlab.com/user/project/merge_requests/approvals/">invalid approval rules</a> before accepting a green MR. Locally merged the capstone, merged and reverted the documentation exercise and verified the original tree and tests.</td>
+<td>Two distinct reviewers, branch and project isolation, production release authority, token scope, runner isolation and audit export.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/check_gitops_foundations.py</code> with PyYAML. It checks 108 decisions across 12 rule sets and nine event combinations plus 20 literal path cases. This small model supports only the expressions used in these examples. It cannot resolve GitLab memberships, evaluate organizational policies or replace CI Lint. The other local experiments above used temporary repositories, local Git remotes, mock responses and synthetic data. No live GitLab or cluster endpoint was used.</p>
+<h3 id="gitlab-ci-and-runner-verification">GitLab CI and runner verification</h3>
+<p>Reviewed Chapters 011–020 against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/656ab61a269030702281718bc2934343b37ac641">656ab61</a>. These chapters contain 143 numbered sections and 202 fenced examples. The execution results cover assembled training jobs. Standalone fragments and operational advice have narrower evidence.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Technical finding and evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>011</td>
+<td>Checked event selection before job rules. Required tests now fail on missing cases, skips and expected failures. A successful <a href="https://docs.python.org/3/library/unittest.html">unittest</a> exit alone can hide skipped coverage.</td>
+</tr>
+<tr class="even">
+<td>012</td>
+<td>Traced <a href="https://docs.gitlab.com/ci/yaml/needs/">needs</a> to producers, distinguishing scheduling from downloads. A missing optional job differs from a failed required job. Verified the required test path and missing inputs locally.</td>
+</tr>
+<tr class="odd">
+<td>013</td>
+<td>Exercised file-variable line endings, environment presence and overrides using synthetic values. The prepare action can change automatic stop time. <a href="https://docs.gitlab.com/ci/secrets/id_token_authentication/">ID token</a> presence does not establish issuer, audience, signature or trust.</td>
+</tr>
+<tr class="even">
+<td>014</td>
+<td>Checked downloaded artifacts separately from <a href="https://docs.gitlab.com/ci/caching/">cache</a> reuse. Documented the boundaries of <a href="https://docs.gitlab.com/ci/yaml/#artifactsaccess">artifacts:access</a> for UI/API users, job tokens and downstream forwarding.</td>
+</tr>
+<tr class="odd">
+<td>015</td>
+<td>Ran the recovery commands with two local Git repositories and non-fast-forward merges. Swapped parent IDs stopped the revert before branch creation. Correct parent order restored the baseline tree after the revert merge. Squash and fast-forward histories require a different procedure.</td>
+</tr>
+<tr class="even">
+<td>016</td>
+<td>Distinguished the <a href="https://docs.gitlab.com/ci/runners/new_creation_workflow/">registered runner</a> from its managers. Exercised the runner ID comparison locally. Verify actual job assignment and manager system ID on GitLab.</td>
+</tr>
+<tr class="odd">
+<td>017</td>
+<td>Compared the manager Role to the <a href="https://docs.gitlab.com/runner/executors/kubernetes/">executor permission table</a>. Replaced wildcard core access with explicit namespace rules. Pod creation and Secret access remain sensitive. Use a dedicated namespace and separate job identity.</td>
+</tr>
+<tr class="even">
+<td>018</td>
+<td>Assembled local includes and checked <a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">template inheritance</a>. Fixed zero-test success by packaging the tests and requiring three named cases. Checked child identity and rejected mismatched pipeline metadata. Verify mirror support on GitLab 18.2 or newer.</td>
+</tr>
+<tr class="odd">
+<td>019</td>
+<td>Checked blocking test and artifact failures separately from advisory documentation failure. <a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a> expose results while the script exit status enforces failure. Synthetic gates cannot establish scanner coverage.</td>
+</tr>
+<tr class="even">
+<td>020</td>
+<td>Tested package handoff and release guards. Across 018–020 the verifier compares archive members, types and bytes against checkout content and regenerated metadata. Internally consistent substitutions were rejected. An actor who can replace the verifier still requires independent review controls.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/check_gitops_ci.py</code> for the limited configuration model. Ten parent and two child configurations passed checks covering 47 jobs (45 scripts and two bridges), 39 dependency edges and 108 workflow cases. The model implements the lesson subset of GitLab syntax.</p>
+<p>Run <code>python scripts/test_gitops_ci_labs.py</code> only from a trusted checkout in a disposable, isolated non-root Linux environment with Python 3.12, Bash and PyYAML. It executes lesson code. With synthetic inputs and only declared artifact transfers, all 45 scripts passed. The harness rejected 27 test mutations, 38 artifact faults and 19 other negative cases. It also checked one advisory failure, four file variants, eight scope cases, two token presence cases, 16 report inspections, four cache cases and two overrides.</p>
+<p>Separately, Helm 3.18.6 linted and rendered <a href="https://gitlab-charts.s3.amazonaws.com/gitlab-runner-0.96.0.tgz">Runner chart 0.96.0</a> with the Chapter 017 values. The package SHA-256 matched the <a href="https://charts.gitlab.io/index.yaml">chart index</a> at <code>e5f3aab398fcc1d8bd4b76b289e18c428b6a7f6a9fbe2d5bfa1c138b02633d0e</code>. Five objects passed strict Kubernetes 1.35 schema checks. Checked 23 resource and verb pairs, manager binding, Secret reference and embedded TOML. The token Secret example used dummy data and client dry-run only.</p>
+<p>Open checks include server-side CI Lint and pipeline creation, bridge status propagation, protected variables, token exchange, artifact authorization and expiry, real scanner findings, runner registration, scheduling, isolation, autoscaling, Kubernetes admission and effective RBAC. Repeat on the target GitLab version and tier before production use.</p>
+<h3 id="container-supply-chain-and-kubernetes-delivery-verification">Container supply chain and Kubernetes delivery verification</h3>
+<p>The Chapters 021–030 checkpoint starts from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/fba0de9a974b79a4d42fb0a1536c70976830ea07">fba0de9</a>. The inventory covers 204 numbered sections and 210 fenced examples. These counts describe scope. The evidence below identifies which claims were exercised. Cloud-specific behavior, actual service permissions and production readiness remain open.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Finding and verification</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>021</td>
+<td><a href="https://docs.docker.com/reference/cli/docker/image/tag/">Docker registry selection</a> can route short names to the default registry. Restricted the lab to explicit dotted hosts and checked staged changes, ignored files and runtime controls. Ten simulated build flows cover the successful handoff, dirty checkout, missing runtime restrictions, bad receipts, tag drift, wrong pulled image and unsafe names. A publisher pull cannot prove read-only credentials.</td>
+</tr>
+<tr class="even">
+<td>022</td>
+<td><a href="https://trivy.dev/latest/docs/references/configuration/cli/trivy_image/">Trivy</a> can use a checkout ignore file. The scan job now rejects local defaults and supplies an empty ignore file. Restricted <a href="https://docs.gitlab.com/ci/yaml/#artifactsaccess">artifact access</a> and documented the GitLab 18.4 requirement. Seven synthetic report cases checked allow, block and incomplete evidence. Five scanner preflight cases used a stub.</td>
+</tr>
+<tr class="odd">
+<td>023</td>
+<td>Require independent repository and digest confirmation before signing. Seven synthetic jq cases exercised accepted content, predicate, type, subject count, repository, digest and multiple envelopes. These check the payload after <a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign verification</a>. No signature or transparency entry was created or verified.</td>
+</tr>
+<tr class="even">
+<td>024</td>
+<td>Twenty policy tests cover environment boundaries, required roles, identity fields, scan age, evidence flags and denial fixtures. A role string cannot establish an actual approval.</td>
+</tr>
+<tr class="odd">
+<td>025</td>
+<td>Two application and 24 policy tests passed. Verified the four-stage synthetic plan keeps one reference throughout and rejected the denied fixture. No promotion took place.</td>
+</tr>
+<tr class="even">
+<td>026</td>
+<td>Checked Deployment selectors, Service ports and Pod restrictions. Added an HTTPS endpoint comparison before each lab call. A stable trusted kubeconfig is still required. The check cannot detect every change of identity or a concurrent file replacement.</td>
+</tr>
+<tr class="odd">
+<td>027</td>
+<td>Three application tests checked health, missing paths and nonsecret configuration. Checked ServiceAccount and ConfigMap references. An API error cannot establish Secret denial. <a href="https://kubernetes.io/docs/concepts/configuration/configmap/">Environment values</a> need replacement Pods to reflect ConfigMap edits.</td>
+</tr>
+<tr class="even">
+<td>028</td>
+<td>Five simulated <a href="https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/">Service discovery</a> and HTTP cases include an unexpected DNS result and an oversized response with a valid JSON prefix. The latter previously passed after truncation.</td>
+</tr>
+<tr class="odd">
+<td>029</td>
+<td>Replaced the separate image comparison and unconditional update with a <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">conditional JSON Patch</a>. Six simulated cases covered success, resource version conflict, wrong starting image, unchanged target, changed repository and unexpected final image. Four HTTP fixtures checked failure accounting and the absence of a success percentile when every request fails.</td>
+</tr>
+<tr class="even">
+<td>030</td>
+<td>Four HTTP unit tests passed. A separate real loopback process completed a partially sent request after SIGTERM and exited successfully. Checked autoscaler target, CPU requests and disruption selector in both 029 and 030. Live drain timing and controller behavior require a cluster.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_delivery.py</code> in an isolated, non-root Linux checkout with Python 3.12, PyYAML, Bash and jq. Review the checkout first because it executes lesson code. Ten Python-based CI jobs and the Chapter 027 local suite exercised 55 tests in total. Eight missing or skipped test mutations failed as expected. The count checks apply to the exact lab fixtures and cannot establish test quality. Twenty simulated context cases covered five chapters. The harness uses stubs for external systems and checks five sets of related Kubernetes objects.</p>
+<p>Separately validated 30 native objects against strict Kubernetes 1.34 schemas with kubernetes-validate 1.34.1, in addition to the course-wide 1.35 checks. This did not run the example kubeconform image. The ExternalSecret and HTTPRoute rely on the separate CRD checks. The 20 standalone ShellCheck warnings in this batch concern variables shared between snippets. Preserve the prescribed shell session and block order.</p>
+<p>Open work includes real Docker build and runtime enforcement, scoped push and reader pull, scanner database and SBOM coverage, signing and trust validation, actual GitLab jobs and permissions, admission, DNS, policy enforcement, autoscaling, disruptions and recovery. Validate each supported platform and provider before claiming live coverage.</p>
+<h3 id="helm-and-argo-cd-verification">Helm and Argo CD verification</h3>
+<p>Reviewed Chapters 031–040 from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e7758bc2f5631fc733bf4fddf6c69ceff1322f27">e7758bc</a>. After removing a duplicated opening in Chapter 032, the batch contains 256 numbered sections and 198 fenced examples. The checks below cover the assembled tutorial fixtures. They do not certify an operating control plane.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Findings and evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>031</td>
+<td>Reconstructed the chart from the templates and linted and rendered four overlays. Restricted registry hosts and generated Service names. The optional upgrade now compares the approved image with the installed and proposed images. This assumes an isolated release and stable context.</td>
+</tr>
+<tr class="even">
+<td>032</td>
+<td>Restored the <a href="https://helm.sh/docs/chart_template_guide/control_structures/">root variable</a> explanation. Nine negative cases cover registry names, length, timing, replicas, digest, networking, HPA, PDB and reserved labels. Tested the optional NetworkPolicy separately.</td>
+</tr>
+<tr class="odd">
+<td>033</td>
+<td>Built the local library, generated Chart.lock, rebuilt dependencies and packaged the parent. <a href="https://helm.sh/docs/helm/helm_dependency_build/">Dependency build</a> falls back to update without a lock. Reviewed publisher checks for the exact archive, trusted signer, OCI readback and byte comparison. A local dependency still requires review of its source.</td>
+</tr>
+<tr class="even">
+<td>034</td>
+<td>Rendered base, upgrade and isolated faulty readiness configurations. The recovery comparison checks the <a href="https://helm.sh/docs/helm/helm_get_manifest/">historical manifest</a> against the healthy upgrade. It accepted that render and rejected the original and faulty renders. These were local files. No release was rolled back in a cluster.</td>
+</tr>
+<tr class="odd">
+<td>035</td>
+<td>Verified four packaged overlays. Added CPU utilization, stabilization and execution checks. Nine altered renders were rejected, including an added resource, a command override and competing replica ownership. Release mode rejected the default placeholder.</td>
+</tr>
+<tr class="even">
+<td>036</td>
+<td>Traced values files and selectors with Argo CD release names. Dev and Test rendered four objects each, Staging and Prod six each. Rejected duplicate keys, extra sources and unexpected project settings. <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD uses Helm for rendering</a>. Helm release history is separate.</td>
+</tr>
+<tr class="odd">
+<td>037</td>
+<td>Argo CD 3.6.7 validated the policy and returned the expected output and status in 32 local checks covering designated and cross-environment access, unmapped identities, mutation, override, repository and project restrictions. Effective <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">RBAC</a> also depends on live defaults, policy fragments, roles and identity claims.</td>
+</tr>
+<tr class="even">
+<td>038</td>
+<td>Verified CLI options for login context, application inspection, repository registration and refresh. Required exact approved URL confirmation. Rebuilt and traced all overlays. Authentication, server TLS and repository connectivity need live verification.</td>
+</tr>
+<tr class="odd">
+<td>039</td>
+<td>Exercised 12 synthetic target checks and six post-sync checks, including owner references, termination, active operations, revision drift and health. Rehearsed label drift and exact restoration with local kubectl. A revision-specific sync can require override privileges. A preflight cannot prevent every concurrent edit.</td>
+</tr>
+<tr class="even">
+<td>040</td>
+<td>Checked the exact project allowlist independently of the trace. Both checkers rejected nine policy or Application mutations. Missing Dev values stopped the trace. A real temporary Git revert reproduced the original render byte for byte. Ten assessment cases included boundary scores, missing gates and repeated recovery IDs. <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated sync</a> must be considered before rollback.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_helm.py</code> in a trusted, isolated checkout with Bash, Git, jq, sha256sum, Python 3.12, PyYAML, kubectl 1.35.0, Argo CD CLI 3.6.7 and Helm on PATH. It executes chapter code. Ran the suite with Helm 3.22.0 and 4.0.0. Counts above represent distinct scenarios across the two runs. The script builds its own unsigned fixture for the offline rollback comparison.</p>
+<p>Additional checks outside that script used checksum-verified upstream CLIs. On each Helm version, 20 baseline objects and five objects with the optional network policy passed strict Kubernetes 1.35 schema checks. With a temporary test signing key, the signed package job passed using a synthetic non-default image reference. Helm verified the package and rejected a modified copy. The signing test also exercised the readiness fault and recovery comparisons. It established local package integrity only. No keys or packages are stored in this repository.</p>
+<p>Open checks include remote OCI push and verified pull, live install, upgrade, automatic recovery and uninstall, GitLab approvals, SSO, effective permissions, server reconciliation, synchronization, prune, drift repair, traffic and recovery timing. The 60 standalone ShellCheck warnings in this batch concern shared variables and later function arguments. Use the documented session boundaries.</p>
+<h3 id="applicationsets-and-fleet-verification">ApplicationSets and fleet verification</h3>
+<p>Reviewed Chapters 041–050 against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/1c3628fdf60171afb98691e091793426ce436395">1c3628f</a>. The batch contains 239 numbered sections and 158 fenced examples. Counts below refer to distinct scenarios, independent of how many times the suite runs.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Findings and evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>041</td>
+<td>Checked the four saved Applications and 20 rendered identities. The ownership checker now rejects redirected files, unexpected sources, policies, repeated kinds and duplicate YAML keys. It covers the exact namespaced resources of this chart.</td>
+</tr>
+<tr class="even">
+<td>042</td>
+<td>Checked four List elements, matching templates and ownership. Chapter 039 rejects managed children. Added a generated-child check that requires the recorded parent UID, name and controller reference. <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">Deletion behavior</a> depends on ownership and finalizers.</td>
+</tr>
+<tr class="odd">
+<td>043</td>
+<td>Repeated the ownership checks for the Git generator. Rejected incorrect inventory names, duplicate JSON keys and extra files. The local substitution handles one expression. <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git-File-Globbing/">Git file globbing</a> and controller generation need server verification.</td>
+</tr>
+<tr class="even">
+<td>044</td>
+<td>Rebuilt the local dependency and packaged and rendered four overlays. The ordered <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/">chart and Git sources</a> must match the expected version and commit. The Dev check now distinguishes a standalone Application from a generated one.</td>
+</tr>
+<tr class="odd">
+<td>045</td>
+<td>The validator now checks the full Project, parent and values inventory. Tested the zero placeholder in offline mode, a synthetic nonzero pin and mismatched configuration. Across 042–045 and 047, 32 simulated checks exercised generated inventories, target ownership and source pairs.</td>
+</tr>
+<tr class="even">
+<td>046</td>
+<td>The Argo CD CLI validated the local policy and returned 10 allows and 90 denials. Added negative checks for production Application creation, repositories, exec and logs. The Project validator rejected duplicate keys and a changed destination.</td>
+</tr>
+<tr class="odd">
+<td>047</td>
+<td>Verified <a href="https://github.com/argoproj/argo-helm/releases/download/argo-cd-10.20.14/argo-cd-10.20.14.tgz">chart 10.20.14</a> against the SHA-256 in the lesson. Each Helm version rendered 76 objects with Kubernetes 1.34.1 capabilities. All passed strict 1.34 schema checks. Checked eight workloads, five budget selectors and replica minima, hard anti-affinity and the ApplicationSet leader-election setting. Five simulated eviction cases checked the payload and rejection paths. The API server received no eviction.</td>
+</tr>
+<tr class="even">
+<td>048</td>
+<td>The local policy returned two allows and 20 denials. Tested the approved canary Project and the deliberately insecure fixture. Four synthetic snapshots checked a valid marker, immutability, unexpected binary data and missing resource version. Recovery requires the original UID and a changed version.</td>
+</tr>
+<tr class="odd">
+<td>049</td>
+<td>Four simulated remote identity checks exercised the API URL, namespace UID and management endpoint exclusion. Six fleet cases checked the two expected registrations, ownership, membership, destination and sync policy. Reviewed direct Role grants separately from <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">indirect access through workload creation</a>.</td>
+</tr>
+<tr class="even">
+<td>050</td>
+<td>The global policy returned four allows and 38 denials. Built both tenant overlays with kubectl and exercised 12 simulated workflows with the Chapter 038 login variable read-only. The tenant endpoint is separate. Checks reject a different API, project, stale generation, wrong deployed image and unhealthy status.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_fleet.py /path/to/argo-cd-10.20.14.tgz</code> with a trusted checkout in an isolated Linux workspace. The script imports the Chapter 031–040 harness and executes lesson code. Use Python 3.12, PyYAML, Bash, jq, kubectl 1.35.0, Argo CD CLI 3.6.7 and Helm 3.22.0 or 4.0.0. The strict HA schema checks ran separately with kubernetes-validate 1.34.1. The 164 file-based RBAC checks used the actual CLI. Shell fixtures supplied synthetic API responses for the operational checks. The 40 ShellCheck warnings in this batch concern variables passed between snippets or supplied by the session.</p>
+<h4 id="follow-up-regression-on-6542014">Follow-up regression on <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/6542014d5676146925cfe7abf07c65d0df717b04">6542014</a></h4>
+<p>The original counts above describe the first run. The expanded suite below replaces overlapping scenarios. These checks cover the example configurations and selected operational claims. They do not certify every statement or a live installation.</p>
+<ul>
+<li>Parsed 90 Bash snippets, 43 YAML blocks containing 47 documents and six Python examples across 239 numbered sections. The other 19 fences contain prose, diagrams or other examples.</li>
+<li>041–045 · Rejected two in-repository redirects before rendering, one for the chart and one for Dev values. Rechecked List and Git fixtures, malformed inventory, ordered sources and Project boundaries with local overlays. The release check used synthetic environment markers. Helm packaging and the HA chart render were not repeated.</li>
+<li>042–045 and 047 · 39 simulated inventory, owner and revision checks passed. The lab now stops when status still reports Running or Terminating even if the operation field is absent. Staging also rejects unexpected finalizers.</li>
+<li>046, 048 and 050 · Checked all 164 expectations using exact subject, group, action, resource and object matches in these literal policies. The earlier CLI run remains the evidence for Argo CD policy evaluation. Rechecked the Project fixtures and namespace Role grants.</li>
+<li>047–049 · Five eviction, four remote identity, six canary and seven fleet cases passed using synthetic responses. No request reached a cluster.</li>
+<li>050 · kubectl 1.35.0 built both Kustomize overlays. All 28 simulated tenant workflows passed. The lab now checks distinct ready Pod UIDs across <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a>. Empty, duplicate-only, unready, terminating, wrong-port and wrong-namespace fixtures failed as expected. Verify Pod ownership, Service configuration and HTTP traffic separately.</li>
+</ul>
+<p>Open checks include server-side ApplicationSet generation, controller policy and finalizers, live Git and chart fetches, SSO claims, effective cluster permissions, credential rotation, admission, synchronization, traffic, disruption and failover timing, and remote recovery. No registration, credential, workload or cluster was changed.</p>
+<h3 id="promotion-and-progressive-delivery-verification">Promotion and progressive delivery verification</h3>
+<p>Reviewed Chapters 051–060 against <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/d187138849aca7b283af4aeb0e3d4e301ab195ef">d187138</a>. The inventory covers 249 second-level sections (231 numbered and 18 unnumbered) and 143 fences. The checks below cover selected claims and operational paths. They do not establish independent proof of every sentence.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Verification and corrections</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>051</td>
+<td>Built four <a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/">Kustomize overlays</a> with kubectl 1.35.0 and checked eight rendered objects. Compared each overlay with its Application and Project. Rejected an incorrect digest, token automount and loss of the non-root requirement. Added MR unit tests, protected CI script paths and distinguished auto-sync eligibility from dispatch time.</td>
+</tr>
+<tr class="even">
+<td>052</td>
+<td>Seven release records and seven mocked <a href="https://docs.gitlab.com/api/merge_requests/">MR API</a> cases passed. Re-read both branch tips after resolving an MR. A new protected merge decision is still required because those reads cannot lock either branch. Ran the local sequence and stale-base exercise.</td>
+</tr>
+<tr class="odd">
+<td>053</td>
+<td>Ran five window test methods against each of two historical policies. Tested eight evidence records, including boolean and unsupported schema versions, extra fields, expired authorization and mismatched revisions. A <a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">deployment approval</a> alone does not initiate the job.</td>
+</tr>
+<tr class="even">
+<td>054</td>
+<td>Ran the documented <a href="https://git-scm.com/docs/git-revert">no-commit revert</a> against local Git history. A mode change alongside a digest edit now fails before revert. Mixed changes, a later Staging edit and an untracked file also blocked recovery. A later unrelated file survived the successful recovery commit. Data restoration requires a separate drill.</td>
+</tr>
+<tr class="odd">
+<td>055</td>
+<td>Compared both overlay examples and the promotion pipeline with 051–052. Both local evidence integrity drills detected alteration and verified restoration. Across 051, 053, 054 and 055, 36 synthetic snapshot checks exercised the applicable ownership, operation, revision, image, deletion, generation and availability conditions.</td>
+</tr>
+<tr class="even">
+<td>056</td>
+<td>Checked the two Rollouts and their Service selectors and ports. The example now checks both total and 2xx sample ages. Its low-volume fallback fails the measurement under the <a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">zero failure budget</a>. An inconclusive result needs a separate fixture.</td>
+</tr>
+<tr class="odd">
+<td>057</td>
+<td>Checked the <a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Istio route</a>, initial 100/0 weights, named destinations, 5/20/50/100 steps and three inline analysis references. At 5% of 20 requests per second over 120 seconds the expected count is 120. At five requests per second it is 30, below the example threshold. The manual gate is at 50%.</td>
+</tr>
+<tr class="even">
+<td>058</td>
+<td>Checked preview and active arguments, absence of an explicit <a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">scale-down delay</a>, and four simulated HTTP probe outcomes. The query now requires visible 2xx samples even when another status series is fresh. Six Pods at 100m and 128Mi each request 600m and 768Mi in aggregate before overhead.</td>
+</tr>
+<tr class="odd">
+<td>059</td>
+<td>Included validation and both feature tests explicitly in <a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">MR pipelines</a>. Required fixed-width UTC expiry. Two processes agreed on 10,000 assignments with nested cohorts. Ran 12 flag cases across 059–060 and both <a href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html">exact binomial</a> fixtures. Balanced counts produced no alert and 5,500/4,500 produced a hold.</td>
+</tr>
+<tr class="even">
+<td>060</td>
+<td>Verified both strategy configurations against their Services, analysis templates and argument bindings. Repeated the freshness correction for blue-green. The canary requires independent full-load checks after the final weight change. Twelve rubric cases covered 84 and 85 points and every missing or false critical control.</td>
+</tr>
+</tbody>
+</table>
+</div><p>Run <code>python scripts/test_gitops_releases.py /path/to/crd-directory</code> from a trusted checkout in an isolated Linux environment. The script executes extracted lesson code. Use the course-wide dependencies below, the complete pinned CRD set, Python 3.12, SciPy, Git, Bash, jq, GNU coreutils and kubectl 1.35.0. Git operations use a temporary local repository. The test suite requires no live credentials.</p>
+<ul>
+<li>Parsed 58 Bash, nine Python, six JSON and 34 YAML blocks (41 documents). Checked 23 GitLab job mappings for stage order, local dependencies, selected rules and shell syntax. The 31 text fences include layouts and checklists.</li>
+<li>Checked 14 native objects against strict Kubernetes 1.35 schemas and 15 custom objects against repository-pinned CRD schemas, including six Rollouts. The eight overlay render checks are separate. CRD schema checks do not exercise admission or reconciliation.</li>
+<li>Parsed five standalone PromQL examples and nine instantiated analysis queries, including both blue-green phases. <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL set operators</a> filter missing inputs. A successful parse cannot prove sample coverage, freshness or a controller outcome.</li>
+<li>Matched 71 relative link occurrences to chapter index paths or the index itself. Reviewed 57 distinct external targets using web retrieval and the versioned GitHub manifest. The reference inventory records links, not a claim-by-claim certification.</li>
+</ul>
+<p><strong>Open validation.</strong> Run GitLab CI Lint and protected-project tests with actual approval, race and denial evidence. Check live sync windows, admission, reconciliation, metric results, Istio traffic, blue-green draining, provider failure, feature shutdown and recovery against measured objectives. No deployment, external MR creation, traffic shift or state restoration was performed.</p>
+<h3 id="security-and-eks-verification">Security and EKS verification</h3>
+<p>Reviewed Chapters 061–070 at <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/f22e9ec3204e11baa05f93d7dc6637e8e8a18625">f22e9ec</a>. The ten chapters contain 432 numbered sections and 144 fenced blocks. Results below distinguish checks against official sources, local executions and simulated responses. They do not establish live compliance or independent proof of every claim.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Review and evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>061</td>
+<td>Followed the <a href="https://external-secrets.io/latest/provider/aws-access/">AWS provider</a> identity from the reader account to the store and application. The IRSA check now requires the chosen audience, store, remote key, target and recent refresh. Tested four authorization outcomes separately. A generic Secret denial cannot rule out a named grant or indirect workload access.</td>
+</tr>
+<tr class="even">
+<td>062</td>
+<td>Checked SOPS 3.10.2 <a href="https://github.com/getsops/sops/blob/v3.10.2/config/config.go">path selection</a>, staging versus production paths and data field selection. Clarified paired positive and negative recipient checks. Reviewed <a href="https://github.com/bitnami-labs/sealed-secrets">Sealed Secrets scope and key recovery</a>. Key rotation, re-encryption and application credential replacement require distinct evidence.</td>
+</tr>
+<tr class="odd">
+<td>063</td>
+<td>Generated four owner-label fixtures and validated their Kubernetes structure. Checked both extracted image patterns against five inputs each. Compared the <a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">native bindings</a>, Gatekeeper template and constraint kind, and Kyverno audit setting. The fixture and regex checks do not execute CEL, Rego or Kyverno.</td>
+</tr>
+<tr class="even">
+<td>064</td>
+<td>Executed nine signed in-memory statements. One matched the <a href="https://slsa.dev/spec/v1.1/verifying-artifacts">provenance contract</a>. Eight failed on subject, digest, builder, source, revision, parameters, predicate or build type. Confirmed the <a href="https://github.com/sigstore/cosign/blob/v2.6.1/cmd/cosign/cli/options/predicate.go">Cosign 2.6.1 predicate option</a>. The local signer does not establish trust in a registry or CI identity.</td>
+</tr>
+<tr class="odd">
+<td>065</td>
+<td>Across 061 and 065, 24 synthetic ESO responses tested reader, audience, optional role, key, store, extra sources, readiness, freshness and deletion. Checked the two expired exception records in 063 and 065. The capstone scorer passed 42 boundary, missing evidence and negative cases across five controls and 15 labs. No live lab credit was assigned.</td>
+</tr>
+<tr class="even">
+<td>066</td>
+<td>Compared top-level module inputs with <a href="https://github.com/terraform-aws-modules/terraform-aws-eks/blob/v21.0.0/variables.tf">EKS 21.0.0</a> and <a href="https://github.com/terraform-aws-modules/terraform-aws-vpc/blob/v6.0.1/variables.tf">VPC 6.0.1</a>. All six lab subnets fit the VPC without overlap. Ten managed add-on and node group scenarios exercised explicit health evidence. Checked the Project and Application mapping.</td>
+</tr>
+<tr class="odd">
+<td>067</td>
+<td>Eight simulated kubeconfig comparisons exercised the direct private endpoint, CA, alias, TLS verification, proxy and TLS hostname settings. Checked the NodePool, EC2NodeClass, workload selector, resource requests and <a href="https://karpenter.sh/docs/concepts/disruption/">disruption budget</a>. At 10%, eleven healthy nodes allow two voluntary disruptions before other constraints.</td>
+</tr>
+<tr class="even">
+<td>068</td>
+<td>Separated the ALB lab from 066’s self-healing demo-web Deployment. Checked the Deployment, selector, Service port and Ingress chain. Traced the encrypted EBS class, claim, consumer, <a href="https://docs.aws.amazon.com/eks/latest/userguide/csi-snapshot-controller.html">snapshot</a> and restored claim. Aggregate rendering is for CI only. Each live object needs one owner.</td>
+</tr>
+<tr class="odd">
+<td>069</td>
+<td>Matched the IRSA subject and audience to the ServiceAccount and checked the observer binding. Nine simulated upgrade cases tested missing baseline add-ons, health, <a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon-versions.html">target-minor compatibility</a> and skipped minors. A catalog match alone cannot confirm the installed build. Reviewed the <a href="https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html">conditional EKS rollback procedure</a>.</td>
+</tr>
+<tr class="even">
+<td>070</td>
+<td>Across 066 and 070, ten stubbed plan-path cases covered an approved external directory, relative path, checkout, redirected path and second repository. Storage encryption and access remain operator checks. Twelve recovery cases covered the 15-minute data-loss and 60-minute downtime boundaries, reversed times, failed controls and malformed evidence. Reviewed <a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/restoring-eks.html">AWS Backup restore semantics</a> separately.</td>
+</tr>
+</tbody>
+</table>
+</div><h4 id="reproduce-the-offline-checks">Reproduce the offline checks</h4>
+<p>Run <code>python scripts/test_gitops_security_eks.py /path/to/crd-directory</code> in an isolated, credential-free Linux checkout. Use the complete pinned CRD set and course-wide dependencies below plus Git, jq and Python cryptography. The suite executes trusted lesson code. AWS, Kubernetes and Terraform calls in the operational tests use local fixtures.</p>
+<ul>
+<li>Parsed 56 Bash blocks, 42 YAML blocks containing 61 documents, three HCL blocks, three JSON blocks and five Python examples. The other 35 blocks are text. Parsed both PromQL alert expressions. Alert evaluation and routing remain open.</li>
+<li>Checked 34 native resources against strict Kubernetes 1.35 schemas and 13 custom resources against the repository pins. The generated Gatekeeper constraint received a relationship check only. Separate checks against the chapter versions passed for 16 native resources using Kubernetes 1.32 schemas and five custom resources using <a href="https://github.com/external-secrets/external-secrets/tree/v2.4.0/config/crds/bases">ESO 2.4.0</a> and <a href="https://github.com/kyverno/kyverno/blob/v1.15.2/config/crds/kyverno/kyverno.io_clusterpolicies.yaml">Kyverno 1.15.2</a>. Those overlap the repository counts.</li>
+<li>Checked 31 CI job definitions, local dependencies and shell syntax. Added explicit <a href="https://docs.gitlab.com/ci/jobs/job_rules/">job rules</a> in 062, 063 and 067–069 so MR pipelines include the intended checks. Chapters 062 and 063 also use <a href="https://docs.gitlab.com/ci/yaml/workflow/">workflow rules</a> to avoid a duplicate branch push pipeline when an MR is open.</li>
+<li>Matched 60 relative link occurrences against the chapter index and checked source retrieval for 101 distinct chapter reference URLs. Two versioned GitHub source files required direct repository retrieval. Link retrieval alone cannot verify an operational claim.</li>
+</ul>
+<p><strong>Open validation.</strong> Run SOPS, age and kubeseal recovery in a disposable key environment. Check live ESO reconciliation, IAM and RBAC denials, policy enforcement, signature and attestation verification, SBOM scanning and GitLab pipeline behavior. Terraform initialization, planning and provider calls, cloud provisioning, Karpenter scheduling, routing, storage restore, upgrades, fault injection and measured recovery remain open. No credentials, cluster resources or cloud infrastructure were changed.</p>
+<h3 id="aks-and-gke-verification">AKS and GKE verification</h3>
+<p>Reviewed Chapters 071–080 from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/39761dab0b9410c9a51bdbb9e9992d52234b1455">39761da</a> on 2026-12-28. The inventory covers 508 numbered sections and 149 fenced blocks. The table identifies the claims checked and where the examples depend on external controls. Section counts measure scope. They do not establish independent proof of every assertion.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Source comparison and correction</th>
+<th>Remaining operational evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>071</td>
+<td>Matched the <a href="https://github.com/hashicorp/terraform-provider-azurerm/blob/v4.40.0/website/docs/r/kubernetes_cluster.html.markdown">AzureRM 4.40.0 cluster</a> and <a href="https://github.com/hashicorp/terraform-provider-azurerm/blob/v4.40.0/website/docs/r/kubernetes_cluster_node_pool.html.markdown">pool</a> examples to private DNS, managed identity, <a href="https://learn.microsoft.com/azure/aks/concepts-network-azure-cni-overlay">Overlay /24 allocations</a> and Cilium. Added a separately approved CA digest and context/user checks before node reads.</td>
+<td>Confirm actual subnet rights, DNS link, region, supported patch, CA rotation and Entra subject.</td>
+</tr>
+<tr class="even">
+<td>072</td>
+<td>Checked <a href="https://learn.microsoft.com/azure/aks/cluster-autoscaler">pool autoscaling</a> against initial two nodes, six-node maximum and proposed increase to eight. Checked the three-replica CPU example and tested CPU, memory, slot and invalid inputs.</td>
+<td>Measure HPA response, zone placement, quota, interruption and eviction behavior.</td>
+</tr>
+<tr class="odd">
+<td>073</td>
+<td>Traced the private routing alternatives, <a href="https://learn.microsoft.com/azure/aks/app-routing">ingress support window</a>, Service ports, <a href="https://learn.microsoft.com/azure/aks/create-volume-azure-disk">Disk CSI</a> and snapshot chain. Added per-volume backup reconciliation and independent private share recovery.</td>
+<td>Verify DNS, allowed and denied traffic, health probes, private SMB mounts and restored checksums.</td>
+</tr>
+<tr class="even">
+<td>074</td>
+<td>Compared <a href="https://learn.microsoft.com/azure/aks/workload-identity-deploy-cluster">federation labels</a> and <a href="https://learn.microsoft.com/azure/aks/csi-secrets-store-identity-access">Key Vault CSI</a> to the service account, client ID, volume and mount. Built the actual overlay. Checked explicit CI inclusion.</td>
+<td>Exercise identity exchange and revocation, secret refresh, admission, telemetry and upgrade rollback boundaries.</td>
+</tr>
+<tr class="odd">
+<td>075</td>
+<td>Compared <a href="https://learn.microsoft.com/azure/backup/azure-kubernetes-service-cluster-backup-support-matrix">backup eligibility and timing</a> and <a href="https://learn.microsoft.com/en-us/azure/backup/azure-kubernetes-service-cluster-restore">restore constraints</a> to the 15-minute recovery point and 60-minute recovery time objectives. Added file count and CSI limits. The scheduled backup alone misses the recovery point target.</td>
+<td>Verify log replay, independent regional storage, restored integrity, single writer and timed service recovery.</td>
+</tr>
+<tr class="even">
+<td>076</td>
+<td>Reviewed <a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.49.2/website/docs/r/container_cluster.html.markdown">Google 6.49.2 cluster</a> configuration, <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">secondary ranges</a>, <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation">endpoint isolation</a> and <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">workload pool</a>. Added impersonation, TLS override and context checks.</td>
+<td>Confirm GCS state isolation, effective identities, range ownership, private access and the separate DNS endpoint policy.</td>
+</tr>
+<tr class="odd">
+<td>077</td>
+<td>Checked <a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.49.2/website/docs/r/container_node_pool.html.markdown">node pool bounds</a> and <a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">autoscaler limitations</a>. Three fixed nodes plus 1–4 per zone yields 6–15 across three zones. Four workers per node require three nodes per surviving zone for 24 workers and four during a 25% surge. Declared HTTP and metrics ports.</td>
+<td>Inspect actual capacity and quota in each zone. Measure failover with the declared topology preference.</td>
+</tr>
+<tr class="even">
+<td>078</td>
+<td>Checked <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/internal-load-balance-ingress">internal Ingress</a> and <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/deploying-gateways">Gateway</a> backend names, service ports, health paths and local route references. Added checks for the approved address, generation, listener and specific route parent.</td>
+<td>Verify controller conditions, proxy-only subnet, firewall, TLS, health, policy enforcement, Disk and Filestore restores.</td>
+</tr>
+<tr class="odd">
+<td>079</td>
+<td>Reviewed direct and linked workload identities, <a href="https://cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component">managed secret mounts</a>, explicit authorization denials, <a href="https://docs.cloud.google.com/stackdriver/docs/managed-prometheus/rules-managed">managed rules</a> and <a href="https://cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster">upgrade drain limits</a>. Aligned scrape instructions with the named port.</td>
+<td>Check real IAM inheritance, unrelated principal denial, collection, synthetic alert delivery and disruption during drain.</td>
+</tr>
+<tr class="even">
+<td>080</td>
+<td>Replaced status-only access with project number, private endpoint, CA and identity checks. Completed GCS backend input, aligned /ready and application placement, removed strict spread from the autoscaling exercise and bound promotion to verified.ref. Reviewed <a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">backup exclusions</a>.</td>
+<td>Prove access to retained image layers, keys and independent file backups from recovery infrastructure. Measure full outage including client recovery.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduction.</strong> From an isolated trusted checkout without credentials, use the existing Python dependencies and verified CRD directory described below, Bash, jq, Git, GNU coreutils and kubectl 1.35.0. Run <code>python scripts/test_gitops_cloud.py /path/to/reviewed-crds</code> with assertions enabled. The suite executes chapter code and substitutes local responses for cloud and cluster operations.</p>
+<ul>
+<li>Parsed 57 YAML blocks containing 77 documents, 13 HCL blocks and three Python examples. Checked Bash syntax in 45 blocks and parsed four PromQL expressions. The 30 text examples and one Kusto block have no execution result.</li>
+<li>Validated 50 native objects against strict Kubernetes 1.35 schemas and 12 resources against pinned CRDs. Built the Chapter 074 Kustomization and checked its patched Deployment separately. Checked BackendConfig relationships without claiming a provider schema validation.</li>
+<li>Checked all 21 jobs and their local dependencies against the intended <a href="https://docs.gitlab.com/ci/jobs/job_rules/">merge request behavior</a>. Tested both promotion handoffs with unchanged, changed and empty files using stub scripts. No registry signing or GitLab CI Lint run.</li>
+<li>Tested private plan locations including relative paths, Git checkouts and symlinks. Simulated target mismatches, denial errors, pool bounds and Gateway conditions. Both recovery functions passed exact limits, one-second overruns, invalid ordering and non-Boolean evidence tests.</li>
+<li>Matched 77 relative links against the chapter index and inventoried 230 external references across 143 distinct URLs. Used tagged provider documentation for the JavaScript registry pages. Retrieval alone cannot demonstrate source support.</li>
+</ul>
+<p><strong>Open validation.</strong> Terraform init, validate and plan against real providers, CLI compatibility, Kusto queries and all live infrastructure checks above remain open. No cloud resources, credentials, production services or published pages were changed.</p>
+<h3 id="fleet-and-reliability-verification">Fleet and reliability verification</h3>
+<p>Reviewed Chapters 081–090 from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/44ef473f176b19845dc321976f4d6335241a1373">44ef473</a> on 2026-12-28. The inventory covers 538 numbered sections and 120 fenced blocks. The checks below cover specific operational claims and examples. Counts do not certify every sentence or establish live readiness.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Claim checked and changes</th>
+<th>Evidence still needed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>081</td>
+<td>Compared <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">cluster selection</a>, <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">create-update</a> and <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/">parent deletion</a>. The proposed-object validator now checks type, allowed spec keys, HTTPS endpoints and finalizers. Tested same-count substitutions and repeated targets.</td>
+<td>Compare live owners, registration identities, controller policy and retained resources after deliberate deselection.</td>
+</tr>
+<tr class="even">
+<td>082</td>
+<td>Checked <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/GoTemplate/">template fields</a> and cluster versus list selection. The original gate could pass different ten-minute intervals. Require a common window after the last sync, a reviewed revision and digest, complete evidence and strictly less than 1% failures per target.</td>
+<td>Render with the installed controller and verify permissions and reconciliation during approval revocation.</td>
+</tr>
+<tr class="odd">
+<td>083</td>
+<td>Matched EKS <a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html">role trust</a> to the single-account exercise. Added caller, unique association, role and workload checks. Reviewed <a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster">AKS federation</a>, <a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity">GKE principals</a>, <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">network policy</a> and <a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a>.</td>
+<td>Test tokens, data-plane denials, rotation, actual Pods and network enforcement with the selected CNI.</td>
+</tr>
+<tr class="even">
+<td>084</td>
+<td>Traced <a href="https://prometheus-operator.dev/docs/api-reference/api/">monitor selection</a>, per-cluster rates and <a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">recovery objectives</a>. Added a stopped-write scorer that requires evidence of fencing before promotion. The worked ledger gives 720 seconds of data loss exposure and 3,120 seconds of downtime.</td>
+<td>Collect a real external commit ledger, clock offsets, checksums, fence evidence and client recovery time.</td>
+</tr>
+<tr class="odd">
+<td>085</td>
+<td>Checked the protected three-cluster inventory against project destinations, the two pins and wave membership. Applied the common window to AKS and GKE. Distinguished <a href="https://developer.hashicorp.com/terraform/cli/commands/validate">static Terraform validation</a> from a live plan and <a href="https://kubernetes.io/docs/concepts/storage/volume-snapshots/">storage snapshots</a> from verified application recovery.</td>
+<td>Verify identity, state isolation, provider plans, routing convergence, restore, reverse replication and failback.</td>
+</tr>
+<tr class="even">
+<td>086</td>
+<td>Compared monitor labels and named ports, <a href="https://opentelemetry.io/docs/collector/configuration/">Collector wiring</a>, <a href="https://opentelemetry.io/docs/collector/resiliency/">queue limits</a>, <a href="https://prometheus.io/docs/practices/histograms/">histogram buckets</a> and <a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">alert pending time</a>. Added management endpoint verification before querying the cluster.</td>
+<td>Validate the exact Collector distribution, mTLS, memory pressure, dropped spans, scrape discovery and page delivery.</td>
+</tr>
+<tr class="odd">
+<td>087</td>
+<td>Checked <a href="https://sre.google/workbook/alerting-on-slos/">paired burn thresholds</a>, <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">counter functions</a> and <a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">missing-series matching</a>. The 2,000-event allowance with 750 failures leaves 1,250. Added a digest comparison against the reviewed checkout and tested the <a href="https://docs.gitlab.com/ci/yaml/#needsartifacts">artifact consumer</a> as an isolated CLI.</td>
+<td>Run GitLab CI Lint, verify artifact provenance and compare the declared digest to the deployed image. Exercise rule timing, resets and partial telemetry loss.</td>
+</tr>
+<tr class="even">
+<td>088</td>
+<td>Verified context and HTTPS endpoint selection before namespace UID reads across management, workload and runner planes. Added serving and terminating fields to the <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice</a> investigation. Checked scope of server dry-run and <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">previous logs</a>.</td>
+<td>Test actual RBAC, admission webhooks, chart rendering and correlated events against deployment history.</td>
+</tr>
+<tr class="odd">
+<td>089</td>
+<td>Checked <a href="https://sre.google/sre-book/managing-incidents/">incident command</a>, escalation and handoff. Tightened the latency drill against invalid timing, failed probes and late regression after a healthy streak. Tested exact detection and recovery deadlines.</td>
+<td>Rehearse notification, acknowledgement, fallback, independent stop, observation coverage and <a href="https://sre.google/sre-book/postmortem-culture/">postmortem</a> follow-up.</td>
+</tr>
+<tr class="even">
+<td>090</td>
+<td>Separated the fault target from the control Service. Added a second <a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">rule fixture</a> with an hour of baseline traffic, five minutes of faults and five minutes of recovery. Sampled counter deltas exceed only the short-window threshold at minute 64, both thresholds at 65 and only the long-window threshold at 70.</td>
+<td>Confirm actual rule evaluation and routing, test receiver, unaffected controls and the independent stop timer. Keep database failover separate.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduction.</strong> In an isolated trusted Linux checkout, run <code>python scripts/test_gitops_reliability.py /path/to/reviewed-crds</code> with assertions enabled, the existing Python dependencies, Bash, jq and kubectl. This executes trusted chapter code. The suite uses local synthetic configurations and stubbed cloud, cluster, Helm and Terraform responses. Only local kubectl configuration views use the real client. With promtool on PATH it additionally runs the illustrated native rule checks and test files.</p>
+<ul>
+<li>Parsed 43 YAML blocks containing 47 documents, three JSON examples, nine standalone PromQL queries and 21 rule expressions. Checked Bash syntax in 14 blocks and executed five Python examples. The remaining 46 blocks are text illustrations.</li>
+<li>Validated 11 native objects against strict Kubernetes 1.35 schemas and 12 custom resources against pinned CRDs. Checked Collector pipeline and ServiceMonitor relationships separately.</li>
+<li>Exercised selector and list membership, wrong endpoints, TLS overrides, incorrect UIDs, wrong roles, changed digests, stale and malformed reports, duplicate keys, different observation windows, exact recovery limits, one-second overruns and ambiguous fencing order. Tested local CLI behavior without using live credentials.</li>
+<li>Matched 58 relative link occurrences to the chapter index. Retrieved the 99 distinct external URLs used by 190 chapter references. Retrieval does not prove that every surrounding claim follows from a page.</li>
+</ul>
+<p><strong>Open validation.</strong> Promtool was unavailable. PromQL parsing, fixture metadata and sampled counter arithmetic passed independently. No Prometheus engine, live Collector, GitLab pipeline, Argo CD controller, cloud infrastructure or on-call system was exercised. No live recovery time or availability claim follows from the synthetic exercises.</p>
+<h3 id="resilience-and-final-capstone-verification">Resilience and final capstone verification</h3>
+<p>Reviewed Chapters 091–100 from <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/8aa8a54d804922898b9025a31dcd419ab16e0ee1">8aa8a54</a> on 2026-12-28. The ten chapters contain 152 numbered sections, 180 lab headings and 80 fenced blocks. The labs are inventoried. Live drills remain pending. A local pass evaluates the example under its stated assumptions.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Claim checked and correction</th>
+<th>Evidence still needed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>091</td>
+<td>Compared <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">Argo CD HA</a>, <a href="https://etcd.io/docs/v3.5/faq/">etcd quorum</a>, <a href="https://kubernetes.io/docs/tasks/run-application/configure-pdb/">eviction budgets</a> and <a href="https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/">topology spread</a>. Added missing endpoint variables required by Chapter 088 and rejected missing zone identities. Two survivors at 60 requests/s meet 120 and fail 130.</td>
+<td>Measure actual placement, controller shard recovery, throughput, involuntary disruption and client availability.</td>
+</tr>
+<tr class="even">
+<td>092</td>
+<td>Checked <a href="https://velero.io/docs/v1.17/resource-filtering/">Velero filters</a>, <a href="https://velero.io/docs/v1.17/restore-reference/">namespace mapping</a>, <a href="https://www.postgresql.org/docs/current/app-pgrestore.html">logical restore</a> and <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">WAL recovery</a>. Require backup and restore object UIDs separately from namespace UIDs. Reject nonterminal or partial results and unresolved warnings. Verified the stopped-write example at 240 seconds of exposure, 6,300 to database readiness and 8,400 to client recovery.</td>
+<td>Restore an actual archive, verify WAL continuity, keys and application invariants. A mapped ConfigMap cannot prove database recovery.</td>
+</tr>
+<tr class="odd">
+<td>093</td>
+<td>Reviewed <a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html">automatic stop conditions</a> and <a href="https://sre.google/sre-book/managing-incidents/">incident roles</a>. Added endpoint checks for both planes. Replayed missing suffixes, duplicate IDs, empty checkpoints and divergent order histories.</td>
+<td>Exercise the safety observer, expiry mechanism, independent probes, queues and downstream deduplication under controlled faults.</td>
+</tr>
+<tr class="even">
+<td>094</td>
+<td>Compared <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">authorization inspection</a>, <a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">server dry run</a> and <a href="https://docs.gitlab.com/ci/jobs/job_control/">manual jobs</a>. Reject multiline inventory and TLS overrides. Check the separate dry-run target before submitting. Verified that authorization alone cannot produce evidence after a list failure.</td>
+<td>Test actual RBAC, webhook behavior, protected environments, evidence expiry, exclusive execution and ambiguous operation recovery.</td>
+</tr>
+<tr class="odd">
+<td>095</td>
+<td>Checked <a href="https://git-scm.com/docs/git-fsck">Git object integrity</a> separately from <a href="https://git-scm.com/docs/git-verify-commit">commit signatures</a>. Verified an ephemeral SSH-signed local mirror and rejected incorrect tips, fingerprints and untrusted signers. A 12:04 fence puts the 11:57 checkpoint seven minutes behind and the verified 12:02 point two minutes behind.</td>
+<td>Demonstrate restore, continuous client stability, persistent fencing, controlled failback and fresh approvals.</td>
+</tr>
+<tr class="even">
+<td>096</td>
+<td>Tested the <a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/project-specification/">AppProject boundary</a> against the Chapter 097 Application. Reject duplicate objects, missing namespaces, source overrides, moving revisions and automated sync. At 75% planned utilization, the three-zone example requires 24 replicas at 1,200 requests/s and 27 at 1,201.</td>
+<td>Measure safe throughput and prove actual controller isolation, zone quotas, reviewer authority and policy enforcement.</td>
+</tr>
+<tr class="odd">
+<td>097</td>
+<td>Compared <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">plan sensitivity</a>, <a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">dependency locking</a>, <a href="https://github.com/hashicorp/terraform-provider-aws/blob/v5.100.0/website/docs/index.html.markdown">AWS provider 5.100.0</a> and <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Helm rendering</a>. Rejected plan output inside Git, including a symlink case. Checked security fields, probes and Service shape on the real render.</td>
+<td>Validate real provider initialization, backend identity, production policy, server admission, signature provenance and controller reconciliation.</td>
+</tr>
+<tr class="even">
+<td>098</td>
+<td>Checked <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">policy peer semantics</a>, <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">rate before aggregation</a> and <a href="https://sre.google/workbook/alerting-on-slos/">two-window burn</a>. Scoped both denominators to good and bad outcomes. An underfilled sample can no longer hide a breach. With 999 requests and no failures a healthy sample holds. One failure exceeds 0.1% and stops review.</td>
+<td>Test Prometheus rule evaluation, independent telemetry, weighted routing, manual approval and rollback compatibility.</td>
+</tr>
+<tr class="odd">
+<td>099</td>
+<td>Checked the two endpoints independently and enforced strict UTC timestamp syntax. Replayed <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">former-writer isolation</a> and event ordering. The 19-minute outage includes five minutes of stability. The two-minute gap uses the fence because writes continued after impact.</td>
+<td>Verify the actual end of writes, transaction ledger, sustained readiness, DNS cutover and reverse synchronization.</td>
+</tr>
+<tr class="even">
+<td>100</td>
+<td>Reconciled score weights and gates with the prior chapters. Separated G7 data and fencing evidence from G8 timing, cutover and failback. Require renewed signoff after an evidence change.</td>
+<td>Independent assessors must inspect original evidence and confirm every gate, critical findings and signed decisions.</td>
+</tr>
+</tbody>
+</table>
+</div><p><strong>Reproduction.</strong> Run <code>python scripts/test_gitops_capstone.py /path/to/reviewed-crds</code> from an isolated trusted checkout with assertions enabled and the dependencies below. Add Git, OpenSSH, jq and Helm. The suite executes lesson code, creates a temporary SSH key for a local Git fixture and replaces cloud and cluster interactions with synthetic responses. No production credentials are needed.</p>
+<ul>
+<li>Executed all 11 Python blocks. Checked Bash syntax in 37 blocks and inspected seven CI jobs. Parsed one HCL example, one JSON document and three PromQL expressions. The other blocks comprise 14 YAML examples, 15 text illustrations and one Mermaid diagram.</li>
+<li>Validated four native resources and five custom resources directly. Helm 3.22.2 rejected the placeholder digest, then linted and rendered the approved fixture. Both rendered objects passed strict Kubernetes 1.35 schemas. The Deployment matched Chapter 098. The limited render checker rejected a changed digest, external Service address, wrong probe, additional init container and unexpected privilege.</li>
+<li>Verified all ten scorecards total 100. Exhaustively evaluated 512 row combinations in each of Chapters 095 and 100 against their published weights. Exercised invalid gate values, timing overruns, missing evidence, stale and duplicate canary fields, ledger mismatch, wrong endpoint, recreated namespaces and protected plan output.</li>
+<li>Checked 81 relative chapter links and 85 external occurrences across 48 distinct URLs. Used tagged provider documentation for the JavaScript registry page. Source retrieval alone does not verify every claim.</li>
+</ul>
+<p><strong>Open validation.</strong> Terraform, PostgreSQL, Velero, Prometheus, GitLab, Kubernetes and Argo CD were not exercised against live systems. The logical restore, HTTP responses, plan arguments, access checks and DR timelines used fixtures. Git and Helm ran locally. No failover, production approval or publication occurred.</p>
+<h3 id="course-wide-example-checks">Course-wide example checks</h3>
+<p>Reran the rendered track checker and supplemental schema checks after the 091–100 changes. All 100 chapter titles, 20 modules, 298 footer links and 1,503 citation occurrences matched the index and inventory. The template excluded by the generic YAML reader was rendered separately in the capstone suite.</p>
+<ul>
+<li>Enumerated 1,543 fenced blocks and 20,827 other nonblank content lines after heading and separator filtering. These are review locations. A line may contain several claims or none. Read related lines together and split compound assertions before assigning a verdict.</li>
+<li>In addition to the original syntax checks, parsed 17 HCL blocks, 14 PromQL blocks and one TOML block. Checked Bash syntax in 218 script-bearing YAML mappings across 58 chapters. Sixteen needs references in Chapters 012, 016, 018, 019, 020 and 087 point outside the individual example. Resolve them in the assembled pipeline with GitLab CI Lint before accepting the dependency graph.</li>
+<li>In the earlier baseline scan, ShellCheck 0.12.0 found no error-level findings across 601 standalone Bash blocks. The 16 directory warnings were resolved. Of 313 remaining warnings in Chapters 021–100, 311 concern variable use or assignment across isolated snippets. Review their session prerequisites before execution. Chapter 034 passes arguments to fault_upgrade in a later block. Chapter 071 assigns a literal resource group name.</li>
+<li>Checked 163 native Kubernetes manifests against strict 1.35 schemas. Checked 84 custom resources against served versions of 25 upstream CRDs using structural JSON Schema checks. These do not evaluate webhook behavior, CEL, controller reconciliation, CRD-specific Kubernetes extensions or admission defaults.</li>
+<li>Rendered eight Kustomization files in six overlay builds across Chapters 050, 051, 055 and 074. Checked namespaces, selectors, image and replica overrides where configured. The Chapter 074 mount is a patch. Validated the resulting Deployment and its read-only CSI mount. Checked the Chapter 063 constraint against its template kind and dry-run mode and the Chapter 078 BackendConfig against the Service port mapping and namespace. These ten documents have composition checks only.</li>
+<li>The remaining review includes prose, tables, command semantics, embedded code, negative paths, cloud and product version constraints, live operations and recovery procedures. Preserve evidence per claim. Keep unrun checks open.</li>
+</ul>
+<h3 id="reproducing-the-supplemental-checks">Reproducing the supplemental checks</h3>
+<p>Use an isolated Python 3.12 environment with PyYAML, jsonschema, kubernetes-validate 1.37.0, python-hcl2 8.3.0, promql-parser 0.12.0, Bash and kubectl 1.35.0 with Kustomize 5.7.1. Review the upstream addresses in <code>scripts/gitops-crds.json</code> before downloading. From the repository root, place each distinct source in a new directory as a separate YAML file, keeping multi-document bundles intact. The checker compares each parsed CRD spec with its recorded hash and stops if it changed.</p>
+<pre class="bash" tabindex="0"><code>python gitops/check_gitops.py
+python scripts/check_gitops_examples.py ./review-crds --inventory ./review-locations.csv</code></pre>
+<p>The CSV destination must be new. Treat the output as source text. The supplemental checker parses job commands without executing them, renders local manifests and checks the listed resource relationships. The Git, mock and Python experiments above were separate local runs.</p>
+<h2 id="original-publication-audit">Original publication audit</h2>
+<p>The audit covers the GitOps track at baseline <code>9e78dfc72daa1c6f8e156f6fbb08cf6ed9568132</code> plus the original publication corrections. It does not regrade the other tracks.</p>
 <ul>
 <li>Linked all 20 modules from the index and matched the Chapter 005 title to its full heading. Every chapter now links to the index and its available neighbors. Added contextual chapter links and formatted example endpoints and service identities as code to prevent unintended links.</li>
 <li>Clarified the boundaries between branch-tracking demonstrations, pinned capstone releases, shared demo environments and dedicated recovery fixtures. The shared release contract uses the same chart inputs, named Service port, probes and workload identity across Chapters 096–098.</li>
@@ -21,7 +756,7 @@
 <li>Checked selected technical claims against upstream documentation, including GitLab direct push permissions, Terraform provider locks, Argo CD Helm release names, Kubernetes eviction limits, PostgreSQL writer isolation and multi-window SLO alerts. This was a targeted consistency review. The URL inventory does not establish claim-by-claim support.</li>
 </ul>
 <h2 id="reproducible-offline-checks">Reproducible offline checks</h2>
-<p>Run <code>python gitops/check_gitops.py</code> from the repository root with Python 3.11 or later, Pandoc 3, Bash, lxml and PyYAML. The checker renders Markdown locally and parses examples without running tutorial workloads. It verifies the external URL inventory against rendered links without sending network requests.</p>
+<p>Run <code>python gitops/check_gitops.py</code> from the repository root with Python 3.11 or later, Pandoc 3, Bash, lxml and PyYAML. The checker renders Markdown locally and parses examples without running tutorial workloads. It verifies each URL and its chapter assignments against rendered links without sending network requests.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -44,11 +779,11 @@
 </tr>
 <tr class="even">
 <td>Bash</td>
-<td>595 blocks passed syntax checks</td>
+<td>601 blocks passed syntax checks</td>
 </tr>
 <tr class="odd">
 <td>Python</td>
-<td>118 parsed, including two Chapter 008 method fragments in class context</td>
+<td>119 parsed, including two Chapter 008 method fragments in class context</td>
 </tr>
 <tr class="even">
 <td>JSON</td>
@@ -60,7 +795,7 @@
 </tr>
 <tr class="even">
 <td>Helm</td>
-<td>Chapter 097’s Go template excluded from raw YAML parsing. Native rendering remains pending</td>
+<td>Chapter 097’s Go template excluded from raw YAML parsing. Helm 3.22.2 rendered both objects in the capstone suite</td>
 </tr>
 </tbody>
 </table>
@@ -72,7 +807,7 @@
 <li>Rechecked all 1,024 final gate combinations. The Chapter 099 timeline passed at a two-minute recovery gap and blocked graduation at seven minutes against a five-minute target.</li>
 </ul>
 <h2 id="reference-coverage">Reference coverage</h2>
-<p>The final chapters contain 1,403 external link occurrences across 576 distinct URLs. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
+<p>The prior inventory counted 1,464 external link occurrences across 581 distinct URLs. The 051–060 follow-up added six occurrences, including one new URL, bringing the inventory to 582 distinct URLs. The 061–070 review added 12 occurrences and four new URLs, bringing the inventory to 586 distinct URLs. The 071–080 review added eight occurrences of existing URLs. The 081–090 review added seven occurrences and two new URLs, bringing the inventory to 588 distinct URLs. Chapters 091–100 added five occurrences of an existing URL. The inventory records the check method for each URL. Source retrieval is a point-in-time check. It does not test every browser redirect, external anchor or version-specific behavior.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
 <tr class="header">
@@ -84,7 +819,7 @@
 <tbody>
 <tr class="odd">
 <td>Web reader</td>
-<td style="text-align: right;">560</td>
+<td style="text-align: right;">572</td>
 <td>Retrieved source content, including replacement destinations</td>
 </tr>
 <tr class="even">
@@ -104,12 +839,529 @@
 </tr>
 </tbody>
 </table>
-</div><h2 id="remaining-publication-gates">Remaining publication gates</h2>
-<ol type="1">
-<li>Build a private preview with GitOps in the landing page and site navigation. Check all chapter routes, module anchors, code blocks, diagrams and links in the actual site renderer. Check existing Kubernetes and OpenShift routes for regressions.</li>
-<li>Review the per-chapter limitations in the tracker. Verify native tools, provider and controller versions, delegated identity, admission, secret rotation, paging, canary rollback, data restore, writer fencing and regional recovery in approved environments. Keep unexecuted items explicitly pending.</li>
-<li>Obtain editorial and publication approval for the exact revision and any accepted limitations. Deploy only after approval, then verify the published routes. Keep operational acceptance separate from publication.</li>
-</ol>
+</div><h2 id="chapter-source-review">Chapter source review</h2>
+<p>The review uses <a href="https://github.com/sssamant21/platform-engineering-tutorials/commit/e15520fce4f3ad653b1e3af6931c73ca45103d19">the published revision</a> as its baseline. Each row identifies one technical claim checked against a source cited in that chapter, with clarifications reflected below. Follow the chapter number to the lesson and the source link to the supporting documentation. The table covers all chapters, not every assertion or example. Course thresholds, lab conventions and acceptance criteria remain local decisions unless attributed. Moving documentation can change, so check the version installed before a live exercise.</p>
+<ul>
+<li>Chapters 013 and 017 clarify variable visibility and permissions for per-job namespaces.</li>
+<li>Chapters 028, 030, 055, 076, 078 and 099 check individual endpoints. Chapter 030 covers the exception for publishing unready addresses.</li>
+<li>Chapter 048 explains why tenant projects must exclude the Argo CD namespace.</li>
+<li>Chapters 059, 084 and 085 distinguish provider targeting, fleet quantiles and additive network permissions.</li>
+<li>Chapters 064, 065, 086 and 090 replace or remove generic links in favor of verification and dashboard guidance.</li>
+<li>Chapters 066, 068, 075 and 080 clarify EKS authentication, EBS placement, AKS Spot scheduling and recovery of container images.</li>
+</ul>
+<div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
+<thead>
+<tr class="header">
+<th>Chapter</th>
+<th>Technical point checked</th>
+<th>Upstream source</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">001</a></td>
+<td>Automatic sync needs a separate pruning setting to delete resources removed from Git.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.html">002</a></td>
+<td>Users allowed to push directly can bypass merge request Code Owner approval.</td>
+<td><a href="https://docs.gitlab.com/user/project/codeowners/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.html">003</a></td>
+<td>A runner must have every tag specified by the job.</td>
+<td><a href="https://docs.gitlab.com/ci/runners/configure_runners/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.html">004</a></td>
+<td>Masked variables can still be exposed by malicious job scripts.</td>
+<td><a href="https://docs.gitlab.com/ci/variables/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.html">005</a></td>
+<td>GitLab evaluates workflow rules before job rules.</td>
+<td><a href="https://docs.gitlab.com/ci/yaml/workflow/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.html">006</a></td>
+<td>Manage inherited project membership in the group that granted it.</td>
+<td><a href="https://docs.gitlab.com/user/project/members/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.html">007</a></td>
+<td>Explicitly choose No one for direct pushes. An unset permission does not establish that restriction.</td>
+<td><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">008</a></td>
+<td>A merged results pipeline tests a temporary commit combining source and target.</td>
+<td><a href="https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.html">009</a></td>
+<td>GitLab recommends external secret management for sensitive values.</td>
+<td><a href="https://docs.gitlab.com/ci/pipeline_security/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.html">010</a></td>
+<td>Optional approvals do not block merging. Required rules can block it.</td>
+<td><a href="https://docs.gitlab.com/user/project/merge_requests/approvals/rules/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.html">011</a></td>
+<td>Jobs in one stage can run concurrently under normal stage scheduling.</td>
+<td><a href="https://docs.gitlab.com/ci/yaml/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.html">012</a></td>
+<td>A job using needs can start once its dependencies finish, before its entire preceding stage completes.</td>
+<td><a href="https://docs.gitlab.com/ci/yaml/needs/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.html">013</a></td>
+<td>The ID token audience identifies the intended recipient.</td>
+<td><a href="https://docs.gitlab.com/ci/secrets/id_token_authentication/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.html">014</a></td>
+<td>Caches reuse dependencies. Artifacts transfer job outputs.</td>
+<td><a href="https://docs.gitlab.com/ci/caching/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">015</a></td>
+<td>Uploading a JUnit report does not by itself fail a job.</td>
+<td><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.html">016</a></td>
+<td>The new registration workflow uses runner authentication tokens with the glrt- prefix.</td>
+<td><a href="https://docs.gitlab.com/ci/runners/new_creation_workflow/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">017</a></td>
+<td>Per-job namespace isolation requires namespace permissions beyond a Role in the original namespace.</td>
+<td><a href="https://docs.gitlab.com/runner/executors/kubernetes/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.html">018</a></td>
+<td>The !reference tag can reuse configuration from included files.</td>
+<td><a href="https://docs.gitlab.com/ci/yaml/yaml_optimization/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">019</a></td>
+<td>A failing test command must propagate a nonzero exit status to fail the job.</td>
+<td><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">020</a></td>
+<td>GitLab introduced trigger strategy mirror in 18.2 to reflect downstream pipeline status.</td>
+<td><a href="https://docs.gitlab.com/ci/yaml/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">021</a></td>
+<td>Use build secret mounts for sensitive inputs because ARG and ENV can persist in image metadata or layers.</td>
+<td><a href="https://docs.docker.com/build/building/secrets/">docs.docker.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.html">022</a></td>
+<td>EPSS estimates the chance of exploitation in the wild over the next 30 days.</td>
+<td><a href="https://www.first.org/epss/">first.org</a></td>
+</tr>
+<tr class="odd">
+<td><a href="05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.html">023</a></td>
+<td>Keyless signature verification checks the certificate identity and OIDC issuer.</td>
+<td><a href="https://docs.sigstore.dev/cosign/verifying/verify/">docs.sigstore.dev</a></td>
+</tr>
+<tr class="even">
+<td><a href="05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">024</a></td>
+<td>Immutable tag rules block changes to matching existing tags even for users otherwise authorized to push.</td>
+<td><a href="https://docs.gitlab.com/user/packages/container_registry/immutable_container_tags/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.html">025</a></td>
+<td>An image digest identifies specific image content. Signer verification is a separate check.</td>
+<td><a href="https://kubernetes.io/docs/concepts/containers/images/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">026</a></td>
+<td>A Deployment rollout is triggered by a change to the Pod template.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">027</a></td>
+<td>Pods need replacement to pick up changed ConfigMap values consumed as environment variables.</td>
+<td><a href="https://kubernetes.io/docs/concepts/configuration/configmap/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">028</a></td>
+<td>A Service port can map to a different targetPort or a named Pod port.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/service/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">029</a></td>
+<td>Readiness failure affects traffic eligibility. Repeated liveness failures can restart the container.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.html">030</a></td>
+<td>Endpoint readiness is per endpoint and can be forced true by publishNotReadyAddresses.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.html">031</a></td>
+<td>User-supplied values can override chart defaults.</td>
+<td><a href="https://helm.sh/docs/chart_template_guide/values_files/">helm.sh</a></td>
+</tr>
+<tr class="even">
+<td><a href="07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.html">032</a></td>
+<td>Named templates share a global namespace across charts and subcharts.</td>
+<td><a href="https://helm.sh/docs/chart_template_guide/named_templates/">helm.sh</a></td>
+</tr>
+<tr class="odd">
+<td><a href="07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">033</a></td>
+<td>Without Chart.lock, dependency build behaves like dependency update.</td>
+<td><a href="https://helm.sh/docs/helm/helm_dependency_build/">helm.sh</a></td>
+</tr>
+<tr class="even">
+<td><a href="07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">034</a></td>
+<td>Helm rollback can target a prior release revision.</td>
+<td><a href="https://helm.sh/docs/helm/helm_rollback/">helm.sh</a></td>
+</tr>
+<tr class="odd">
+<td><a href="07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">035</a></td>
+<td>Helm provenance verification checks a chart package against a signature and trusted key.</td>
+<td><a href="https://helm.sh/docs/topics/provenance/">helm.sh</a></td>
+</tr>
+<tr class="even">
+<td><a href="08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">036</a></td>
+<td>The repository server generates Kubernetes manifests from the configured sources.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/architecture/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.html">037</a></td>
+<td>Argo CD recommends disabling its built-in administrator once additional access is available.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">038</a></td>
+<td>The CLI login command supports SSO.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_login/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">039</a></td>
+<td>Automatic pruning requires explicit configuration.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">040</a></td>
+<td>The resources finalizer controls cascading deletion of managed resources.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.html">041</a></td>
+<td>Argo CD uses Helm for rendering and manages the application lifecycle itself.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">042</a></td>
+<td>Matrix combines parameter sets from two child generators.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Matrix/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.html">043</a></td>
+<td>A cluster generator can select registered clusters using labels.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Cluster/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">044</a></td>
+<td>For duplicate resource identities the last source wins and Argo CD emits a warning.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">045</a></td>
+<td>The create-update policy limits reconciliation deletes but cannot alone protect children on parent deletion.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">046</a></td>
+<td>A deny rule cannot revoke access already granted by the default policy.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.html">047</a></td>
+<td>Argo CD treats Redis as a disposable cache.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.html">048</a></td>
+<td>A project that can deploy to the Argo CD namespace effectively grants administrative access.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.html">049</a></td>
+<td>The cluster add command can create the argocd-manager service account by default.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_cluster_add/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.html">050</a></td>
+<td>The Restricted Linux profile requires dropping ALL capabilities.</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.html">051</a></td>
+<td>Automated sync lets CI update Git without calling the Argo CD API directly.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.html">052</a></td>
+<td>Deployment approval still requires someone to start the job.</td>
+<td><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.html">053</a></td>
+<td>A sync window can allow a manual override while blocking automatic sync.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">054</a></td>
+<td>Argo CD history rollback requires automated sync to be disabled.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.html">055</a></td>
+<td>Jobs sharing a resource group within a project run serially.</td>
+<td><a href="https://docs.gitlab.com/ci/resource_groups/">docs.gitlab.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">056</a></td>
+<td>Without a traffic router, canary weight is approximated using replica counts.</td>
+<td><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">argo-rollouts.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">057</a></td>
+<td>An inconclusive rollout analysis can pause progression.</td>
+<td><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">argo-rollouts.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">058</a></td>
+<td>The preview Service can expose the new ReplicaSet before active traffic switches.</td>
+<td><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">argo-rollouts.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.html">059</a></td>
+<td>OpenFeature makes the targeting key optional. A provider can require it for fractional evaluation.</td>
+<td><a href="https://openfeature.dev/specification/sections/evaluation-context/">openfeature.dev</a></td>
+</tr>
+<tr class="even">
+<td><a href="12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.html">060</a></td>
+<td>A failed analysis can abort a rollout while an inconclusive result can pause it.</td>
+<td><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">argo-rollouts.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">061</a></td>
+<td>ExternalSecret refresh behavior depends on the configured refresh policy.</td>
+<td><a href="https://external-secrets.io/latest/api/externalsecret/">external-secrets.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.html">062</a></td>
+<td>Strict scope binds sealed data to the Secret name and namespace.</td>
+<td><a href="https://github.com/bitnami-labs/sealed-secrets">sealed-secrets</a></td>
+</tr>
+<tr class="odd">
+<td><a href="13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">063</a></td>
+<td>A ValidatingAdmissionPolicy needs a binding to apply the selected validation actions.</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.html">064</a></td>
+<td>Build provenance describes how the artifact was produced.</td>
+<td><a href="https://slsa.dev/spec/v1.1/provenance">slsa.dev</a></td>
+</tr>
+<tr class="odd">
+<td><a href="13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">065</a></td>
+<td>Secret list permission exposes Secret contents.</td>
+<td><a href="https://kubernetes.io/docs/concepts/security/secrets-good-practices/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">066</a></td>
+<td>EKS access entries require an authentication mode that enables the API.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/setting-up-access-entries.html">docs.aws.amazon.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.html">067</a></td>
+<td>EKS managed node groups use EC2 Auto Scaling groups.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-groups.html">docs.aws.amazon.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">068</a></td>
+<td>Fargate Pods cannot mount EBS volumes even if the CSI controller runs on Fargate.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html">docs.aws.amazon.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.html">069</a></td>
+<td>Control plane log delivery to CloudWatch is disabled by default.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html">docs.aws.amazon.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">070</a></td>
+<td>Control plane and node group version updates are separate operations.</td>
+<td><a href="https://docs.aws.amazon.com/eks/latest/userguide/update-cluster.html">docs.aws.amazon.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">071</a></td>
+<td>Private AKS clusters expose the API server over private connectivity with DNS requirements.</td>
+<td><a href="https://learn.microsoft.com/azure/aks/private-clusters">learn.microsoft.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">072</a></td>
+<td>System pool designation alone does not exclude application Pods. A taint helps isolate the pool.</td>
+<td><a href="https://learn.microsoft.com/azure/aks/use-system-pools">learn.microsoft.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">073</a></td>
+<td>ReadWriteOnce limits writable mounting to one node, which can host multiple consuming Pods.</td>
+<td><a href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">074</a></td>
+<td>The azure.workload.identity/use Pod label selects workloads for webhook mutation.</td>
+<td><a href="https://learn.microsoft.com/azure/aks/workload-identity-overview">learn.microsoft.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">075</a></td>
+<td>Spot workloads must tolerate eviction and use matching scheduling constraints.</td>
+<td><a href="https://learn.microsoft.com/azure/aks/spot-node-pool">learn.microsoft.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">076</a></td>
+<td>Regional GKE clusters replicate the control plane across zones.</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters">docs.cloud.google.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">077</a></td>
+<td>The GKE cluster autoscaler bases scaling on resource requests rather than measured utilization.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler">cloud.google.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">078</a></td>
+<td>GatewayClass is cluster scoped and describes a type of load balancer.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api">cloud.google.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.html">079</a></td>
+<td>GKE manages the workload identity pool and provider.</td>
+<td><a href="https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">cloud.google.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">080</a></td>
+<td>Backup for GKE excludes cluster infrastructure and container image layers.</td>
+<td><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">docs.cloud.google.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">081</a></td>
+<td>AppProjects constrain allowed source repositories and deployment destinations.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">082</a></td>
+<td>The create-update policy allows Application edits but prevents reconciliation from deleting missing targets.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/">argo-cd.readthedocs.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.html">083</a></td>
+<td>Environment variables sourced from a rotated Secret need a Pod restart to refresh.</td>
+<td><a href="https://secrets-store-csi-driver.sigs.k8s.io/topics/secret-auto-rotation.html">secrets-store-csi-driver.sigs.k8s.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">084</a></td>
+<td>Per-instance summary quantiles cannot be aggregated into a fleet percentile.</td>
+<td><a href="https://prometheus.io/docs/practices/histograms/">prometheus.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">085</a></td>
+<td>Standard NetworkPolicy allowances combine additively per direction.</td>
+<td><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">086</a></td>
+<td>The Collector can persist its sending queue to disk to survive restarts.</td>
+<td><a href="https://opentelemetry.io/docs/collector/resiliency/">opentelemetry.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.html">087</a></td>
+<td>Apply rate before aggregation so individual counter resets remain detectable.</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">prometheus.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">088</a></td>
+<td>The previous option retrieves logs from a previous container instance when available.</td>
+<td><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_logs/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">089</a></td>
+<td>Transfer incident command explicitly and confirm acceptance.</td>
+<td><a href="https://sre.google/sre-book/managing-incidents/">sre.google</a></td>
+</tr>
+<tr class="even">
+<td><a href="18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.html">090</a></td>
+<td>The promtool test rules command evaluates rules against supplied test data.</td>
+<td><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">prometheus.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.html">091</a></td>
+<td>PodDisruptionBudgets cannot prevent involuntary disruptions.</td>
+<td><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">092</a></td>
+<td>pg_dump covers one database and excludes cluster-wide objects such as roles.</td>
+<td><a href="https://www.postgresql.org/docs/current/app-pgdump.html">postgresql.org</a></td>
+</tr>
+<tr class="odd">
+<td><a href="19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">093</a></td>
+<td>Webhook failurePolicy Ignore allows processing to continue after call errors.</td>
+<td><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">kubernetes.io</a></td>
+</tr>
+<tr class="even">
+<td><a href="19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">094</a></td>
+<td>Dry-run requests require the same authorization as actual writes.</td>
+<td><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">kubernetes.io</a></td>
+</tr>
+<tr class="odd">
+<td><a href="19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">095</a></td>
+<td>Fence the old primary to prevent concurrent writers after failover.</td>
+<td><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">postgresql.org</a></td>
+</tr>
+<tr class="even">
+<td><a href="20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">096</a></td>
+<td>Direct push authority can bypass review by Code Owners.</td>
+<td><a href="https://docs.gitlab.com/user/project/codeowners/">docs.gitlab.com</a></td>
+</tr>
+<tr class="odd">
+<td><a href="20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">097</a></td>
+<td>Terraform dependency locks cover providers and exclude remote module versions.</td>
+<td><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">developer.hashicorp.com</a></td>
+</tr>
+<tr class="even">
+<td><a href="20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">098</a></td>
+<td>The SRE workbook pairs one-hour and five-minute windows at 14.4 times budget burn in its example.</td>
+<td><a href="https://sre.google/workbook/alerting-on-slos/">sre.google</a></td>
+</tr>
+<tr class="odd">
+<td><a href="20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">099</a></td>
+<td>Point-in-time recovery needs a continuous WAL sequence covering the required recovery interval.</td>
+<td><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">postgresql.org</a></td>
+</tr>
+<tr class="even">
+<td><a href="20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.html">100</a></td>
+<td>Argo CD renders Helm charts and owns the deployment lifecycle.</td>
+<td><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">argo-cd.readthedocs.io</a></td>
+</tr>
+</tbody>
+</table>
+</div><h2 id="remaining-checks">Remaining checks</h2>
+<p>Review the exact revision before publishing updates. After deployment, verify routes on the live site. The chapter tracker retains the open runtime checks, including native tooling, cloud identity, admission, secret rotation, paging, rollback, restore, writer fencing and regional recovery. Documentation review does not certify those operations.</p>
 </div><footer><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/READINESS.md">Markdown source</a></footer></main></div></body></html>

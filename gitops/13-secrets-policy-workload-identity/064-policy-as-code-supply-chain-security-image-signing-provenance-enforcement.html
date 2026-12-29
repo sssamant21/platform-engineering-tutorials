@@ -287,7 +287,7 @@ cosign verify --key "$key_uri" "$image"</code></pre>
   --certificate-identity 'https://gitlab.example.internal/platform/builder//.gitlab-ci.yml@refs/heads/main' \
   --certificate-oidc-issuer 'https://gitlab.example.internal' \
   "$image" &gt; verified-envelopes.json</code></pre>
-<p>Stop on any verification error. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.</p>
+<p>Stop on any verification error. Reject duplicate JSON keys before evaluating the decoded statement. Discard partial output from failed commands. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.</p>
 <h3 id="offline-policy-exercise">Offline policy exercise</h3>
 <p>Save as <code>check_claims.py</code>. This is a narrow semantic check on an already verified and decoded statement. It assumes one subject, one Git dependency and a build type whose only external parameter is the source ref. Adapt the contract to the trusted builder. The fixed policy values and repeated hex digits are synthetic. In a release read the expected digest and commit from independent approved records.</p>
 <pre class="python" tabindex="0"><code>def check_claims(statement):
@@ -478,7 +478,8 @@ from check_claims import check_claims
 
 signer = Ed25519PrivateKey.generate()
 source = "git+https://gitlab.example.internal/group/project.git"
-for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
+for field in ("valid", "digest", "builder", "commit", "source", "parameters",
+              "predicate", "build_type", "extra_subject"):
     definition = {
         "buildType": "https://build.example.internal/types/web/v1",
         "externalParameters": {"ref": "refs/heads/main"},
@@ -500,13 +501,19 @@ for field in ("valid", "digest", "builder", "commit", "source", "parameters"):
                                        ("other" if field == "builder" else "builder")}}
         }
     }
+    if field == "predicate":
+        obj["predicateType"] = "https://example.invalid/other"
+    if field == "build_type":
+        definition["buildType"] = "https://example.invalid/other"
+    if field == "extra_subject":
+        obj["subject"].append({"name": "other", "digest": {"sha256": "e" * 64}})
     raw = json.dumps(obj, sort_keys=True).encode()
     signature = signer.sign(raw)
     signer.public_key().verify(signature, raw)
     if check_claims(json.loads(raw)) != (field == "valid"):
         raise SystemExit("unexpected decision for " + field)
     print(field, "matched expectation")</code></pre>
-<p>All six signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.</p>
+<p>All nine signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.</p>
 <h2 id="25-lab-e--gitlab-pipeline-security-gates">25. Lab E — GitLab pipeline security gates</h2>
 <ol type="1">
 <li>Trigger a clean staging pipeline.</li>
@@ -770,7 +777,6 @@ Evidence archive and owner:</code></pre>
 <li><p><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign verification</a></p></li>
 <li><p><a href="https://slsa.dev/spec/v1.1/verifying-artifacts">SLSA artifact verification</a></p></li>
 <li><p><a href="https://slsa.dev/spec/v1.1/provenance">SLSA provenance</a></p></li>
-<li><p><a href="https://docs.sigstore.dev/cosign/">Sigstore Cosign</a></p></li>
 <li><p><a href="https://docs.sigstore.dev/">Sigstore Overview</a></p></li>
 <li><p><a href="https://slsa.dev/spec/">SLSA Specification</a></p></li>
 <li><p><a href="https://in-toto.io/">in-toto Attestations</a></p></li>
@@ -785,4 +791,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">← Previous · 063</a> · <a href="../index.html">GitOps index</a> · <a href="065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">Next · 065 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md">Markdown source</a></footer></main></div></body></html>

@@ -81,18 +81,28 @@ user-facing request / SLI / error budget</code></pre>
 </div><p>Adapt severity to organization policy; do not infer severity solely from an Argo CD health badge.</p>
 <h2 id="5-evidence-preservation">5. Evidence preservation</h2>
 <p>Save the following as incident-context.sh in a trusted working directory. Run each later Bash block as a separate script there. Use a trusted single-file LAB_CONFIG and independently reviewed context and kube-system namespace UID pairs for each plane. Set WORKLOAD_CONTEXT and WORKLOAD_UID for the demo, RUNNER_CONTEXT and RUNNER_UID for CI, and MGMT_CONTEXT and MGMT_UID for Argo CD. If two roles share a cluster, inventory that explicitly. Verify credentials, provider resource ID, TLS trust and account before use. The operator needs read access to the namespace UID. Stop on mismatch or missing access.</p>
+<p>Use jq and supply WORKLOAD_SERVER, RUNNER_SERVER or MGMT_SERVER for the selected plane from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 select_plane() {
-  local context expected actual
+  local context endpoint expected actual
+  unset k
   : "${LAB_CONFIG:?}"
   case "$1" in
-    workload) context=${WORKLOAD_CONTEXT:?}; expected=${WORKLOAD_UID:?} ;;
-    runner) context=${RUNNER_CONTEXT:?}; expected=${RUNNER_UID:?} ;;
-    management) context=${MGMT_CONTEXT:?}; expected=${MGMT_UID:?} ;;
+    workload) context=${WORKLOAD_CONTEXT:?}; endpoint=${WORKLOAD_SERVER:?}; expected=${WORKLOAD_UID:?} ;;
+    runner) context=${RUNNER_CONTEXT:?}; endpoint=${RUNNER_SERVER:?}; expected=${RUNNER_UID:?} ;;
+    management) context=${MGMT_CONTEXT:?}; endpoint=${MGMT_SERVER:?}; expected=${MGMT_UID:?} ;;
     *) return 2 ;;
   esac
   k=(kubectl --kubeconfig "$LAB_CONFIG" --context "$context" --request-timeout=20s)
-  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
+  [[ "$endpoint" == https://* ]] || return 1
+  "${k[@]}" config view --minify -o json |
+    jq -e --arg server "$endpoint" --arg context "$context" '
+      ."current-context" == $context and (.clusters | length) == 1 and
+      .contexts[0].context.cluster == .clusters[0].name and
+      (.clusters[0].cluster | .server == $server and
+        .["insecure-skip-tls-verify"] != true and
+        .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null || return 1
+  actual=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
   [[ "$actual" == "$expected" ]] || { echo "Cluster identity mismatch" &gt;&amp;2; return 1; }
 }</code></pre>
 <p>Capture a minimal workload baseline. Record time before and after collection.</p>
@@ -212,9 +222,9 @@ select_plane workload
   -o custom-columns='TYPE:.spec.type,SELECTOR:.spec.selector,PORT:.spec.ports[*].port,TARGET:.spec.ports[*].targetPort'
 "${k[@]}" -n demo-staging get endpointslices.discovery.k8s.io \
   -l kubernetes.io/service-name=demo-api \
-  -o custom-columns='SLICE:.metadata.name,PODS:.endpoints[*].targetRef.name,READY:.endpoints[*].conditions.ready,PORTS:.ports[*].port'
+  -o custom-columns='SLICE:.metadata.name,PODS:.endpoints[*].targetRef.name,READY:.endpoints[*].conditions.ready,SERVING:.endpoints[*].conditions.serving,TERMINATING:.endpoints[*].conditions.terminating,PORTS:.ports[*].port'
 "${k[@]}" -n demo-staging get networkpolicies.networking.k8s.io</code></pre>
-<p>For a selector-backed ClusterIP Service, DNS may resolve while no ready backend exists. Inspect every slice, matched Pod labels, readiness, termination, publishNotReadyAddresses and named target ports. Check individual endpoint conditions when summary columns omit values. Compare requests from the same approved client through DNS, Service, ingress and Gateway. Verify both client egress and backend ingress. Policies are additive within each direction. Check dataplane support, firewalls, TLS and private DNS before attributing a timeout to policy.</p>
+<p>For a selector-backed ClusterIP Service, DNS may resolve while no ready backend exists. Inspect every slice, matched Pod labels, readiness, termination, publishNotReadyAddresses and named target ports. Inspect each endpoint in the original slice because omitted fields can misalign flattened columns. A terminating endpoint can still be serving. Proxies can fall back to serving, terminating endpoints when all available endpoints are terminating. Verify observed traffic before declaring a total outage. Compare requests from the same approved client through DNS, Service, ingress and Gateway. Verify both client egress and backend ingress. Policies are additive within each direction. Check dataplane support, firewalls, TLS and private DNS before attributing a timeout to policy.</p>
 <h2 id="18-workload-identity-and-secrets">18. Workload identity and secrets</h2>
 <p>Distinguish EKS IRSA/Pod Identity, AKS Entra Workload ID and GKE Workload Identity Federation. For OIDC check issuer, audience and subject. For EKS Pod Identity inspect association, agent and role trust. For GKE verify the workload pool, namespace, KSA and direct versus impersonated principal. Confirm caller identity and resource grants. Separate failed credential issuance, authenticated denial and network failure.</p>
 <p>For CSI/External Secrets failures, check controller, SecretStore scope, provider endpoint, KMS, rotation and app reload. Never print live secret contents.</p>
@@ -746,6 +756,7 @@ Reviewer and sign-off:</code></pre>
 </ol>
 <h2 id="57-references">57. References</h2>
 <ul>
+<li><p><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">Kubernetes context inspection</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/">Pod lifecycle</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/workloads/pods/">Pod updates</a></p></li>
 <li><p><a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlice conditions</a></p></li>
@@ -771,4 +782,4 @@ Reviewer and sign-off:</code></pre>
 <p><a href="087-gitops-slis-slos-error-budgets-reliability-alerting.html">← Previous · 087</a> · <a href="../index.html">GitOps index</a> · <a href="089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">Next · 089 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.md">Markdown source</a></footer></main></div></body></html>

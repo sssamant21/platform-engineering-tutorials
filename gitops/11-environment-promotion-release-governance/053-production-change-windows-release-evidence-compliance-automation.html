@@ -287,6 +287,13 @@ from check_window import load, evaluate, utc, require
 
 policy = load("approval.json")
 record = load("evidence/release.json")
+expected = {"schemaVersion", "changeId", "environment", "application", "namespace",
+            "workload", "sourceCommit", "gitopsCommit", "image", "approvalReference",
+            "actor", "operation", "startedAt", "collectedAt", "sync", "health",
+            "runtimeEvidence", "smokeEvidence"}
+require(type(record) is dict and set(record) == expected and
+        type(record["schemaVersion"]) is int and record["schemaVersion"] == 1,
+        "unexpected evidence schema")
 candidate = policy["release"].copy()
 for key in ("changeId", "environment", "application", "namespace", "workload",
             "sourceCommit", "gitopsCommit", "image"):
@@ -312,6 +319,8 @@ verify_target() {
       .metadata.name == "demo-prod" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
       .spec.project == "demo-prod" and .operation == null and
+      (.metadata.finalizers // []) == [] and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-prod"} and
       .spec.source == {repoURL:"https://gitlab.example.internal/platform/gitops-config.git",
         targetRevision:"main",path:"apps/demo-web/overlays/prod"} and
@@ -404,7 +413,10 @@ lab_argo app get demo-prod --app-namespace argocd -o json |
 lab_kube -n demo-prod rollout status deployment/demo-web --timeout=180s
 lab_kube -n demo-prod get deployment demo-web -o json |
   jq -e --arg image "registry.example.internal/demo/web@$digest" '
+    .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
+    .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
+    .status.replicas == 3 and .status.availableReplicas == 3 and
     .spec.replicas == 3 and .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-prod get pods -l app=demo-web -o json |
@@ -656,4 +668,4 @@ cmp evidence/release.json "$trial/evidence/release.json"</code></pre>
 <p><a href="052-gitlab-promotion-pipelines-approval-gates-release-automation.html">← Previous · 052</a> · <a href="../index.html">GitOps index</a> · <a href="054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">Next · 054 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.md">Markdown source</a></footer></main></div></body></html>

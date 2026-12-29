@@ -184,7 +184,7 @@ spec:
 <h2 id="5-slo-and-canary-decision-model">5. SLO and canary decision model</h2>
 <p>For a rolling 30-day 99.9% success objective, count eligible completed requests including failures and timeouts exactly once. At 200,000 eligible requests the budget is 200 failures. With 150 failures, 50 remain at that traffic volume. Track independent probes separately. Define burn rate as observed bad fraction divided by 0.001. A 1.5% bad fraction burns at 15 times the target rate.</p>
 <h3 id="fast-burn-page">Fast-burn page</h3>
-<p>Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.</p>
+<p>Assume an instrumented gateway exports monotonically increasing eligible_requests_total with service, environment and outcome labels. Initialize both good and bad counters even at zero. Restrict both denominators to those outcomes. Alert separately on any other classification and block review until counts reconcile with the gateway ledger. Define the two recording rules below at the same aggregation level. This illustrative page requires both windows to exceed 14.4 times the allowed error fraction. Also design slower alerts and an independent missing-data signal. Zero traffic, missing series and stale scrapes cannot establish health.</p>
 <pre class="yaml" tabindex="0"><code>groups:
   - name: capstone-staging
     interval: 30s
@@ -193,12 +193,12 @@ spec:
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[5m]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[5m]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[5m]))
       - record: service:bad_fraction:rate1h
         expr: |
           sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome="bad"}[1h]))
           /
-          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging"}[1h]))
+          sum by (service, environment) (rate(eligible_requests_total{service="synthetic-api",environment="staging",outcome=~"good|bad"}[1h]))
       - alert: StagingFastBurn
         expr: |
           (service:bad_fraction:rate1h{service="synthetic-api",environment="staging"} &gt; 0.0144)
@@ -210,7 +210,7 @@ spec:
           summary: "Staging synthetic API is consuming its error budget rapidly"</code></pre>
 <p>Save as rules.yaml. Run <code>promtool check rules rules.yaml</code> and exercise both windows with rule fixtures before loading. Expect a page for 1.5% in both windows, none for 1.5% in only one and none at exactly 1.44%. Route exercises to a dedicated staging receiver.</p>
 <h3 id="candidate-decision">Candidate decision</h3>
-<p>Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold on insufficient data and stop on a failed transaction or lost telemetry. Require fresh evidence before every expansion.</p>
+<p>Compare concurrent five-minute windows for the same route and traffic mix. Use integer request counts, pooled successful-request p95 in milliseconds rounded up and an independent transaction result. Require at least 1,000 eligible requests per cohort. The example permits at most 0.1% failures and 300 ms p95 in either cohort, with at most 20% candidate latency regression. These are illustrative release thresholds. One window cannot prove the monthly objective. Hold expansion for a positive sample below 1,000 only when all safety checks pass. Stop on zero volume, an invalid percentile, a failed transaction, lost telemetry or any threshold breach, even with a small sample. Require fresh evidence before every expansion.</p>
 <p>Save as scripts/canary.py. A trusted observer supplies the JSON document for one staging release. The script evaluates a single window and does not control traffic.</p>
 <pre class="python" tabindex="0"><code>import json
 import os
@@ -226,18 +226,21 @@ def unique(pairs):
     return obj
 
 
-def decide(report, revision, digest, now):
-    fields = {"revision", "digest", "environment", "start", "end",
+def decide(report, revision, digest, now, stable_digest, ready_at):
+    fields = {"revision", "digest", "stable_digest", "environment", "start", "end",
               "transaction", "telemetry", "stable", "candidate"}
     if (type(report) is not dict or set(report) != fields
             or not re.fullmatch("[0-9a-f]{40}", revision)
             or not re.fullmatch("sha256:[0-9a-f]{64}", digest)
+            or not re.fullmatch("sha256:[0-9a-f]{64}", stable_digest)
+            or digest == stable_digest or report["stable_digest"] != stable_digest
             or report["revision"] != revision or report["digest"] != digest
             or report["environment"] != "staging"
             or report["transaction"] is not True or report["telemetry"] is not True):
         return "STOP"
     start, end = report["start"], report["end"]
-    if (any(type(t) is not int or t &lt; 0 for t in (start, end, now))
+    if (any(type(t) is not int or t &lt; 0 for t in (ready_at, start, end, now))
+            or start &lt; ready_at
             or end - start != 300 or not 0 &lt;= now - end &lt;= 120):
         return "STOP"
     hold = False
@@ -247,36 +250,39 @@ def decide(report, revision, digest, now):
                 or any(type(v) is not int or v &lt; 0 for v in x.values())
                 or x["bad"] &gt; x["total"]):
             return "STOP"
+        if x["total"] == 0:
+            return "STOP"
+        if not 0 &lt; x["p95_ms"] &lt;= 300 or 1000 * x["bad"] &gt; x["total"]:
+            return "STOP"
         if x["total"] &lt; 1000:
             hold = True
-        elif not 0 &lt; x["p95_ms"] &lt;= 300 or 1000 * x["bad"] &gt; x["total"]:
-            return "STOP"
-    if hold:
-        return "HOLD"
     if 5 * report["candidate"]["p95_ms"] &gt; 6 * report["stable"]["p95_ms"]:
         return "STOP"
-    return "REVIEW"
+    return "HOLD" if hold else "REVIEW"
 
 
 if __name__ == "__main__":
     raw = Path(os.environ["WINDOW_FILE"]).read_text(encoding="utf-8")
     result = decide(json.loads(raw, object_pairs_hook=unique),
                     os.environ["CI_COMMIT_SHA"], os.environ["APPROVED_DIGEST"],
-                    int(time.time()))
+                    int(time.time()), os.environ["APPROVED_STABLE_DIGEST"],
+                    int(os.environ["ROLLOUT_READY_AT"]))
     print(result)
     raise SystemExit(0 if result == "REVIEW" else 1)</code></pre>
-<p>Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision and digest and now equal to 1400. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.</p>
+<p>Example offline fixture with Unix seconds. For a deterministic unit test call decide with the matching revision, candidate digest, now equal to 1400, stable digest and ready_at equal to 995, in that order. Expect REVIEW. Historical fixture timestamps must fail a current pipeline.</p>
 <pre class="json" tabindex="0"><code>{
   "environment": "staging",
   "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "stable_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "start": 1000, "end": 1300,
   "transaction": true, "telemetry": true,
   "stable": {"total": 2000, "bad": 1, "p95_ms": 200},
   "candidate": {"total": 2000, "bad": 2, "p95_ms": 240}
 }</code></pre>
 <h2 id="6-gitlab-protected-promotion-pattern">6. GitLab protected promotion pattern</h2>
-<p>Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.</p>
+<p>Use this separate review pipeline on the approved chart commit after the staging canary has started. The default branch tip must still match the deployed chart commit. In this workflow the platform bootstrap definition lives in a separate protected project. Require <a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">Chapter 097</a> build, provenance and policy evidence before starting. Independently authenticate the observer and validate its report against the deployed stable and candidate identities. Supply WINDOW_FILE as a protected GitLab file variable containing that JSON and APPROVED_DIGEST as the protected verified candidate digest. Supply APPROVED_STABLE_DIGEST independently from the approved baseline and ROLLOUT_READY_AT as integer Unix seconds from the trusted deployment record. Use the latest time at which both cohorts were ready and routing was confirmed for this rollout. Invalidate evidence on any subsequent revision, identity or routing change. This exercise requires distinct images. A window starting before readiness must stop the review.</p>
+<p>Keep these jobs in a dedicated review configuration. When integrating them into Chapter 097, combine workflow rules explicitly and test both push and web pipelines before enabling promotion. Restrict pipeline and manual variable overrides. Only trusted automation should update the evidence. Never accept a report from the candidate repository itself.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" &amp;&amp; $CI_COMMIT_BRANCH &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
@@ -340,7 +346,7 @@ review_staging:
 <p><strong>Acceptance.</strong> Require sufficient volume and passing gates. A rolling update alone cannot demonstrate weighted routing.</p>
 <h3 id="lab-13--progressive-delivery-abort">Lab 13 — Progressive delivery abort</h3>
 <p>Change only the offline fixture to report three bad candidate requests in 2,000. Repeat with missing telemetry and then with 999 eligible requests and no failures.</p>
-<p><strong>Acceptance.</strong> Expect STOP, STOP and HOLD. Verify the live abort mechanism separately against a disposable route.</p>
+<p><strong>Acceptance.</strong> Expect STOP, STOP and HOLD. Reset the fixture before each case. With 999 requests and one failure expect STOP because 1/999 exceeds 0.1%. Verify the live abort mechanism separately against a disposable route.</p>
 <h3 id="lab-14--argo-cd-drift-review">Lab 14 — Argo CD drift review</h3>
 <p>Compare the pinned revision and rendered desired resources with live fields and field managers. Distinguish defaulting and autoscaler ownership from unauthorized changes.</p>
 <p><strong>Acceptance.</strong> Resolve the owner conflict through review without blanket diff exclusions or forced pruning.</p>
@@ -584,4 +590,4 @@ Final score / risks / corrective actions:</code></pre>
 <p><a href="097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">← Previous · 097</a> · <a href="../index.html">GitOps index</a> · <a href="099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">Next · 099 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.md">Markdown source</a></footer></main></div></body></html>

@@ -109,7 +109,7 @@
 <li>GitLab receives status, traces and configured artifacts.</li>
 <li>Runner deletes the completed job pod according to executor behavior and cleanup settings.</li>
 </ol>
-<p>Job pod creation requires Kubernetes API permissions; grant only the verbs/resources needed by the installed runner version and selected features. Features such as informer-based pod monitoring or namespace-per-job can change required permissions.</p>
+<p>Job pod creation requires Kubernetes API permissions; grant only the verbs/resources needed by the installed runner version and selected features. Informer-based monitoring can change required permissions. With <code>namespace_per_job</code> enabled, the runner creates a namespace for each job and removes it afterward. A Role in the usual job namespace cannot grant creation or deletion of namespaces. Review the cluster-scoped permissions and bindings in the executor documentation before enabling this option.</p>
 <h2 id="5-kubernetes-security-baseline">5. Kubernetes security baseline</h2>
 <h3 id="dedicated-namespace">Dedicated namespace</h3>
 <p>Use a fresh disposable Linux training cluster and a private Bash session outside the application checkout. Keep the same shell for cluster operations. Use the verified context name from the lab inventory. Stop if the displayed server is unexpected, the namespace already exists or any prerequisite check fails.</p>
@@ -207,7 +207,7 @@ helm search repo gitlab/gitlab-runner --versions
 read -r -p "Approved chart version: " CHART_VERSION
 helm show chart gitlab/gitlab-runner --version "${CHART_VERSION:?missing version}"
 helm show values gitlab/gitlab-runner --version "$CHART_VERSION" &gt; chart-default-values.yaml</code></pre>
-<p>Verify the chart version and its bundled Runner version separately. Confirm <code>runners.secret</code>, security context fields and service account settings in those defaults. Use the exact approved chart version for every subsequent command. Never display or export the live Secret.</p>
+<p>Verify the chart version and its bundled Runner version separately. For example, chart 0.96.0 bundles Runner 19.7.0. Record the approved package digest and compare it across rendering and installation. Confirm <code>runners.secret</code>, security context fields and service account settings in those defaults. Use the exact approved chart version for every subsequent command. Never display or export the live Secret.</p>
 <pre class="bash" tabindex="0"><code>(
   set +x
   set -euo pipefail
@@ -261,6 +261,28 @@ concurrent: 2
 rbac:
   create: true
   clusterWideAccess: false
+  rules:
+    - apiGroups: [""]
+      resources: ["pods"]
+      verbs: ["create", "delete", "get", "list", "watch"]
+    - apiGroups: [""]
+      resources: ["pods/attach", "pods/exec"]
+      verbs: ["create", "delete", "get", "patch"]
+    - apiGroups: [""]
+      resources: ["pods/log"]
+      verbs: ["get", "list"]
+    - apiGroups: [""]
+      resources: ["events"]
+      verbs: ["list"]
+    - apiGroups: [""]
+      resources: ["secrets"]
+      verbs: ["create", "delete", "get", "update"]
+    - apiGroups: [""]
+      resources: ["serviceaccounts"]
+      verbs: ["get"]
+    - apiGroups: [""]
+      resources: ["services"]
+      verbs: ["create", "get"]
 
 serviceAccount:
   create: true
@@ -282,6 +304,8 @@ resources:
   limits:
     cpu: 500m
     memory: 512Mi</code></pre>
+<p>The chart can render wildcard core resources and verbs when <code>rbac.rules</code> is empty, even with <code>clusterWideAccess: false</code>. The lab uses explicit namespaced permissions for one fixed namespace with informer monitoring, attach execution and warning events. It assumes no per-job namespaces, event streaming, suspendable environments or PodDisruptionBudget creation. Compare the enabled features with the <a href="https://docs.gitlab.com/runner/executors/kubernetes/">executor permissions table</a>. Review the actual rendered Role before installing. Reject wildcard grants and unplanned bindings.</p>
+<p>Creating Pods and reading Secrets are powerful permissions even in one namespace. Keep unrelated Secrets and workloads out. The job service account must never inherit the manager Role. Treat this as a disposable training setup and independently review whether the manager and jobs should run in separate namespaces for your deployment.</p>
 <p>Replace the example GitLab URL with the approved instance. The UID and group are illustrative for Linux job pods. Verify writable workspaces, image entry points and helper/init compatibility. The manager uses the chart’s own image and UID. Do not disable its API authentication. Verify the manager Deployment separately from the generated job pod.</p>
 <p><strong>Version note:</strong> Chart values and runner configuration keys change across releases. Some modern runner creation attributes, such as tags/locked status, are managed by GitLab at runner creation rather than registration. Verify the effective chart template and server-side runner settings; do not assume <code>runners.tags</code> changes an existing <code>glrt-</code> runner's tags.</p>
 <p><strong>Pod Security note:</strong> <code>run_as_non_root</code> alone does not guarantee every helper/build container satisfies the Restricted profile. Validate actual pod admission, security contexts and images; if denied, use approved runner/image configuration and isolated lab policy rather than disabling production protections.</p>
@@ -289,8 +313,7 @@ resources:
 <pre class="bash" tabindex="0"><code>labhelm template ci-training-runner gitlab/gitlab-runner \
   --version "${CHART_VERSION:?missing version}" \
   --namespace ci-training \
-  -f runner-values.yaml &gt; rendered-runner.yaml
-
+  -f runner-values.yaml &gt; rendered-runner.yaml &amp;&amp;
 labctl apply --dry-run=server -f rendered-runner.yaml</code></pre>
 <p>Server-side dry run may fail if rendered resources depend on installation-time ordering, hooks or API availability; investigate rather than assuming security failure or success. Inspect rendered ServiceAccount, Role/RoleBinding, Deployment and any ClusterRole objects. Confirm no cluster-admin grants or unexpected privileges.</p>
 <h3 id="step-6--install-into-disposable-namespace">Step 6 — Install into disposable namespace</h3>
@@ -298,21 +321,20 @@ labctl apply --dry-run=server -f rendered-runner.yaml</code></pre>
   --namespace ci-training \
   --version "${CHART_VERSION:?missing version}" \
   -f runner-values.yaml \
-  --wait --timeout 5m
-
-labctl -n ci-training get deployments,pods,serviceaccounts
-labctl -n ci-training get roles,rolebindings
+  --wait --timeout 5m &amp;&amp;
+labctl -n ci-training get deployments,pods,serviceaccounts &amp;&amp;
+labctl -n ci-training get roles,rolebindings &amp;&amp;
 labhelm -n ci-training status ci-training-runner</code></pre>
 <p>The manager deployment may be healthy while job pod creation is still blocked by RBAC, network or admission policies. Verify with a real pipeline.</p>
 <h2 id="7-hands-on-lab--run-a-kubernetes-executor-job">7. Hands-on lab — run a Kubernetes executor job</h2>
 <p>In a separate Git Bash or Bash session, use a fresh private training project initialized with a README on protected main. Check that no other eligible runner shares the tag. Replace the example URL and verify the remote before editing.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch017-kubernetes-runner
-mkdir -p tests
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app &amp;&amp;
+cd demo-app &amp;&amp;
+git remote -v &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch017-kubernetes-runner &amp;&amp;
+mkdir -p tests &amp;&amp;
 touch tests/__init__.py</code></pre>
 <p>Keep Helm and Kubernetes files outside this checkout.</p>
 <pre class="text" tabindex="0"><code>demo-app/
@@ -336,7 +358,7 @@ class RunnerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()</code></pre>
-<p>In <code>.gitlab-ci.yml</code>, replace <code>12345</code> with the registered runner ID. The checks confirm assignment and numeric user identity for the training job. Verify the actual manager and pod configuration separately.</p>
+<p>In <code>.gitlab-ci.yml</code>, replace <code>12345</code> with the registered runner ID. The checks compare the job-reported runner ID and require a nonzero numeric UID. Verify the actual manager and pod configuration separately.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -363,17 +385,30 @@ unit_tests:
   stage: test
   needs: [runner_info]
   script:
-    - python -B -m unittest -v tests.test_runner.RunnerTests.test_gitlab_context tests.test_runner.RunnerTests.test_basic_math</code></pre>
+    - |
+      python -B - &lt;&lt;'PY'
+      import unittest
+      names = [
+          "tests.test_runner.RunnerTests.test_gitlab_context",
+          "tests.test_runner.RunnerTests.test_basic_math",
+      ]
+      suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != len(names) or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Required tests did not all pass")
+      PY</code></pre>
+<p>The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.</p>
 <p><code>README.md</code>:</p>
 <pre class="markdown" tabindex="0"><code># demo-app
 
 Disposable Kubernetes executor runner security lab.</code></pre>
-<p>Check the YAML in GitLab CI Lint and inspect the staged files. The workflow permits MR events and default-branch pushes. Pin the image digest for a production deployment.</p>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md tests/__init__.py tests/test_runner.py
-git diff --cached --check
+<p>Check the YAML in GitLab CI Lint and inspect the staged files. The runner ID and UID tests are diagnostics. Verify actual manager identity and Pod security settings independently because the job controls its script. The workflow permits MR events and default-branch pushes. Pin the image digest for a production deployment.</p>
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md tests/__init__.py tests/test_runner.py &amp;&amp;
+git diff --cached --check &amp;&amp;
 git diff --cached</code></pre>
 <p>Start the watcher in Section 8 before opening the MR because the pods can be short-lived.</p>
-<pre class="bash" tabindex="0"><code>git commit -m "ci: test isolated Kubernetes runner"
+<pre class="bash" tabindex="0"><code>git commit -m "ci: test isolated Kubernetes runner" &amp;&amp;
 git push -u origin feature/ch017-kubernetes-runner</code></pre>
 <p>Expected: both jobs succeed and GitLab job details identify the <code>ci-training-k8s</code> runner.</p>
 <h2 id="8-verify-kubernetes-isolation">8. Verify Kubernetes isolation</h2>
@@ -396,6 +431,8 @@ labctl -n ci-training get pods -o custom-columns='NAME:.metadata.name,ACCOUNT:.s
     --as-group=system:authenticated
 }
 check_lab_access ci-training-manager create pods ci-training
+check_lab_access ci-training-manager list secrets ci-training
+check_lab_access ci-training-manager delete serviceaccounts ci-training
 check_lab_access ci-training-job create pods ci-training
 check_lab_access ci-training-job get secrets ci-training
 for account in ci-training-manager ci-training-job; do
@@ -551,9 +588,9 @@ fi</code></pre>
 <p>Close the training MR and pause the disposable runner. Drain jobs and confirm no other manager relies on the runner object. Verify the cluster context, namespace ownership and release identity again. Remove the lab release first. Stop if uninstall fails.</p>
 <pre class="bash" tabindex="0"><code>labhelm -n ci-training uninstall ci-training-runner --wait --timeout 5m</code></pre>
 <p>Verify the manager and job pods have terminated. Retire the server-side runner in GitLab and verify its removal. Only then remove the resources created by this lab.</p>
-<pre class="bash" tabindex="0"><code>labctl -n ci-training delete serviceaccount ci-training-job
-labctl -n ci-training delete resourcequota ci-training-quota --ignore-not-found
-labctl -n ci-training delete limitrange ci-training-limits --ignore-not-found
+<pre class="bash" tabindex="0"><code>labctl -n ci-training delete serviceaccount ci-training-job &amp;&amp;
+labctl -n ci-training delete resourcequota ci-training-quota --ignore-not-found &amp;&amp;
+labctl -n ci-training delete limitrange ci-training-limits --ignore-not-found &amp;&amp;
 labctl -n ci-training delete secret gitlab-runner-auth --ignore-not-found</code></pre>
 <p>Inventory remaining resources before authorized namespace retirement. Keep network policies in place until workloads are gone. The following lists are partial. Inspect additional namespaced resource types, persistent storage and policy ownership with the lab operator.</p>
 <pre class="bash" tabindex="0"><code>labctl -n ci-training get all
@@ -614,6 +651,7 @@ Open risks and owners:</code></pre>
 <p><strong>Pass:</strong> An authorized isolated Kubernetes runner successfully executes the MR pipeline, least-privilege RBAC is verified, negative scheduling tests are documented, and the runner is retired safely.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python unittest results and skips</a></li>
 <li><a href="https://docs.gitlab.com/runner/executors/kubernetes/">Kubernetes executor configuration</a></li>
 <li><a href="https://docs.gitlab.com/runner/install/kubernetes/">Runner Helm installation</a></li>
 <li><a href="https://docs.gitlab.com/runner/install/kubernetes_helm_chart_configuration/">Runner Helm configuration</a></li>
@@ -641,4 +679,4 @@ Open risks and owners:</code></pre>
 <p><a href="016-gitlab-runner-architecture-executors-registration-lifecycle.html">← Previous · 016</a> · <a href="../index.html">GitOps index</a> · <a href="018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.html">Next · 018 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.md">Markdown source</a></footer></main></div></body></html>

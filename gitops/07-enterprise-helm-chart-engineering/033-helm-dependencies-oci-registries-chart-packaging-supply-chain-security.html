@@ -152,7 +152,7 @@ helm dependency list charts/demo-app
 helm dependency build charts/demo-app --skip-refresh
 helm lint charts/demo-app --strict</code></pre>
 <p>Expected: <code>charts/demo-app/Chart.lock</code> is generated and a packaged dependency is available in <code>charts/demo-app/charts/</code>.</p>
-<p>Commit the library source, parent templates, schema, <code>Chart.yaml</code> and <code>Chart.lock</code>. Establish a repository policy for whether vendored <code>.tgz</code> dependencies are committed or reconstructed in CI; either way, make the policy explicit and test offline build requirements.</p>
+<p>The lock records dependency resolution. It does not authenticate the bytes of a local library. A change under the same local version can change the rebuilt package. Review and pin the entire source revision. Commit the library source, parent templates, schema, <code>Chart.yaml</code> and <code>Chart.lock</code>. Establish a repository policy for whether vendored <code>.tgz</code> dependencies are committed or reconstructed in CI; either way, make the policy explicit and test offline build requirements.</p>
 <p><strong>Local path caveat:</strong> <code>file://../platform-common</code> is convenient for a monorepo but requires that sibling directory in CI. A standalone checkout of <code>charts/demo-app</code> cannot resolve it.</p>
 <h2 id="7-consume-a-library-helper-safely">7. Consume a library helper safely</h2>
 <p>In <code>charts/demo-app/templates/_helpers.tpl</code>, define a helper:</p>
@@ -319,13 +319,21 @@ helm_publish:
   script:
     - |
       set -eu
-      sha256sum -c dist/SHA256SUMS
+      pkg=dist/demo-app-0.1.0.tgz
+      test -s "$pkg" &amp;&amp; test -s "$pkg.prov" || exit 1
+      test ! -L "$pkg" &amp;&amp; test ! -L "$pkg.prov" || exit 1
+      sha256sum "$pkg" | cmp - dist/SHA256SUMS
       helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
       test -n "$REGISTRY_USER"
       test -n "$REGISTRY_PASSWORD"
       trap 'helm registry logout registry.example.com' EXIT
       printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
-      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts</code></pre>
+      helm push "$pkg" oci://registry.example.com/platform/charts
+      mkdir pulled
+      helm pull oci://registry.example.com/platform/charts/demo-app \
+        --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+      cmp "$pkg" pulled/demo-app-0.1.0.tgz</code></pre>
+<p>Include cmp and sha256sum in the publisher image. Compare the checksum line for the specific archive, then verify with the separately trusted signer keyring. A matching checksum alone cannot establish approval. The publisher must have pull access and registry support for Helm provenance. If readback fails, the push may already have succeeded. Stop promotion, preserve the OCI manifest digest and investigate before retrying. Never overwrite a release tag to repair a failed check.</p>
 <p>Keep <code>tests/negative.sh</code> from Chapter 032. Use fresh isolated workspaces, protected runners and two separately protected environments with restricted approvers. Provision signing files only in chart-signing and registry credentials only in chart-publication. Provide the trusted public keyring independently to both. Use a pinned image with sh, Helm, grep and sha256sum. Disable debug tracing. Require external policy and source review before signing and verify the pushed digest and signed pull before promotion. Update the exact versioned filenames together on each bump.</p>
 <p><strong>Template only:</strong> Replace tool image digests, registry hostname and credentials with approved equivalents. The <code>publish</code> job must additionally be protected by runner isolation, protected branches, authorized credentials, package-version immutability, signature/provenance policy and appropriate approvals. A default-branch rule alone is not a complete security boundary. Prefer a dedicated publish identity with least-privilege access.</p>
 <h2 id="15-gitops-chart-consumption">15. GitOps chart consumption</h2>
@@ -557,4 +565,4 @@ Open risks / owners:</code></pre>
 <p><a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">← Previous · 032</a> · <a href="../index.html">GitOps index</a> · <a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">Next · 034 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.md">Markdown source</a></footer></main></div></body></html>

@@ -161,7 +161,10 @@ class Unique(yaml.SafeLoader):
         return result
 
 def load(path):
-    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=Unique)
+    file = Path(path)
+    if file.resolve(strict=True) != Path.cwd() / file:
+        raise ValueError("Redirected fixture")
+    return yaml.load(file.read_text(encoding="utf-8"), Loader=Unique)
 
 def check(ok, reason):
     if not ok:
@@ -215,6 +218,13 @@ for env in envs:
     generated = expand(spec["template"], obj["name"])
     check(set(generated) == {"metadata", "spec"}, "Unexpected template fields")
     generated.update(apiVersion=doc["apiVersion"], kind="Application")
+    expected_source = dict(repoURL="https://gitlab.example.com/platform/demo-gitops.git",
+                           path="charts/demo-app", targetRevision="main",
+                           helm=dict(valueFiles=[f"../../environments/{env}/values.yaml"]))
+    target = dict(server="https://kubernetes.default.svc", namespace="demo-" + env)
+    check(generated["metadata"] == dict(name=name, namespace="argocd") and
+          generated["spec"] == dict(project="demo-platform", source=expected_source,
+                                    destination=target), "Unexpected child contract")
     check(generated == load(f"apps/{name}.yaml"), f"{name}: template mismatch")
     print(name, generated["spec"]["destination"]["namespace"])</code></pre>
 <pre class="bash" tabindex="0"><code>python tests/check-git.py</code></pre>
@@ -275,31 +285,61 @@ lab_argo appset generate "$setfile" --appset-namespace argocd -o yaml</code></pr
 <p>Admission dry run cannot evaluate Git. The preview needs an Argo CD server and reads the remote revision. Compare all four complete results with the reviewed reference files in a private session. Verify the approved merge is present and unchanged.</p>
 <h2 id="10-lab-c--apply-in-a-disposable-cluster">10. Lab C — Apply in a disposable cluster</h2>
 <p>Only after explicit approval and a fresh conflict check, create the new parent once. Never replace the <a href="042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">Chapter 042</a> parent in place as part of this exercise.</p>
-<pre class="bash" tabindex="0"><code>lab_kube create -n argocd -f "$setfile"
+<pre class="bash" tabindex="0"><code>created_uid=$(lab_kube create -n argocd -f "$setfile" -o jsonpath='{.metadata.uid}')
+printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"
 lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
   -o jsonpath='{.metadata.uid}{"\n"}{.status.conditions[*].type}{"\n"}'</code></pre>
 <p>Wait for reconciliation. Use jq to check the child inventory against the parent's UID. Retry the read after investigating any mismatch. Do not retry creation.</p>
 <pre class="bash" tabindex="0"><code>parent_uid=$(lab_kube get applicationsets.argoproj.io demo-git-environments -n argocd \
   -o jsonpath='{.metadata.uid}')
+[[ "$parent_uid" == "${created_uid:?use the recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
   jq -e --arg uid "${parent_uid:?missing parent UID}" '
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+      .kind == "ApplicationSet" and .name == "demo-git-environments" and
+      .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .metadata.namespace == "argocd" and .metadata.deletionTimestamp == null and
+      (.metadata.ownerReferences | length) == 1 and .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
       .spec.project == "demo-platform" and
-      .spec.destination.server == "https://kubernetes.default.svc" and
-      .spec.destination.namespace == ("demo-" + $e) and
-      .spec.source.repoURL == "https://gitlab.example.com/platform/demo-gitops.git" and
-      .spec.source.path == "charts/demo-app" and .spec.source.targetRevision == "main" and
-      .spec.source.helm.releaseName == null and
-      .spec.source.helm.valueFiles == [("../../environments/" + $e + "/values.yaml")] and
-      .spec.syncPolicy.automated == null and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:("demo-" + $e)} and
+      .spec.source == {repoURL:"https://gitlab.example.com/platform/demo-gitops.git",
+        path:"charts/demo-app",targetRevision:"main",
+        helm:{valueFiles:[("../../environments/" + $e + "/values.yaml")]}} and
+      (.spec.sources // []) == [] and (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // []) == [] and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0 and
       ((.metadata.finalizers // []) | length) == 0)'</code></pre>
 <p>A true result confirms only these fields. Also check controller conditions, resolved sources, tracking configuration and pending operations. Generated Applications may be OutOfSync before the first authorized deployment.</p>
 <h2 id="11-lab-d--review-and-sync-dev-only">11. Lab D — Review and sync Dev only</h2>
+<p>Chapter 039 checks a standalone Application and rejects any owner. For this generated child, replace only its entire <code>verify_target</code> function in section 9 with the version below before running the block. Keep the other functions, approval prompts and revision checks. Use the UID verified against the original creation record above. If you changed the example repository URL, update the exact source checks consistently.</p>
+<pre class="bash" tabindex="0"><code>verify_target() {
+  lab_argo app get "$app" --app-namespace argocd --refresh -o json |
+    jq -e --arg uid "${parent_uid:?verify the parent first}" --arg repo "$repo" --arg rev "$revision" '
+      .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
+      .metadata.deletionTimestamp == null and
+      (.metadata.ownerReferences | length) == 1 and
+      (.metadata.ownerReferences[0] | .controller == true and .kind == "ApplicationSet" and
+       .name == "demo-git-environments" and .uid == $uid) and
+      (.metadata.finalizers // []) == [] and
+      .spec.project == "demo-platform" and
+      .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
+      .spec.source == {repoURL:$repo,targetRevision:"main",path:"charts/demo-app",
+        helm:{valueFiles:["../../environments/dev/values.yaml"]}} and
+      (.spec.sources // [] | length) == 0 and
+      (.spec.syncPolicy // {}) == {} and
+      (.spec.ignoreDifferences // [] | length) == 0 and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
+      .status.sync.revision == $rev and
+      (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
+      ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0
+    ' &gt;/dev/null
+}</code></pre>
 <p>Use the reviewed SHA and diff procedure in <a href="../08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">Chapter 039</a> sections 9–10 for the generated Dev Application. Set <code>app=demo-app-dev</code>, <code>ns=demo-dev</code> and <code>workload=demo-app-dev-demo-app</code> in the verified session. Skip standalone Application creation. The ApplicationSet owns the definition. Stop if an unexpected source override, automated sync, pending operation or destructive change appears. Obtain separate approval for the exact Dev sync and confirm the applied revision, endpoints and user-facing health.</p>
 <p>Leave Test, Staging and Production unsynchronized in this exercise. Fix generated specifications through the reviewed parent or its input, since direct edits can be overwritten.</p>
 <h2 id="12-git-directory-generator">12. Git directory generator</h2>
@@ -734,4 +774,4 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">← Previous · 042</a> · <a href="../index.html">GitOps index</a> · <a href="044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">Next · 044 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.md">Markdown source</a></footer></main></div></body></html>

@@ -326,6 +326,7 @@ spec:
 <p>All aggregations produce an unlabelled result. Filtering comparisons remove low volume or stale observations and the fallback yields −1 for an empty result. A measured zero also fails. The age check tests the oldest visible sample timestamp across matching series. It cannot detect every vanished series or a freshly scraped exporter serving cached data. Monitor target completeness, clocks and upstream freshness independently, and stop exposure if coverage is uncertain.</p>
 <p>A false success condition alone counts as a failed measurement. With zero failures allowed, the first such result fails that metric. Provider errors follow separate error handling. Both metrics must succeed. The first evaluation follows a three-minute delay, then four more at 30-second intervals for a healthy run. The windows overlap. Budget about five minutes per gate plus readiness, routing and controller delays. Maintain an independent stop procedure throughout.</p>
 <h2 id="10-metric-design-volume-errors-and-latency">10. Metric design: volume, errors and latency</h2>
+<p>The 5% and 20% stages can advance automatically. If policy requires human review at either weight, insert an indefinite pause after its analysis and test the revised sequence. The 50% pause is the last manual gate. After the 100% step, verify full-load behavior separately because this example has no inline analysis at that weight.</p>
 <p>At 5% weight and 20 requests per second, the expected candidate volume in two minutes is 120 requests. Actual volume varies. At 5 requests per second it is only 30. Increase isolated test load within the approved capacity budget or redesign the window before starting. Prometheus increase extrapolates counter changes, so this is an estimate.</p>
 <h3 id="diagnostic-queries">Diagnostic queries</h3>
 <p>Replace <code>abc123</code> with the verified hash in Prometheus. The first query computes the fraction outside 2xx with sufficient traffic. The second estimates P95 in seconds from classic histogram buckets. A P95 estimate depends on bucket layout. The automated latency gate directly checks the cumulative fraction at 0.5 seconds.</p>
@@ -640,20 +641,21 @@ Audit archive reference:</code></pre>
 </ol>
 <h2 id="26-references">26. References</h2>
 <ul>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary Strategy</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/">Argo Rollouts Traffic Management</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Argo Rollouts Istio Integration</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/analysis/prometheus/">Prometheus provider</a></li>
-<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a></li>
-<li><a href="https://istio.io/latest/docs/reference/config/networking/virtual-service/">Istio VirtualService</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></li>
-<li><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></li>
-<li><a href="https://istio.io/latest/docs/concepts/traffic-management/">Istio Traffic Management</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL comparison and set operators</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary Strategy</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/">Argo Rollouts Traffic Management</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Argo Rollouts Istio Integration</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/analysis/prometheus/">Prometheus provider</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus functions</a></p></li>
+<li><p><a href="https://istio.io/latest/docs/reference/config/networking/virtual-service/">Istio VirtualService</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/">Argo CD sync options</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></p></li>
+<li><p><a href="https://istio.io/latest/docs/concepts/traffic-management/">Istio Traffic Management</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
 </ul>
 <hr>
 <p><a href="056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">← Previous · 056</a> · <a href="../index.html">GitOps index</a> · <a href="058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">Next · 058 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.md">Markdown source</a></footer></main></div></body></html>

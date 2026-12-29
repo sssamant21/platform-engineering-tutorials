@@ -106,18 +106,26 @@
 </tbody>
 </table>
 </div><h2 id="5-example-read-only-preflight-script">5. Example read-only preflight script</h2>
-<p>Save as <code>scripts/dr-preflight.sh</code>. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.</p>
+<p>Save as <code>scripts/dr-preflight.sh</code>. Use Bash 4 or later and jq. This example assumes Argo CD and the workload share a disposable cluster. For separate clusters use independent inventories and clients as in Chapter 093. Mount a trusted, immutable kubeconfig at /run/dr/config and a file at /run/dr/inventory with exactly one line containing the approved API URL and the UIDs of kube-system, gitops-dr-lab and argocd, in that order, separated by spaces. Obtain these independently from the platform owner. Verify cloud account, CA trust, credential source and expiry before mounting. Disable insecure TLS and prevent job users from replacing the mounts or overriding trusted tools.</p>
 <p>Grant get on those named namespaces and list on only the resources below in their respective namespaces. The script checks list authorization and performs the actual lists. Even a successful empty list proves access only. The change ID is a correlation field. Verify ticket authority independently.</p>
 <pre class="bash" tabindex="0"><code>#!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
 [[ ${CHANGE_ID:-} =~ ^CHG-[0-9]{1,12}$ ]] || exit 20
 [[ ${RECOVERY_MODE:-} == plan ]] || exit 21
-read -r server system_uid lab_uid argo_uid extra &lt; /run/dr/inventory
-[[ $server == https://?* &amp;&amp; -n $system_uid &amp;&amp; -n $lab_uid &amp;&amp; -n $argo_uid &amp;&amp; -z $extra ]] || exit 22
+mapfile -t inventory &lt; /run/dr/inventory
+[[ ${#inventory[@]} == 1 ]] || exit 22
+read -r server system_uid lab_uid argo_uid extra &lt;&lt;&lt; "${inventory[0]}"
+[[ -n $system_uid &amp;&amp; -n $lab_uid &amp;&amp; -n $argo_uid &amp;&amp; -z $extra ]] || exit 22
 k=(kubectl --kubeconfig=/run/dr/config --context=dr-staging --request-timeout=15s)
-actual=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-[[ $actual == "$server" ]] || exit 23
+[[ "$server" == https://?* ]] || exit 23
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "$server" --arg ctx "dr-staging" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null || exit 23
 verify_ns() {
   local uid
   uid=$("${k[@]}" get namespace "$1" -o jsonpath='{.metadata.uid}') || return 1
@@ -140,7 +148,7 @@ printf 'access=verified change=%s context=dr-staging namespace=gitops-dr-lab utc
   "$CHANGE_ID" "$stamp" &gt; recovery-evidence/access.txt</code></pre>
 <p>Run from a clean trusted working directory. Existing evidence directories cause a failure. Keep stderr and job logs restricted. Test wrong endpoint, recreated namespaces, denied access and a failed list after a positive authorization check. None may produce a success record.</p>
 <h2 id="6-example-gitlab-ci-recovery-gate">6. Example GitLab CI recovery gate</h2>
-<p>Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.</p>
+<p>Use this as a dedicated pipeline. Replace the image placeholder with an approved digest for an image containing Bash, kubectl, jq and core utilities. Use an isolated protected runner with a fresh workspace. Restrict pipeline and manual job variable overrides, protect the default branch and configure the recovery-plan environment with authorized operators before use. Where environment protection is unavailable, enforce authorization separately before providing access. The validation job runs automatically on eligible pushes and needs its own restricted read-only identity.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
@@ -217,8 +225,20 @@ dr_plan:
 <p>Use a separate approved sandbox identity with get and patch permissions for one disposable ConfigMap. Check the explicit target as in Section 5. Submit the fixture below with server dry run.</p>
 <p><strong>Acceptance.</strong> Verify no persisted change. Repeat with the read-only identity and expect denial. Stop if admission cannot support dry run.</p>
 <p>In a dedicated Bash session with the verified sandbox kubeconfig at /run/dr/dry-config, confirm the existing dr-marker object is disposable. Dry run requires the same authorization as a real request. Never grant this permission to the CI inspection identity.</p>
+<p>Supply the approved HTTPS endpoint as EXPECTED_SERVER and the destination namespace UID as EXPECTED_NS_UID. Use jq and grant the dry-run identity read access to that specific namespace object for the identity check.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
-kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s \
+k=(kubectl --kubeconfig=/run/dr/dry-config --context=dr-staging --request-timeout=15s)
+[[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "dr-staging" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null || exit 1
+uid=$("${k[@]}" get namespace gitops-dr-lab -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "${EXPECTED_NS_UID:?}" ]]
+"${k[@]}" \
   -n gitops-dr-lab apply --server-side --dry-run=server --validate=strict -f - &lt;&lt;'YAML'
 apiVersion: v1
 kind: ConfigMap
@@ -483,8 +503,8 @@ for gate in required:
 </tbody>
 </table>
 </div><h2 id="11-rtorpo-measurement">11. RTO/RPO measurement</h2>
-<p>Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the failure boundary with the RPO. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.</p>
-<p>For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. A verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.</p>
+<p>Measure from first business impact until the agreed transaction and SLO remain healthy through the required stability period. Record declaration and first success separately. Compare elapsed duration with the RTO. Compare the time from the latest verified consistent checkpoint after replay to the last possible source write with the RPO. Use impact as that boundary only when writes stopped at impact. Otherwise use the confirmed fence and reconcile intervening acknowledgements. Use synchronized UTC clocks and an independent ledger. If evidence is missing, report unknown.</p>
+<p>For example, impact at 12:00, declaration at 12:05, first success at 12:12 and stable recovery at 12:17 give 17 minutes of interruption. With writes stopped at impact, a verified 11:58 checkpoint against a 12:00 failure gives a two-minute gap. A 15-minute RTO fails and a five-minute RPO passes.</p>
 <h2 id="12-acceptance-scorecard-100-points">12. Acceptance scorecard (100 points)</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="Scrollable table"><table>
 <thead>
@@ -552,6 +572,7 @@ Approval and next drill date:</code></pre>
 <p>Remove only explicitly labeled disposable resources after verifying original traffic and authoritative data writer. Preserve backups and redacted evidence under the approved retention policy. Chapter completion requires a reproducible plan-only workflow, negative tests that stop before mutation, a successful clean-room restore, verified service and data integrity, and an owner-approved recovery assessment.</p>
 <h3 id="primary-references">Primary references</h3>
 <ul>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">Inspect a kubeconfig locally</a></li>
 <li><a href="https://docs.gitlab.com/ci/jobs/job_control/">GitLab manual jobs and protected environments</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/lint/">GitLab CI Lint</a></li>
 <li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes dry-run semantics</a></li>
@@ -563,4 +584,4 @@ Approval and next drill date:</code></pre>
 <p><a href="093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">← Previous · 093</a> · <a href="../index.html">GitOps index</a> · <a href="095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">Next · 095 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.md">Markdown source</a></footer></main></div></body></html>

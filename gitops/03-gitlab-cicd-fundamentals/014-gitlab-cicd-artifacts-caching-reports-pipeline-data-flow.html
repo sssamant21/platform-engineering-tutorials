@@ -99,7 +99,7 @@ package:
 </tbody>
 </table>
 </div><p>Artifact retention and access settings are subject to GitLab instance configuration, project policy and feature availability. <strong>Do not assume <code>expire_in</code> is an absolute deletion deadline</strong> without checking keep-latest-successful-pipeline and retention policies.</p>
-<p>On versions supporting <code>artifacts:access</code>, <code>developer</code> limits UI and API downloads to Developer or higher. Review job-token access and CI/CD visibility separately. The setting also applies to report artifacts. Plan for retention of the latest successful artifacts per ref.</p>
+<p>On versions supporting <code>artifacts:access</code>, <code>developer</code> limits UI and API downloads to Developer or higher. This setting does not prevent downstream artifact forwarding or necessarily block runner API access with job tokens. Review job-token access and CI/CD visibility separately. The setting also applies to report artifacts. Plan for retention of the latest successful artifacts per ref.</p>
 <h2 id="4-downloading-artifacts-with-dag-dependencies">4. Downloading artifacts with DAG dependencies</h2>
 <pre class="yaml" tabindex="0"><code>stages: [package, verify]
 
@@ -197,14 +197,14 @@ read_metadata:
 </ul>
 <h3 id="step-a--prepare-the-project">Step A — Prepare the project</h3>
 <p>Initialize a fresh project with a README on main. Use Bash (Git Bash on Windows), Python 3.12 and an isolated Docker or Kubernetes runner accepting untagged jobs. Replace the URL and verify the remote before editing. Stop on unexpected errors.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch014-artifacts
-mkdir -p src tests scripts
-touch src/__init__.py tests/__init__.py scripts/__init__.py
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app &amp;&amp;
+cd demo-app &amp;&amp;
+git remote -v &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch014-artifacts &amp;&amp;
+mkdir -p src tests scripts &amp;&amp;
+touch src/__init__.py tests/__init__.py scripts/__init__.py &amp;&amp;
 printf '__pycache__/\n*.pyc\ndist/\nreports/\n.cache/\n' &gt; .gitignore</code></pre>
 <p>Use this layout.</p>
 <pre class="text" tabindex="0"><code>demo-app/
@@ -425,10 +425,10 @@ verify:
 )</code></pre>
 <h3 id="step-f--create-mr-and-inspect-reports">Step F — Create MR and inspect reports</h3>
 <p>Check the complete pipeline in GitLab CI Lint. Review the staged diff and ensure generated reports and archives are absent.</p>
-<pre class="bash" tabindex="0"><code>git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/
-git diff --cached --check
+<pre class="bash" tabindex="0"><code>git add .gitignore .gitlab-ci.yml README.md src/ tests/ scripts/ &amp;&amp;
+git diff --cached --check &amp;&amp;
 git diff --cached</code></pre>
-<pre class="bash" tabindex="0"><code>git commit -m "ci: add artifact transfer and JUnit reporting lab"
+<pre class="bash" tabindex="0"><code>git commit -m "ci: add artifact transfer and JUnit reporting lab" &amp;&amp;
 git push -u origin feature/ch014-artifacts</code></pre>
 <p>Open an MR to main and keep it open during the exercises.</p>
 <p>Expected:</p>
@@ -465,7 +465,7 @@ verify       passed</code></pre>
         echo "Marker absent"
       fi
       printf '%s\n' synthetic-cache-data &gt; .cache/demo/marker.txt</code></pre>
-<p>Append the job to the lab YAML. Run two MR pipelines on the same branch and inspect runner logs for cache restoration and upload. A marker alone cannot prove a restore because a reused workspace may retain files. Cache availability depends on runner storage, branch protection partitioning and configuration; the second run may miss. <strong>Never make a required build result depend on a cache hit.</strong></p>
+<p>Append the job to the lab YAML. Run two MR pipelines on the same branch and inspect runner logs for cache restoration and upload. A marker alone cannot prove a restore because a reused workspace may retain files. Cache availability depends on runner storage, branch protection, the triggering user’s role and configuration. On GitLab 18.4.5 and later, a Maintainer or Owner can receive the protected suffix even on an unprotected branch. Use the same test role for both runs. Even then, the second run may miss. <strong>Never make a required build result depend on a cache hit.</strong></p>
 <p>For a production dependency cache, use dependency lockfile keys, separate protected/unprotected cache scopes and verify downloaded packages independently.</p>
 <h3 id="step-i--negative-test-missing-producer-artifact">Step I — Negative test: missing producer artifact</h3>
 <p>Use a fresh checkout with no tracked or cached <code>dist/</code> files. In a separate disposable MR based on the working lab, change only the <code>package</code> entry under <code>verify.needs</code> to <code>artifacts: false</code>. Keep the verification script unchanged. The job still waits for packaging.</p>
@@ -626,4 +626,4 @@ verify       passed</code></pre>
 <p><a href="013-gitlab-cicd-variables-environments-secrets-configuration-precedence.html">← Previous · 013</a> · <a href="../index.html">GitOps index</a> · <a href="015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">Next · 015 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.md">Markdown source</a></footer></main></div></body></html>

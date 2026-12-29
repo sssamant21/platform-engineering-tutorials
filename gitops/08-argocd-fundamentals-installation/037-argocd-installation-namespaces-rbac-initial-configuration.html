@@ -208,8 +208,16 @@ for action in get sync; do
 done
 check_access No unmapped-user get applications demo-platform/demo-app-dev
 check_access No "$dev" update projects demo-platform
-check_access No "$dev" delete applications demo-platform/demo-app-dev
-check_access No "$prod" sync applications other/demo-app-prod</code></pre>
+check_access No "$dev" sync applications demo-platform/demo-app-staging
+check_access No "$prod" sync applications other/demo-app-prod
+for group in "$dev" "$prod"; do
+  for action in create update override delete; do
+    check_access No "$group" "$action" applications demo-platform/demo-app-dev
+    check_access No "$group" "$action" applications demo-platform/demo-app-prod
+  done
+  check_access No "$group" create repositories demo-platform/demo-gitops
+  check_access No "$group" update projects demo-platform
+done</code></pre>
 <p>Merge only through the installation owner's configuration process. Check all policy fragments, effective default grants, project roles and actual SSO claims. Default grants cannot be revoked by a later deny. A user in both groups inherits both grants. This policy assumes separate identities. A sync permission authorizes a deployment action and does not enforce independent approval. Protect changes to source revisions and verify the approved revision before sync. Test with real non-admin accounts before retiring bootstrap access.</p>
 <h2 id="12-restricted-appproject">12. Restricted AppProject</h2>
 <p><code>demo-platform-project.yaml</code>:</p>
@@ -243,6 +251,8 @@ spec:
 <p>Review source URLs, namespaces and required resource kinds before creating:</p>
 <pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f demo-platform-project.yaml
 # Run only after reviewing the result and authorizing a new Project.
+read -r -p "Type demo-platform-project.yaml after review to create it: " approved_file
+[[ "$approved_file" == "demo-platform-project.yaml" ]] || exit 1
 lab_kube create -n argocd -f demo-platform-project.yaml
 lab_kube get appprojects.argoproj.io demo-platform -n argocd</code></pre>
 <p>Restrict Project mutation permissions; otherwise users could modify the policy boundary itself.</p>
@@ -273,6 +283,8 @@ spec:
 <p>Only after repository and Project approval:</p>
 <pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f demo-app-dev.yaml
 # Confirm no prior Application exists and the repository is approved.
+read -r -p "Type demo-app-dev.yaml after review to create it: " approved_file
+[[ "$approved_file" == "demo-app-dev.yaml" ]] || exit 1
 lab_kube create -n argocd -f demo-app-dev.yaml
 lab_kube get applications.argoproj.io demo-app-dev -n argocd</code></pre>
 <p>This defines an Application but does not enable automated sync, self-heal or prune. Perform a separately authorized manual sync only after reviewing the diff and verifying the image digest.</p>
@@ -506,4 +518,4 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="036-argocd-architecture-gitops-reconciliation-core-components.html">← Previous · 036</a> · <a href="../index.html">GitOps index</a> · <a href="038-argocd-cli-ui-authentication-repository-connectivity.html">Next · 038 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.md">Markdown source</a></footer></main></div></body></html>

@@ -166,7 +166,7 @@
 <li>Documented fault-injection abort conditions.</li>
 </ul>
 <h2 id="6-preflight-and-evidence-capture">6. Preflight and evidence capture</h2>
-<p>Use the incident-context.sh helper from <a href="088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">Chapter 088</a> Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.</p>
+<p>Use the incident-context.sh helper from <a href="088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">Chapter 088</a> Section 5 in a trusted directory. Set LAB_CONFIG to a trusted kubeconfig and supply MGMT_CONTEXT, MGMT_SERVER, MGMT_UID, WORKLOAD_CONTEXT, WORKLOAD_SERVER and WORKLOAD_UID from independently approved inventory. Each UID identifies the corresponding kube-system namespace. Verify cloud identity and TLS separately. Run the Bash script once per workload cluster. The example assumes a central management cluster.</p>
 <pre class="bash" tabindex="0"><code>source ./incident-context.sh || exit 1
 select_plane management
 "${k[@]}" -n argocd get applications.argoproj.io,applicationsets.argoproj.io,appprojects.argoproj.io
@@ -333,7 +333,7 @@ Remaining budget = 750 bad requests</code></pre>
         annotations:
           summary: 'Missing outcome data on {{ $labels.cluster_id }}'</code></pre>
 <p>Provide demo_slo_expected independently from inventory. The warning checks for two distinct outcome rates. Partial replica loss, flat counters and loss of the inventory source need independent target, traffic and freshness checks. Missing data must block release even before a ticket fires. Pair sparse traffic with client probes and agree on volume policy before enabling paging.</p>
-<p>Run <code>promtool check rules capstone.yml</code> and <code>promtool test rules tests.yml</code>. Save the following as tests.yml. EKS has 2% failures, AKS has 1% and GKE has no outcome counters. This verifies expected labels in a test engine. It cannot verify human acknowledgement.</p>
+<p>Run <code>promtool check rules capstone.yml</code> and <code>promtool test rules tests.yml</code>. Save the following as tests.yml. In the first test EKS has 2% failures, AKS has 1% and GKE has no outcome counters. The second test models Section 21 with 50 requests per scrape, a five-minute fault starting after minute 60 and five healthy minutes after removal. At minute 70 the short window clears while the long window is still elevated. This verifies expected labels in a test engine. It cannot verify human acknowledgement.</p>
 <pre class="yaml" tabindex="0"><code>rule_files: [capstone.yml]
 evaluation_interval: 30s
 tests:
@@ -363,7 +363,25 @@ tests:
         alertname: DemoApiMissingOutcomes
         exp_alerts:
           - exp_labels: {cluster_id: gke-staging, environment: staging, service_name: demo-api, severity: ticket, team: platform-sre}
-            exp_annotations: {summary: 'Missing outcome data on gke-staging'}</code></pre>
+            exp_annotations: {summary: 'Missing outcome data on gke-staging'}
+  - interval: 30s
+    input_series:
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="bad"}'
+        values: '0+0x120 10+10x9 100+0x9'
+      - series: 'demo_requests_total{cluster_id="eks-staging",environment="staging",service_name="demo-api",outcome="good"}'
+        values: '0+50x120 6040+40x9 6450+50x9'
+    alert_rule_test:
+      - eval_time: 64m
+        alertname: DemoApiFastBurn
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: DemoApiFastBurn
+        exp_alerts:
+          - exp_labels: {cluster_id: eks-staging, environment: staging, service_name: demo-api, severity: page, team: platform-sre}
+            exp_annotations: {summary: 'Fast burn on eks-staging'}
+      - eval_time: 70m
+        alertname: DemoApiFastBurn
+        exp_alerts: []</code></pre>
 <h2 id="15-slo-release-gate">15. SLO release gate</h2>
 <pre class="text" tabindex="0"><code>Approved GitLab MR
        |
@@ -420,6 +438,7 @@ SLO + synthetic + data checks
   owner: platform-sre
   approver: sre-lead</code></pre>
 <p>This plan needs a separate fault harness with a tested independent stop and automatic expiry. Keep the isolated fixture on its own metrics backend with the Section 14 labels. Use read-only synthetic requests and a test receiver. Do not mix in other demo-api traffic.</p>
+<p>Use a separate Service selecting only app=demo-api-drill and verify its EndpointSlice Pod UIDs against the authorized drill inventory. Keep the logical service_name label demo-api inside the isolated test backend. The ordinary demo-api Service in Section 6 remains a control. Never inject through that Service.</p>
 <p>Start with 60 healthy minutes. At 100 eligible requests per minute, each rolling hour contains 6,000 requests. Four minutes of evenly distributed faults yield 80/6,000 = 1.33% in the long window, below the 1.44% threshold. At five minutes the long window reaches 100/6,000 = 1.67% and the short window reaches 100/500 = 20%. Both exceed the threshold. These are ledger estimates. Scrape alignment, rate extrapolation and evaluation timing can shift the actual firing time. A 2% fault lasting only ten minutes would yield just 20/6,000 = 0.33% in the long window, unlike the sustained Section 14 fixture.</p>
 <p>Stop injection immediately on any abort condition, once firing is confirmed, or if detection misses seven minutes. Ten minutes is a hard safety ceiling. Do not keep faults active while waiting for human acknowledgement. Verify removal through independent probes and inspect controls in both unaffected clusters. A missed deadline fails the exercise. Treat slow successful requests separately using <a href="089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">Chapter 089</a>'s latency drill.</p>
 <h2 id="22-root-cause-analysis-model">22. Root cause analysis model</h2>
@@ -940,7 +959,7 @@ Final score and sign-off:</code></pre>
 <li><p><a href="https://opentelemetry.io/docs/">OpenTelemetry</a></p></li>
 <li><p><a href="https://prometheus.io/docs/">Prometheus</a></p></li>
 <li><p><a href="https://prometheus.io/docs/alerting/latest/overview/">Prometheus alerting</a></p></li>
-<li><p><a href="https://grafana.com/docs/grafana/latest/">Grafana</a></p></li>
+<li><p><a href="https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/">Grafana dashboard best practices</a></p></li>
 <li><p><a href="https://sre.google/workbook/table-of-contents/">Google SRE workbook</a></p></li>
 <li><p><a href="https://sre.google/sre-book/managing-incidents/">Google SRE: Managing Incidents</a></p></li>
 <li><p><a href="https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/">Argo CD monitoring</a></p></li>
@@ -954,4 +973,4 @@ Final score and sign-off:</code></pre>
 <p><a href="089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">← Previous · 089</a> · <a href="../index.html">GitOps index</a> · <a href="../19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.html">Next · 091 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.md">Markdown source</a></footer></main></div></body></html>

@@ -177,17 +177,21 @@ lab_argo account can-i sync applications "demo-platform/$app"</code></pre>
 <p>Kubernetes reads require their own permissions. Stop on any unexpected denial. If <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> already created this Application, skip creation and confirm its configuration and owner. If another controller generates it, work through the owner. Only the authorized bootstrap operator may run the next block for a new object. The Dev role in <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Chapter 037</a> grants no creation privilege.</p>
 <pre class="bash" tabindex="0"><code>lab_kube create --dry-run=server --validate=strict -n argocd -f apps/demo-app-dev.yaml
 # After reviewing the dry run and confirming creation approval
+read -r -p "Type apps/demo-app-dev.yaml after review to create it: " approved_file
+[[ "$approved_file" == "apps/demo-app-dev.yaml" ]] || exit 1
 lab_kube create -n argocd -f apps/demo-app-dev.yaml</code></pre>
 <p>Before the first sync, missing resources can explain an OutOfSync Application. Diagnose comparison errors before attempting a sync.</p>
 <h2 id="9-lab-c--review-the-desiredlive-diff">9. Lab C — Review the desired/live diff</h2>
 <p>These commands target Argo CD v3.6.7, a single Git source and a full 40-character Git SHA from the approved change record. Use the protected training branch and no parameter overrides. Set the repository URL from the reviewed record, independently of the live Application. Inspect rendered configuration privately. Avoid recording raw diffs or manifests in logs.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Approved repository URL: " repo
 read -r -p "Reviewed Git commit: " revision
-[[ "$revision" =~ ^[0-9a-f]{40}$ &amp;&amp; -n "$repo" ]] || exit 1
+[[ "$revision" =~ ^[0-9a-f]{40}$ &amp;&amp; "$repo" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+\.git$ ]] || exit 1
 verify_target() {
   lab_argo app get "$app" --app-namespace argocd --refresh -o json |
     jq -e --arg repo "$repo" --arg rev "$revision" '
       .metadata.name == "demo-app-dev" and .metadata.namespace == "argocd" and
+      .metadata.deletionTimestamp == null and
+      ((.metadata.ownerReferences // []) | length) == 0 and
       .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:"demo-dev"} and
       .spec.source == {repoURL:$repo,targetRevision:"main",path:"charts/demo-app",
@@ -195,7 +199,9 @@ verify_target() {
       (.spec.sources // [] | length) == 0 and
       (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // [] | length) == 0 and
-      .operation == null and .status.sync.revision == $rev and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and
+      .status.sync.revision == $rev and
       (.status.sync.status == "Synced" or .status.sync.status == "OutOfSync") and
       ([.status.conditions[]? | select(.type | endswith("Error"))] | length) == 0
     ' &gt;/dev/null
@@ -219,6 +225,9 @@ review_diff</code></pre>
 <p>Only after the diff and exact commit have been approved, run the following block. A site enforcing <code>application.sync.requireOverridePrivilegeForRevisionSync</code> can require an additional privilege for explicit revisions. The Chapter 037 Dev role lacks override permission. If denied, stop and use the authorized release workflow. Do not broaden the role or fall back to syncing a moving branch.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Retype approved commit to sync Dev: " confirm_sha
 [[ "$confirm_sha" == "$revision" ]] || exit 1
+review_diff || exit 1
+read -r -p "Type sync after reviewing this exact diff: " decision
+[[ "$decision" == sync ]] || exit 1
 verify_target || exit 1
 lab_argo app sync "$app" --app-namespace argocd --revision "$revision" --timeout 300
 lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
@@ -226,6 +235,7 @@ verify_target || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
   jq -e --arg rev "$revision" '
     .status.operationState.phase == "Succeeded" and
+    .status.operationState.operation.sync.revision == $rev and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"
@@ -643,4 +653,4 @@ Decision: PASS / NOT READY / NOT TESTED</code></pre>
 <p><a href="038-argocd-cli-ui-authentication-repository-connectivity.html">← Previous · 038</a> · <a href="../index.html">GitOps index</a> · <a href="040-argocd-installation-application-operations-recovery-capstone.html">Next · 040 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.md">Markdown source</a></footer></main></div></body></html>

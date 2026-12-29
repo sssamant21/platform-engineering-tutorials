@@ -136,6 +136,9 @@ check67() {
   actual=$(k66 config view --minify --raw -o json |
     jq -er --arg arn "$arn" --arg name "$cluster" '
       select(."current-context" == $name and (.clusters | length) == 1 and
+        (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["proxy-url"] == null and
+        .clusters[0].cluster["tls-server-name"] == null and
         .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
         .clusters[0].cluster["insecure-skip-tls-verify"] != true) |
       .clusters[0].cluster | [.server, ."certificate-authority-data"] | @tsv') || return 1
@@ -146,7 +149,7 @@ check67 || exit 1
 k66 get nodes -L node-role,karpenter.sh/nodepool,topology.kubernetes.io/zone
 k66 -n kube-system get pods
 helm version</code></pre>
-<p>The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.</p>
+<p>For this direct connection, stop if a kubeconfig proxy or TLS hostname override appears. The comparison rechecks the endpoint and CA against the earlier verified target. Keep the file private and unchanged. Recreate and verify it if in doubt. For a new installation, follow the sequencing in Lab A.</p>
 <h2 id="6-bootstrap-managed-node-group">6. Bootstrap managed node group</h2>
 <p>Use a small, highly available managed node group for platform-critical controllers. Spread nodes across approved AZs and use On-Demand capacity where appropriate.</p>
 <p>Within the <a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">Chapter 066</a> EKS module (21.0.0), add the system entry alongside the existing general entry. This excerpt shows only the new entry. Preserve the existing map and review the plan for unintended replacements and extra cost.</p>
@@ -374,6 +377,7 @@ Application projects -&gt; Deployments/StatefulSets
 Karpenter -&gt; NodeClaims and EC2 nodes</code></pre>
 <p>Karpenter-managed NodeClaims and EC2 instances are controller-generated resources. Do not have Terraform and Karpenter both attempt to own the same application nodes.</p>
 <h2 id="18-gitlab-policy-gate">18. GitLab policy gate</h2>
+<p>The workflow admits merge requests and default-branch pushes. Explicit job rules include these checks in both pipelines. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -381,6 +385,8 @@ Karpenter -&gt; NodeClaims and EC2 nodes</code></pre>
 stages: [validate, policy]
 
 validate_karpenter:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/kubernetes-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -388,6 +394,8 @@ validate_karpenter:
     - ./ci/validate-nodepool-budgets.sh
 
 policy_nodepools:
+  rules:
+    - when: on_success
   stage: policy
   image: registry.example.internal/ci/policy-tools@sha256:REPLACE_WITH_APPROVED_DIGEST
   script:
@@ -837,6 +845,8 @@ Evidence archive and owner:</code></pre>
 </ol>
 <h2 id="45-references">45. References</h2>
 <ul>
+<li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/update-kubeconfig.html">EKS kubeconfig generation</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html">EKS guidance for Karpenter</a></p></li>
 <li><p><a href="https://karpenter.sh/docs/upgrading/upgrade-guide/">Karpenter CRD lifecycle and upgrades</a></p></li>
 <li><p><a href="https://karpenter.sh/docs/concepts/nodeclaims/">Karpenter NodeClaims</a></p></li>
@@ -857,4 +867,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">← Previous · 066</a> · <a href="../index.html">GitOps index</a> · <a href="068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">Next · 068 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.md">Markdown source</a></footer></main></div></body></html>

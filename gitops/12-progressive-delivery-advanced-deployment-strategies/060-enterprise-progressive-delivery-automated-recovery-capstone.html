@@ -415,6 +415,7 @@ spec:
                   podTemplateHashValue: Latest
         - pause: {}
         - setWeight: 100</code></pre>
+<p>The 5% and 20% stages can advance automatically. If policy requires human review at either weight, insert an indefinite pause after its analysis and test the revised sequence. The 50% pause is the last manual gate. After the 100% step, verify full-load behavior separately because this example has no inline analysis at that weight.</p>
 <p>The first installation skips upgrade steps. On an update, every weight increase through 50% is followed by inline analysis. At 50% a successful result leads to a manual pause. Verify actual exposure through the Gateway and repeat service checks after full promotion.</p>
 <h2 id="9-candidate-specific-prometheus-analysis">9. Candidate-specific Prometheus analysis</h2>
 <p>Save as <code>analysis-template.yaml</code>. Configure one scrape per target every 15 seconds. Map the Rollouts Pod hash to revision. Collect HTTP counters and a classic duration histogram in seconds. Use the approved internal Prometheus address.</p>
@@ -588,9 +589,10 @@ spec:
               sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) &gt;= 100)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) &lt;= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) &lt;= 45)
             ) or vector(-1)</code></pre>
-<p>Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.</p>
+<p>Require fresh total and 2xx samples separately for each phase. Run synthetic traffic through both Services before the upgrade and through post-promotion analysis. Pre-promotion success leads to a manual pause. After cutover the active path must pass before declaring the new revision stable. Leave the explicit scale-down delay unset to avoid cancelling the analysis prematurely. A failed or errored post-promotion run can switch traffic back. Require compatible writes before permitting this behavior. Measure connection continuity independently.</p>
 <h2 id="11-feature-flag-contract">11. Feature-flag contract</h2>
 <p>Validate the following historical fixture with <a href="059-feature-flags-experimentation-progressive-release-observability.html">Chapter 059</a>’s staging validator. Expect rejection because the expiry has passed. For a positive trial obtain a reviewed future UTC expiry and begin with zero eligibility. This file targets a provider adapter and must stay out of Kubernetes sync.</p>
 <pre class="json" tabindex="0"><code>{
@@ -1023,15 +1025,16 @@ Reviewer and follow-up owner:</code></pre>
 </ol>
 <h2 id="31-references">31. References</h2>
 <ul>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></li>
-<li><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Argo Rollouts Istio Integration</a></li>
-<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></li>
-<li><a href="https://openfeature.dev/specification/">OpenFeature Specification</a></li>
-<li><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></li>
-<li><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></li>
-<li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL comparison and set operators</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/canary/">Argo Rollouts Canary</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/">Argo Rollouts Blue-Green</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/analysis/">Argo Rollouts Analysis</a></p></li>
+<li><p><a href="https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/">Argo Rollouts Istio Integration</a></p></li>
+<li><p><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD Automated Sync</a></p></li>
+<li><p><a href="https://openfeature.dev/specification/">OpenFeature Specification</a></p></li>
+<li><p><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">Prometheus Querying</a></p></li>
+<li><p><a href="https://kubernetes.io/docs/concepts/services-networking/service/">Kubernetes Services</a></p></li>
+<li><p><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">GitLab Protected Branches</a></p></li>
 </ul>
 <hr>
 <p><strong>Chapter 060 complete — Part 12 complete (Chapters 056–060).</strong></p>
@@ -1039,4 +1042,4 @@ Reviewer and follow-up owner:</code></pre>
 <p><a href="059-feature-flags-experimentation-progressive-release-observability.html">← Previous · 059</a> · <a href="../index.html">GitOps index</a> · <a href="../13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">Next · 061 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

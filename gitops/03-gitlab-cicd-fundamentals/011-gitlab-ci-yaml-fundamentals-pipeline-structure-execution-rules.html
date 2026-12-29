@@ -265,13 +265,13 @@ validate:
 </ul>
 <h3 id="step-1--create-the-branch-and-application-files">Step 1 — Create the branch and application files</h3>
 <p>Replace the URL, start in a fresh directory and check the remote before editing. Stop on unexpected errors.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch011-ci-yaml
-mkdir -p src tests
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git demo-app &amp;&amp;
+cd demo-app &amp;&amp;
+git remote -v &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch011-ci-yaml &amp;&amp;
+mkdir -p src tests &amp;&amp;
 touch src/__init__.py tests/__init__.py</code></pre>
 <pre class="text" tabindex="0"><code>demo-app/
 ├── .gitlab-ci.yml
@@ -347,7 +347,19 @@ unit_tests:
   needs:
     - validate_source
   script:
-    - python -B -m unittest -v tests.test_calculator.CalculatorTests.test_add tests.test_calculator.CalculatorTests.test_multiply
+    - |
+      python -B - &lt;&lt;'PY'
+      import unittest
+      names = [
+          "tests.test_calculator.CalculatorTests.test_add",
+          "tests.test_calculator.CalculatorTests.test_multiply",
+      ]
+      suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != len(names) or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Required tests did not all pass")
+      PY
 
 package:
   extends: .python_job
@@ -386,6 +398,7 @@ verify:
                   raise SystemExit("Source mismatch")
       print("Archive matches checkout")
       PY</code></pre>
+<p>The lab requires each named test to run successfully. The result check also rejects skipped cases and expected failures, which can otherwise leave a successful test command.</p>
 <p>Expect four jobs in sequence. The named tests fail if either required method disappears. The archive contains just the two source files. Verification checks their names, types and contents against a separate checkout. This does not establish release provenance. The latest successful artifacts on a ref may be retained beyond seven days. Pin a reviewed image digest for production.</p>
 <h3 id="step-3--validate-with-gitlab-ci-lint">Step 3 — Validate with GitLab CI Lint</h3>
 <p>Open GitLab's Pipeline Editor or CI Lint page and validate the file. Review:</p>
@@ -398,11 +411,11 @@ verify:
 </ul>
 <p>CI Lint’s pipeline simulation models a default-branch push. Verify MR behavior with a real MR. Check runner assignment separately because configuration validation cannot establish availability or isolation.</p>
 <h3 id="step-4--commit-and-create-mr">Step 4 — Commit and create MR</h3>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py
-git diff --cached --check
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py &amp;&amp;
+git diff --cached --check &amp;&amp;
 git diff --cached</code></pre>
 <p>After reviewing the staged changes, publish the branch.</p>
-<pre class="bash" tabindex="0"><code>git commit -m "ci: add pipeline rules and DAG fundamentals lab"
+<pre class="bash" tabindex="0"><code>git commit -m "ci: add pipeline rules and DAG fundamentals lab" &amp;&amp;
 git push -u origin feature/ch011-ci-yaml</code></pre>
 <p>Create an MR targeting <code>main</code>. Keep it open with auto-merge off through the negative test. A feature push before opening the MR should not create a branch pipeline.</p>
 <p>Expected pipeline:</p>
@@ -578,4 +591,4 @@ verify        passed</code></pre>
 <p><a href="../02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.html">← Previous · 010</a> · <a href="../index.html">GitOps index</a> · <a href="012-gitlab-ci-jobs-stages-dependencies-dag-optimization.html">Next · 012 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.md">Markdown source</a></footer></main></div></body></html>

@@ -140,12 +140,12 @@
 └── docs/
     └── RUNBOOK.md</code></pre>
 <p>Start with a fresh training project initialized with a README on <code>main</code>. Substitute your authorized training URL. Use Bash from here through section 10.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch020-enterprise-capstone
-mkdir -p ci src tests scripts docs
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git &amp;&amp;
+cd demo-app &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch020-enterprise-capstone &amp;&amp;
+mkdir -p ci src tests scripts docs &amp;&amp;
 touch src/__init__.py scripts/__init__.py</code></pre>
 <p>Leave both <code>__init__.py</code> files empty. Save each example at the indicated path from the repository root.</p>
 <h3 id="application-srcservicepy">Application: <code>src/service.py</code></h3>
@@ -298,6 +298,7 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 print(f"PASS: packaged archive SHA256={digest}")</code></pre>
 <p><code>scripts/verify.py</code>:</p>
 <pre class="python" tabindex="0"><code>import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -316,8 +317,18 @@ if manifest != expected:
     raise SystemExit("package manifest mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/service.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: archive and manifest verified")</code></pre>
-<p>The manifest records the <strong>child</strong> pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use <code>local</code> when those CI variables are absent. Checks survive <code>python -O</code>. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.</p>
+<p>The verifier compares the archive member list, file types and bytes with the child checkout. The manifest records the <strong>child</strong> pipeline ID. The parent shares its commit SHA but has a different pipeline ID. Local runs use <code>local</code> when those CI variables are absent. Checks survive <code>python -O</code>. A producer that can replace all three files can forge consistent metadata, so release trust still requires independent provenance verification.</p>
 <h2 id="7-reusable-pipeline-configuration">7. Reusable pipeline configuration</h2>
 <h3 id="cicommonyml"><code>ci/common.yml</code></h3>
 <pre class="yaml" tabindex="0"><code>.python_base:
@@ -518,10 +529,11 @@ PASS: archive and manifest verified</code></pre>
 <li>Record runner ID, job durations and artifact SHA-256.</li>
 </ol>
 <p>Example Git commands:</p>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py docs/RUNBOOK.md
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: complete enterprise runner and pipeline capstone"
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md ci/*.yml src/*.py tests/*.py scripts/*.py docs/RUNBOOK.md &amp;&amp;
+git diff --cached --check &amp;&amp;
+git diff --cached</code></pre>
+<p>Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: complete enterprise runner and pipeline capstone" &amp;&amp;
 git push -u origin feature/ch020-enterprise-capstone</code></pre>
 <p><strong>Expected clean result:</strong> 5 parent jobs and 3 child jobs pass, with a real JUnit report and verified archive.</p>
 <h2 id="11-failure-injection-acceptance-matrix">11. Failure-injection acceptance matrix</h2>
@@ -825,6 +837,7 @@ Unresolved risks, owners and due dates:</code></pre>
 <p>Record Part 04 as complete only after scoring the live lab and verifying every critical control. Mark missing evidence as pending. Local tests alone cannot establish runner isolation, GitLab scheduling or downstream status propagation.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/tarfile.html">Python archive member inspection</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">GitLab YAML reference</a></li>
 <li><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">JUnit reports</a></li>
 <li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
@@ -844,4 +857,4 @@ Unresolved risks, owners and due dates:</code></pre>
 <p><a href="019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">← Previous · 019</a> · <a href="../index.html">GitOps index</a> · <a href="../05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">Next · 021 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

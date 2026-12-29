@@ -90,7 +90,7 @@
 <li>Immutable image digest publication and provenance.</li>
 <li>Registry retention and artifact-signing controls.</li>
 </ul>
-<p>Branch and tag protections are separate. Check every matching tag pattern because another wildcard can grant creation. Deleting a protected tag in GitLab requires Maintainer or Owner access and permission to create that tag.</p>
+<p>Branch and tag protections are separate. Check every matching tag pattern because another wildcard can grant creation. Deleting a protected tag requires Maintainer or Owner access and permission to create that tag. Use the GitLab UI or API for authorized cleanup. Deleting a tag leaves its protection rule in place.</p>
 <p>Inspect the remote from a verified clone without updating local refs.</p>
 <pre class="bash" tabindex="0"><code>git ls-remote --tags --refs origin 'refs/tags/v*'</code></pre>
 <p>For annotated tags the listed ID identifies a tag object. Listing refs does not verify signatures.</p>
@@ -208,7 +208,7 @@ validate_repository:
 <li>Set <strong>Allowed to push and merge</strong> to <strong>No one</strong>, <strong>Allowed to merge</strong> to <strong>Maintainers</strong> and disable force pushes.</li>
 <li>Enable <strong>Pipelines must succeed</strong>. Keep skipped pipelines from counting as successful.</li>
 <li>On Premium or Ultimate, require one independent approval on main. Include the non-owner reviewer as an eligible general approver. Prevent author approval and editing approval rules in individual MRs. Enable mandatory Code Owner approval on the protected target.</li>
-<li>Record the approval reset setting. GitLab Free approvals are optional. Mark unavailable enforcement unverified.</li>
+<li>Record the approval reset setting. Inspect each required approval rule for eligible independent reviewers. An impossible ordinary rule can show <strong>Auto approved</strong>. Treat that as a failed control. An invalid rule created by a merge request approval policy instead blocks the MR with <strong>Action required</strong>. GitLab Free approvals are optional. Mark unavailable enforcement unverified.</li>
 </ol>
 <p>Inspect other branch rules and wildcard patterns to ensure they do not accidentally broaden access.</p>
 <h3 id="step-3--configure-protected-release-tags">Step 3 — Configure protected release tags</h3>
@@ -216,28 +216,29 @@ validate_repository:
 <p>Choose Maintainers under <strong>Allowed to create</strong> for this lab. Confirm no additional grant applies to the Developer. Check external integrations and hooks. Run Step 7 only when unexpected tag creation cannot publish or deploy anything.</p>
 <h3 id="step-4--create-a-feature-branch">Step 4 — Create a feature branch</h3>
 <p>As the Developer, replace the URL with the disposable project URL. Start in a fresh directory. Stop on errors and verify the remote before pushing.</p>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training-platform/demo-app.git demo-app
-cd demo-app
-git remote -v
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch007-branch-protection
-printf '\nReview and governance test.\n' &gt;&gt; README.md
-git add README.md
-git commit -m "docs: validate repository governance"
-git push -u origin feature/ch007-branch-protection</code></pre>
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training-platform/demo-app.git demo-app &amp;&amp;
+cd demo-app &amp;&amp;
+git remote -v &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch007-branch-protection &amp;&amp;
+printf '\nReview and governance test.\n' &gt;&gt; README.md &amp;&amp;
+git add README.md &amp;&amp;
+git commit -m "docs: validate repository governance"</code></pre>
+<p>Confirm the training URL and inspect the commit before publishing it.</p>
+<pre class="bash" tabindex="0"><code>git push -u origin feature/ch007-branch-protection</code></pre>
 <p>Open an MR targeting <code>main</code>. The lab file assigns no owner to README. Confirm the general approval is pending after CI passes, obtain review and merge through GitLab. Keep this clone.</p>
 <h3 id="step-5--check-direct-push-permission">Step 5 — Check direct push permission</h3>
 <p>As the Developer, use an approved authenticated read-only client for <code>GET /api/v4/projects/:id/repository/branches/main</code> with the numeric project ID. Verify <code>protected: true</code> and <code>can_push: false</code>. This describes the caller’s reported permission. Do not record it as a rejected push. If <code>can_push</code> is true, stop and inspect all matching rules and memberships.</p>
 <h3 id="step-6--test-codeowners-enforcement">Step 6 — Test CODEOWNERS enforcement</h3>
 <p>As the Developer, branch from the merged main and change a covered file.</p>
-<pre class="bash" tabindex="0"><code>git switch main
-git pull --ff-only origin main
-git switch -c feature/ch007-owner-review
-printf '\n# Exercise platform review\n' &gt;&gt; .gitlab-ci.yml
-git add .gitlab-ci.yml
-git diff --cached --check
-git commit -m "ci: exercise platform review"
+<pre class="bash" tabindex="0"><code>git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch007-owner-review &amp;&amp;
+printf '\n# Exercise platform review\n' &gt;&gt; .gitlab-ci.yml &amp;&amp;
+git add .gitlab-ci.yml &amp;&amp;
+git diff --cached --check &amp;&amp;
+git commit -m "ci: exercise platform review" &amp;&amp;
 git push -u origin feature/ch007-owner-review</code></pre>
 <p>Open a second MR targeting main. Leave auto-merge off and keep it open through Step 8. Verify the non-owner’s approval clears the general rule while the platform requirement still blocks merging. Obtain the owner’s approval and record the source SHA, successful pipeline and remaining requirements.</p>
 <p>For the optional two-group test, use a separate disposable GitOps project initialized with the Section 5 GitOps file, an appropriate pipeline and the same protections. Change a production values file in an MR. Verify both sections appear, one approval leaves the other pending and a distinct eligible reviewer clears it.</p>
@@ -247,24 +248,25 @@ git push -u origin feature/ch007-owner-review</code></pre>
   set -eu
   tag=v0.0.0-training
   ref="refs/tags/$tag"
-  git fetch origin main
-  git tag -a "$tag" FETCH_HEAD -m "Disposable permission test"
+  git fetch origin main || exit 2
+  git tag -a "$tag" FETCH_HEAD -m "Disposable permission test" || exit 2
   trap 'git tag -d "$tag"' EXIT
-  before=$(git ls-remote --refs origin "$ref")
+  before=$(git ls-remote --refs origin "$ref") || exit 2
   if test -n "$before"; then
     echo "Remote tag already exists. Stop."
     exit 2
   fi
-  if git push origin "$ref:$ref"; then
+  if git push --no-follow-tags origin "$ref:$ref"; then
     echo "Unexpected tag creation. Stop and notify the administrator."
     exit 1
   fi
-  after=$(git ls-remote --refs origin "$ref")
-  test -z "$after"
+  after=$(git ls-remote --refs origin "$ref") || exit 2
+  test -z "$after" || exit 1
   echo "Tag absent. Check the server message for a protected-tag denial."
+  exit 2
 )
 check_training_tag</code></pre>
-<p>An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.</p>
+<p>This negative probe deliberately returns nonzero. Run it separately. Status 1 flags an unexpected remote change. Status 2 requires inspection of the setup and server response, even when the remote tag is absent. Neither status alone proves enforcement. The push disables automatic following of other annotated tags. An existing local tag stops creation before the cleanup trap is installed. The trap removes only the newly created local tag. Require both an explicit server policy denial and remote tag absence. Authentication, transport or unrelated hook errors are inconclusive. Unexpected creation fails the control. Preserve evidence and have an authorized maintainer review the remote tag before cleanup.</p>
 <h3 id="step-8--validate-approval-reset-behavior">Step 8 — Validate approval reset behavior</h3>
 <p>After the initial approvals on the second MR, change the owned file again.</p>
 <pre class="bash" tabindex="0"><code>test "$(git branch --show-current)" = feature/ch007-owner-review &amp;&amp;
@@ -407,6 +409,7 @@ check_training_tag</code></pre>
 <p><strong>Pass:</strong> You have verified protected branches, protected tags, effective CODEOWNERS approvals, pipeline gating, independent review and documented negative access tests in a disposable GitLab project.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">GitLab MR pipeline eligibility</a></li>
 <li><a href="https://docs.gitlab.com/user/project/repository/branches/protected/">Protected branches</a></li>
 <li><a href="https://docs.gitlab.com/user/project/protected_tags/">Protected tags</a></li>
 <li><a href="https://docs.gitlab.com/user/project/codeowners/">Code Owners and file locations</a></li>
@@ -429,4 +432,4 @@ check_training_tag</code></pre>
 <p><a href="006-enterprise-gitlab-groups-projects-access-control.html">← Previous · 006</a> · <a href="../index.html">GitOps index</a> · <a href="008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">Next · 008 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.md">Markdown source</a></footer></main></div></body></html>

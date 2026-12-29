@@ -165,13 +165,19 @@
 </ul>
 <h2 id="6-environment-preflight">6. Environment preflight</h2>
 <p>Use a trusted, single-file kubeconfig. Verify the active cloud principal, account, region, cluster resource ID, CA trust and billing owner independently. For an existing cluster, supply its approved context, HTTPS endpoint and kube-system namespace UID from an independent inventory. Set PLANE to management for the Argo CD host or workload for a staging target. A read-only operator runs this Bash script separately for each cluster after provisioning.</p>
+<p>Use jq and supply EXPECTED_SERVER from independent inventory. Match the full HTTPS URL including any explicit port. This example rejects TLS name and proxy overrides. Verify the CA and credentials independently before use.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 : "${KUBECONFIG:?}" "${LAB_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${SYSTEM_UID:?}" "${PLANE:?}"
 [[ "$PLANE" == management || "$PLANE" == workload ]]
-[[ "$EXPECTED_SERVER" == https://* ]]
 k=(kubectl --kubeconfig "$KUBECONFIG" --context "$LAB_CONTEXT")
-server=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-[[ "$server" == "$EXPECTED_SERVER" ]]
+[[ "$EXPECTED_SERVER" == https://* ]]
+"${k[@]}" config view --minify -o json |
+  jq -e --arg server "$EXPECTED_SERVER" --arg context "$LAB_CONTEXT" '
+    ."current-context" == $context and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $server and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null
 uid=$("${k[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
 [[ "$uid" == "$SYSTEM_UID" ]]
 if [[ "$PLANE" == management ]]; then
@@ -371,7 +377,7 @@ spec:
 <p>Use namespace-scoped Roles/RoleBindings and restricted Argo CD controller access. Protect AppProjects, cluster Secrets, admission policies and shared Gateway resources from application teams.</p>
 <p>Record positive and negative authorization tests for each provider.</p>
 <h2 id="16-network-isolation">16. Network isolation</h2>
-<p>Verify each cluster's CNI/network policy implementation supports enforcement. Deploy deny-by-default rules only after allowing required DNS, ingress, metrics, identity and secret endpoints.</p>
+<p>Verify each cluster's CNI/network policy implementation supports enforcement. Standard Kubernetes NetworkPolicies combine allowed traffic additively for each direction. A new default-deny policy cannot cancel an existing broad allow. Inspect all policies selecting the source for egress and destination for ingress, then test both allowed and blocked flows. Deploy deny-by-default rules only after allowing required DNS, ingress, metrics, identity and secret endpoints.</p>
 <p>Cloud firewall controls and Kubernetes NetworkPolicy operate at different layers. Verify both with real traffic tests.</p>
 <h2 id="17-admission-and-supply-chain-security">17. Admission and supply-chain security</h2>
 <p>Enforce Pod Security Admission and supported image signature/attestation policy. Start with audit/warn and stage denial tests before production enforcement.</p>
@@ -391,11 +397,11 @@ Burn rate = observed error fraction / error budget fraction</code></pre>
 <h2 id="21-fleet-promotion-gates">21. Fleet promotion gates</h2>
 <p>Promotion must halt on unexpected target count, unauthorized destination, untrusted digest, failed synthetic check, elevated error-budget burn, missing data backup, degraded dependency or unreconciled drift.</p>
 <p>Use <a href="082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">Chapter 082</a>'s wave_ready check with capstone Application names and independently approved URLs. Require fresh successful evidence for the candidate digest and Git revision over the agreed window. For this lab retain the illustrative ten-minute canary gate, at least 100 probes per target, less than 1% failed probes and evidence at most 60 seconds old. This release check complements the rolling SLO and <a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> burn alerts. Measure reconciliation time from approval to successful sync separately from the post-sync observation window.</p>
-<p>After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Check the same gates again. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.</p>
+<p>After approval, change only the wave-2 pin to the verified candidate, review both overlays and manually sync those two Applications. Start a new common ten-minute window once both wave-2 syncs have succeeded. Recheck the same gates against both targets. Keep watching the EKS canary independently. If a target fails, stop remaining work. Confirm data compatibility before reverting the affected pins and manually synchronizing. Do not assume Git reversion reverses a migration.</p>
 <h2 id="22-data-protection-and-recovery">22. Data protection and recovery</h2>
 <p>Select application-consistent backup methods appropriate for the database, filesystem and provider. A Kubernetes VolumeSnapshot alone may be only crash-consistent.</p>
 <p>Keep a UTC ledger of sequenced durable synthetic commits outside the source failure domain. Compare a canonical logical checksum and invariants at the last contiguous recovered point. Investigate gaps, duplicates and any acknowledgements during the interruption. Test access to copies, credentials and encryption keys without the primary provider. A provider-specific snapshot may require an application-native export to restore across clouds.</p>
-<p>For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow <a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> for clock checks and evidence.</p>
+<p>For the stopped-write drill, measure the gap from the verified recovery point to service disruption. Measure downtime from disruption through validated client service after cutover. Include detection, approval and provisioning time. Report restore duration separately. Follow <a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">Chapter 084</a> for clock checks and evidence. Run its score_dr example for this stopped-write drill. Preserve raw timestamps and separate restore duration from client recovery. A timely restore with an unfenced writer fails.</p>
 <h2 id="23-cross-cloud-recovery-dependencies">23. Cross-cloud recovery dependencies</h2>
 <pre class="text" tabindex="0"><code>Cloud account/project and quota
           |
@@ -1003,4 +1009,4 @@ Cloud cost, RCA and approval:</code></pre>
 <p><a href="084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">← Previous · 084</a> · <a href="../index.html">GitOps index</a> · <a href="../18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">Next · 086 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

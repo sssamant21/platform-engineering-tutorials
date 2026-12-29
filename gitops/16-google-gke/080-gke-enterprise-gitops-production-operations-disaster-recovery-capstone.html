@@ -175,24 +175,52 @@ Cloud Audit Logs / Logging / Monitoring
 <li>Incident commander, change approver and teardown owner.</li>
 </ul>
 <h2 id="6-safety-preflight">6. Safety preflight</h2>
-<p>For this Standard cluster with an internal IP endpoint, use a trusted operator session. Compare the active account with the approved change record. Supply the exact staging project, region and cluster from that record. Run the block in a fresh Bash process. Use a separate approved inventory for recovery.</p>
+<p>For this Standard cluster with an internal IP endpoint, use a trusted operator session. Compare the active account with the approved change record. Use jq and a clean gcloud configuration without credential overrides. Supply APPROVED_PROJECT_NUMBER and the exact staging project ID, region and cluster from that record. Run the block in a fresh Bash process. Use a separate approved inventory for recovery.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
-: "${PROJECT:?}" "${REGION:?}" "${CLUSTER:?}" "${OPERATOR:?}"
-[[ "$(gcloud auth list --filter=status:ACTIVE --format='value(account)')" == "$OPERATOR" ]]
+account=${OPERATOR:?}
+project=${PROJECT:?}
+region=${REGION:?}
+cluster=${CLUSTER:?}
+[[ $(gcloud auth list --filter=status:ACTIVE --format='value(account)') == "$account" ]]
 impersonation=$(gcloud config get-value auth/impersonate_service_account 2&gt;/dev/null)
 [[ -z "$impersonation" || "$impersonation" == "(unset)" ]]
+gc=(gcloud --account="$account" --project="$project")
+"${gc[@]}" projects describe "$project" --format=json |
+  jq -e --arg id "$project" --arg number "${APPROVED_PROJECT_NUMBER:?}" '
+    .projectId == $id and (.projectNumber|tostring) == $number and
+    .lifecycleState == "ACTIVE"' &gt;/dev/null
 umask 077
 work=$(mktemp -d)
-trap 'rm -f -- "$work/config" "$work/config.lock" &amp;&amp; rmdir -- "$work"' EXIT
+readonly work
+trap 'rm -f -- "$work/config" "$work/config.lock" "$work/info" &amp;&amp; rmdir -- "$work"' EXIT
 export KUBECONFIG="$work/config"
-args=("$CLUSTER" --region "$REGION" --project "$PROJECT")
-state=$(gcloud container clusters describe "${args[@]}" --format='value(status)')
-[[ "$state" == RUNNING ]]
-gcloud container clusters get-credentials "${args[@]}" --internal-ip
-test -s "$KUBECONFIG"
-kubectl get nodes -o wide
-kubectl get storageclasses,csidrivers
-kubectl -n argocd get applications.argoproj.io</code></pre>
+"${gc[@]}" container clusters describe "$cluster" --region="$region" --format=json &gt; "$work/info"
+jq -e --arg p "$project" --arg r "$region" --arg c "$cluster" '
+  .name == $c and .location == $r and .status == "RUNNING" and
+  .workloadIdentityConfig.workloadPool == ($p + ".svc.id.goog") and
+  .privateClusterConfig.enablePrivateNodes == true and
+  .privateClusterConfig.enablePrivateEndpoint == true and
+  (.privateClusterConfig.privateEndpoint | strings | length &gt; 0) and
+  (.masterAuth.clusterCaCertificate | strings | length &gt; 0)' "$work/info" &gt;/dev/null
+"${gc[@]}" container clusters get-credentials "$cluster" --region="$region" --internal-ip
+ctx="gke_${project}_${region}_${cluster}"
+[[ $(kubectl config current-context) == "$ctx" ]]
+k=(kubectl --kubeconfig="$KUBECONFIG" --context="$ctx")
+"${k[@]}" config view --minify --raw -o json |
+  jq -e --arg ctx "$ctx" --slurpfile info "$work/info" '
+    .clusters[0].cluster as $c |
+    ."current-context" == $ctx and (.contexts|length) == 1 and
+    .contexts[0].name == $ctx and (.clusters|length) == 1 and (.users|length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    .contexts[0].context.user == .users[0].name and
+    $c["tls-server-name"] == null and $c["proxy-url"] == null and
+    $c.server == ("https://" + $info[0].privateClusterConfig.privateEndpoint) and
+    $c["certificate-authority-data"] == $info[0].masterAuth.clusterCaCertificate and
+    ($c["insecure-skip-tls-verify"] != true) and
+    .users[0].user.exec.command == "gke-gcloud-auth-plugin"' &gt;/dev/null
+"${k[@]}" get nodes -o wide
+"${k[@]}" get storageclasses,csidrivers
+"${k[@]}" -n argocd get applications.argoproj.io</code></pre>
 <p>This isolates local context changes. Check effective credentials, endpoint restrictions and cluster identity against the inventory before any mutation. A successful internal connection alone cannot rule out public access.</p>
 <p><strong>Stop conditions:</strong> wrong project or cluster, unresolved production dependencies, absent backup, unknown Terraform state owner, missing private endpoint access, insufficient recovery quota, or unapproved budget.</p>
 <h2 id="7-reference-repository">7. Reference repository</h2>
@@ -208,6 +236,7 @@ kubectl -n argocd get applications.argoproj.io</code></pre>
     nodepools.tf
     observability.tf
     outputs.tf
+    environments/staging.backend.hcl
     environments/staging.tfvars
   gitops/
     bootstrap/argocd/
@@ -240,16 +269,24 @@ kubectl -n argocd get applications.argoproj.io</code></pre>
 <p>Scripts and paths are examples; implement and validate them. Never commit state, credential JSON, access tokens, secret values or privileged kubeconfigs.</p>
 <h2 id="8-terraform-state-and-approvals">8. Terraform state and approvals</h2>
 <p>Use a secure, versioned remote backend with least-privilege access and tested state recovery. Pin Terraform/provider versions and validate GKE resource schema before apply.</p>
-<pre class="bash" tabindex="0"><code>set -eu
+<p>Run from a fresh trusted repository root with a clean Terraform environment. Set PRIVATE_PLAN_ROOT to an existing absolute, encrypted, operator-only directory outside all checkouts. Disable terminal capture before starting. Verify the backend, identity and workspace separately. Treat plan output as sensitive and expire saved plans under the approved retention policy.</p>
+<pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
-terraform -chdir=terraform init -lockfile=readonly
+set +x
+[[ ${PRIVATE_PLAN_ROOT:?required} == /* ]] || exit 1
+root=$(cd -- "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd -- "$repo" &amp;&amp; pwd -P)
+[[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir &gt;/dev/null 2&gt;&amp;1; then exit 1; fi
+plans=$(mktemp -d "$root/gke.XXXXXXXX")
+plans=$(cd "$plans" &amp;&amp; pwd -P)
 terraform -chdir=terraform fmt -check
+terraform -chdir=terraform init -lockfile=readonly -backend-config=environments/staging.backend.hcl
 terraform -chdir=terraform validate
-terraform -chdir=terraform plan \
-  -var-file=environments/staging.tfvars \
-  -out=staging.tfplan
-terraform -chdir=terraform show staging.tfplan</code></pre>
-<p>Commit the reviewed dependency lock file first. Use a restricted workspace and inspect the rendered plan privately. Apply the same approved plan to the verified backend and workspace. Plan files may contain sensitive values. Protect them in CI and require independent approval for deletions, IAM changes and cluster upgrades.</p>
+terraform -chdir=terraform plan -var-file=environments/staging.tfvars -out="$plans/staging.tfplan"
+terraform -chdir=terraform show "$plans/staging.tfplan"</code></pre>
+<p>For the partial GCS backend in Chapter 076, supply bucket and a unique staging prefix in terraform/environments/staging.backend.hcl. Use separate state, inputs and a fresh working directory for recovery. Commit the reviewed dependency lock file first. Use a restricted workspace and inspect the rendered plan privately. Apply the same approved plan to the verified backend and workspace. Plan files may contain sensitive values. Protect them in CI and require independent approval for deletions, IAM changes and cluster upgrades.</p>
 <h2 id="9-vpc-native-networking-baseline">9. VPC-native networking baseline</h2>
 <p>Verify primary node subnet and Pod/Service secondary ranges. Calculate expected IP allocation using max Pods per node and regional node scale, not merely total CIDR addresses.</p>
 <p>Review VPC firewall, Cloud DNS, Private Google Access, Cloud NAT and private control-plane endpoint. Private nodes alone do not prove that the API endpoint is private.</p>
@@ -272,6 +309,7 @@ spec:
     spec:
       serviceAccountName: demo-api
       nodeSelector:
+        workload_tier: applications
         iam.gke.io/gke-metadata-server-enabled: "true"
       securityContext:
         runAsNonRoot: true
@@ -279,7 +317,7 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
-          whenUnsatisfiable: DoNotSchedule
+          whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {app: demo-api}
       containers:
@@ -288,12 +326,16 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: ["ALL"]}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: metrics, containerPort: 9090}
           readinessProbe:
-            httpGet: {path: /readyz, port: 8080}
+            httpGet: {path: /ready, port: 8080}
           resources:
             requests: {cpu: 250m, memory: 256Mi}
             limits: {memory: 512Mi}</code></pre>
-<p>Create the namespace and demo-api service account first. Use a signed image with a numeric non-root user and the indicated readiness endpoint. Replace the registry and digest placeholders. Spread applies across eligible domains. Verify actual placements across three zones before the drill and recheck during capacity loss. Configure the load balancer health check separately.</p>
+<p>For Chapter 079 use an instrumented build serving /metrics on 9090 and restrict access to authorized collectors. Declaring a container port cannot make an application listen.</p>
+<p>Create the namespace and demo-api service account first. Use a signed image with a numeric non-root user and the indicated readiness endpoint. Replace the registry and digest placeholders. Use this as the same demo-api Deployment from Chapter 077 under one Git owner. The application pool selector excludes the platform pool. ScheduleAnyway expresses a preference. GKE Cluster Autoscaler does not support strict DoNotSchedule spread constraints. Preposition capacity and stop the drill if measured placement fails the zone-loss objective. Verify actual placements across three zones before the drill and recheck during capacity loss. Configure the load balancer health check separately.</p>
 <h2 id="12-hpa-and-cluster-autoscaler">12. HPA and Cluster Autoscaler</h2>
 <p>HPA adjusts replicas based on supported metrics. Cluster Autoscaler adjusts node capacity for unschedulable Pods, subject to pool bounds, quota and constraints. Do not let Terraform or Argo CD continually overwrite autoscaler-managed values.</p>
 <p>For Lab D, install and verify the resource metrics API. Transfer replica ownership to HPA through a reviewed migration, excluding spec.replicas from subsequent GitOps writes. Watch for a temporary replica drop during handoff. Use measured resource requests, stable scaling behavior and capacity headroom for rollouts and AZ failures.</p>
@@ -315,9 +357,15 @@ spec:
           -&gt; Pod imageID -&gt; readiness -&gt; SLO</code></pre>
 <p>GitLab should use short-lived Google Cloud federation. Argo CD AppProjects should restrict repositories, destinations and privileged resource kinds. Rollback through reviewed Git history rather than untracked imperative edits.</p>
 <h2 id="18-gitlab-pipeline-illustration">18. GitLab pipeline illustration</h2>
-<pre class="yaml" tabindex="0"><code>stages: [validate, test, build, verify, promote]
+<pre class="yaml" tabindex="0"><code>workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+stages: [validate, test, build, verify, promote]
 
 validate:
+  rules:
+    - when: on_success
   stage: validate
   image: registry.example.internal/ci/gke-tools@sha256:REPLACE_WITH_64_HEX
   script:
@@ -325,6 +373,8 @@ validate:
     - ./ci/validate-manifests.sh
 
 test:
+  rules:
+    - when: on_success
   stage: test
   image: registry.example.internal/ci/test-tools@sha256:REPLACE_WITH_64_HEX
   script:
@@ -339,17 +389,21 @@ build:
   image: registry.example.internal/ci/oci-builder@sha256:REPLACE_WITH_64_HEX
   script:
     - ./ci/build-and-push.sh
+    - test -s image.ref
 
 verify:
   stage: verify
   rules: *release
   needs: [{job: build, artifacts: true}]
   artifacts:
-    paths: [image.ref]
+    paths: [verified.ref]
   image: registry.example.internal/ci/security-tools@sha256:REPLACE_WITH_64_HEX
   script:
-    - ./ci/verify-signatures.sh
-    - ./ci/check-policy.sh
+    - test -s image.ref
+    - ./ci/verify-signatures.sh image.ref &gt; verified.ref
+    - test -s verified.ref
+    - ./ci/check-policy.sh verified.ref
+    - cmp image.ref verified.ref
 
 promote:
   stage: promote
@@ -357,11 +411,12 @@ promote:
   needs: [{job: verify, artifacts: true}]
   image: registry.example.internal/ci/gitlab-tools@sha256:REPLACE_WITH_64_HEX
   script:
-    - ./ci/propose-protected-gitops-mr.sh</code></pre>
-<p>Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. Promotion must recheck it and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.</p>
+    - test -s verified.ref
+    - ./ci/propose-protected-gitops-mr.sh verified.ref</code></pre>
+<p>Images and scripts are placeholders, not supplied runnable components. Pin real tool digests. The builder must write one canonical allowlisted repository@sha256 digest to image.ref and generate the SBOM, scan, sign and produce any required attestation. Verify provenance against the expected source commit and signer before forwarding that unchanged file. The verifier writes only that exact reference to standard output on success. Promotion must recheck it against the source commit and trusted provenance and propose that exact reference. Reject missing, mutable or malformed references. Keep credentials out of artifacts. Restrict OIDC audience, project, ref and protected runner access independently of pipeline rules. Validate in GitLab CI Lint before use.</p>
 <h2 id="19-stateful-storage-and-recovery">19. Stateful storage and recovery</h2>
 <p>Persistent Disk CSI supplies supported block storage; Filestore CSI supplies appropriate shared NFS storage. A zonal disk cannot be assumed to move seamlessly across zones.</p>
-<p>Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.</p>
+<p>Application-consistent backups are required for database recovery. Snapshot support and Filestore backup behavior depend on service tier and configuration. Backup for GKE does not automatically protect arbitrary NFS contents or recreate the cluster. For Filestore, verify supported custom backup handling or arrange a separate Filestore backup and restore. Backup for GKE retains image references in manifests and excludes the image layers. Verify that the recovery cluster can pull each retained digest from a reachable registry with its own identity. Inventory external stores and test access to the recovery copy and decryption key with the source region unavailable. Test restore to independent PVCs and namespaces before a disaster.</p>
 <h2 id="20-backup-integrity-and-encryption">20. Backup integrity and encryption</h2>
 <p>Document backup frequency, retention, encryption key availability, IAM permissions, immutable storage policy, restore region and application consistency.</p>
 <p>For a controlled drill, write a sequenced synthetic transaction every second. Keep an independent UTC ledger of durable acknowledgements. Check clock offsets and record the last contiguous, verified commit recovered before opening writes. Compare a canonical logical checksum at that same recovery point and check application invariants. Investigate gaps, duplicates and any writes after the assumed failure boundary.</p>
@@ -906,6 +961,8 @@ Cost report, cleanup and independent approval:</code></pre>
 </ol>
 <h2 id="56-references">56. References</h2>
 <ul>
+<li><p><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plans and sensitive values</a></p></li>
+<li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules and merge request defaults</a></p></li>
 <li><p><a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">DR planning and objectives</a></p></li>
 <li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/add-on/backup-for-gke/concepts/backup-for-gke">Backup for GKE scope and exclusions</a></p></li>
 <li><p><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies">Node upgrade strategies</a></p></li>
@@ -934,4 +991,4 @@ Cost report, cleanup and independent approval:</code></pre>
 <p><a href="079-gke-security-workload-identity-federation-observability-upgrade-operations.html">← Previous · 079</a> · <a href="../index.html">GitOps index</a> · <a href="../17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">Next · 081 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

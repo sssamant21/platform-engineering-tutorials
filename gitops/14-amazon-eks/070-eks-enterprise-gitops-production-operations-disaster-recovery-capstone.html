@@ -181,6 +181,8 @@ def recovery_check(point, interruption, restored, *, integrity, service, fenced)
             raise ValueError("Expected UTC timestamp with seconds")
         return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
+    if any(type(x) is not bool for x in (integrity, service, fenced)):
+        raise ValueError("Expected explicit boolean recovery evidence")
     last, start, end = map(utc, (point, interruption, restored))
     if not last &lt;= start &lt;= end:
         raise ValueError("Inconsistent recovery timeline")
@@ -279,7 +281,14 @@ k66 -n argocd get applications.argoproj.io</code></pre>
 <p>Use a separate provisioning session with the approved provider role, account allowlist, region, backend and committed provider lock file. Recheck the plan against the intended state key. Use an encrypted private temporary directory outside Git and avoid terminal recording. Plan files and raw state must stay out of the evidence repository.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
-plan_dir=$(mktemp -d "${PRIVATE_PLAN_ROOT:?set approved absolute path}/eks-plan.XXXXXXXX")
+set +x
+[[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
+root=$(cd "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd "$repo" &amp;&amp; pwd -P)
+[[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
+if git -C "$root" rev-parse --git-dir &gt;/dev/null 2&gt;&amp;1; then exit 1; fi
+plan_dir=$(mktemp -d "$root/eks-plan.XXXXXXXX")
 plan_dir=$(cd "$plan_dir" &amp;&amp; pwd -P)
 terraform -chdir=infra/environments/staging init -lockfile=readonly
 terraform -chdir=infra/environments/staging fmt -check
@@ -926,4 +935,4 @@ Independent reviewers and archive:</code></pre>
 <p><a href="069-eks-security-workload-identity-observability-upgrade-operations.html">← Previous · 069</a> · <a href="../index.html">GitOps index</a> · <a href="../15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">Next · 071 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.md">Markdown source</a></footer></main></div></body></html>

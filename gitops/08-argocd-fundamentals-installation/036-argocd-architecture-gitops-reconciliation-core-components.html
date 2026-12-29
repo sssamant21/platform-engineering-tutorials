@@ -203,9 +203,16 @@ from pathlib import Path
 import subprocess
 import yaml
 
+class UniqueLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("duplicate YAML key")
+        return mapping
+
 root = Path.cwd().resolve()
 def read(path):
-    return yaml.safe_load((root / path).read_text(encoding="utf-8"))
+    return yaml.load((root / path).read_text(encoding="utf-8"), Loader=UniqueLoader)
 
 def check(ok, message):
     if not ok:
@@ -214,6 +221,19 @@ def check(ok, message):
 base = read("apps/demo-app-dev.yaml")
 project = read("projects/demo-platform.yaml")
 rules = project["spec"]
+api = "argoproj.io/v1alpha1"
+check(base["kind"] == "Application" and project["kind"] == "AppProject"
+      and base["apiVersion"] == project["apiVersion"] == api, "resource identity")
+check(set(base) == set(project) == {"kind", "apiVersion", "metadata", "spec"}
+      and set(base["metadata"]) == {"name", "namespace"}
+      and project["metadata"] == {"name": "demo-platform", "namespace": "argocd"},
+      "unexpected metadata or operation")
+check(set(rules) == {"description", "sourceRepos", "destinations",
+                     "clusterResourceWhitelist", "namespaceResourceWhitelist"},
+      "unexpected project settings")
+check(set(base["spec"]) == {"project", "source", "destination"}
+      and set(base["spec"]["source"]) == {"repoURL", "targetRevision", "path", "helm"},
+      "unexpected Application options")
 check(base["metadata"]["namespace"] == project["metadata"]["namespace"] == "argocd",
       "control-plane namespace")
 check(rules["clusterResourceWhitelist"] == [], "cluster scope")
@@ -222,7 +242,7 @@ envs = ("dev", "test", "staging", "prod")
 expected_kinds = {("", "Service"), ("", "ConfigMap"), ("", "ServiceAccount"),
                   ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
                   ("policy", "PodDisruptionBudget")}
-check(allowed == expected_kinds, "resource outside baseline")
+check(allowed == expected_kinds and len(rules["namespaceResourceWhitelist"]) == len(allowed), "resource outside baseline")
 check(rules["sourceRepos"] == ["https://gitlab.example.com/platform/demo-gitops.git"]
       and len(rules["destinations"]) == len(envs), "project mismatch")
 for env in envs:
@@ -250,7 +270,7 @@ for env in envs:
     result = subprocess.run(["helm", "template", release, str(chart), "--namespace", ns,
                              "--include-crds", "-f", str(values)], check=True,
                             text=True, capture_output=True)
-    objects = [o for o in yaml.safe_load_all(result.stdout) if o is not None]
+    objects = [o for o in yaml.load_all(result.stdout, Loader=UniqueLoader) if o is not None]
     expected = {"Service", "Deployment", "ConfigMap", "ServiceAccount"}
     if env in ("staging", "prod"):
         expected.update({"HorizontalPodAutoscaler", "PodDisruptionBudget"})
@@ -692,4 +712,4 @@ Open risks/owners:</code></pre>
 <p><a href="../07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">← Previous · 035</a> · <a href="../index.html">GitOps index</a> · <a href="037-argocd-installation-namespaces-rbac-initial-configuration.html">Next · 037 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.md">Markdown source</a></footer></main></div></body></html>

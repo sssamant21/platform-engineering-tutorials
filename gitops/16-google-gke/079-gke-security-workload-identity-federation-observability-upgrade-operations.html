@@ -365,7 +365,7 @@ protoPayload.status.code=7</code></pre>
 <li>Argo CD reconciliation drift.</li>
 <li>Upgrade progress and SLO regression.</li>
 </ul>
-<p>For a synthetic app labeled app=demo-api in demo-staging, expose a named container port metrics for /metrics using an instrumented image. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The <a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> readiness endpoint alone does not provide metrics.</p>
+<p>For a synthetic app labeled app=demo-api in demo-staging, serve /metrics on the named metrics port (9090) in the Chapter 077 and 080 examples. Verify the instrumented image actually serves it. Restrict it to authorized scrapers. Ensure the endpoint exports demo_api_requests_total with a bounded code label. The <a href="077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">Chapter 077</a> readiness endpoint alone does not provide metrics.</p>
 <pre class="yaml" tabindex="0"><code>apiVersion: monitoring.googleapis.com/v1
 kind: PodMonitoring
 metadata: {name: demo-api-79, namespace: demo-staging}
@@ -946,4 +946,4 @@ Approvers, owner and recovery evidence:</code></pre>
 <p><a href="078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">← Previous · 078</a> · <a href="../index.html">GitOps index</a> · <a href="080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">Next · 080 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.md">Markdown source</a></footer></main></div></body></html>

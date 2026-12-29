@@ -150,6 +150,7 @@ review_release:
     - cat lab-output/release.txt</code></pre>
 <p>Set APPROVED_DIGEST from a trusted release record after signature verification. Protect it from developer overrides. The comparison below does not authenticate a signer. Preserve the pipeline ID, reviewer and approval externally. The manual job displays the validated record. It neither edits Git nor deploys. Restrict access to job logs and use disposable clean workspaces.</p>
 <h2 id="7-helm-chart-and-deployment">7. Helm chart and deployment</h2>
+<p>The two lab replicas request 200 millicores and 256 MiB in total before surge. For the Chapter 096 capacity exercise, supply a separately reviewed overlay with measured requests, sufficient replicas and zone spreading. Retain placement and load-test evidence for the final assessment.</p>
 <p>Use the following files under applications/synthetic-api/chart. The synthetic image must support non-root operation with a read-only filesystem, listen on port 8080 and serve /ready and /live. Pre-create a dedicated synthetic-api ServiceAccount in enterprise-gitops-lab with no unnecessary grants. Platform owners manage network policy, registry access, quotas, secret integration and disruption budgets separately.</p>
 <pre class="yaml" tabindex="0"><code># applications/synthetic-api/chart/Chart.yaml
 apiVersion: v2
@@ -240,8 +241,18 @@ def verify(docs, digest):
     pod = deploy["template"]["spec"]
     require(pod["serviceAccountName"] == "synthetic-api"
             and pod["automountServiceAccountToken"] is False, "identity")
-    require(not pod.get("initContainers"), "unexpected init container")
+    require(set(pod) == {"serviceAccountName", "automountServiceAccountToken",
+                         "securityContext", "containers"}, "unexpected Pod fields")
+    require(pod["securityContext"] == {"runAsNonRoot": True,
+            "seccompProfile": {"type": "RuntimeDefault"}}, "Pod security")
+    require(set(svc) == {"type", "selector", "ports"}, "unexpected Service fields")
     api, = pod["containers"]
+    require(set(api) == {"name", "image", "ports", "readinessProbe", "livenessProbe",
+                         "securityContext", "resources"} and api["name"] == "api", "container")
+    require(api["securityContext"] == {"allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}}, "container security")
+    for key, path in (("readinessProbe", "/ready"), ("livenessProbe", "/live")):
+        require(api[key] == {"httpGet": {"path": path, "port": "http"}}, "probe mismatch")
     require(api["image"] == "registry.example.invalid/lab/synthetic-api@" + digest,
             "unapproved image")
     require(api["ports"] == [{"name": "http", "containerPort": 8080}]
@@ -292,7 +303,7 @@ spec:
     namespace: enterprise-gitops-lab
   syncPolicy:
     syncOptions: [CreateNamespace=false]</code></pre>
-<p>The local server means the cluster hosting Argo CD. Never point this example at an unverified controller. Pre-create the namespace. Keep automatic sync off and leave pruning unselected during manual synchronization. Restrict Application changes, override rights and alternate project selection. The project limits resource kinds. Enforce fields, identities, image provenance and namespace access through admission and scoped Kubernetes RBAC.</p>
+<p>Run the render checker before defaulting or admission mutation. It enforces this minimal fixture, including its probe paths, security fields and internal Service shape. Independently validate API types and admission policy. The local server means the cluster hosting Argo CD. Never point this example at an unverified controller. Pre-create the namespace. Keep automatic sync off and leave pruning unselected during manual synchronization. Restrict Application changes, override rights and alternate project selection. The project limits resource kinds. Enforce fields, identities, image provenance and namespace access through admission and scoped Kubernetes RBAC.</p>
 <h2 id="9-safe-implementation-preflight">9. Safe implementation preflight</h2>
 <p>Adapt <a href="../19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">Chapter 094</a> Section 5 to the approved lab inventory. Replace its context, namespace and evidence label consistently. Mount a trusted immutable kubeconfig, verify cloud account, TLS endpoint, cluster and namespace UIDs, then perform the read-only checks. Do not reuse that identity for dry runs or sync. Stop on any discrepancy.</p>
 <h2 id="10-hands-on-labs--18-implementation-exercises">10. Hands-on labs — 18 implementation exercises</h2>
@@ -315,16 +326,23 @@ terraform -chdir=infrastructure/terraform/environments/lab fmt -check -recursive
 terraform -chdir=infrastructure/terraform/environments/lab validate</code></pre>
 <p><strong>Acceptance.</strong> Record successful validation separately from cloud API, quota and permission checks.</p>
 <h3 id="lab-05--review-infrastructure-plan">Lab 05 — Review infrastructure plan</h3>
-<p>Use a separate fresh checkout with reviewed remote backend configuration and lab modules. This example requires an existing lab workspace selected via TF_WORKSPACE=lab in a backend supporting named workspaces. Confirm the expected workspace, backend account, locking and state lineage. Use short-lived credentials and private storage outside the checkout for the plan.</p>
+<p>Use a separate fresh checkout with reviewed remote backend configuration and lab modules. This example requires an existing lab workspace selected via TF_WORKSPACE=lab in a backend supporting named workspaces. Confirm the expected workspace, backend account, locking and state lineage. Use short-lived credentials, disable recording and set PRIVATE_PLAN_DIR to an encrypted operator-only directory outside every checkout. Run with a clean Git and Terraform environment. Record the generated plan path privately and remove the plan after its retention period.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
 umask 077
 export TF_WORKSPACE=lab
 : "${PRIVATE_PLAN_DIR:?Use a fresh private directory outside the repository}"
+set +x
 [[ "$PRIVATE_PLAN_DIR" == /* &amp;&amp; -d "$PRIVATE_PLAN_DIR" ]]
+root=$(cd -- "$PRIVATE_PLAN_DIR" &amp;&amp; pwd -P)
+repo=$(git rev-parse --show-toplevel)
+repo=$(cd -- "$repo" &amp;&amp; pwd -P)
+[[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]]
+if git -C "$root" rev-parse --git-dir &gt;/dev/null 2&gt;&amp;1; then exit 1; fi
+plan_dir=$(mktemp -d "$root/lab.XXXXXXXX")
 tf=(terraform -chdir=infrastructure/terraform/environments/lab)
 "${tf[@]}" init -input=false -lockfile=readonly
 [[ $("${tf[@]}" workspace show) == lab ]]
-"${tf[@]}" plan -input=false -lock-timeout=60s -var-file=lab.tfvars -out="$PRIVATE_PLAN_DIR/lab.tfplan"</code></pre>
+"${tf[@]}" plan -input=false -lock-timeout=60s -var-file=lab.tfvars -out="$plan_dir/lab.tfplan"</code></pre>
 <p><strong>Acceptance.</strong> Review changes, replacements, cost and quota. Treat plan contents as sensitive. Reject drift and any unexpected destruction. No apply is included.</p>
 <h3 id="lab-06--kubernetes-prerequisite-check">Lab 06 — Kubernetes prerequisite check</h3>
 <p>Require ready nodes, allocatable headroom and working DNS, network isolation and storage probes. Check the ingress controller only if separately installed.</p>
@@ -348,8 +366,20 @@ python -m pytest -q applications/synthetic-api/tests</code></pre>
 <p><strong>Acceptance.</strong> Require a successful render and verifier result. Test a mismatched digest.</p>
 <h3 id="lab-12--helm-manifest-dry-run">Lab 12 — Helm manifest dry-run</h3>
 <p>Inspect both objects before submitting the exact reviewed render to server dry run. Use a separate scoped identity with the real patch permissions and a preverified immutable kubeconfig.</p>
+<p>Supply the approved HTTPS endpoint as EXPECTED_SERVER and the destination namespace UID as EXPECTED_NS_UID. Use jq and grant the dry-run identity read access to that specific namespace object for the identity check.</p>
 <pre class="bash" tabindex="0"><code>set -euo pipefail
-kubectl --kubeconfig=/run/lab/dry-config --context=capstone-lab --request-timeout=30s \
+k=(kubectl --kubeconfig=/run/lab/dry-config --context=capstone-lab --request-timeout=30s)
+[[ "${EXPECTED_SERVER:?}" == https://?* ]] || exit 1
+"${k[@]}" config view --minify -o json |
+  jq -e --arg url "${EXPECTED_SERVER:?}" --arg ctx "capstone-lab" '
+    ."current-context" == $ctx and (.clusters | length) == 1 and
+    .contexts[0].context.cluster == .clusters[0].name and
+    (.clusters[0].cluster | .server == $url and
+      .["insecure-skip-tls-verify"] != true and
+      .["tls-server-name"] == null and .["proxy-url"] == null)' &gt;/dev/null || exit 1
+uid=$("${k[@]}" get namespace enterprise-gitops-lab -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "${EXPECTED_NS_UID:?}" ]]
+"${k[@]}" \
   -n enterprise-gitops-lab apply --server-side --dry-run=server --validate=strict \
   -f lab-output/rendered.yaml</code></pre>
 <p><strong>Acceptance.</strong> Require schema and admission success and no persisted changes. This does not prove controller rights or runtime health.</p>
@@ -588,6 +618,7 @@ Approver / next implementation milestone:</code></pre>
 <p>The team has a version-pinned and peer-reviewed IaC plan, an auditable CI pipeline, a tested Helm chart, restricted Argo CD reconciliation, verified identity/secrets integration and an evidence-backed synthetic deployment in a disposable cluster. No production readiness is claimed until later operational tests pass.</p>
 <h3 id="primary-references">Primary references</h3>
 <ul>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_config/kubectl_config_view/">Inspect a kubeconfig locally</a></li>
 <li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Terraform validation</a></li>
 <li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plans</a></li>
 <li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider lock files</a></li>
@@ -602,4 +633,4 @@ Approver / next implementation milestone:</code></pre>
 <p><a href="096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">← Previous · 096</a> · <a href="../index.html">GitOps index</a> · <a href="098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">Next · 098 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.md">Markdown source</a></footer></main></div></body></html>

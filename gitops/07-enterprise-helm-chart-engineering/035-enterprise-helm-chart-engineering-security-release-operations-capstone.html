@@ -360,6 +360,10 @@ def check(env):
                 "HPA target")
         require(hpa["minReplicas"] == 3 and hpa["maxReplicas"] == (6 if env == "staging" else 8),
                 "HPA bounds")
+        require(hpa["metrics"] == [dict(type="Resource", resource=dict(name="cpu",
+                target=dict(type="Utilization", averageUtilization=70)))], "HPA CPU target")
+        require(hpa["behavior"] == dict(scaleDown=dict(stabilizationWindowSeconds=300)),
+                "HPA stabilization")
         require(pdb == dict(minAvailable=2, selector=dep["selector"]), "PDB")
     else:
         require(dep["replicas"] == 2, "fixed replicas")
@@ -378,6 +382,9 @@ def check(env):
             and security["runAsGroup"] == 65532 and security["seccompProfile"] == {"type": "RuntimeDefault"},
             "Pod security")
     container, = spec["containers"]
+    require(container["name"] == "demo-app" and container["imagePullPolicy"] == "IfNotPresent"
+            and not set(container).intersection({"command", "args", "lifecycle", "volumeMounts"}),
+            "unexpected execution settings")
     require(container["securityContext"] == dict(allowPrivilegeEscalation=False,
             readOnlyRootFilesystem=True, capabilities={"drop": ["ALL"]}), "container security")
     require(container["envFrom"] == [{"configMapRef": {"name": name + "-config"}}]
@@ -388,7 +395,7 @@ def check(env):
     for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
         require(container[probe]["httpGet"] == dict(path="/healthz", port="http"), probe)
     image = container["image"]
-    require(re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
+    require(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[1-9][0-9]{0,4})?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}", image),
             "image format")
     if mode == "release":
         require(image == approved and not image.startswith("registry.example.com/")
@@ -472,7 +479,7 @@ print(f"PASS: {mode} manifest checks only")</code></pre>
 </tr>
 </tbody>
 </table>
-</div><p>Run the six <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.</p>
+</div><p>Run the nine <a href="032-advanced-helm-templates-functions-helpers-values-schema-design.html">Chapter 032</a> tests. Exercise the additional matrix cases separately. Also test the verifier by changing one namespace and adding an unexpected resource in separate disposable renders. Regenerate clean output after each failure.</p>
 <pre class="bash" tabindex="0"><code>sh tests/negative.sh</code></pre>
 <p>A negative test passes only if the command <strong>exits nonzero</strong> and the expected guard is responsible. Do not inject real credentials.</p>
 <h2 id="11-phase-7--gitlab-ci-pipeline">11. Phase 7 — GitLab CI pipeline</h2>
@@ -540,13 +547,21 @@ helm_publish:
   script:
     - |
       set -eu
-      sha256sum -c dist/SHA256SUMS
+      pkg=dist/demo-app-0.1.0.tgz
+      test -s "$pkg" &amp;&amp; test -s "$pkg.prov" || exit 1
+      test ! -L "$pkg" &amp;&amp; test ! -L "$pkg.prov" || exit 1
+      sha256sum "$pkg" | cmp - dist/SHA256SUMS
       helm verify dist/demo-app-0.1.0.tgz --keyring "$PUBLIC_RING"
       test -n "$REGISTRY_USER"
       test -n "$REGISTRY_PASSWORD"
       trap 'helm registry logout registry.example.com' EXIT
       printf '%s' "$REGISTRY_PASSWORD" | helm registry login registry.example.com --username "$REGISTRY_USER" --password-stdin
-      helm push dist/demo-app-0.1.0.tgz oci://registry.example.com/platform/charts</code></pre>
+      helm push "$pkg" oci://registry.example.com/platform/charts
+      mkdir pulled
+      helm pull oci://registry.example.com/platform/charts/demo-app \
+        --version 0.1.0 --destination pulled --verify --keyring "$PUBLIC_RING"
+      cmp "$pkg" pulled/demo-app-0.1.0.tgz</code></pre>
+<p>Include cmp and sha256sum in the publisher image. Compare the checksum line for the specific archive, then verify with the separately trusted signer keyring. A matching checksum alone cannot establish approval. The publisher must have pull access and registry support for Helm provenance. If readback fails, the push may already have succeeded. Stop promotion, preserve the OCI manifest digest and investigate before retrying. Never overwrite a release tag to repair a failed check.</p>
 <p>Configure separate protected signing and publication environments as in Chapter 033. Provide signing keys only to the reviewed signing job and registry credentials only to publication. Provide the public keyring independently to both. Set <code>APPROVED_IMAGE</code> from trusted evidence in the signing job. Review all job and test code before signing. Use fresh runners with sh, grep, sha256sum, Helm, Python and PyYAML. Retain only the signed package, provenance and checksum as build artifacts.</p>
 <p><strong>Additional controls</strong> include trusted runners, protected credentials, protected branches/tags, MR approvals, secret scanning, policy validation, artifact immutability, signature/provenance checks and verified OCI digests. A successful pipeline alone does not certify production readiness.</p>
 <h2 id="12-phase-8--oci-publication-and-artifact-evidence">12. Phase 8 — OCI publication and artifact evidence</h2>
@@ -932,4 +947,4 @@ Final decision: PASS / NOT READY / INCOMPLETE</code></pre>
 <p><a href="034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">← Previous · 034</a> · <a href="../index.html">GitOps index</a> · <a href="../08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">Next · 036 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

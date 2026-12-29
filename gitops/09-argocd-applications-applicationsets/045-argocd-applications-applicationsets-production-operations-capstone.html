@@ -136,7 +136,14 @@ for env in envs:
     overlay = read(folder / "values.yaml")
     check(overlay["config"]["appEnv"] == env, "Wrong environment overlay")
 
-parent = read(Path("argocd/applicationsets/demo-multisource.yaml"))
+def platform_file(path):
+    p = Path(path)
+    check(p.resolve(strict=True) == Path.cwd() / p, "Redirected platform file")
+    return read(p)
+
+project = platform_file("argocd/projects/demo-platform.yaml")
+parent = platform_file("argocd/applicationsets/demo-multisource.yaml")
+check(set(parent) == {"apiVersion", "kind", "metadata", "spec"}, "Unexpected parent field")
 check(parent["metadata"] == dict(name="demo-multisource", namespace="argocd") and
       parent["kind"] == "ApplicationSet" and parent["apiVersion"] == "argoproj.io/v1alpha1",
       "Parent identity")
@@ -151,6 +158,15 @@ check(spec["syncPolicy"] == dict(applicationsSync="create-update", preserveResou
 chart = "https://charts.example.com"
 values = "https://gitlab.example.com/platform/demo-gitops-values.git"
 server = "https://kubernetes.default.svc"
+kinds = [("", "Service"), ("", "ServiceAccount"), ("", "ConfigMap"),
+         ("apps", "Deployment"), ("autoscaling", "HorizontalPodAutoscaler"),
+         ("policy", "PodDisruptionBudget")]
+rules = dict(sourceRepos=[chart, values], clusterResourceWhitelist=[],
+             destinations=[dict(server=server, namespace="demo-" + e) for e in envs],
+             namespaceResourceWhitelist=[dict(group=g, kind=k) for g, k in kinds])
+check(project == dict(apiVersion="argoproj.io/v1alpha1", kind="AppProject",
+                      metadata=dict(name="demo-platform", namespace="argocd"), spec=rules),
+      "Unexpected Project boundary")
 sources = [
     dict(repoURL=chart, chart="demo-app", targetRevision="0.1.0",
          helm=dict(valueFiles=["$values/environments/{{ .name }}/values.yaml"])),
@@ -160,7 +176,7 @@ expected = dict(project="demo-platform", sources=sources,
                 destination=dict(server=server, namespace="demo-{{ .name }}"))
 meta = dict(name="demo-app-{{ .name }}", namespace="argocd")
 check(spec["template"] == dict(metadata=meta, spec=expected), "Unexpected child template")
-print("PASS: inventory and template only", arg)</code></pre>
+print("PASS: local inventory, Project and template", arg)</code></pre>
 <pre class="bash" tabindex="0"><code>python tools/validate-inventory.py --offline</code></pre>
 <p>For live review use a clean detached values checkout. Verify its origin and full HEAD against the approved commit, including untracked files and local changes. Pass that SHA in place of <code>--offline</code>. The script cannot authenticate Git, check Project permissions, validate the chart schema or certify an image.</p>
 <h2 id="6-phase-3--appproject-security-policy">6. Phase 3 — AppProject security policy</h2>
@@ -266,22 +282,27 @@ lab_argo appset generate "$parent" --appset-namespace argocd -o yaml</code></pre
 <p>Compare the complete preview with sections 5–7. Require four unique names, correct destinations and ordered sources, no automated sync, unexpected overrides or extra resources. Review both revisions and ensure the controller can access the approved artifacts.</p>
 <h2 id="10-phase-7--generate-four-applications">10. Phase 7 — Generate four Applications</h2>
 <p>After separate authorization and a fresh conflict check, create the parent once.</p>
-<pre class="bash" tabindex="0"><code>lab_kube create -n argocd -f "$parent"</code></pre>
+<pre class="bash" tabindex="0"><code>created_uid=$(lab_kube create -n argocd -f "$parent" -o jsonpath='{.metadata.uid}')
+printf 'Record parent UID: %s\n' "${created_uid:?missing parent UID}"</code></pre>
 <p>Wait for reconciliation. Check parent conditions and compare its UID with the creation record. Run the following read-only check before every promotion and after recovery using the independently reviewed values commit.</p>
 <pre class="bash" tabindex="0"><code>read -r -p "Approved values commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ &amp;&amp; ! "$rev" =~ ^0{40}$ ]] || exit 1
 uid=$(lab_kube get applicationsets.argoproj.io demo-multisource -n argocd \
   -o jsonpath='{.metadata.uid}')
+[[ "$uid" == "${created_uid:?restore recorded parent UID}" ]] || exit 1
 lab_kube get applications.argoproj.io -n argocd -o json |
   jq -e --arg uid "${uid:?missing parent UID}" --arg rev "$rev" '
     [.items[] | select(any(.metadata.ownerReferences[]?;
-      .kind == "ApplicationSet" and .controller == true and .uid == $uid))] as $children |
+      .kind == "ApplicationSet" and .name == "demo-multisource" and
+      .controller == true and .uid == $uid))] as $children |
     ([$children[].metadata.name] | sort) ==
       ["demo-app-dev","demo-app-prod","demo-app-staging","demo-app-test"] and
     all($children[];
       (.metadata.name | sub("^demo-app-"; "")) as $e |
+      .metadata.namespace == "argocd" and (.metadata.ownerReferences | length) == 1 and
       .metadata.deletionTimestamp == null and (.metadata.finalizers // []) == [] and
-      .operation == null and .spec.project == "demo-platform" and
+      .operation == null and
+      (.status.operationState.phase != "Running" and .status.operationState.phase != "Terminating") and .spec.project == "demo-platform" and
       .spec.destination == {server:"https://kubernetes.default.svc",namespace:("demo-" + $e)} and
       .spec.source == null and (.spec.syncPolicy // {}) == {} and
       (.spec.ignoreDifferences // []) == [] and
@@ -295,7 +316,7 @@ lab_kube get applications.argoproj.io -n argocd -o json |
       ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0)'</code></pre>
 <p>Stop on false, missing output or errors. Investigate unexpected defaults and pending comparisons. This verifies selected child fields and compared revisions. It cannot prove which revisions were deployed or detect all unrelated owners.</p>
 <h2 id="11-phase-8--manual-dev-deployment">11. Phase 8 — Manual Dev deployment</h2>
-<p>Use <a href="044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">Chapter 044</a> section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.</p>
+<p>Use <a href="044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">Chapter 044</a> section 12 in the same verified session. Run its diff and approval steps for the generated Dev child only. Skip standalone creation. Supply the verified parent UID at the ownership prompt. Confirm both compared revisions and inspect the exact diff. A clean diff requires no sync. Recheck ownership, pins and permissions before the approved operation. Verify the successful operation's applied revision pair, rollout, ready endpoints and HTTP behavior. Investigate timeouts before retrying.</p>
 <p>Before testing, record request path, expected response, minimum sample size, observation window, latency and error thresholds. Report failed requests separately and compute latency percentiles on the stated population. Missing traffic cannot establish an SLO pass.</p>
 <h2 id="12-phase-9--promotion-gates">12. Phase 9 — Promotion gates</h2>
 <p>GitLab CI builds, scans, signs and verifies the image <strong>once</strong>. Promote its same immutable digest through the four environments:</p>
@@ -733,4 +754,4 @@ Decision: PASS / NOT READY / INCOMPLETE</code></pre>
 <p><a href="044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">← Previous · 044</a> · <a href="../index.html">GitOps index</a> · <a href="../10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">Next · 046 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.md">Markdown source</a></footer></main></div></body></html>

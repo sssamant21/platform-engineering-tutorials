@@ -131,19 +131,28 @@
 <li>Use an isolated, non-privileged Docker or Kubernetes executor that can pull the training image and accept untagged jobs. No production credentials, local Docker installation or Kubernetes access are needed.</li>
 <li>From a clean clone in Bash, verify the remote URL and confirm <code>git status --short</code> is empty. Stop on errors. Create the branch <strong>before</strong> writing any files.</li>
 </ul>
-<pre class="bash" tabindex="0"><code>git remote -v
-git status --short
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch003-ci-pipeline
-mkdir -p src tests</code></pre>
+<p>Confirm the intended project before running this block. Stop on any nonzero result. A clean status alone cannot detect local commits ahead of main. The comparison with the fetched commit catches that case.</p>
+<pre class="bash" tabindex="0"><code>git remote -v &amp;&amp;
+lab_state=$(git status --porcelain=v1 --untracked-files=all) &amp;&amp;
+{ test -z "$lab_state" || { echo "Stop. Use a clean training checkout." &gt;&amp;2; false; }; } &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+lab_head=$(git rev-parse HEAD) &amp;&amp;
+lab_remote=$(git rev-parse FETCH_HEAD) &amp;&amp;
+test "$lab_head" = "$lab_remote" &amp;&amp;
+git switch -c feature/ch003-ci-pipeline &amp;&amp;
+mkdir -p src tests &amp;&amp;
+touch src/__init__.py tests/__init__.py</code></pre>
 <h3 id="step-a--create-lab-files">Step A — Create lab files</h3>
 <pre class="text" tabindex="0"><code>demo-app/
 ├── .gitlab-ci.yml
 ├── src/
+│   ├── __init__.py
 │   └── calculator.py
 └── tests/
+    ├── __init__.py
     └── test_calculator.py</code></pre>
+<p>Keep both empty <code>__init__.py</code> files in Git. Running from the project root then resolves the local packages even if a later import path contains another regular package named <code>src</code> or <code>tests</code>. Without these files, that package can take precedence over a local namespace package.</p>
 <p><code>src/calculator.py</code>:</p>
 <pre class="python" tabindex="0"><code>def add(a: int, b: int) -&gt; int:
     return a + b</code></pre>
@@ -201,7 +210,7 @@ package_source:
     paths:
       - dist/demo-app-source.tar.gz
     expire_in: 7 days</code></pre>
-<p>The root workflow admits the same events for all three jobs. The pipeline runs for MR events and pushes to the default branch. Feature pushes without an MR, tags, schedules, API and web runs are excluded. Checking the branch alone would also admit some non-push events. The training image tag can move. Record the resolved digest if comparing runs. These jobs are safe to interrupt because they have no deployment side effects.</p>
+<p>The root workflow admits the same events for all three jobs. The pipeline runs for MR events and pushes to the default branch. Feature pushes without an MR, tags, schedules, API and web runs are excluded. Checking the branch alone would also admit some non-push events. Keep the MR rule in the root configuration. A rule defined only inside an included file does not establish MR pipeline eligibility. Verify the actual job list after adding any job-specific rules. The training image tag can move. Record the resolved digest if comparing runs. These jobs are safe to interrupt because they have no deployment side effects.</p>
 <p><strong>What each job proves</strong></p>
 <ul>
 <li><code>compileall</code> checks Python compilation. It cannot enforce style or catch a wrong sum.</li>
@@ -213,10 +222,10 @@ package_source:
     - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'</code></pre>
 <h3 id="step-c--validate-commit-and-push">Step C — Validate, commit and push</h3>
 <p>Use GitLab CI Lint on the full root configuration before pushing. A default-branch push simulation does not exercise an MR event. Inspect the staged diff for unrelated files before committing.</p>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml src/calculator.py tests/test_calculator.py
-git diff --cached --check
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml src/__init__.py src/calculator.py tests/__init__.py tests/test_calculator.py &amp;&amp;
+git diff --cached --check &amp;&amp;
 git diff --cached</code></pre>
-<pre class="bash" tabindex="0"><code>git commit -m "ci: add validated three-stage demo pipeline"
+<pre class="bash" tabindex="0"><code>git commit -m "ci: add validated three-stage demo pipeline" &amp;&amp;
 git push -u origin feature/ch003-ci-pipeline</code></pre>
 <p>Create a merge request targeting <code>main</code>. If merge request pipelines are not enabled/configured for your project, verify project settings before assuming a pipeline will run.</p>
 <h3 id="step-d--validate-the-configuration">Step D — Validate the configuration</h3>
@@ -385,6 +394,8 @@ artifact         dist/demo-app-source.tar.gz</code></pre>
 <p><strong>Pass criteria:</strong> You can create and validate a multi-stage MR pipeline, explain execution and runner placement, prove a failed test blocks packaging, inspect an artifact, and identify production security and resource-isolation requirements.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://git-scm.com/docs/git-status">Git status and porcelain output</a></li>
+<li><a href="https://peps.python.org/pep-0420/">Python import resolution for namespace packages</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/workflow/">Workflow rules</a></li>
 <li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
 <li><a href="https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/">Merge request pipelines</a></li>
@@ -408,4 +419,4 @@ artifact         dist/demo-app-source.tar.gz</code></pre>
 <p><a href="002-git-gitlab-repositories-branching-merge-request-governance.html">← Previous · 002</a> · <a href="../index.html">GitOps index</a> · <a href="004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.html">Next · 004 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.md">Markdown source</a></footer></main></div></body></html>

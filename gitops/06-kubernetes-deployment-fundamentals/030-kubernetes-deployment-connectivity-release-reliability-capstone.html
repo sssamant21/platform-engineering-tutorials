@@ -23,7 +23,7 @@
 <ol type="1">
 <li>A secure digest-pinned Deployment with probes and resource budgets.</li>
 <li>Nonsecret ConfigMap-based configuration and controlled rollout.</li>
-<li>ClusterIP Service, ready EndpointSlices and DNS discovery.</li>
+<li>ClusterIP Service, ready endpoints in EndpointSlices and DNS discovery.</li>
 <li>Optional authorized ingress/TLS and NetworkPolicy verification.</li>
 <li>Rolling updates, HPA, PDB and availability constraints.</li>
 <li>Negative tests and recovery for common application incidents.</li>
@@ -65,7 +65,7 @@
 </tr>
 <tr class="even">
 <td>Service discovery</td>
-<td>Ready EndpointSlices and HTTP health response</td>
+<td>Ready endpoints in EndpointSlices and HTTP health response</td>
 </tr>
 <tr class="odd">
 <td>DNS</td>
@@ -419,15 +419,31 @@ spec:
 <p><strong>Review-only by default:</strong> This permits ingress from matching same-namespace client Pods on TCP 8080 but may block ingress-controller traffic originating from other namespaces. Test your actual traffic topology and CNI enforcement before applying. Other matching policies can allow additional traffic. Verify client egress, DNS resolution and controller access independently. Keep this file out of bulk apply and GitOps sync paths.</p>
 <h2 id="10-deployment-and-validation-sequence">10. Deployment and validation sequence</h2>
 <p>Use a fresh disposable <code>demo-dev</code> namespace. Check for existing names and matching Pod labels. Compare the API endpoint to your approved inventory, keep kubeconfig unchanged and use one Bash session. Confirm get, list, watch and cleanup permissions. Stop on unexpected context or missing required access.</p>
-<pre class="bash" tabindex="0"><code>kubectl config get-contexts
-read -r -p "Approved lab context: " LAB_CONTEXT
-kubectl --context="${LAB_CONTEXT:?missing context}" config view --minify \
-  -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
-read -r -p "Retype the verified context: " confirmed
+<pre class="bash" tabindex="0"><code># Use a trusted, stable kubeconfig and an independently approved HTTPS endpoint.
+# Stop on failed required permissions. This check cannot detect all identity changes.
+unset LAB_CONTEXT confirmed LAB_ENDPOINT
+verify_context() {
+  local endpoint
+  kubectl config get-contexts || return 1
+  read -r -p "Approved training context: " LAB_CONTEXT || return 1
+  [[ -n "$LAB_CONTEXT" ]] || return 1
+  endpoint=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$endpoint" == https://?* ]] || return 1
+  printf 'Training endpoint: %s\n' "$endpoint"
+  read -r -p "Retype context after independently checking endpoint: " confirmed || return 1
+  [[ "$LAB_CONTEXT" == "$confirmed" ]] || return 1
+  LAB_ENDPOINT=$endpoint
+}
 lab() {
-  [[ -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  local current
+  [[ -n "${LAB_ENDPOINT:-}" &amp;&amp; -n "${LAB_CONTEXT:-}" &amp;&amp; "$LAB_CONTEXT" == "${confirmed:-}" ]] || return 1
+  current=$(kubectl --context="$LAB_CONTEXT" config view --minify \
+    -o jsonpath='{.clusters[0].cluster.server}') || return 1
+  [[ "$current" == "$LAB_ENDPOINT" ]] || return 1
   kubectl --context="$LAB_CONTEXT" --namespace=demo-dev "$@"
 }
+verify_context || echo "Unverified context. Stop and repeat this entire block." &gt;&amp;2
 lab auth can-i create deployments.apps
 lab auth can-i create services
 lab auth can-i create serviceaccounts
@@ -439,8 +455,9 @@ lab auth can-i create horizontalpodautoscalers.autoscaling
 lab auth can-i create poddisruptionbudgets.policy
 lab describe quota</code></pre>
 <p>Create only the core resources. Keep a record of each UID even if a later operation fails. Server dry runs do not guarantee Pod admission or scheduling.</p>
+<p>Use the Chapter 021 lab naming convention with a dotted registry hostname. The syntax filter accepts a restricted subset of names. Check the exact repository, port and digest against independent approval.</p>
 <pre class="bash" tabindex="0"><code>valid_ref() {
-  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[1-9][0-9]{0,4})?(/[a-z0-9]+([._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$ ]]
 }
 create_lab() {
   lab create --save-config -f "$1" -o jsonpath='{.kind}{" "}{.metadata.uid}{"\n"}'
@@ -463,7 +480,7 @@ read -r -p "Approved original repository@digest: " original
   lab get deployment,replicaset,pods,service -o wide
   lab get endpointslices -l kubernetes.io/service-name=demo-app -o yaml
 )</code></pre>
-<p>Confirm three available replicas and distinct ready Pod targets on TCP 8080. Non-ready entries can remain in EndpointSlices. Dual-stack addresses can represent the same Pod twice.</p>
+<p>Confirm three available replicas and distinct ready Pod targets on TCP 8080. Read the conditions on each endpoint. For Pod-backed endpoints, <code>ready</code> normally reflects serving without termination. When the Service enables <code>publishNotReadyAddresses</code>, even unready backends can have <code>ready: true</code>. Check Pod readiness and termination separately and probe the application. Non-ready entries can remain in EndpointSlices. Dual-stack addresses can represent the same Pod twice.</p>
 <h3 id="optional-disruption-and-scaling-checks">Optional disruption and scaling checks</h3>
 <p>If authorized, inspect the PDB before rollout. This is a readout of permitted evictions, not a drain test.</p>
 <pre class="bash" tabindex="0"><code>(
@@ -566,7 +583,16 @@ http_tests:
     - if: '$CI_PIPELINE_SOURCE == "push" &amp;&amp; $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
   script:
-    - python -B -m unittest discover -s tests -v</code></pre>
+    # Expect exactly 4 tests in this fixture. Review the count when adding tests.
+    - |
+      python -B - &lt;&lt;'PYTEST'
+      import unittest
+      suite = unittest.defaultTestLoader.discover("tests")
+      result = unittest.TextTestRunner(verbosity=2).run(suite)
+      if (result.testsRun != 4 or not result.wasSuccessful()
+              or result.skipped or result.expectedFailures):
+          raise SystemExit("Incomplete or failing training suite")
+      PYTEST</code></pre>
 <p>Supply an approved image with shell, kubeconform and matching bundled schemas. Expect seven objects and no skips. The review-only network policy is validated without applying it. Run the HTTP tests in a separate Python 3.12 job. Strict schema checking cannot verify actual image authorization, cross-object references or cluster behavior.</p>
 <h2 id="15-failure-injection-matrix">15. Failure-injection matrix</h2>
 <p>Perform A–H before HPA creation on the isolated baseline. Save the files, make one change, use <code>lab apply -f</code> with only the changed file and observe events. Restore and reapply the saved file before the next test. Confirm rollout status, healthy endpoints and in-cluster HTTP recovery. Use section 12 for G.</p>
@@ -884,6 +910,7 @@ Open risks / owners / due dates:</code></pre>
 <p>Chapters 026–030 establish a practical Kubernetes deployment foundation: workloads, configuration and secrets, Service networking, health and scaling, and operational recovery.</p>
 <h2 id="references">References</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/unittest.html">Python test outcomes and skips</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
 <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Disruptions</a></li>
@@ -905,4 +932,4 @@ Open risks / owners / due dates:</code></pre>
 <p><a href="029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">← Previous · 029</a> · <a href="../index.html">GitOps index</a> · <a href="../07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.html">Next · 031 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.md">Markdown source</a></footer></main></div></body></html>

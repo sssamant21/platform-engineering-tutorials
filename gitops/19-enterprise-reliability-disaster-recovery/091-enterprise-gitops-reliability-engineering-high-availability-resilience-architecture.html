@@ -115,8 +115,10 @@
 <p><strong>Repo-server and Redis.</strong> Measure manifest generation time, temporary disk, memory and concurrency with cold and warm caches. Argo CD uses Redis as a rebuildable cache. Its loss can increase API and rendering load. Kubernetes objects hold Argo CD configuration. Protect that state and the original source separately.</p>
 <p><strong>Quorum.</strong> For a stable etcd voting membership of n, a majority is floor(n/2) + 1. Three voters tolerate one unavailable voter. Four still tolerate only one. Five tolerate two. Count only mutually communicating healthy voters. This calculation does not apply to repo-server replicas. Managed control-plane membership belongs to the provider. Do not change it for this lab.</p>
 <p><strong>Worked zone-loss example.</strong> A stateless API needs two ready replicas at peak. Three replicas on three nodes placed 2/1 across zones leave only one if the larger zone fails. Placement 1/1/1 leaves two after any one zone loss, with no further headroom. If each surviving replica sustains 60 requests/s at the latency objective, two can serve 120 requests/s. A 130 requests/s peak still fails.</p>
-<p>This offline Python screen checks immediate surviving capacity before rescheduling. Supply measured safe per-replica throughput and the observed count of ready replicas by zone.</p>
+<p>This offline Python screen checks immediate surviving capacity before rescheduling. Supply measured safe per-replica throughput and the observed count of ready replicas by zone. Deduplicate Pods by UID and join each to a verified node and zone before counting. Stop on an unknown zone. Include zero-count zones in the inventory. An empty zone contributes no spare capacity.</p>
 <pre class="python" tabindex="0"><code>def zone_screen(ready, required, safe_rps, peak_rps):
+    if type(ready) is not dict or any(type(z) is not str or not z.strip() for z in ready):
+        raise ValueError("Missing zone identity")
     if len(ready) &lt; 2 or any(type(v) is not int or v &lt; 0 for v in ready.values()):
         raise ValueError("Supply counts for at least two zones")
     if any(type(v) is not int or v &lt;= 0 for v in (required, safe_rps, peak_rps)):
@@ -146,7 +148,7 @@ print(zone_screen({"a": 1, "b": 1, "c": 1}, 2, 60, 100))</code></pre>
 <h2 id="7-safety">7. Safety</h2>
 <p>Use synthetic data and a separate test receiver. Record owner, baseline, time limit, cost limit, abort signal, rollback command or procedure and independent stop path for each drill. Stop immediately on unexpected impact, lost monitoring or uncertain writer ownership. Restore baseline between faults. Never delete live volumes, alter production credentials or inject faults into managed control planes.</p>
 <h2 id="8-lab-1--baseline">8. Lab 1 — Baseline</h2>
-<p>Use <a href="../18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">Chapter 088</a> Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_UID, WORKLOAD_CONTEXT and WORKLOAD_UID from verified staging inventory. The helper checks each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.</p>
+<p>Use <a href="../18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">Chapter 088</a> Section 5's incident-context.sh from a trusted directory. Set LAB_CONFIG, MGMT_CONTEXT, MGMT_SERVER, MGMT_UID, WORKLOAD_CONTEXT, WORKLOAD_SERVER and WORKLOAD_UID from verified staging inventory. The helper requires jq and checks the selected HTTPS endpoint before reading each kube-system namespace UID. Run this Bash script once per workload cluster. Adjust the management namespace only after checking the installation.</p>
 <pre class="bash" tabindex="0"><code>source ./incident-context.sh || exit 1
 select_plane management
 "${k[@]}" -n argocd get deployments,statefulsets,pods,pdb -o wide
@@ -433,4 +435,4 @@ spec:
 <p><a href="../18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.html">← Previous · 090</a> · <a href="../index.html">GitOps index</a> · <a href="092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">Next · 092 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.md">Markdown source</a></footer></main></div></body></html>

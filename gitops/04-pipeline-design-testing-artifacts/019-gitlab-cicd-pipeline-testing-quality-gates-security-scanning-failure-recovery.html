@@ -171,12 +171,12 @@ include:
     ├── security_check.py
     ├── package.py
     └── verify.py</code></pre>
-<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git
-cd demo-app
-git switch main
-git pull --ff-only origin main
-git switch -c feature/ch019-quality-gates
-mkdir -p src tests scripts
+<pre class="bash" tabindex="0"><code>git clone https://gitlab.example.com/training/demo-app.git &amp;&amp;
+cd demo-app &amp;&amp;
+git switch main &amp;&amp;
+git pull --ff-only origin main &amp;&amp;
+git switch -c feature/ch019-quality-gates &amp;&amp;
+mkdir -p src tests scripts &amp;&amp;
 touch src/__init__.py scripts/__init__.py</code></pre>
 <p>Keep both <code>__init__.py</code> files empty. Save the examples below and run commands from the project root.</p>
 <p><code>README.md</code>:</p>
@@ -332,6 +332,7 @@ sha = hashlib.sha256(archive.read_bytes()).hexdigest()
 print("PASS: package created")</code></pre>
 <p><code>scripts/verify.py</code>:</p>
 <pre class="python" tabindex="0"><code>import hashlib
+import tarfile
 import json
 import os
 from pathlib import Path
@@ -350,8 +351,18 @@ if manifest != expected:
     raise SystemExit("package manifest mismatch")
 if (out / "SHA256SUMS").read_text(encoding="utf-8") != f"{digest}  {archive.name}\n":
     raise SystemExit("checksum file mismatch")
+with tarfile.open(archive, "r:gz") as tar:
+    if tar.getnames() != ["src/__init__.py", "src/service.py"]:
+        raise SystemExit("Unexpected archive contents")
+    for member in tar.getmembers():
+        source = Path(member.name)
+        if not member.isfile() or source.is_symlink() or not source.is_file():
+            raise SystemExit("Expected regular source files")
+        stream = tar.extractfile(member)
+        if stream is None or stream.read() != source.read_bytes():
+            raise SystemExit("Package differs from checkout")
 print("PASS: package integrity")</code></pre>
-<p>A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.</p>
+<p>The verifier checks the expected regular files against the checkout without extracting them to disk. A matching checksum detects accidental changes. A compromised producer can replace the archive and its metadata together. Treat MR artifacts as untrusted and verify independently signed provenance before release.</p>
 <h3 id="step-e--gitlab-ci-configuration">Step E — GitLab CI configuration</h3>
 <p><code>.gitlab-ci.yml</code>:</p>
 <pre class="yaml" tabindex="0"><code>workflow:
@@ -460,10 +471,11 @@ OK
 PASS: package created
 PASS: package integrity</code></pre>
 <h3 id="step-g--mr-pipeline">Step G — MR pipeline</h3>
-<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md src/*.py tests/*.py scripts/*.py
-git diff --cached --stat
-# Stop if any unexpected files are staged.
-git commit -m "ci: implement mandatory quality gates and recovery tests"
+<pre class="bash" tabindex="0"><code>git add .gitlab-ci.yml README.md src/*.py tests/*.py scripts/*.py &amp;&amp;
+git diff --cached --check &amp;&amp;
+git diff --cached</code></pre>
+<p>Stop if the staged diff contains unexpected changes. After reviewing it, publish the training branch.</p>
+<pre class="bash" tabindex="0"><code>git commit -m "ci: implement mandatory quality gates and recovery tests" &amp;&amp;
 git push -u origin feature/ch019-quality-gates</code></pre>
 <p>Open an MR into <code>main</code> and validate the configuration with GitLab CI Lint. Default-branch push simulation cannot establish MR behavior. Check the actual MR pipeline before accepting the result.</p>
 <p>Expected:</p>
@@ -685,6 +697,7 @@ Open risks and owners:</code></pre>
 <p><strong>Pass:</strong> You validate a six-job pipeline, demonstrate mandatory quality gates with controlled failures, verify artifacts, distinguish scanning from enforcement, and document an actionable recovery procedure.</p>
 <h2 id="official-references">Official references</h2>
 <ul>
+<li><a href="https://docs.python.org/3.12/library/tarfile.html">Python archive member inspection</a></li>
 <li><a href="https://docs.gitlab.com/ci/yaml/">GitLab CI/CD YAML reference</a></li>
 <li><a href="https://docs.gitlab.com/ci/testing/unit_test_reports/">Unit test reports</a></li>
 <li><a href="https://docs.gitlab.com/ci/jobs/job_rules/">Job rules</a></li>
@@ -701,4 +714,4 @@ Open risks and owners:</code></pre>
 <p><a href="018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.html">← Previous · 018</a> · <a href="../index.html">GitOps index</a> · <a href="020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">Next · 020 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/e15520fce4f3ad653b1e3af6931c73ca45103d19/gitops/04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/1e29c468f673519a8c0aee15053eb61f3ceac778/gitops/04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.md">Markdown source</a></footer></main></div></body></html>
