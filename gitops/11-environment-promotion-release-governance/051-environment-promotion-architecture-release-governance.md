@@ -414,7 +414,9 @@ dirty=$(git status --porcelain --untracked-files=all)
 python policies/check-render.py "$env" "$digest"
 verify_gate() {
   lab_argo app get "$app" --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg app "$app" --arg env "$env" --arg rev "$rev" '
+    jq -se --arg app "$app" --arg env "$env" --arg rev "$rev" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == $app and .metadata.namespace == "argocd" and
       (.metadata.ownerReferences // []) == [] and .metadata.deletionTimestamp == null and
       .spec.project == $app and .spec.destination == {server:"https://kubernetes.default.svc",namespace:$app} and
@@ -438,7 +440,7 @@ case "$rc" in
 esac
 ```
 
-Reject unapproved resources, deletions, overrides or changes beyond the agreed scope. Verify the image in the desired manifests. Keep concurrent changes frozen. The check cannot lock the Application. If explicit revision sync requires additional privileges, stop and use the approved release workflow. Never grant a standing override to bypass the restriction.
+Use one JSON document per lookup. The jq checks reject empty or combined responses. The lab expects a single application container, so review any sidecar injection before adapting the check. Reject unapproved resources, deletions, overrides or changes beyond the agreed scope. Verify the image in the desired manifests. Keep concurrent changes frozen. The check cannot lock the Application. If explicit revision sync requires additional privileges, stop and use the approved release workflow. Never grant a standing override to bypass the restriction.
 
 ```bash
 [[ "$rc" == 42 ]] || exit 1
@@ -449,18 +451,21 @@ lab_argo app sync "$app" --app-namespace argocd --revision "$rev" --timeout 300
 lab_argo app wait "$app" --app-namespace argocd --operation --sync --health --timeout 300
 verify_gate || exit 1
 lab_argo app get "$app" --app-namespace argocd -o json |
-  jq -e --arg rev "$rev" '
+  jq -se --arg rev "$rev" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"'
 lab_kube -n "$app" rollout status deployment/demo-web --timeout=5m
 lab_kube -n "$app" get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$digest" --argjson n "$count" '
-    .metadata.name == "demo-web" and .metadata.deletionTimestamp == null and
+  jq -se --arg image "registry.example.internal/demo/web@$digest" --arg namespace "$app" --argjson n "$count" '
+    select(length == 1) | .[0] |
+    .metadata.namespace == $namespace and .metadata.name == "demo-web" and .metadata.deletionTimestamp == null and
     .metadata.generation != null and .status.observedGeneration == .metadata.generation and
     .status.replicas == $n and .status.availableReplicas == $n and
     .spec.replicas == $n and .status.updatedReplicas == $n and .status.readyReplicas == $n and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n "$app" get pods -l app=demo-web -o json |
   jq '[.items[] | {pod:.metadata.name,images:[.status.containerStatuses[]? |
@@ -619,6 +624,8 @@ Clean up only lab-owned staging resources and CI credentials. Preserve release e
 8. When does an auto-sync Git merge become the effective production deployment gate?
 
 ## 22. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [Argo CD Applications](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/)

@@ -299,7 +299,9 @@ read -r -p "Approved merged GitOps commit: " rev
 [[ "$rev" =~ ^[0-9a-f]{40}$ && ! "$rev" =~ ^0{40}$ ]] || exit 1
 verify_target() {
   lab_argo app get demo-prod --app-namespace argocd --refresh --timeout 60 -o json |
-    jq -e --arg rev "$rev" '
+    jq -se --arg rev "$rev" '
+      select(length == 1) | .[0] |
+      ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
       .metadata.name == "demo-prod" and .metadata.namespace == "argocd" and
       .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
       .spec.project == "demo-prod" and .operation == null and
@@ -403,31 +405,39 @@ read -r -p "Approved image digest: " digest
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 verify_target || exit 1
 lab_argo app get demo-prod --app-namespace argocd -o json |
-  jq -e --arg rev "$rev" '
+  jq -se --arg rev "$rev" '
+    select(length == 1) | .[0] |
     .status.operationState.phase == "Succeeded" and
     .status.operationState.syncResult.revision == $rev and
     .status.sync.revision == $rev and .status.sync.status == "Synced" and
     .status.health.status == "Healthy"'
 lab_kube -n demo-prod rollout status deployment/demo-web --timeout=180s
 lab_kube -n demo-prod get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+  jq -se --arg image "registry.example.internal/demo/web@$digest" '
+    select(length == 1) | .[0] |
     .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
     .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
     .status.replicas == 3 and .status.availableReplicas == 3 and
     .spec.replicas == 3 and .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-prod get pods -l app=demo-web -o json |
-  jq -e '[.items[] | select(.metadata.deletionTimestamp == null) |
-    {pod:.metadata.name,owners:.metadata.ownerReferences,
+  jq -se 'select(length == 1) | .[0] |
+    [.items[] | select(.metadata.deletionTimestamp == null) |
+    select(.metadata.namespace == "demo-prod") |
+    {pod:.metadata.name,uid:.metadata.uid,owners:.metadata.ownerReferences,
      runtime:[.status.containerStatuses[]? | select(.name=="web") | {ready,imageID}]}] |
-    select(length == 3 and all(.[];
+    select(length == 3 and (map(.uid) | unique | length) == 3 and
+      (map(.pod) | unique | length) == 3 and all(.[];
+      (.uid | type == "string" and length > 0) and
+      (.pod | type == "string" and length > 0) and
       (.runtime | length) == 1 and .runtime[0].ready == true and
-      ((.runtime[0].imageID // "") | length) > 0))'
+      (.runtime[0].imageID | type == "string" and length > 0)))'
 lab_kube -n demo-prod get endpointslices -l kubernetes.io/service-name=demo-web
 ```
 
-Trace Pods through the current ReplicaSet to the Deployment. Verify each running container against registry evidence, allowing for the appropriate platform manifest of an approved image index. The Deployment template alone does not establish runtime identity. Check ready endpoints, smoke results and SLOs over the agreed window. Require redacted audit evidence for all links in section 8.
+Require three distinct non-terminating Pod identities. Repeated rows cannot establish three replicas. Trace Pods through the current ReplicaSet to the Deployment. Verify each running container against registry evidence, allowing for the appropriate platform manifest of an approved image index. The Deployment template alone does not establish runtime identity. Check ready endpoints, smoke results and SLOs over the agreed window. Require redacted audit evidence for all links in section 8.
 
 ## 14. Lab D — Simulate evidence loss and recovery
 
@@ -577,6 +587,10 @@ Record PASS, FAIL or NOT TESTED for each control with the test mode, reviewer an
 8. Why should evidence be retained outside ordinary short-lived CI artifacts?
 
 ## 24. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
+
+- [Kubernetes object names and UIDs](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/)
 
 - [GitLab Protected Branches](https://docs.gitlab.com/user/project/repository/branches/protected/)
 - [GitLab Merge Request Approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)

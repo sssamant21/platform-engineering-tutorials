@@ -1,5 +1,9 @@
 # GitOps validation tracker
 
+## Additional verification · Chapters 051–060
+
+See the [December 29 promotion and recovery checks](READINESS.md#additional-checks-for-chapters-051060) for the corrected release checks, synthetic Prometheus evaluations and local Git recovery results. Live approval, rollout and recovery exercises remain open.
+
 ## Additional verification · Chapters 041–050
 
 The [December 29 ApplicationSet and fleet checks](READINESS.md#additional-checks-for-chapters-041050) cover resource identity, ownership, paired sources, local RBAC, HA rendering and simulated remote operations. Live controller, SSO, failover and tenant recovery checks remain open.

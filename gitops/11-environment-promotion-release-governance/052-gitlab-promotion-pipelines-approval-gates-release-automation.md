@@ -239,6 +239,11 @@ def require(ok, reason):
     if not ok:
         raise SystemExit(reason)
 
+def unique_response(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), "Duplicate GitLab response field")
+    return fields
+
 def api(method, path, payload=None):
     conn = HTTPSConnection(HOST, timeout=15)
     headers = {"PRIVATE-TOKEN": os.environ["GITLAB_TOKEN"],
@@ -249,7 +254,7 @@ def api(method, path, payload=None):
         response = conn.getresponse()
         expected = 201 if method == "POST" else 200
         require(response.status == expected, f"GitLab HTTP {response.status}, reconcile before retry")
-        return json.loads(response.read())
+        return json.loads(response.read(), object_pairs_hook=unique_response)
     finally:
         conn.close()
 
@@ -272,6 +277,8 @@ def propose(pipeline, base, head):
                  dict(source_branch=branch, target_branch="main",
                       title="Promote demo-web to staging, build " + pipeline,
                       remove_source_branch=True))
+    require(type(mr) is dict and type(mr.get("source_project_id")) is int
+            and type(mr.get("target_project_id")) is int, "Invalid project IDs")
     require(mr["source_project_id"] == mr["target_project_id"] == PROJECT
             and mr["source_branch"] == branch and mr["target_branch"] == "main"
             and mr["state"] == "opened" and mr.get("sha") == head
@@ -287,7 +294,7 @@ if __name__ == "__main__":
     propose(*sys.argv[1:])
 ```
 
-The client checks both branch tips before and after the proposal. It cannot atomically lock either branch or guarantee exactly-once creation. It stops on ambiguous, closed or merged records, mismatched commits, redirects and unexpected responses. If GitLab has not populated the MR SHA yet, inspect the existing record after a bounded delay. A timeout after POST can mean the MR already exists. Reconcile by branch, project, IID and recorded commit before any retry. After branch removal consult the ledger first. Never recreate a completed release automatically.
+The client rejects duplicate response keys and requires integer project IDs. Python otherwise accepts the last duplicate field and compares an integer equal to a float of the same value. The client checks both branch tips before and after the proposal. It cannot atomically lock either branch or guarantee exactly-once creation. It stops on ambiguous, closed or merged records, mismatched commits, redirects and unexpected responses. If GitLab has not populated the MR SHA yet, inspect the existing record after a bounded delay. A timeout after POST can mean the MR already exists. Reconcile by branch, project, IID and recorded commit before any retry. After branch removal consult the ledger first. Never recreate a completed release automatically.
 
 ## 9. Protected branches, CODEOWNERS and approvals
 
@@ -503,6 +510,8 @@ Record each control as PASS, FAIL or NOT TESTED with its execution mode and reda
 8. What does Git revert fail to recover for stateful applications?
 
 ## 23. References
+
+- [Python JSON decoding and duplicate names](https://docs.python.org/3.12/library/json.html)
 
 - [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/)
 - [GitLab CI/CD Resource Groups](https://docs.gitlab.com/ci/resource_groups/)

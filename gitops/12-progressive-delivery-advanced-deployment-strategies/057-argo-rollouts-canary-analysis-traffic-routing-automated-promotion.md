@@ -275,6 +275,8 @@ The synthetic digest is for linting only. Supply a verified non-root image compa
 
 Each inline analysis step creates a separate run. The Latest argument binds queries to the candidate hash. Adopt team-approved thresholds after baseline testing. This isolated example uses at least 100 estimated requests per two-minute window, at least 99% HTTP 2xx responses and at least 95% of observations at or below 500 ms. Replace the sample address with the approved internal endpoint.
 
+The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently. For classic histograms, apply the same minimum to both the 500 ms and total buckets.
+
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -296,11 +298,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
               and (time() - min(timestamp(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}"})) <= 45)
-              and (time() - min(timestamp(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2.."})) <= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}"}[2m])) >= 2)
+              and (time() - min(timestamp(http_requests_total{namespace="pd57",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"})) <= 45)
             ) or vector(-1)
     - name: candidate-latency-slo
       initialDelay: 3m
@@ -317,7 +320,9 @@ spec:
               /
               (sum(increase(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) >= 100)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="+Inf"})) <= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) >= 2)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="0.5"})) <= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd57",app="demo-web",revision="{{args.hash}}",le="0.5"}[2m])) >= 2)
             ) or vector(-1)
 ~~~
 
@@ -337,7 +342,7 @@ Replace `abc123` with the verified hash in Prometheus. The first query computes 
 
 ~~~promql
 1 - (
-  sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="abc123",status=~"2.."}[2m]))
+  sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="abc123",status=~"2[0-9][0-9]"}[2m]))
   /
   (sum(increase(http_requests_total{namespace="pd57",app="demo-web",revision="abc123"}[2m])) >= 100)
 )

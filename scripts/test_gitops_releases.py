@@ -283,7 +283,13 @@ def proposals():
     run(code(52, "bash", 2))
     d = module(52, 1)
     base, head = "a" * 40, "b" * 40
-    for case in ["new", "existing", "closed", "wrong", "multiple", "moved", "foreign"]:
+    try:
+        json.loads('{"commit":{"id":"old","id":"new"}}', object_pairs_hook=d["unique_response"])
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("ambiguous GitLab response")
+    for case in ["float", "new", "existing", "closed", "wrong", "multiple", "moved", "foreign"]:
         mr = dict(
             source_project_id=1234,
             target_project_id=1234,
@@ -297,6 +303,8 @@ def proposals():
             mr["state"] = "closed"
         if case == "wrong":
             mr["sha"] = base
+        if case == "float":
+            mr["target_project_id"] = 1234.0
         if case == "foreign":
             mr["source_project_id"] = 1
         calls = []
@@ -320,7 +328,7 @@ def proposals():
         else:
             assert case in ("new", "existing")
         assert calls.count("POST") == int(case == "new")
-    print("Seven build records, local ordering and seven mock MR cases")
+    print("Seven build records, local ordering and eight mock MR cases and duplicate response rejection")
 
 
 def evidence():
@@ -400,7 +408,9 @@ lab_kube(){
                 containerStatuses=[dict(name="web", ready=True, imageID="fixture")]
             ),
         )
-        put("pods.json", json.dumps(dict(items=[pod] * count)))
+        pods = [deepcopy(pod) for _ in range(count)]
+        for i, entry in enumerate(pods):
+            entry["metadata"].update(name=f"demo-{i}", uid=f"uid-{i}", namespace=app)
         if n == 51:
             fn = code(51, "bash", 1).split("verify_gate()")[1].split("rc=0")[0]
             script = (
@@ -419,7 +429,20 @@ lab_kube(){
         cases = ["ok", "stale", "missing", "unavailable", "wrong", "deleting"]
         if n != 55:
             cases += ["running", "owner", "finalizer", "revision"]
+        cases += ["combined", "sidecar", "namespace"]
+        if n != 55:
+            cases += ["multiple-apps", "extra-setting"]
+        if n == 53:
+            cases += ["duplicate-uid", "duplicate-name", "missing-id", "multiple-lists"]
         for case in cases:
+            live = deepcopy(pods)
+            if case == "duplicate-uid":
+                live[1]["metadata"]["uid"] = "uid-0"
+            if case == "duplicate-name":
+                live[1]["metadata"]["name"] = "demo-0"
+            if case == "missing-id":
+                live[2]["status"]["containerStatuses"][0]["imageID"] = ""
+            put("pods.json", json.dumps(dict(items=live)) * (2 if case == "multiple-lists" else 1))
             a, b = deepcopy(obj), deepcopy(dep)
             if case == "stale":
                 b["status"]["observedGeneration"] = 1
@@ -439,8 +462,14 @@ lab_kube(){
                 a["metadata"]["finalizers"] = ["unexpected"]
             if case == "revision":
                 a["status"]["sync"]["revision"] = "d" * 40
-            put("app.json", json.dumps(a))
-            put("dep.json", json.dumps(b))
+            if case == "extra-setting":
+                a["spec"]["revisionHistoryLimit"] = 0
+            if case == "sidecar":
+                b["spec"]["template"]["spec"]["containers"].append(dict(name="extra"))
+            if case == "namespace":
+                b["metadata"]["namespace"] = "other"
+            put("app.json", json.dumps(a) * (2 if case == "multiple-apps" else 1))
+            put("dep.json", json.dumps(b) * (2 if case == "combined" else 1))
             run(
                 stub
                 + "exec <<< '"
@@ -455,7 +484,7 @@ lab_kube(){
                 rev=sha,
                 digest=good,
             )
-    print("36 simulated Application and Deployment snapshots")
+    print("58 simulated Application and Deployment snapshots")
 
 
 def flags():
@@ -479,6 +508,14 @@ def flags():
                 assert patch.get("expiresAt") != "2027-01-01T00:00:00Z"
             else:
                 assert patch == dict(expiresAt="2027-01-01T00:00:00Z")
+        instant = utc("2027-01-01T00:00:00Z")
+        for now in (instant, instant.replace(tzinfo=None)):
+            try:
+                validate(obj | dict(expiresAt="2027-01-01T00:00:00Z"), now)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("unsafe expiry or clock")
     ratio = module(59, 2)["ratio_check"]
     assert ratio(5000, 5000) == ("NO ALERT", 1.0) and ratio(5500, 4500)[0] == "HOLD"
     assess = module(60)["assess"]
@@ -492,7 +529,7 @@ def flags():
     for k in controls:
         assert assess(scores, controls | {k: False}) == "BLOCKED"
         assert assess(scores, {x: True for x in controls if x != k}) == "BLOCKED"
-    print("10,000 assignments, 12 flag cases, two binomial tests and 12 scoring cases")
+    print("10,000 assignments, 16 flag cases, two binomial tests and 12 scoring cases")
 
 
 def preview():
@@ -511,6 +548,8 @@ curl(){
         ('{"version":"other"}', "200", True),
         ("{}", "503", True),
         ("{}{}", "200", True),
+        ('{"version":"other","version":"candidate"}', "200", True),
+        ('{"version":"candidate"}', "302", True),
     ]:
         run(
             stub + "exec <<< 'stable\ncandidate'\n" + code(58, "bash", 1),
@@ -518,7 +557,7 @@ curl(){
             body=body,
             status=status,
         )
-    print("Four simulated active and preview probes")
+    print("Six simulated active and preview probes")
 
 
 if __name__ == "__main__":

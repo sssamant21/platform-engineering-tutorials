@@ -332,17 +332,19 @@ set -eu -o pipefail
 : "${digest:?Set the approved release digest}"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 lab_kube -n demo-prod get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$digest" '
+  jq -se --arg image "registry.example.internal/demo/web@$digest" '
+    select(length == 1) | .[0] |
     .metadata.namespace == "demo-prod" and .metadata.name == "demo-web" and
     .metadata.deletionTimestamp == null and .metadata.generation != null and
     .status.observedGeneration == .metadata.generation and
     .spec.replicas == 3 and .status.replicas == 3 and
     .status.updatedReplicas == 3 and .status.readyReplicas == 3 and
     .status.availableReplicas == 3 and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name=="web") | .image] == [$image]'
 ~~~
 
-This checks desired image and rollout counters only. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.
+This lab requires a single Deployment document with one container. A matching web image alongside an unexpected sidecar fails the check. The counters and template still describe only the Deployment. Follow Deployment → ReplicaSet → Pod owner UIDs, inspect each serving web container’s readiness and runtime imageID, and correlate ready endpoints in EndpointSlices with those Pods. For an OCI index, verify the node platform’s child manifest against the approved index using trusted registry and runtime metadata. Treat ambiguous runtime identifiers as unresolved. Require passing traffic and SLO checks before sign-off.
 
 ## 12. Lab A — Unauthorized release denial
 
@@ -597,6 +599,8 @@ Follow-up owner and due date:
 10. Verify restored dependencies, data integrity, permissions, desired revisions and a serving canary.
 
 ## 28. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [GitLab Code Owners syntax](https://docs.gitlab.com/user/project/codeowners/reference/)
 - [Kubernetes EndpointSlice conditions](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)

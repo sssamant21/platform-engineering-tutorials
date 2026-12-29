@@ -347,6 +347,8 @@ Use a fresh canary update after establishing stable. Require a dedicated lab Pro
 
 Save as `analysis.yaml`. The gate requires at least 100 estimated requests over two minutes and at least 99% HTTP 2xx responses. The count uses extrapolated counter increases. Choose thresholds with service owners.
 
+The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently. The linked v1.8.3 install manifest supplies the schema examples but references a controller image tagged `latest`. Use an independently reviewed, digest-pinned controller for a live installation.
+
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -368,11 +370,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
               and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"})) <= 45)
-              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) <= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 2)
+              and (time() - min(timestamp(http_requests_total{namespace="pd56-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"})) <= 45)
             ) or vector(-1)
 ~~~
 

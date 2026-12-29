@@ -289,7 +289,9 @@ read -r -p "Approved restored digest: " restored
 [[ "$recovered" =~ ^[0-9a-f]{40}$ && ! "$recovered" =~ ^0{40}$ ]] || exit 1
 [[ "$restored" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 lab_argo app get demo-staging --app-namespace argocd --refresh --timeout 60 -o json |
-  jq -e --arg rev "$recovered" '
+  jq -se --arg rev "$recovered" '
+    select(length == 1) | .[0] |
+    ((.spec | keys) - ["project","destination","source","sources","syncPolicy","ignoreDifferences"] == []) and
     .metadata.name == "demo-staging" and .metadata.namespace == "argocd" and
     .metadata.deletionTimestamp == null and (.metadata.ownerReferences // []) == [] and
     (.metadata.finalizers // []) == [] and
@@ -305,17 +307,19 @@ lab_argo app get demo-staging --app-namespace argocd --refresh --timeout 60 -o j
     ([.status.conditions[]? | select(.type | test("Error$|Warning$"))] | length) == 0'
 lab_kube -n demo-staging rollout status deployment/demo-web --timeout=5m
 lab_kube -n demo-staging get deployment demo-web -o json |
-  jq -e --arg image "registry.example.internal/demo/web@$restored" '
+  jq -se --arg image "registry.example.internal/demo/web@$restored" '
+    select(length == 1) | .[0] |
     .metadata.namespace == "demo-staging" and .metadata.name == "demo-web" and
     .metadata.deletionTimestamp == null and .metadata.generation != null and
     .metadata.generation == .status.observedGeneration and
     .spec.replicas == 2 and .status.replicas == 2 and .status.updatedReplicas == 2 and
     .status.availableReplicas == 2 and .status.readyReplicas == 2 and
+    (.spec.template.spec.containers | length) == 1 and
     [.spec.template.spec.containers[] | select(.name == "web") | .image] == [$image]'
 lab_kube -n demo-staging get endpointslices -l kubernetes.io/service-name=demo-web
 ```
 
-Verify the current ReplicaSet, Pod runtime images against registry evidence, ready Service endpoints and application transactions. Record the initiator and operation timestamps. A template digest alone cannot prove runtime identity. Pass only after the observation window meets the agreed objectives.
+The recovery check requires one Application response and one Deployment response. Do not concatenate snapshots collected at different times. Verify the current ReplicaSet, Pod runtime images against registry evidence, ready Service endpoints and application transactions. Record the initiator and operation timestamps. A template digest alone cannot prove runtime identity. Pass only after the observation window meets the agreed objectives.
 
 ## 12. Hands-on lab B — Detect a dangerous prune
 
@@ -505,6 +509,8 @@ For production, every rollback requires an explicit data-compatibility decision.
 8. How would you measure RPO/RTO for a database-dependent service?
 
 ## 25. References
+
+- [jq input streams and exit status](https://jqlang.org/manual/)
 
 - [Argo CD Rollback](https://argo-cd.readthedocs.io/en/stable/user-guide/commands/argocd_app_rollback/)
 - [Argo CD Automated Sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)

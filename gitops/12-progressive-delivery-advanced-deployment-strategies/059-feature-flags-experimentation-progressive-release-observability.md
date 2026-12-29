@@ -159,6 +159,8 @@ def unique(pairs):
     return obj
 
 def validate(obj, now):
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("expected a timezone-aware clock")
     fixed = dict(name="new-search", environment="staging", owner="search-platform",
                  assignmentId="new-search-v1",
                  keyReference="secret-manager://staging/assignment-v1",
@@ -185,7 +187,7 @@ if __name__ == "__main__":
     validate(json.loads(raw, object_pairs_hook=unique), datetime.now(timezone.utc))
 ~~~
 
-Run `python3 ci/validate_flags.py flags/staging.json`. A zero exit means this limited policy passed. Validate again against a trusted clock at mutation and evaluation time. Disable on expiry. Emergency disable must remain available even if normal edits are blocked by expiry.
+Run `python3 ci/validate_flags.py flags/staging.json`. A zero exit means this limited policy passed. Validate again against a trusted clock at mutation and evaluation time. Use an offset-aware clock and disable at the exact expiry instant. The historical example should fail once expired. Emergency disable must remain available even if normal edits are blocked by expiry.
 
 ## 8. Feature service availability and fail-safe defaults
 
@@ -225,10 +227,10 @@ Use the instrumentation above with a dedicated staging source. Compare control a
 
 ### Treatment 5xx fraction
 
-For this lab, hold below 100 estimated requests per five minutes. Stop if the fraction exceeds 0.01. Initialize the expected error counter at zero so a measured zero can be distinguished from an absent series. Never substitute zero for an unknown result.
+For this lab, hold below 100 estimated requests per five minutes. Match numeric status codes 500–599 only. A missing status label or a label such as 5xx invalidates the telemetry contract. Stop if the fraction exceeds 0.01. Initialize the expected error counter at zero so a measured zero can be distinguished from an absent series. Never substitute zero for an unknown result.
 
 ~~~promql
-sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status=~"5.."}[5m]))
+sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment",status=~"5[0-9][0-9]"}[5m]))
 /
 (sum(increase(http_requests_total{environment="staging",service="search-api",experiment="new-search-v1",variant="treatment"}[5m])) >= 100)
 ~~~

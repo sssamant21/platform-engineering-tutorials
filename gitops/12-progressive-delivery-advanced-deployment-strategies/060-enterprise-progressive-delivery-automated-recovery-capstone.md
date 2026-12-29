@@ -381,6 +381,8 @@ The first installation skips upgrade steps. On an update, every weight increase 
 
 Save as `analysis-template.yaml`. Configure one scrape per target every 15 seconds. Map the Rollouts Pod hash to revision. Collect HTTP counters and a classic duration histogram in seconds. Use the approved internal Prometheus address.
 
+The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently. For classic histograms, apply the same minimum to both the 500 ms and total buckets.
+
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -402,11 +404,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 100)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"})) <= 45)
-              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2.."})) <= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}"}[2m])) >= 2)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",status=~"2[0-9][0-9]"})) <= 45)
             ) or vector(-1)
     - name: candidate-latency-slo
       initialDelay: 3m
@@ -423,7 +426,9 @@ spec:
               /
               (sum(increase(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) >= 100)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"})) <= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="+Inf"}[2m])) >= 2)
               and (time() - min(timestamp(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"})) <= 45)
+              and (min(count_over_time(http_request_duration_seconds_bucket{namespace="pd60-canary",app="demo-web",revision="{{args.hash}}",le="0.5"}[2m])) >= 2)
             ) or vector(-1)
 ~~~
 
@@ -562,11 +567,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 100)
-              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) <= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"})) <= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) <= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd60-bluegreen",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 2)
             ) or vector(-1)
 ~~~
 
@@ -910,6 +916,8 @@ Test 85 and 84 points with all controls confirmed. Then remove recovery evidence
 10. Correlate signed digest, applied commit, serving Pod ownership, runtime image IDs and verified registry metadata.
 
 ## 31. References
+
+- [PromQL sample counts and counter increases](https://prometheus.io/docs/prometheus/latest/querying/functions/)
 
 - [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 

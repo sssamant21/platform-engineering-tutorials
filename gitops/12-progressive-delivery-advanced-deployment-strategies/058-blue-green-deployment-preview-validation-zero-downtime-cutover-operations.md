@@ -197,6 +197,8 @@ Use a trusted synthetic probe or gateway counter with one observation per comple
 
 Save as `analysis.yaml`. The example assumes a dedicated cluster data source, 15-second scrapes and the approved Prometheus address. Substitute your actual endpoint. Confirm labels, counter coverage and sample freshness before relying on the gate.
 
+The two-minute gate requires at least two samples per matching counter series in the range. A new error series with a single sample cannot contribute an increase and could otherwise make the success rate look too high. This minimum cannot detect a completely missing series. Verify target coverage independently.
+
 ~~~yaml
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -219,11 +221,12 @@ spec:
           address: http://prometheus.monitoring.svc.cluster.local:9090
           query: |
             (
-              sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."}[2m]))
+              sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"}[2m]))
               /
               (sum(increase(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 100)
-              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2.."})) <= 45)
+              and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}",status=~"2[0-9][0-9]"})) <= 45)
               and (time() - min(timestamp(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"})) <= 45)
+              and (min(count_over_time(http_requests_total{namespace="pd58",app="demo-web",revision="{{args.hash}}",traffic="{{args.traffic}}"}[2m])) >= 2)
             ) or vector(-1)
 ~~~
 
@@ -231,7 +234,7 @@ The two age checks cover all responses and the 2xx subset separately. A historic
 
 ### Version and readiness checks
 
-Run this Bash block in a separate approved in-cluster test client with curl, jq and cluster DNS. Each image must expose a unique build identifier as JSON, for example `{"version":"build-42"}`. Use the signed release record to map versions to digests. Use separate connections for fresh routing observations.
+Run this Bash block in a separate approved in-cluster test client with curl, Python 3 and cluster DNS. Each image must expose a unique build identifier as JSON, for example `{"version":"build-42"}`. Use the signed release record to map versions to digests. Use separate connections for fresh routing observations.
 
 ~~~bash
 set -eu -o pipefail
@@ -246,8 +249,25 @@ check58() {
       --write-out '%{http_code}' "$base/$path") || { rm -f "$file"; return 1; }
     [[ "$code" == 200 ]] || { rm -f "$file"; return 1; }
   done
-  jq -se --arg v "$expected" 'length == 1 and .[0].version == $v' "$file" >/dev/null ||
-    { rm -f "$file"; return 1; }
+  if ! python3 - "$file" "$expected" <<'PYVERSION'
+import json
+import sys
+from pathlib import Path
+
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Repeated build response key")
+    return fields
+
+doc = json.loads(Path(sys.argv[1]).read_bytes(), object_pairs_hook=unique)
+if not isinstance(doc, dict) or doc.get("version") != sys.argv[2]:
+    raise SystemExit("Unexpected build")
+PYVERSION
+  then
+    rm -f "$file"
+    return 1
+  fi
   rm -f "$file"
 }
 read -r -p "Expected active build: " active
@@ -256,7 +276,7 @@ check58 demo-active "$active"
 check58 demo-preview "$preview"
 ~~~
 
-Before cutover expect stable on active and candidate on preview. After successful cutover expect candidate on both. Repeat across ready endpoints and correlate with serving Pod owner references and runtime image IDs. The version string alone cannot prove artifact identity. Inspect both runs with the operator session.
+Require a single JSON object with an unambiguous version field. Before cutover expect stable on active and candidate on preview. After successful cutover expect candidate on both. Repeat across ready endpoints and correlate with serving Pod owner references and runtime image IDs. The version string alone cannot prove artifact identity. Inspect both runs with the operator session.
 
 ~~~bash
 k58 get analysisruns
@@ -484,6 +504,8 @@ Audit archive reference:
 8. Old code can misinterpret new writes. Resolve compatibility before enabling automatic reversal.
 
 ## References
+
+- [Python JSON object decoding](https://docs.python.org/3.12/library/json.html)
 
 - [PromQL comparison and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
 
