@@ -597,7 +597,7 @@ Open risks and owners:
 - [Docker image references and default registry](https://docs.docker.com/reference/cli/docker/image/tag/)
 - [Python test outcomes and skips](https://docs.python.org/3.12/library/unittest.html)
 - [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
-- [Build context and ignore rules](https://docs.docker.com/build/building/context/)
+- [Build context and ignore rules](https://docs.docker.com/build/concepts/context/)
 - [Docker push](https://docs.docker.com/reference/cli/docker/image/push/)
 - [Docker login](https://docs.docker.com/reference/cli/docker/login/)
 - [Buildx registry inspection](https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/)

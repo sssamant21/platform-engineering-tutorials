@@ -887,7 +887,7 @@ Record each mandatory control from Section 25 with its evidence link and reviewe
 - [ApplicationSet controller policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
 
 - [OpenTelemetry](https://opentelemetry.io/docs/)
-- [Prometheus](https://prometheus.io/docs/)
+- [Prometheus](https://prometheus.io/docs/introduction/overview/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
 - [Grafana dashboard best practices](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/)
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)

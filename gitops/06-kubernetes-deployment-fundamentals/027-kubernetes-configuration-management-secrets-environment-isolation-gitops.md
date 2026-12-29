@@ -743,7 +743,7 @@ Open risks and owners:
 - [Argo CD projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [EKS identities](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [GKE workload identity](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE workload identity](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
 ---
 

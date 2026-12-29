@@ -718,7 +718,7 @@ Cost, approver and reviewer:
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 - [Amazon EKS](https://docs.aws.amazon.com/eks/latest/userguide/what-is-eks.html)
 - [Azure AKS](https://learn.microsoft.com/azure/aks/)
-- [Google Kubernetes Engine](https://cloud.google.com/kubernetes-engine/docs)
+- [Google Kubernetes Engine](https://docs.cloud.google.com/kubernetes-engine/docs)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 

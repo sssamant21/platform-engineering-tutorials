@@ -741,7 +741,7 @@ Evidence archive reference:
 - [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 - [Kubernetes Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
-- [Kyverno Documentation](https://kyverno.io/docs/)
+- [Kyverno Documentation](https://kyverno.io/docs/introduction/)
 - [Argo CD Sync Phases and Waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 

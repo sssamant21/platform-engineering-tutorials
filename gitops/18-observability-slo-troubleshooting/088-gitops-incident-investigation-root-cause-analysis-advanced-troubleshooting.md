@@ -694,7 +694,7 @@ Reviewer and sign-off:
 - [Argo CD FAQ](https://argo-cd.readthedocs.io/en/stable/faq/)
 - [Argo CD ApplicationSet](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/)
 - [GitLab CI/CD troubleshooting](https://docs.gitlab.com/ci/)
-- [Prometheus](https://prometheus.io/docs/)
+- [Prometheus](https://prometheus.io/docs/introduction/overview/)
 - [OpenTelemetry](https://opentelemetry.io/docs/)
 - [Google SRE workbook](https://sre.google/workbook/table-of-contents/)
 

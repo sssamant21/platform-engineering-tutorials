@@ -957,11 +957,11 @@ Track the offline and integration decisions separately. Do not award live contro
 - [Kubernetes images](https://kubernetes.io/docs/concepts/containers/images/)
 - [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 - [SLSA artifact verification](https://slsa.dev/spec/v1.2/verifying-artifacts)
-- [Trivy image options](https://trivy.dev/latest/docs/references/configuration/cli/trivy_image/)
+- [Trivy image options](https://trivy.dev/docs/latest/references/configuration/cli/trivy_image/)
 - [Syft SBOM generation](https://oss.anchore.com/docs/guides/sbom/getting-started/)
 - [Sigstore verification](https://docs.sigstore.dev/cosign/verifying/verify/)
 - [Docker multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
-- [Docker build context](https://docs.docker.com/build/building/context/)
+- [Docker build context](https://docs.docker.com/build/concepts/context/)
 - [Argo CD and Helm](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
 
 ---

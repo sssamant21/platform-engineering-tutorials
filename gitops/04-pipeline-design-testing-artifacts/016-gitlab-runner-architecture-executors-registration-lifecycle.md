@@ -455,7 +455,7 @@ Risks and follow-up:
 - [Runner creation workflow](https://docs.gitlab.com/ci/runners/new_creation_workflow/)
 - [EKS workload identity](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 
 ---
 

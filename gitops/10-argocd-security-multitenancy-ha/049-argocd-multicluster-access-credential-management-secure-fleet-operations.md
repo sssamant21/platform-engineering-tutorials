@@ -552,7 +552,7 @@ Record PASS, FAIL or NOT TESTED per destination with the reviewer, UTC evidence 
 - [Argo CD Projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
 - [Amazon EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [Azure AKS Identity and Access](https://learn.microsoft.com/en-us/azure/aks/concepts-identity)
-- [Google Kubernetes Engine Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Google Kubernetes Engine Workload Identity Federation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
 - [ApplicationSet modification policies](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Controlling-Resource-Modification/)
 - [ApplicationSet deletion](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Application-Deletion/)

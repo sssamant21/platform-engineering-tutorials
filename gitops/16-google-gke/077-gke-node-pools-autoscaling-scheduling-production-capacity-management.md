@@ -717,12 +717,12 @@ GitLab/Argo CD revision and approver:
 
 ## 50. References
 
-- [GKE node pools](https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
-- [GKE Cluster Autoscaler](https://cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
-- [GKE node auto-provisioning](https://cloud.google.com/kubernetes-engine/docs/how-to/node-auto-provisioning)
-- [GKE Spot VMs](https://cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
+- [GKE node pools](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pools)
+- [GKE Cluster Autoscaler](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/cluster-autoscaler)
+- [GKE node auto-provisioning](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/node-auto-provisioning)
+- [GKE Spot VMs](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/spot-vms)
 - [GKE node upgrades](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/node-pool-upgrade-strategies)
-- [GKE GPU workloads](https://cloud.google.com/kubernetes-engine/docs/how-to/gpus)
+- [GKE GPU workloads](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/gpus)
 - [Kubernetes HPA](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
 - [Kubernetes node affinity](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 - [Kubernetes topology spread](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)

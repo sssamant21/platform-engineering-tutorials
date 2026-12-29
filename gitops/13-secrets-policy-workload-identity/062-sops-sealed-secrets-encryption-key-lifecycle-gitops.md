@@ -650,7 +650,7 @@ Never include private keys, plaintext secret values or decrypted manifests in ev
 
 - [SOPS Project](https://github.com/getsops/sops)
 - [age Encryption](https://age-encryption.org/)
-- [Sealed Secrets Project](https://github.com/bitnami-labs/sealed-secrets)
+- [Sealed Secrets Project](https://github.com/bitnami/sealed-secrets)
 - [External Secrets Operator](https://external-secrets.io/latest/)
 - [Argo CD Config Management Plugins](https://argo-cd.readthedocs.io/en/stable/operator-manual/config-management-plugins/)
 - [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)

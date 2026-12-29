@@ -266,7 +266,7 @@ You can explain the complete delivery chain, verify a Kubernetes context, inspec
 ## Official references
 
 - [kubectl get and missing resources](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_get/)
-- [Workload Identity Federation for GKE](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Microsoft Entra Workload ID](https://learn.microsoft.com/azure/aks/workload-identity-overview)
 - [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
 - [NetworkPolicy enforcement](https://kubernetes.io/docs/concepts/services-networking/network-policies/)

@@ -748,7 +748,7 @@ Cost, owner and approval:
 
 - [OpenTelemetry](https://opentelemetry.io/docs/)
 - [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)
-- [Prometheus](https://prometheus.io/docs/)
+- [Prometheus](https://prometheus.io/docs/introduction/overview/)
 - [Prometheus alerting](https://prometheus.io/docs/alerting/latest/overview/)
 - [Grafana dashboard best practices](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/)
 - [Argo CD metrics](https://argo-cd.readthedocs.io/en/stable/operator-manual/metrics/)

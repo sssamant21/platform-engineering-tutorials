@@ -715,7 +715,7 @@ Open risks and owners:
 - [Helm rollback](https://helm.sh/docs/helm/helm_rollback/)
 - [EKS workload identity](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
 - [AKS workload identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
-- [GKE workload identity](https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+- [GKE workload identity](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
 - [Runner chart defaults](https://gitlab.com/gitlab-org/charts/gitlab-runner/-/raw/main/values.yaml)
 
 ---

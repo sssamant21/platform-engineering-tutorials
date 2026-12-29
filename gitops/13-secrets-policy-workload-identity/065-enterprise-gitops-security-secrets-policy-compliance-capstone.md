@@ -949,14 +949,14 @@ With all lab and control results confirmed, compare 85 points to 84. At 100 poin
 
 - [External Secrets Operator](https://external-secrets.io/latest/)
 - [SOPS](https://github.com/getsops/sops)
-- [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets)
+- [Sealed Secrets](https://github.com/bitnami/sealed-secrets)
 - [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
 - [Kubernetes ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 - [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/website/docs/)
-- [Kyverno](https://kyverno.io/docs/)
+- [Kyverno](https://kyverno.io/docs/introduction/)
 - [Cosign signature and attestation verification](https://docs.sigstore.dev/cosign/verifying/verify/)
 - [SLSA](https://slsa.dev/spec/)
-- [Argo CD](https://argo-cd.readthedocs.io/)
+- [Argo CD](https://argo-cd.readthedocs.io/en/stable/)
 - [GitLab CI/CD](https://docs.gitlab.com/ci/)
 
 ---
