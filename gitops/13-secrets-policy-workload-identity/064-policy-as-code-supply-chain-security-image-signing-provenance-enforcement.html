@@ -206,7 +206,7 @@ image="registry.example.internal/demo/web@$digest"</code></pre>
 <h2 id="8-generate-an-sbom">8. Generate an SBOM</h2>
 <p>Use a single-platform image for the first exercise. Force the registry source. The fixture expects the tutorial-demo Python library at version 1.0.0. Substitute a required package and version from the independently reviewed dependency lock for your image.</p>
 <pre class="bash" tabindex="0"><code>syft "registry:$image" -o cyclonedx-json=sbom.cdx.json
-jq -e '.bomFormat == "CycloneDX" and (.components | type == "array" and any(.[]; .type == "library" and .name == "tutorial-demo" and .version == "1.0.0"))' \
+jq -se 'select(length == 1) | .[0] | .bomFormat == "CycloneDX" and (.components | type == "array" and any(.[]; .type == "library" and .name == "tutorial-demo" and .version == "1.0.0"))' \
   sbom.cdx.json &gt;/dev/null
 sha256sum sbom.cdx.json &gt; sbom.sha256</code></pre>
 <p>Confirm expected direct and transitive packages, versions, package ecosystems and blind spots. A checksum alongside the file is a local consistency check. Bind the actual inventory to the verified subject using a signed attestation. For an OCI index, inventory every approved platform manifest, map each child to its parent and enforce coverage for all schedulable platforms.</p>
@@ -290,7 +290,21 @@ cosign verify --key "$key_uri" "$image"</code></pre>
 <p>Stop on any verification error. Reject duplicate JSON keys before evaluating the decoded statement. Discard partial output from failed commands. Pass only authenticated payloads from that invocation to the policy evaluator. Reject zero or ambiguous matches under this single-statement contract. Validate the in-toto statement and SLSA predicate schemas and bind the verified signer to an allowed builder. A builder ID supplied by the payload alone cannot establish that trust.</p>
 <h3 id="offline-policy-exercise">Offline policy exercise</h3>
 <p>Save as <code>check_claims.py</code>. This is a narrow semantic check on an already verified and decoded statement. It assumes one subject, one Git dependency and a build type whose only external parameter is the source ref. Adapt the contract to the trusted builder. The fixed policy values and repeated hex digits are synthetic. In a release read the expected digest and commit from independent approved records.</p>
-<pre class="python" tabindex="0"><code>def check_claims(statement):
+<pre class="python" tabindex="0"><code>import json
+
+def parse_statement(raw):
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate statement key")
+        return fields
+
+    def invalid(value):
+        raise ValueError("nonstandard JSON number")
+
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+
+def check_claims(statement):
     expected = "registry.example.internal/demo/web"
     source = "git+https://gitlab.example.internal/group/project.git"
     builder = "https://gitlab.example.internal/platform/builder"
@@ -474,12 +488,12 @@ propose_gitops:
 <p>Save as <code>test_claims.py</code> beside the helper. Use Python with an approved cryptography package. Run <code>python3 test_claims.py</code>. These disposable in-memory signatures demonstrate a policy decision on JSON bytes. They are separate from Cosign, DSSE, OIDC and registry verification.</p>
 <pre class="python" tabindex="0"><code>import json
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from check_claims import check_claims
+from check_claims import check_claims, parse_statement
 
 signer = Ed25519PrivateKey.generate()
 source = "git+https://gitlab.example.internal/group/project.git"
 for field in ("valid", "digest", "builder", "commit", "source", "parameters",
-              "predicate", "build_type", "extra_subject"):
+              "predicate", "build_type", "extra_subject", "duplicate", "nonfinite"):
     definition = {
         "buildType": "https://build.example.internal/types/web/v1",
         "externalParameters": {"ref": "refs/heads/main"},
@@ -508,12 +522,22 @@ for field in ("valid", "digest", "builder", "commit", "source", "parameters",
     if field == "extra_subject":
         obj["subject"].append({"name": "other", "digest": {"sha256": "e" * 64}})
     raw = json.dumps(obj, sort_keys=True).encode()
+    if field == "duplicate":
+        raw = b'{"subject":[],' + raw[1:]
+    if field == "nonfinite":
+        raw = b'{"invalid":NaN,' + raw[1:]
     signature = signer.sign(raw)
     signer.public_key().verify(signature, raw)
-    if check_claims(json.loads(raw)) != (field == "valid"):
+    try:
+        matched = check_claims(parse_statement(raw))
+    except ValueError:
+        if field not in {"duplicate", "nonfinite"}:
+            raise
+        matched = False
+    if matched != (field == "valid"):
         raise SystemExit("unexpected decision for " + field)
     print(field, "matched expectation")</code></pre>
-<p>All nine signatures should verify. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.</p>
+<p>All eleven signatures should verify. The parser must reject duplicate fields and nonstandard numeric tokens even when the exact bytes have an authentic signature. Only the first statement should pass the claims check. Complete the registry trial separately before marking Lab D passed.</p>
 <h2 id="25-lab-e--gitlab-pipeline-security-gates">25. Lab E — GitLab pipeline security gates</h2>
 <ol type="1">
 <li>Trigger a clean staging pipeline.</li>
@@ -773,6 +797,8 @@ Evidence archive and owner:</code></pre>
 </ol>
 <h2 id="39-references">39. References</h2>
 <ul>
+<li><p><a href="https://jqlang.org/manual/">jq input streams and exit status</a></p></li>
+<li><p><a href="https://docs.python.org/3.12/library/json.html">Python JSON duplicate keys and nonstandard numbers</a></p></li>
 <li><p><a href="https://docs.gitlab.com/ci/yaml/signing_examples/">GitLab keyless signing examples</a></p></li>
 <li><p><a href="https://docs.sigstore.dev/cosign/verifying/verify/">Cosign verification</a></p></li>
 <li><p><a href="https://slsa.dev/spec/v1.1/verifying-artifacts">SLSA artifact verification</a></p></li>
@@ -791,4 +817,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">← Previous · 063</a> · <a href="../index.html">GitOps index</a> · <a href="065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">Next · 065 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.md">Markdown source</a></footer></main></div></body></html>

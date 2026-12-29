@@ -376,21 +376,29 @@ import yaml
 
 for suffix, labels in [
     ("missing", None),
+    ("template-only", None),
     ("empty", {"platform.example/owner": ""}),
     ("other", {"team": "demo"}),
 ]:
     text = Path("compliant-deployment.yaml").read_text()
     obj = yaml.safe_load(text.replace("owner-good", "owner-" + suffix))
+    if suffix == "template-only":
+        obj["spec"]["template"]["metadata"]["labels"]["platform.example/owner"] = "platform-team"
     if labels is None:
         del obj["metadata"]["labels"]
     else:
         obj["metadata"]["labels"] = labels
     with Path(suffix + "-owner-deployment.yaml").open("x") as stream:
         yaml.safe_dump(obj, stream)</code></pre>
-<p>Run these offline checks once for each fixture. Inspect the named violation and pass counts. A tool failure, skipped policy or empty match does not demonstrate rejection. Gatekeeper dryrun violations can still yield a successful CLI exit.</p>
-<pre class="bash" tabindex="0"><code>fixture=compliant-deployment.yaml
-gator test -f template.yaml -f constraint.yaml -f "$fixture" -o json
-kyverno apply kyverno-owner.yaml --resource "$fixture" --table</code></pre>
+<p>Run these offline checks once for each fixture. A fifth case sets the owner only on the Pod template. It must fail the Deployment owner rule because the rule reads the top-level metadata. The loop collects diagnostics for manual review. Its exit code cannot authorize a release. Inspect the named violation and pass counts. A tool failure, skipped policy or empty match does not demonstrate rejection. Gatekeeper dryrun violations can still yield a successful CLI exit.</p>
+<pre class="bash" tabindex="0"><code>for fixture in compliant-deployment.yaml missing-owner-deployment.yaml \
+  empty-owner-deployment.yaml other-owner-deployment.yaml template-only-owner-deployment.yaml; do
+  printf 'Review %s\n' "$fixture"
+  gator test -f template.yaml -f constraint.yaml -f "$fixture" -o json ||
+    printf 'Inspect Gatekeeper status %s before scoring\n' "$?" &gt;&amp;2
+  kyverno apply kyverno-owner.yaml --resource "$fixture" --table ||
+    printf 'Inspect Kyverno status %s before scoring\n' "$?" &gt;&amp;2
+done</code></pre>
 <h2 id="13-gitlab-ci-policy-validation-pipeline">13. GitLab CI policy-validation pipeline</h2>
 <p>Run these checks in merge request pipelines as well as branch, tag and scheduled pipelines. Skip the duplicate branch push pipeline when an MR is already open. Use isolated runners without deployment credentials and verify the job list in GitLab CI Lint.</p>
 <pre class="yaml" tabindex="0"><code>workflow:
@@ -782,4 +790,4 @@ Evidence archive reference:</code></pre>
 <p><a href="062-sops-sealed-secrets-encryption-key-lifecycle-gitops.html">← Previous · 062</a> · <a href="../index.html">GitOps index</a> · <a href="064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.html">Next · 064 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.md">Markdown source</a></footer></main></div></body></html>

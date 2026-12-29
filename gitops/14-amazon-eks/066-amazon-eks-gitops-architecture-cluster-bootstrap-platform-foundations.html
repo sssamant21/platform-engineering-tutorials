@@ -361,12 +361,13 @@ module "eks" {
 <p>Use describe-addon-versions for the selected minor. Establish CNI permissions before node startup, preferably with a dedicated workload identity. Check the module’s node-role defaults, IAM policies, encryption, logging and AMI settings in the plan. Remove redundant node permissions only after validating the dedicated identity. Ensure dependencies and egress are ready before starting nodes.</p>
 <p><strong>Cost:</strong> single NAT gateway is a low-cost staging compromise and a single-AZ network egress failure domain; use multi-AZ NAT/endpoints where reliability requires it.</p>
 <h2 id="10-terraform-lifecycle-and-approval">10. Terraform lifecycle and approval</h2>
-<p>Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example.</p>
+<p>Use a separate provisioning shell with a reviewed provider lock file already committed. Set PRIVATE_PLAN_ROOT to an approved private, encrypted absolute directory outside Git. Disable tracing and recording before running this example. Supply the canonical absolute directory as PRIVATE_PLAN_ROOT. The example rejects symbolic links, relative components and a trailing slash. Verify encryption, ownership and access separately.</p>
 <pre class="bash" tabindex="0"><code>set -eu -o pipefail
 umask 077
 set +x
 [[ "${PRIVATE_PLAN_ROOT:?set approved absolute path}" == /* ]] || exit 1
 root=$(cd "$PRIVATE_PLAN_ROOT" &amp;&amp; pwd -P)
+[[ "$root" == "$PRIVATE_PLAN_ROOT" ]] || exit 1
 repo=$(git rev-parse --show-toplevel)
 repo=$(cd "$repo" &amp;&amp; pwd -P)
 [[ "$root" != "$repo" &amp;&amp; "$root" != "$repo/"* ]] || exit 1
@@ -408,9 +409,11 @@ cfg="$work66/config"
 aws66 eks update-kubeconfig --name "$cluster" --alias "$cluster" --kubeconfig "$cfg"
 k66() { kubectl --kubeconfig "$cfg" --context "$cluster" "$@"; }
 actual=$(k66 config view --minify --raw -o json |
-  jq -er --arg arn "$arn" --arg name "$cluster" '
+  jq -ser --arg arn "$arn" --arg name "$cluster" '
+      select(length == 1) | .[0] |
     select(."current-context" == $name and (.clusters | length) == 1 and
         (.contexts | length) == 1 and .contexts[0].name == $name and
+        .clusters[0].cluster["certificate-authority"] == null and
         .clusters[0].cluster["proxy-url"] == null and
         .clusters[0].cluster["tls-server-name"] == null and
       .contexts[0].context.cluster == $arn and .clusters[0].name == $arn and
@@ -419,7 +422,7 @@ actual=$(k66 config view --minify --raw -o json |
 [[ "$actual" == "$target" ]] || exit 1
 k66 get nodes -L topology.kubernetes.io/zone
 k66 auth can-i list pods -n demo-staging</code></pre>
-<p>This lab uses direct private routing without a kubeconfig proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.</p>
+<p>This lab uses direct private routing without a kubeconfig alternate CA file, proxy or TLS hostname override. The check covers the endpoint and trust settings only. Inspect the generated exec configuration and independently verify the Kubernetes caller identity before relying on permissions. Keep the filtered raw view inside the pipe with tracing off. The private file protects your normal current context. Dispose of it after the labs. For the viewer trial use a fresh verified session, change the expected role, skip privileged inventory and node reads, then verify specific allowed and denied requests. Authentication and transport failures are inconclusive.</p>
 <p>An updated kubeconfig does not prove IAM or Kubernetes authorization. For private endpoint clusters, DNS resolution and network routing must work from the operator workstation or CI runner.</p>
 <h2 id="13-eks-add-on-baseline">13. EKS add-on baseline</h2>
 <p>At minimum, validate:</p>
@@ -1082,6 +1085,7 @@ Evidence archive and owner:</code></pre>
 </ol>
 <h2 id="49-references">49. References</h2>
 <ul>
+<li><p><a href="https://jqlang.org/manual/">jq input streams and exit status</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-addon.html">Add-on health</a></p></li>
 <li><p><a href="https://docs.aws.amazon.com/cli/latest/reference/eks/describe-nodegroup.html">Managed node group health</a></p></li>
 <li><p><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plan handling</a></p></li>
@@ -1109,4 +1113,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="../13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">← Previous · 065</a> · <a href="../index.html">GitOps index</a> · <a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">Next · 067 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.md">Markdown source</a></footer></main></div></body></html>

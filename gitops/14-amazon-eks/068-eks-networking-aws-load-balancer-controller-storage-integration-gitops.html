@@ -147,13 +147,16 @@ k66 get storageclasses,ingressclasses,csidrivers</code></pre>
 <p>Plan IPs for nodes, Pods, ENIs, load balancers, control-plane networking and scale bursts. AWS VPC CNI normally assigns VPC IPs to Pods; custom networking and prefix delegation alter allocation behavior.</p>
 <pre class="bash" tabindex="0"><code>check67 || exit 1
 vpc=$(aws66 eks describe-cluster --name "$cluster" --output json |
-  jq -er '.cluster.resourcesVpcConfig.vpcId | select(test("^vpc-[0-9a-f]+$"))')
+  jq -ser --arg arn "$arn" '
+    select(length == 1) | .[0].cluster |
+    select(.arn == $arn and .status == "ACTIVE") |
+    .resourcesVpcConfig.vpcId | select(test("^vpc-([0-9a-f]{8}|[0-9a-f]{17})$"))') || exit 1
 aws66 ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" \
   --query 'Subnets[*].{Id:SubnetId,Available:AvailableIpAddressCount,AZ:AvailabilityZone}'
 k66 -n kube-system get daemonset aws-node
 k66 -n kube-system get pods -l k8s-app=aws-node -o wide
 k66 -n kube-system logs "${CNI_POD:?select aws-node on the affected node}" -c aws-node --tail=100</code></pre>
-<p>Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.</p>
+<p>Require a single response for the verified ACTIVE cluster before using the VPC ID. Match each returned subnet to its actual purpose. A Pod may already be scheduled when IP allocation fails during sandbox creation. Check FailedCreatePodSandBox events and node-side IPAM logs if container output is incomplete. Do not infer healthy IP capacity solely from node CPU utilization. A cluster can have spare CPU but fail to schedule networked Pods because ENI/IP limits or subnet addresses are exhausted.</p>
 <h2 id="7-prefix-delegation-and-custom-networking">7. Prefix delegation and custom networking</h2>
 <p>VPC CNI prefix delegation can improve Pod IP density and allocation efficiency, but requires suitable subnet free contiguous address blocks, supported instance types and version compatibility. Custom networking can assign Pod addresses from alternate subnets and security-group designs.</p>
 <p>On supported Linux IPv4 workers each delegated /28 needs 16 contiguous addresses. Three new nodes each needing 19 Pod addresses require at least six prefixes (96 addresses) before warm capacity, primary ENI IPs and surge. Count per node and subnet. A fragmented subnet with 100 free addresses might supply no usable /28.</p>
@@ -1051,6 +1054,7 @@ Evidence archive and owner:</code></pre>
 </ol>
 <h2 id="51-references">51. References</h2>
 <ul>
+<li><p><a href="https://jqlang.org/manual/">jq input streams and exit status</a></p></li>
 <li><p><a href="https://docs.gitlab.com/ci/jobs/job_rules/">GitLab job rules</a></p></li>
 <li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/">ALB Ingress annotations</a></p></li>
 <li><p><a href="https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/service/annotations/">NLB Service annotations</a></p></li>
@@ -1073,4 +1077,4 @@ Evidence archive and owner:</code></pre>
 <p><a href="067-eks-managed-node-groups-karpenter-production-capacity-automation.html">← Previous · 067</a> · <a href="../index.html">GitOps index</a> · <a href="069-eks-security-workload-identity-observability-upgrade-operations.html">Next · 069 →</a></p>
 </div><footer><a href="../index.html">All 100 chapters</a> ·
 <a href="../VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/43c82beebbc0e2af38571e185f8f3933a39951f8/gitops/14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/f50be3ce04aca82908c43bd42e5885ec5b49a089/gitops/14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.md">Markdown source</a></footer></main></div></body></html>
