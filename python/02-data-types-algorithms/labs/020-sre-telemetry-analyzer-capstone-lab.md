@@ -34,6 +34,7 @@ chapter-020/
 ```python
 """Offline streaming SRE telemetry capstone. No external side effects."""
 import argparse
+from fractions import Fraction
 from collections import Counter, deque
 import json
 import sys
@@ -158,6 +159,7 @@ def analyze(events, window_seconds=30.0, slow_threshold_ms=250.0,
     event_count = 0
     last_global_timestamp = -1
     retained_events = 0
+    duration = Fraction(str(window_seconds))
     for event in events:
         timestamp = event["timestamp"]
         if timestamp < last_global_timestamp:
@@ -180,10 +182,12 @@ def analyze(events, window_seconds=30.0, slow_threshold_ms=250.0,
         totals[event["severity"]] += 1
         event_count += 1
         pending = bucket["window"]
-        pending.append((timestamp, event["is_error"]))
+        instant = Fraction(str(timestamp))
+        cutoff = instant - duration
+        pending.append((instant, event["is_error"]))
         retained_events += 1
         bucket["window_errors"] += int(event["is_error"])
-        while pending and pending[0][0] < timestamp - window_seconds:
+        while pending and pending[0][0] < cutoff:
             _, old_error = pending.popleft()
             retained_events -= 1
             bucket["window_errors"] -= int(old_error)
@@ -250,6 +254,8 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
+Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. `Fraction(str(value))` computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit.
+
 ## 4. Create `test_telemetry_analyzer.py`
 
 ```python
@@ -306,6 +312,10 @@ class TelemetryCapstoneTests(unittest.TestCase):
         self.assertEqual(report["services"][0]["max_latency_ms"], 20)
 
     def test_window_inclusive_boundary(self):
+        for end, expected in [(0.4, 2), (0.4001, 1)]:
+            with self.subTest(end=end):
+                result = analyze([row(0.1), row(end)], window_seconds=0.3)
+                self.assertEqual(result["services"][0]["window_events"], expected)
         report = analyze(parse([row(0, error=True), row(30)]))
         self.assertEqual(report["services"][0]["window_events"], 2)
 

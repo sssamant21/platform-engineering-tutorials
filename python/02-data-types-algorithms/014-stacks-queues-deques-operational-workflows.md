@@ -76,7 +76,7 @@ for event in ("a", "b", "c", "d"):
     recent.append(event)
 assert list(recent) == ["b", "c", "d"]
 ```
-A bounded `deque(maxlen=N)` automatically discards older entries when full. That behavior is useful for rolling histories but **unsafe for lossless work queues** unless eviction is explicitly intended.
+When a bounded deque is full, appending to one end discards from the opposite end. In the example, adding d removes a. An insert that would exceed maxlen raises IndexError. That behavior is useful for rolling histories but **unsafe for lossless work queues** unless eviction is explicitly intended.
 
 ## 4. Thread-safe queues
 ```python
@@ -88,7 +88,9 @@ try:
 except Empty:
     task = None
 else:
+    # Processing is complete for this demonstration.
     q.task_done()
+q.join()
 ```
 `queue.Queue` coordinates threads and supports blocking operations, `maxsize`, `task_done()` and `join()`. A plain `deque` does not replace a full producer/consumer coordination protocol. `queue.Queue` is not a distributed durable broker.
 
@@ -107,11 +109,17 @@ alerts.put((2, "informational"))
 first = alerts.get()
 assert first[1] == "critical"
 alerts.task_done()
+second = alerts.get_nowait()
+assert second[1] == "informational"
+alerts.task_done()
+alerts.join()
 ```
 Lower numeric priority comes out first. Use a sequence number as a tie breaker for stable ordering; otherwise equal-priority payloads may be compared or processed in an unintended order. Prioritization may starve low-priority work.
 
 ## 6. Queueing and capacity
 Bounded queues provide a backpressure point. Decide what happens when capacity is reached: reject with a visible error, block with a timeout, or persist to a durable store. Do **not** silently discard incidents. Track queue depth, oldest age, enqueue rate, processing rate, rejects and dead-letter counts.
+
+A queue slot becomes free at `get()`. The unfinished-task counter decreases at `task_done()`. Match one completion to each successful retrieval. A failed worker needs a defined retry or failure policy before acknowledging the item. A full bounded deque can discard an item from the opposite end when appending, whereas `Queue.put_nowait` raises `Full`.
 
 ## 7. Complexity
 | Operation | List | deque |
@@ -123,6 +131,8 @@ Bounded queues provide a backpressure point. Decide what happens when capacity i
 | Membership | O(n) | O(n) |
 
 For a small ordered set of incidents, a list may suffice. For FIFO dispatch, prefer a deque or thread-safe Queue depending on concurrency.
+
+The lab drains n FIFO items in O(n) time. Its priority mode builds a heap in O(n) time, then removes n entries in O(n log n) worst-case time. Both reports store O(n) items. The sequence number preserves arrival order for equal priorities.
 
 ## 8. SRE incident workflow
 A safe incident dispatcher validates records, enforces unique IDs, accepts only known severities, queues in arrival order, and emits a deterministic report. The accompanying lab supports FIFO and severity-priority modes. Priority mode is intentionally a **batch simulation**, not a claim of fair or durable real-time dispatch.

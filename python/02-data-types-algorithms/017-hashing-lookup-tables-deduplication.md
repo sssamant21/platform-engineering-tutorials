@@ -80,6 +80,8 @@ digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 A digest is not a substitute for deciding which fields define event identity. Cryptographic hashes have theoretical collisions, and a digest alone does not establish authenticity.
 
+The serialization example makes string-key order predictable for this simple payload. It does not define a universal canonical JSON format. Agree on field types, text normalization, numeric representation and encoding when independent systems need matching identifiers.
+
 ## 5. Event identity versus occurrence
 Two alerts may have the same service and signature but represent separate occurrences. Deduplication policy must define scope and window. For this lab, identity is the tuple `(environment, service, signature)` and duplicates are collapsed **within one input batch**. This is not temporal suppression, persistent deduplication or delivery assurance.
 

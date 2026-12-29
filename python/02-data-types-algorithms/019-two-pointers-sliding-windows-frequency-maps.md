@@ -78,7 +78,7 @@ def intersect_sorted(left: list[int], right: list[int]) -> list[int]:
 
 assert intersect_sorted([1, 3, 5], [2, 3, 5]) == [3, 5]
 ```
-This implementation preserves duplicate matches up to the minimum multiplicity of each value. **Both inputs must be sorted.** For unordered collections, sort first or choose a set-based strategy.
+This implementation preserves duplicate matches up to the minimum multiplicity of each value. **Both inputs must be sorted.** For unsorted data, sort both lists first if duplicate counts matter. A set intersection would reduce two matches for the same value to one. For example, `[1, 1, 2]` and `[1, 1, 1]` produce `[1, 1]` here.
 
 ## 3. Fixed-size sliding window
 ```python
@@ -107,19 +107,25 @@ For timestamp-sorted events, keep a deque of records in the trailing interval an
 ```python
 from collections import deque
 
+from fractions import Fraction
+
 def rolling_error_counts(events, window_seconds):
+    duration = Fraction(str(window_seconds))
     # Caller supplies sorted, validated events and a positive duration.
     pending = deque()
     errors = 0
     for event in events:
         now = event["timestamp"]
+        cutoff = Fraction(str(now)) - duration
         pending.append(event)
         errors += int(event["is_error"])
-        while pending and pending[0]["timestamp"] < now - window_seconds:
+        while pending and Fraction(str(pending[0]["timestamp"])) < cutoff:
             errors -= int(pending.popleft()["is_error"])
         yield now, errors, len(pending)
 ```
 This demonstration assumes already validated, nondecreasing timestamps and positive window size. Production code must also handle out-of-order delivery, duplicate events, lateness, and time-zone conventions.
+
+Use the decimal spelling of each parsed number to decide window membership. With times 0.1 and 0.4 and a duration of 0.3, both events belong in the final window. Binary floating-point subtraction alone can move the cutoff just above 0.1. `Fraction(str(value))` computes the boundary exactly for the displayed values. It cannot recover digits already lost during JSON or command-line conversion. For a high-volume feed, prefer integer timestamps and durations in the same documented unit.
 
 ## 5. Frequency maps
 ```python
@@ -134,9 +140,9 @@ Use `Counter` for category counts and dictionaries for richer aggregates. Guard 
 A rolling error rate is `errors / total_events` within a defined window. It is an event-weighted rate, not necessarily a request-weighted SLO unless every event corresponds to exactly one eligible request. This lab's alert threshold is an educational signal, not a production paging policy. Real burn-rate alerts need traffic floors, multiwindow checks, error-budget context and reliable telemetry.
 
 ## 7. Complexity analysis
-The lab keeps the last window for each service. With k services and W retained events across their separate windows, memory is O(k + W). Sorting the final service names adds O(k log k).
+These complexity bounds assume bounded key and numeric sizes. Exact rational arithmetic on increasingly large values is not constant-cost. The lab keeps the last window for each service. With k services and W retained events across their separate windows, memory is O(k + W). Sorting the final service names adds O(k log k).
 
-A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst.
+A naive time-window implementation may rescan all prior events for each event: O(n²). With sorted timestamps, every event is inserted once and evicted at most once: O(n) total time. Memory is O(w), where w is the maximum number of events simultaneously in the window; a time limit alone does not cap memory during a high-volume burst.
 
 ## 8. Validation and ordering
 Require strict record schemas, nonnegative finite timestamps, boolean `is_error`, nonempty service names, and nondecreasing timestamps. Reject unsorted input rather than silently sorting: sorting changes streaming semantics and consumes O(n) memory. For distributed systems, event time versus processing time must be defined separately.

@@ -98,10 +98,12 @@ values = sorted([90, 10, 200, 50])
 count_at_or_above_90 = len(values) - bisect_left(values, 90)
 assert count_at_or_above_90 == 2
 ```
-Sorting costs O(n log n); each later binary-search query costs O(log n). For a single threshold scan, O(n) may be cheaper than sorting.
+Sorting takes O(n log n) time in the worst case. Each later binary-search query on a list takes O(log n) time. With `bisect_left(records, target, key=...)`, the key is applied to records only. Supply a target already expressed in key units. For a single threshold scan, O(n) may be cheaper than sorting.
 
 ## 6. Percentiles and interpretation
 Nearest-rank percentile for n > 0 uses index `ceil(p*n)-1` for p in (0,1]. This is one valid quantile convention; other systems interpolate and can produce different answers. State the method in every report. A point-in-time p95 does not by itself establish an SLO violation.
+
+For the five sorted values `[10, 20, 30, 40, 50]`, nearest-rank p50 selects the third item and p95 selects the fifth. The lab accepts whole percentages P and uses `(P * n - 1) // 100` to compute the same zero-based index without float rounding. Python’s `statistics.quantiles` uses interpolation. Choose the convention before comparing reports.
 
 ## 7. Benchmarking
 ```python
@@ -110,7 +112,7 @@ data = list(range(10000))
 timings = repeat("9999 in data", globals={"data": data}, number=100, repeat=5)
 print(min(timings))
 ```
-Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.
+The printed minimum is seconds for 100 membership checks in the fastest of five batches. Divide by 100 for the average per check in that batch. Warm up, repeat, vary input sizes and compare equivalent operations. Avoid treating microbenchmarks as production throughput predictions. Never benchmark against production databases or APIs without approval.
 
 ## 8. Choosing a data structure
 For frequent exact lookup, build a dict keyed by validated unique ID. For membership checks, use a set. For ordered threshold queries, sort once and use bisect. For continuous streaming or memory-constrained processing, consider bounded aggregation rather than materializing all samples.

@@ -23,9 +23,15 @@ Corrections cover Python release support, the two Chapter 001 scripts, project-r
 
 ### Collections and algorithms review · Chapters 011–020
 
-Ran 72 lesson blocks independently, including ten reading club programs with checked output. Extracted the ten labs and ran 178 unit tests and 15 command-line examples, including expected nonzero exits. All passed on Linux with CPython 3.12. Opened each chapter’s linked Python reference.
+The [section review](quality/collections.csv) covers 160 lesson sections and 98 lab sections with 37 distinct source URLs. The register links language behavior to Python 3.12 documentation and implementation details to CPython source. The algorithm costs follow from the operations in each example, with bounded comparisons, keys and numeric sizes unless indicated. The lab thresholds, grading criteria and operational recommendations are local teaching choices.
 
-In 100 seeded rounds, compared sorted intersections, rolling sums, percentile ranks, tree traversal and per-service error windows against independent calculations or alternate implementations. Additional cases covered a 1,201-node chain in memory, a batch of 1,000 occurrences of one identity and five vote summaries. The deep tree check bypassed JSON decoding. Input decoding still has its own nesting and memory limits.
+On Linux with CPython 3.12.16, ran all 72 Python lesson blocks independently. The ten opening examples and ten follow-up examples matched their output. Extracted ten standalone exercises from the lab guides, compiled the applications, ran 15 CLI examples including the intentional drift and depth-limit exits, and passed all 178 unit tests. All 63 invalid-input CLI checks returned usage errors with empty stdout. These include incomplete records, repeated IDs, invalid thresholds, excessive retained state and malformed data. These counts overlap previous course checks.
+
+In 200 seeded rounds (seed 1120), compared duplicate-preserving intersection with Counter intersection, rolling sums with direct slices, six nearest ranks with ceiling calculations and iterative preorder paths with a recursive reference. Compared rolling error counts with independent scans using integer tenths of seconds. Verified all five vote summaries.
+
+**Window correction.** With events at 0.1 and 0.4 seconds and a 0.3-second window, direct floating-point subtraction incorrectly discarded the first event. Chapters 019 and 020 now use rational comparisons of decimal spellings. Existing boundary tests also cover 0.4001 seconds, where the first event must expire. This cannot restore precision lost during input conversion. The capstone limits total retained events across all services and reports each window at its own last event time.
+
+The earlier pass also exercised a 1,201-node in-memory chain and a batch of 1,000 occurrences of one identity. JSON decoding has separate limits. Native Windows and macOS behavior, live ingestion, recovery and production performance remain unverified.
 
 ### Functions, packages and CLI review · Chapters 021–030
 

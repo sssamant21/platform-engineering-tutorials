@@ -116,13 +116,15 @@ good = [[] for _ in range(3)]
 Avoid modifying a list while iterating over it; build a new list or iterate over a deliberate snapshot.
 
 ## 9. Complexity and operational considerations
+The table models CPython lists. Assume constant-cost element comparisons and key extraction. Amortized cost spreads an occasional resize across many appends. Searching for a missing item can visit the entire list.
+
 | Operation | Typical cost |
 |---|---|
 | Index access | O(1) |
 | Append | Amortized O(1) |
 | Membership | O(n) |
 | Front insert/delete | O(n) |
-| Sort | O(n log n) |
+| Sort | O(n log n) worst case, O(n) for an already ordered run |
 | Full copy | O(n) |
 | Slice containing k items | O(k) time and extra space |
 
@@ -156,7 +158,7 @@ Validate missing, non-finite or out-of-range values **before** calculating ranki
 
 ## Exercises
 1. Compare `append` and `extend`.
-2. Add a secondary sort key to break metric ties.
+2. Remove the node-name tie breaker, reverse the input and compare the order of equal CPU readings. Restore the secondary key and run both inputs again.
 3. Explain why `all([])` should not mean healthy fleet.
 4. Refactor a complex comprehension into a loop.
 5. Analyze time and memory costs for one million samples.

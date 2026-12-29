@@ -127,7 +127,7 @@ def names_iterative(root: dict) -> list[str]:
         stack.extend(reversed(node["children"]))
     return result
 ```
-Reversing children preserves left-to-right pre-order traversal with a LIFO stack. Time complexity is O(V) for V tree nodes; the explicit stack uses O(height × branching factor) in the worst case, bounded by O(V).
+Reversing children preserves left-to-right pre-order traversal with a LIFO stack. Time complexity is O(V) for V tree nodes; the explicit stack uses O(1 + height × maximum branching factor) in the worst case, bounded by O(V).
 
 ## 6. Breadth-first traversal
 ```python
@@ -143,6 +143,8 @@ def names_bfs(root: dict) -> list[str]:
     return result
 ```
 BFS visits nodes level by level and may retain an entire wide level in memory.
+
+Breadth-first traversal enqueues and removes each tree node once. With a deque this costs O(V) time and O(w) auxiliary queue space for maximum level width w, excluding the O(V) result list. During a level transition the queue can contain parts of two levels. These tree examples assume no cycles or shared subtrees.
 
 ## 7. Depth, node count and leaf count
 The lab also builds full paths. If P counts the characters in all paths, traversal and path construction take O(V + P) time and the report uses O(V + P) space for bounded-size node labels. Even with one-character labels a chain can produce quadratic output. JSON decoding occurs before traversal budgets apply.
@@ -172,7 +174,7 @@ Depth is measured from root depth 0. A leaf has no children. Define these terms 
 [Chapter 016 — SRE Configuration Tree Analyzer Lab](labs/016-configuration-tree-analyzer-lab.md) provides a complete Python CLI using iterative DFS, validated JSON tree input, maximum depth and node limits, deterministic summaries, automated tests and failure injection.
 
 ## 11. Exercises
-1. Implement BFS and compare its order with DFS.
+1. Run the supplied BFS and DFS on a root with two children and a grandchild under the first child. Predict which traversal reaches the grandchild first.
 2. Explain why a repeated service name is not necessarily a duplicate identity.
 3. Analyze time and space for a chain versus a wide tree.
 4. Add a search function that returns all paths matching a label.

@@ -71,7 +71,7 @@ assert list(cursor) == []           # exhausted iterator
 assert list(services) == ["api", "worker", "db"]
 ```
 
-Calling `iter()` on a list creates a new iterator. Calling `iter()` on a generator normally returns that same one-shot generator. Reuse requires creating a new generator.
+Calling `iter()` on a list creates a new iterator. Calling `iter()` on a generator returns that same one-shot generator. Reuse requires creating a new generator.
 
 ## 2. Generators and yield
 
@@ -126,7 +126,7 @@ The file remains open while the generator is suspended inside the `with` block. 
 
 ## 6. JSONL versus JSON arrays
 
-JSON Lines uses one valid JSON value per line. The records in this exercise must be objects. Read one line at a time so you can report the line number of an invalid record.
+JSON Lines uses one valid JSON value per line. The lab tolerates blank lines as a convenience. Strict JSON Lines treats a blank line as invalid. The records in this exercise must be objects. Read one line at a time so you can report the line number of an invalid record.
 
 ```jsonl
 {"service":"api","severity":"warning","latency_ms":220}
@@ -153,6 +153,8 @@ A streaming parser may encounter a malformed record after earlier valid records.
 Production ingestion pipelines require a deliberate dead-letter, retry and checkpoint policy. Silently skipping malformed logs can hide incidents.
 
 ## 9. Complexity
+
+Assume bounded record size, short keys and constant-cost validation. A generator can still retain its source and local state. The lab also holds a line buffer, a service map and sorted output. If each record introduces a service, the map can grow linearly until the configured limit rejects the next new service.
 
 | Operation | Time | Additional memory |
 |---|---|---|

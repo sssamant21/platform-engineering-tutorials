@@ -88,7 +88,7 @@ class Node:
 node = Node("node-a", 4)
 print(node.name, node)
 ```
-Dataclasses generate an initializer, representation and equality comparison. Ordinary dataclasses are mutable and generally unhashable by default.
+By default, a dataclass generates an initializer, representation and equality comparison. Generated equality requires identical classes and compares participating fields in definition order. A named tuple follows tuple equality, so a plain tuple with the same values can compare equal. Ordinary dataclasses are mutable and generally unhashable by default.
 
 ## 4. Frozen dataclasses and validation
 ```python
@@ -158,7 +158,7 @@ Python 3.10+ supports structural pattern matching. Use it when branches are genu
 | Symptom | Cause | Resolution |
 |---|---|---|
 | `FrozenInstanceError` | Assigning frozen field | Create replacement via `dataclasses.replace` |
-| `TypeError: unhashable type` | Mutable dataclass or nested field | Use immutable hashable fields |
+| `TypeError: unhashable type` | Mutable dataclass or nested field | For a value record use frozen=True with hashable comparison fields, or use an immutable identity tuple as the key |
 | Shared labels unexpectedly | Mutable default aliasing | Use `default_factory` |
 | Invalid type accepted | Hints only | Validate in `__post_init__` |
 | JSON output fails | Custom object not serializable | Use `asdict` or explicit mapping |
@@ -172,6 +172,6 @@ Complete [Chapter 013 — Typed SRE Infrastructure Inventory Lab](labs/013-typed
 2. Demonstrate frozen dataclass behavior.
 3. Explain shallow versus deep immutability.
 4. Compare `NamedTuple` and `dataclass` ergonomics.
-5. Add a unit test for invalid boolean replica counts.
+5. Find the existing Boolean replica test. Extend it to check both True and False, then confirm that the integer 0 remains valid.
 
 **Next:** Chapter 014 — Stacks, Queues and Deques.
