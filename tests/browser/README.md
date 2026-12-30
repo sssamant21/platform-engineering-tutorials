@@ -1,6 +1,6 @@
 # Tutorial browser checks
 
-The workflow tests the static Pages files on loopback. It runs on changes to this suite on main, successful github-pages deployment status events, manual dispatch and Mondays at 06:19 UTC. The weekly run also covers publication methods that do not emit a deployment status event.
+The workflow tests the static Pages files on loopback. It runs on changes to this suite on main, pushes to openshift-pages, manual dispatch and Mondays at 06:19 UTC. Keep .github/workflows/published-tutorials.yml on the publishing branch. It calls this workflow with the pushed commit SHA. Publication scripts that replace a whole branch must preserve this file. The weekly run also covers pushes that GitHub does not forward to Actions.
 
 Use Python 3.12. From a clean main checkout, put a copy of the openshift-pages branch in site and run the following.
 

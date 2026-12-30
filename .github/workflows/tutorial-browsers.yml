@@ -7,7 +7,11 @@ on:
     paths:
       - '.github/workflows/tutorial-browsers.yml'
       - 'tests/browser/**'
-  deployment_status:
+  workflow_call:
+    inputs:
+      pages_sha:
+        type: string
+        required: true
   schedule:
     - cron: '19 6 * * 1'
 
@@ -16,10 +20,6 @@ permissions:
 
 jobs:
   browsers:
-    if: >-
-      github.event_name != 'deployment_status' ||
-      (github.event.deployment.environment == 'github-pages' &&
-       github.event.deployment_status.state == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -36,7 +36,7 @@ jobs:
       - name: Check out published tutorial files
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'deployment_status' && github.event.deployment.sha || 'openshift-pages' }}
+          ref: ${{ inputs.pages_sha || 'openshift-pages' }}
           path: site
           persist-credentials: false
       - uses: actions/setup-python@v5
