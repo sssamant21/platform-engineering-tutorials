@@ -1,14 +1,32 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series</title><link rel="stylesheet" href="style.css"></head>
-<body><header><nav><a href="../index.html">Platform Engineering</a>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Enterprise GitOps · Platform Engineering Tutorials</title><link rel="stylesheet" href="../learning.css"><script defer src="../learning.js"></script></head>
+<body id="top"><a href="#main" class="skip">Skip to content</a><header><nav aria-label="Main"><a class="brand" href="../index.html"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="#196df5" stroke="none" d="m12 1 12 6-12 6L0 7z"/><path stroke="#196df5" stroke-width="2.6" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg> Platform Engineering</a><a href="#directory">Chapters</a><a href="READINESS.html">Validation</a><a class="back" href="../index.html"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg> All tutorials</a></nav></header>
+<main id="main"><section class="hero"><div class="wrap"><div><div class="tag"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"/></svg> 100 chapters · 20 modules</div><h1>Enterprise GitOps</h1><p>Build GitLab pipelines, deploy with Helm and Argo CD, and manage releases across multiple clusters.</p><div class="actions"><a href="01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">Start learning <svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a href="#directory">Browse chapters</a></div></div><svg class="art" viewBox="0 0 520 320" aria-hidden="true"><defs>
+<linearGradient id="plate" x2="1" y2="0.8"><stop stop-color="#1173db"/><stop offset="1" stop-color="#122c7e"/></linearGradient>
+<linearGradient id="cap" x2=".85" y2="1"><stop stop-color="#82ffff"/><stop offset="1" stop-color="#118ef6"/></linearGradient>
+<linearGradient id="side"><stop stop-color="#18498e"/><stop offset=".49" stop-color="#188aff"/><stop offset=".5" stop-color="#11468a"/><stop offset="1" stop-color="#0c255f"/></linearGradient>
+<filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs><g fill="none" stroke="#428eff" stroke-width="1.5"><path d="M82 78v40l118 61"/><circle cx="125" cy="140" r="3" fill="#77efff"/><g transform="translate(82 78)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-12 -4a9 9 0 0 1 17-4 7 7 0 1 1 3 13h-19a5 5 0 0 1-1-10" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M449 80v40l-118 61"/><circle cx="406" cy="142" r="3" fill="#77efff"/><g transform="translate(449 80)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-10 -8l8 8-8 8M2 8h10" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M69 235v-40l118 -61"/><circle cx="112" cy="173" r="3" fill="#77efff"/><g transform="translate(69 235)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-9 -7v14M-9 2C-9-3 9 3 9-7M-9 -7a3 3 0 1 1 .01 0M-9 13a3 3 0 1 1 .01 0M9-7a3 3 0 1 1 .01 0" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M437 243v-40l-118 -61"/><circle cx="394" cy="181" r="3" fill="#77efff"/><g transform="translate(437 243)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-11-8a11 4 0 1 1 22 0 11 4 0 1 1-22 0V8a11 4 0 0 0 22 0V-8M-11 0a11 4 0 0 0 22 0" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g><g transform="translate(260 198)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 156)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 114)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 84)"><rect x="-52" y="-52" width="104" height="104" rx="26" fill="#fff" stroke="#8fddff" stroke-width="3"/><svg x="-37" y="-37" width="74" height="74" aria-hidden="true" class="" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g stroke="#7848d9" stroke-width="5"><circle cx="17" cy="12" r="7"/><circle cx="17" cy="52" r="7"/><circle cx="47" cy="16" r="7"/><path d="M17 19v26M47 23C47 41 17 29 17 44"/></g></svg></g></svg></div></section>
+<div class="wrap"><div class="heading"><h2>Learning path</h2><a href="#guide">Course guide <svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div><div class="jumps"><a href="#module-01"><span>01</span><div><small>Chapters 001–025</small><strong>Git and CI/CD</strong></div><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a href="#module-06"><span>02</span><div><small>Chapters 026–065</small><strong>Kubernetes and delivery</strong></div><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a href="#module-14"><span>03</span><div><small>Chapters 066–100</small><strong>Multi-cloud operations</strong></div><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+<details id="guide"><summary>Course guide, resources and limitations</summary><div class="original"><div><nav><a href="../index.html">Platform Engineering</a>
 <a href="index.html">GitOps</a><a href="../kubernetes/">Kubernetes</a>
-<a href="../openshift/">OpenShift</a></nav></header>
+<a href="../openshift/">OpenShift</a></nav></div>
 <div class="layout"><aside><b>On this page</b><a href="#module-01">Module 01</a><a href="#module-02">Module 02</a><a href="#module-03">Module 03</a><a href="#module-04">Module 04</a><a href="#module-05">Module 05</a><a href="#module-06">Module 06</a><a href="#module-07">Module 07</a><a href="#module-08">Module 08</a><a href="#module-09">Module 09</a><a href="#module-10">Module 10</a><a href="#module-11">Module 11</a><a href="#module-12">Module 12</a><a href="#module-13">Module 13</a><a href="#module-14">Module 14</a><a href="#module-15">Module 15</a><a href="#module-16">Module 16</a><a href="#module-17">Module 17</a><a href="#module-18">Module 18</a><a href="#module-19">Module 19</a><a href="#module-20">Module 20</a></aside>
-<main><div class="kicker">GitOps · Enterprise learning path</div>
+<div><div class="kicker">GitOps · Enterprise learning path</div>
 <p class="notice">Use isolated labs. Live testing and independent approval remain open.
 <a href="READINESS.html">Review coverage</a></p>
-<div><h1 id="gitlab-cicd-helm-gitops--argo-cd--enterprise-tutorial-series">GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series</h1>
+<div><h2 id="gitlab-cicd-helm-gitops--argo-cd--enterprise-tutorial-series">GitLab CI/CD, Helm, GitOps &amp; Argo CD — Enterprise Tutorial Series</h2>
 <p><strong>100 chapters · 20 modules · EKS / AKS / GKE</strong></p>
 <p>This track teaches production-oriented platform engineering using GitLab CI/CD for continuous integration and artifact publishing, Helm for Kubernetes packaging, and Argo CD for GitOps reconciliation.</p>
 <p><a href="VALIDATION.html">Validation tracker</a> · <a href="READINESS.html">Readiness report</a></p>
@@ -139,190 +157,191 @@
 </tr>
 </tbody>
 </table>
-</div><h2 id="chapters">Chapters</h2>
-<h3 id="module-01">Module 01</h3>
-<p><strong>DevOps, Git, GitLab and GitOps foundations</strong></p>
-<ul>
-<li><p><a href="01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">001 — Enterprise DevOps, GitLab CI/CD, GitOps, Helm and Argo CD Fundamentals</a></p></li>
-<li><p><a href="01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.html">002 — Git, GitLab Repositories, Branching and Enterprise Merge Request Governance</a></p></li>
-<li><p><a href="01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.html">003 — GitLab CI/CD Architecture, Pipelines, Jobs, Stages and Runners</a></p></li>
-<li><p><a href="01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.html">004 — GitLab CI/CD Variables, Secrets, Artifacts, Caching and Secure Pipeline Configuration</a></p></li>
-<li><p><a href="01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.html">005 — Enterprise GitLab CI/CD Foundations Capstone: Secure Pipeline and Release Governance</a></p></li>
-</ul>
-<h3 id="module-02">Module 02</h3>
-<p><strong>GitLab repository governance and branching</strong></p>
-<ul>
-<li><p><a href="02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.html">006 — Enterprise GitLab Repository Administration, Groups, Projects and Access Control</a></p></li>
-<li><p><a href="02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.html">007 — GitLab Protected Branches, Tags, CODEOWNERS and Approval Policies</a></p></li>
-<li><p><a href="02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">008 — GitLab Merge Request Workflows, Branching Strategies and Release Governance</a></p></li>
-<li><p><a href="02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.html">009 — GitLab Repository Security, Audit Events, Compliance and Secret Protection</a></p></li>
-<li><p><a href="02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.html">010 — GitLab Repository Administration, Security and Governance Capstone</a></p></li>
-</ul>
-<h3 id="module-03">Module 03</h3>
-<p><strong>GitLab CI/CD fundamentals and runners</strong></p>
-<ul>
-<li><p><a href="03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.html">011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules</a></p></li>
-<li><p><a href="03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.html">012 — GitLab CI/CD Jobs, Stages, Dependencies and DAG Optimization</a></p></li>
-<li><p><a href="03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.html">013 — GitLab CI/CD Variables, Environments, Secrets and Configuration Precedence</a></p></li>
-<li><p><a href="03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.html">014 — GitLab CI/CD Artifacts, Caching, Reports and Pipeline Data Flow</a></p></li>
-<li><p><a href="03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone</a></p></li>
-</ul>
-<h3 id="module-04">Module 04</h3>
-<p><strong>Pipeline design, testing and artifacts</strong></p>
-<ul>
-<li><p><a href="04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.html">016 — GitLab Runner Architecture, Executors, Registration and Lifecycle</a></p></li>
-<li><p><a href="04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">017 — GitLab Runner Security, Isolation, Autoscaling and Kubernetes Executors</a></p></li>
-<li><p><a href="04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.html">018 — GitLab CI/CD Reusable Pipelines, Includes, Templates and Child Pipelines</a></p></li>
-<li><p><a href="04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">019 — GitLab CI/CD Pipeline Testing, Quality Gates, Security Scanning and Failure Recovery</a></p></li>
-<li><p><a href="04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone</a></p></li>
-</ul>
-<h3 id="module-05">Module 05</h3>
-<p><strong>Container builds and software supply-chain security</strong></p>
-<ul>
-<li><p><a href="05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">021 — Secure Container Image Builds, Registries and Immutable Tags</a></p></li>
-<li><p><a href="05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.html">022 — Container Image Vulnerability Scanning, SBOM Generation and Dependency Security</a></p></li>
-<li><p><a href="05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.html">023 — Container Image Signing, Provenance Attestations and SLSA Supply-Chain Controls</a></p></li>
-<li><p><a href="05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance</a></p></li>
-<li><p><a href="05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.html">025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone</a></p></li>
-</ul>
-<h3 id="module-06">Module 06</h3>
-<p><strong>Kubernetes deployment fundamentals</strong></p>
-<ul>
-<li><p><a href="06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps</a></p></li>
-<li><p><a href="06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">027 — Kubernetes Configuration Management, Secrets and Environment Isolation for GitOps</a></p></li>
-<li><p><a href="06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps</a></p></li>
-<li><p><a href="06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">029 — Kubernetes Deployment Strategies, Health Checks, Autoscaling and Release Reliability</a></p></li>
-<li><p><a href="06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.html">030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone</a></p></li>
-</ul>
-<h3 id="module-07">Module 07</h3>
-<p><strong>Enterprise Helm chart engineering</strong></p>
-<ul>
-<li><p><a href="07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.html">031 — Helm Architecture, Charts, Templates and Values Fundamentals</a></p></li>
-<li><p><a href="07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.html">032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design</a></p></li>
-<li><p><a href="07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">033 — Helm Dependencies, OCI Registries, Chart Packaging and Supply-Chain Security</a></p></li>
-<li><p><a href="07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting</a></p></li>
-<li><p><a href="07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone</a></p></li>
-</ul>
-<h3 id="module-08">Module 08</h3>
-<p><strong>Argo CD fundamentals and installation</strong></p>
-<ul>
-<li><p><a href="08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">036 — Argo CD Architecture, GitOps Reconciliation and Core Components</a></p></li>
-<li><p><a href="08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.html">037 — Argo CD Installation, Namespaces, RBAC and Initial Configuration</a></p></li>
-<li><p><a href="08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">038 — Argo CD CLI, UI, Authentication and Repository Connectivity</a></p></li>
-<li><p><a href="08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">039 — Argo CD Application Creation, Synchronization, Health and Drift Detection</a></p></li>
-<li><p><a href="08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">040 — Argo CD Installation, Application Operations and Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-09">Module 09</h3>
-<p><strong>Argo CD Applications and ApplicationSets</strong></p>
-<ul>
-<li><p><a href="09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.html">041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design</a></p></li>
-<li><p><a href="09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning</a></p></li>
-<li><p><a href="09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.html">043 — Argo CD ApplicationSet Git and Cluster Generators for Multi-Environment Operations</a></p></li>
-<li><p><a href="09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">044 — Argo CD Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance</a></p></li>
-<li><p><a href="09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">045 — Argo CD Applications and ApplicationSets Production Operations Capstone</a></p></li>
-</ul>
-<h3 id="module-10">Module 10</h3>
-<p><strong>Argo CD security, multi-tenancy and HA</strong></p>
-<ul>
-<li><p><a href="10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy</a></p></li>
-<li><p><a href="10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.html">047 — Argo CD High Availability, Scaling and Production Resilience</a></p></li>
-<li><p><a href="10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.html">048 — Argo CD Security Hardening, Auditability and Operational Governance</a></p></li>
-<li><p><a href="10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.html">049 — Argo CD Multi-Cluster Access, Credential Management and Secure Fleet Operations</a></p></li>
-<li><p><a href="10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.html">050 — Argo CD Security, Multi-Tenancy and High Availability Production Capstone</a></p></li>
-</ul>
-<h3 id="module-11">Module 11</h3>
-<p><strong>Environment promotion and release governance</strong></p>
-<ul>
-<li><p><a href="11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.html">051 — Environment Promotion Architecture and Release Governance</a></p></li>
-<li><p><a href="11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.html">052 — GitLab Promotion Pipelines, Approval Gates and Release Automation</a></p></li>
-<li><p><a href="11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.html">053 — Production Change Windows, Release Evidence and Compliance Automation</a></p></li>
-<li><p><a href="11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">054 — GitOps Release Rollback, Disaster Recovery and Deployment Safety Controls</a></p></li>
-<li><p><a href="11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.html">055 — Enterprise Environment Promotion and Release Governance Capstone</a></p></li>
-</ul>
-<h3 id="module-12">Module 12</h3>
-<p><strong>Progressive delivery, rollback and Argo Rollouts</strong></p>
-<ul>
-<li><p><a href="12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">056 — Progressive Delivery Fundamentals: Canary, Blue-Green and Release Risk</a></p></li>
-<li><p><a href="12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">057 — Argo Rollouts Canary Analysis, Traffic Routing and Automated Promotion</a></p></li>
-<li><p><a href="12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations</a></p></li>
-<li><p><a href="12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.html">059 — Feature Flags, Experimentation and Progressive Release Observability</a></p></li>
-<li><p><a href="12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.html">060 — Enterprise Progressive Delivery and Automated Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-13">Module 13</h3>
-<p><strong>Secrets, policy and workload identity</strong></p>
-<ul>
-<li><p><a href="13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">061 — GitOps Secrets Management, External Secrets and Workload Identity Fundamentals</a></p></li>
-<li><p><a href="13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.html">062 — SOPS, Sealed Secrets and Encryption Key Lifecycle for GitOps</a></p></li>
-<li><p><a href="13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">063 — Kubernetes Admission Policies, OPA Gatekeeper and Kyverno for GitOps Security</a></p></li>
-<li><p><a href="13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.html">064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement</a></p></li>
-<li><p><a href="13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">065 — Enterprise GitOps Security, Secrets and Policy Compliance Capstone</a></p></li>
-</ul>
-<h3 id="module-14">Module 14</h3>
-<p><strong>GitOps on Amazon EKS</strong></p>
-<ul>
-<li><p><a href="14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations</a></p></li>
-<li><p><a href="14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.html">067 — EKS Managed Node Groups, Karpenter and Production Capacity Automation</a></p></li>
-<li><p><a href="14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">068 — EKS Networking, AWS Load Balancer Controller and Storage Integration for GitOps</a></p></li>
-<li><p><a href="14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.html">069 — EKS Security, Workload Identity, Observability and Upgrade Operations</a></p></li>
-<li><p><a href="14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-15">Module 15</h3>
-<p><strong>GitOps on Azure AKS</strong></p>
-<ul>
-<li><p><a href="15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">071 — Azure AKS GitOps Architecture, Cluster Provisioning and Platform Foundations</a></p></li>
-<li><p><a href="15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management</a></p></li>
-<li><p><a href="15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">073 — AKS Networking, Ingress, Azure Disk and Azure Files CSI Integration for GitOps</a></p></li>
-<li><p><a href="15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">074 — AKS Security, Microsoft Entra Workload Identity, Observability and Upgrade Operations</a></p></li>
-<li><p><a href="15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">075 — AKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-16">Module 16</h3>
-<p><strong>GitOps on Google GKE</strong></p>
-<ul>
-<li><p><a href="16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">076 — Google Kubernetes Engine GitOps Architecture, Cluster Provisioning and Platform Foundations</a></p></li>
-<li><p><a href="16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">077 — GKE Node Pools, Autoscaling, Scheduling and Production Capacity Management</a></p></li>
-<li><p><a href="16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">078 — GKE Networking, Ingress, Gateway API and Persistent Storage Integration for GitOps</a></p></li>
-<li><p><a href="16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.html">079 — GKE Security, Workload Identity Federation, Observability and Upgrade Operations</a></p></li>
-<li><p><a href="16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-17">Module 17</h3>
-<p><strong>Multi-cloud, multi-cluster and fleet operations</strong></p>
-<ul>
-<li><p><a href="17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations</a></p></li>
-<li><p><a href="17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">082 — Multi-Cluster Argo CD ApplicationSets, Fleet Placement and Progressive Deployment Governance</a></p></li>
-<li><p><a href="17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.html">083 — Multi-Cloud Workload Identity, Secrets, Network Security and Policy Enforcement</a></p></li>
-<li><p><a href="17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">084 — Multi-Cluster Observability, SLOs, Incident Response and Cross-Cloud Disaster Recovery</a></p></li>
-<li><p><a href="17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">085 — Multi-Cloud GitOps Enterprise Operations, Reliability and Disaster Recovery Capstone</a></p></li>
-</ul>
-<h3 id="module-18">Module 18</h3>
-<p><strong>Observability, SLOs and troubleshooting</strong></p>
-<ul>
-<li><p><a href="18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing</a></p></li>
-<li><p><a href="18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.html">087 — GitOps Service-Level Indicators, SLOs, Error Budgets and Reliability Alerting</a></p></li>
-<li><p><a href="18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">088 — GitOps Incident Investigation, Root Cause Analysis and Advanced Troubleshooting</a></p></li>
-<li><p><a href="18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">089 — GitOps Production Incident Response, On-Call Operations and Reliability Game Days</a></p></li>
-<li><p><a href="18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.html">090 — Enterprise GitOps Observability, Incident Response and Reliability Acceptance Capstone</a></p></li>
-</ul>
-<h3 id="module-19">Module 19</h3>
-<p><strong>Reliability, disaster recovery and resilience</strong></p>
-<ul>
-<li><p><a href="19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.html">091 — Enterprise GitOps Reliability Engineering, High Availability and Resilience Architecture</a></p></li>
-<li><p><a href="19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">092 — Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover</a></p></li>
-<li><p><a href="19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">093 — Enterprise GitOps Business Continuity, Chaos Engineering and Disaster Recovery Game Days</a></p></li>
-<li><p><a href="19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation</a></p></li>
-<li><p><a href="19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone</a></p></li>
-</ul>
-<h3 id="module-20">Module 20</h3>
-<p><strong>Enterprise end-to-end capstone and SRE assessment</strong></p>
-<ul>
-<li><p><a href="20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">096 — Enterprise GitOps Final Project: Platform Architecture, Requirements and Production Design</a></p></li>
-<li><p><a href="20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">097 — Enterprise GitOps Final Project: Infrastructure Provisioning, GitLab CI/CD and Argo CD Implementation</a></p></li>
-<li><p><a href="20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">098 — Enterprise GitOps Final Project: Production Deployment, Security, Observability and Release Operations</a></p></li>
-<li><p><a href="20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">099 — Enterprise GitOps Final Project: Failure Simulation, Disaster Recovery and Production Reliability Validation</a></p></li>
-<li><p><a href="20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.html">100 — Enterprise GitOps Final Assessment, Production Readiness Review and End-to-End Graduation Capstone</a></p></li>
-</ul>
-<h2 id="tutorial-format">Tutorial format</h2>
+</div><h2 id="tutorial-format">Tutorial format</h2>
 <p>Use the chapter footers to move between lessons. Each module ends with a capstone. Review prerequisites and safety limits before using examples. Cloud accounts, trusted identities, verified artifacts and disposable clusters are required for live exercises.</p>
 <p>This is an educational reference architecture, not an assertion that any specific organization has implemented these controls.</p>
-</div><footer><a href="index.html">All 100 chapters</a> ·
+</div><div><a href="index.html">All 100 chapters</a> ·
 <a href="VALIDATION.html">Validation tracker</a> ·
-<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/0fbed6d2ce7b7dd975d538bc223f076387b128aa/gitops/README.md">Markdown source</a></footer></main></div></body></html>
+<a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/0fbed6d2ce7b7dd975d538bc223f076387b128aa/gitops/README.md">Markdown source</a></div></div></div></div></details>
+<section id="directory"><div class="toolbar"><h2 id="chapters">Chapters</h2><div hidden id="controls"><input aria-label="Search chapters" placeholder="Search by topic or number" type="search"><select aria-label="Jump to section"><option value="">Jump to module</option><option value="module-01">01 · DevOps, Git, GitLab and GitOps foundations</option><option value="module-02">02 · GitLab repository governance and branching</option><option value="module-03">03 · GitLab CI/CD fundamentals and runners</option><option value="module-04">04 · Pipeline design, testing and artifacts</option><option value="module-05">05 · Container builds and software supply-chain security</option><option value="module-06">06 · Kubernetes deployment fundamentals</option><option value="module-07">07 · Enterprise Helm chart engineering</option><option value="module-08">08 · Argo CD fundamentals and installation</option><option value="module-09">09 · Argo CD Applications and ApplicationSets</option><option value="module-10">10 · Argo CD security, multi-tenancy and HA</option><option value="module-11">11 · Environment promotion and release governance</option><option value="module-12">12 · Progressive delivery, rollback and Argo Rollouts</option><option value="module-13">13 · Secrets, policy and workload identity</option><option value="module-14">14 · GitOps on Amazon EKS</option><option value="module-15">15 · GitOps on Azure AKS</option><option value="module-16">16 · GitOps on Google GKE</option><option value="module-17">17 · Multi-cloud, multi-cluster and fleet operations</option><option value="module-18">18 · Observability, SLOs and troubleshooting</option><option value="module-19">19 · Reliability, disaster recovery and resilience</option><option value="module-20">20 · Enterprise end-to-end capstone and SRE assessment</option></select></div></div><div role="status"></div><section class="group"><h3 id="module-01">Module 01</h3>
+<p class="topic"><strong>DevOps, Git, GitLab and GitOps foundations</strong></p>
+<ul>
+<li data-lesson=""><p><a href="01-foundations/001-enterprise-devops-gitlab-cicd-gitops-helm-argocd-fundamentals.html">001 — Enterprise DevOps, GitLab CI/CD, GitOps, Helm and Argo CD Fundamentals</a></p></li>
+<li data-lesson=""><p><a href="01-foundations/002-git-gitlab-repositories-branching-merge-request-governance.html">002 — Git, GitLab Repositories, Branching and Enterprise Merge Request Governance</a></p></li>
+<li data-lesson=""><p><a href="01-foundations/003-gitlab-cicd-architecture-pipelines-jobs-stages-runners.html">003 — GitLab CI/CD Architecture, Pipelines, Jobs, Stages and Runners</a></p></li>
+<li data-lesson=""><p><a href="01-foundations/004-gitlab-cicd-variables-secrets-artifacts-caching-secure-configuration.html">004 — GitLab CI/CD Variables, Secrets, Artifacts, Caching and Secure Pipeline Configuration</a></p></li>
+<li data-lesson=""><p><a href="01-foundations/005-enterprise-gitlab-cicd-foundations-capstone.html">005 — Enterprise GitLab CI/CD Foundations Capstone: Secure Pipeline and Release Governance</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-02">Module 02</h3>
+<p class="topic"><strong>GitLab repository governance and branching</strong></p>
+<ul>
+<li data-lesson=""><p><a href="02-gitlab-repository-administration/006-enterprise-gitlab-groups-projects-access-control.html">006 — Enterprise GitLab Repository Administration, Groups, Projects and Access Control</a></p></li>
+<li data-lesson=""><p><a href="02-gitlab-repository-administration/007-gitlab-protected-branches-tags-codeowners-approval-policies.html">007 — GitLab Protected Branches, Tags, CODEOWNERS and Approval Policies</a></p></li>
+<li data-lesson=""><p><a href="02-gitlab-repository-administration/008-gitlab-merge-request-workflows-branching-strategies-release-governance.html">008 — GitLab Merge Request Workflows, Branching Strategies and Release Governance</a></p></li>
+<li data-lesson=""><p><a href="02-gitlab-repository-administration/009-gitlab-repository-security-audit-compliance-secret-protection.html">009 — GitLab Repository Security, Audit Events, Compliance and Secret Protection</a></p></li>
+<li data-lesson=""><p><a href="02-gitlab-repository-administration/010-gitlab-repository-administration-security-governance-capstone.html">010 — GitLab Repository Administration, Security and Governance Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-03">Module 03</h3>
+<p class="topic"><strong>GitLab CI/CD fundamentals and runners</strong></p>
+<ul>
+<li data-lesson=""><p><a href="03-gitlab-cicd-fundamentals/011-gitlab-ci-yaml-fundamentals-pipeline-structure-execution-rules.html">011 — GitLab CI/CD YAML Fundamentals, Pipeline Structure and Execution Rules</a></p></li>
+<li data-lesson=""><p><a href="03-gitlab-cicd-fundamentals/012-gitlab-ci-jobs-stages-dependencies-dag-optimization.html">012 — GitLab CI/CD Jobs, Stages, Dependencies and DAG Optimization</a></p></li>
+<li data-lesson=""><p><a href="03-gitlab-cicd-fundamentals/013-gitlab-cicd-variables-environments-secrets-configuration-precedence.html">013 — GitLab CI/CD Variables, Environments, Secrets and Configuration Precedence</a></p></li>
+<li data-lesson=""><p><a href="03-gitlab-cicd-fundamentals/014-gitlab-cicd-artifacts-caching-reports-pipeline-data-flow.html">014 — GitLab CI/CD Artifacts, Caching, Reports and Pipeline Data Flow</a></p></li>
+<li data-lesson=""><p><a href="03-gitlab-cicd-fundamentals/015-gitlab-cicd-fundamentals-pipeline-reliability-capstone.html">015 — GitLab CI/CD Fundamentals and Pipeline Reliability Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-04">Module 04</h3>
+<p class="topic"><strong>Pipeline design, testing and artifacts</strong></p>
+<ul>
+<li data-lesson=""><p><a href="04-pipeline-design-testing-artifacts/016-gitlab-runner-architecture-executors-registration-lifecycle.html">016 — GitLab Runner Architecture, Executors, Registration and Lifecycle</a></p></li>
+<li data-lesson=""><p><a href="04-pipeline-design-testing-artifacts/017-gitlab-runner-security-isolation-autoscaling-kubernetes-executors.html">017 — GitLab Runner Security, Isolation, Autoscaling and Kubernetes Executors</a></p></li>
+<li data-lesson=""><p><a href="04-pipeline-design-testing-artifacts/018-gitlab-cicd-reusable-pipelines-includes-templates-child-pipelines.html">018 — GitLab CI/CD Reusable Pipelines, Includes, Templates and Child Pipelines</a></p></li>
+<li data-lesson=""><p><a href="04-pipeline-design-testing-artifacts/019-gitlab-cicd-pipeline-testing-quality-gates-security-scanning-failure-recovery.html">019 — GitLab CI/CD Pipeline Testing, Quality Gates, Security Scanning and Failure Recovery</a></p></li>
+<li data-lesson=""><p><a href="04-pipeline-design-testing-artifacts/020-enterprise-gitlab-pipeline-design-testing-runner-operations-capstone.html">020 — Enterprise GitLab Pipeline Design, Testing and Runner Operations Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-05">Module 05</h3>
+<p class="topic"><strong>Container builds and software supply-chain security</strong></p>
+<ul>
+<li data-lesson=""><p><a href="05-container-builds-supply-chain-security/021-secure-container-image-builds-registries-immutable-tags.html">021 — Secure Container Image Builds, Registries and Immutable Tags</a></p></li>
+<li data-lesson=""><p><a href="05-container-builds-supply-chain-security/022-container-image-vulnerability-scanning-sbom-dependency-security.html">022 — Container Image Vulnerability Scanning, SBOM Generation and Dependency Security</a></p></li>
+<li data-lesson=""><p><a href="05-container-builds-supply-chain-security/023-container-image-signing-provenance-attestations-slsa-supply-chain-controls.html">023 — Container Image Signing, Provenance Attestations and SLSA Supply-Chain Controls</a></p></li>
+<li data-lesson=""><p><a href="05-container-builds-supply-chain-security/024-secure-cicd-supply-chain-policies-artifact-promotion-registry-governance.html">024 — Secure CI/CD Supply-Chain Policies, Artifact Promotion and Registry Governance</a></p></li>
+<li data-lesson=""><p><a href="05-container-builds-supply-chain-security/025-enterprise-container-supply-chain-security-artifact-promotion-capstone.html">025 — Enterprise Container Supply-Chain Security and Artifact Promotion Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-06">Module 06</h3>
+<p class="topic"><strong>Kubernetes deployment fundamentals</strong></p>
+<ul>
+<li data-lesson=""><p><a href="06-kubernetes-deployment-fundamentals/026-kubernetes-deployment-fundamentals-gitlab-cicd-gitops.html">026 — Kubernetes Deployment Fundamentals for GitLab CI/CD and GitOps</a></p></li>
+<li data-lesson=""><p><a href="06-kubernetes-deployment-fundamentals/027-kubernetes-configuration-management-secrets-environment-isolation-gitops.html">027 — Kubernetes Configuration Management, Secrets and Environment Isolation for GitOps</a></p></li>
+<li data-lesson=""><p><a href="06-kubernetes-deployment-fundamentals/028-kubernetes-services-ingress-dns-application-connectivity-gitops.html">028 — Kubernetes Services, Ingress, DNS and Application Connectivity for GitOps</a></p></li>
+<li data-lesson=""><p><a href="06-kubernetes-deployment-fundamentals/029-kubernetes-deployment-strategies-health-checks-autoscaling-release-reliability.html">029 — Kubernetes Deployment Strategies, Health Checks, Autoscaling and Release Reliability</a></p></li>
+<li data-lesson=""><p><a href="06-kubernetes-deployment-fundamentals/030-kubernetes-deployment-connectivity-release-reliability-capstone.html">030 — Kubernetes Deployment, Connectivity and Release Reliability Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-07">Module 07</h3>
+<p class="topic"><strong>Enterprise Helm chart engineering</strong></p>
+<ul>
+<li data-lesson=""><p><a href="07-enterprise-helm-chart-engineering/031-helm-architecture-charts-templates-values-fundamentals.html">031 — Helm Architecture, Charts, Templates and Values Fundamentals</a></p></li>
+<li data-lesson=""><p><a href="07-enterprise-helm-chart-engineering/032-advanced-helm-templates-functions-helpers-values-schema-design.html">032 — Advanced Helm Templates, Functions, Helpers and Values Schema Design</a></p></li>
+<li data-lesson=""><p><a href="07-enterprise-helm-chart-engineering/033-helm-dependencies-oci-registries-chart-packaging-supply-chain-security.html">033 — Helm Dependencies, OCI Registries, Chart Packaging and Supply-Chain Security</a></p></li>
+<li data-lesson=""><p><a href="07-enterprise-helm-chart-engineering/034-helm-release-lifecycle-upgrades-rollbacks-production-troubleshooting.html">034 — Helm Release Lifecycle, Upgrades, Rollbacks and Production Troubleshooting</a></p></li>
+<li data-lesson=""><p><a href="07-enterprise-helm-chart-engineering/035-enterprise-helm-chart-engineering-security-release-operations-capstone.html">035 — Enterprise Helm Chart Engineering, Security and Release Operations Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-08">Module 08</h3>
+<p class="topic"><strong>Argo CD fundamentals and installation</strong></p>
+<ul>
+<li data-lesson=""><p><a href="08-argocd-fundamentals-installation/036-argocd-architecture-gitops-reconciliation-core-components.html">036 — Argo CD Architecture, GitOps Reconciliation and Core Components</a></p></li>
+<li data-lesson=""><p><a href="08-argocd-fundamentals-installation/037-argocd-installation-namespaces-rbac-initial-configuration.html">037 — Argo CD Installation, Namespaces, RBAC and Initial Configuration</a></p></li>
+<li data-lesson=""><p><a href="08-argocd-fundamentals-installation/038-argocd-cli-ui-authentication-repository-connectivity.html">038 — Argo CD CLI, UI, Authentication and Repository Connectivity</a></p></li>
+<li data-lesson=""><p><a href="08-argocd-fundamentals-installation/039-argocd-application-creation-synchronization-health-drift-detection.html">039 — Argo CD Application Creation, Synchronization, Health and Drift Detection</a></p></li>
+<li data-lesson=""><p><a href="08-argocd-fundamentals-installation/040-argocd-installation-application-operations-recovery-capstone.html">040 — Argo CD Installation, Application Operations and Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-09">Module 09</h3>
+<p class="topic"><strong>Argo CD Applications and ApplicationSets</strong></p>
+<ul>
+<li data-lesson=""><p><a href="09-argocd-applications-applicationsets/041-argocd-application-architecture-sources-destinations-multi-environment-design.html">041 — Argo CD Application Architecture, Sources, Destinations and Multi-Environment Design</a></p></li>
+<li data-lesson=""><p><a href="09-argocd-applications-applicationsets/042-argocd-applicationsets-generators-templates-automated-application-provisioning.html">042 — Argo CD ApplicationSets, Generators, Templates and Automated Application Provisioning</a></p></li>
+<li data-lesson=""><p><a href="09-argocd-applications-applicationsets/043-argocd-applicationset-git-cluster-generators-multi-environment-operations.html">043 — Argo CD ApplicationSet Git and Cluster Generators for Multi-Environment Operations</a></p></li>
+<li data-lesson=""><p><a href="09-argocd-applications-applicationsets/044-argocd-multi-source-applications-helm-values-repositories-applicationset-governance.html">044 — Argo CD Multi-Source Applications, Helm Values Repositories and ApplicationSet Governance</a></p></li>
+<li data-lesson=""><p><a href="09-argocd-applications-applicationsets/045-argocd-applications-applicationsets-production-operations-capstone.html">045 — Argo CD Applications and ApplicationSets Production Operations Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-10">Module 10</h3>
+<p class="topic"><strong>Argo CD security, multi-tenancy and HA</strong></p>
+<ul>
+<li data-lesson=""><p><a href="10-argocd-security-multitenancy-ha/046-argocd-enterprise-rbac-sso-appproject-security-multitenancy.html">046 — Argo CD Enterprise RBAC, SSO, AppProject Security and Multi-Tenancy</a></p></li>
+<li data-lesson=""><p><a href="10-argocd-security-multitenancy-ha/047-argocd-high-availability-scaling-production-resilience.html">047 — Argo CD High Availability, Scaling and Production Resilience</a></p></li>
+<li data-lesson=""><p><a href="10-argocd-security-multitenancy-ha/048-argocd-security-hardening-auditability-operational-governance.html">048 — Argo CD Security Hardening, Auditability and Operational Governance</a></p></li>
+<li data-lesson=""><p><a href="10-argocd-security-multitenancy-ha/049-argocd-multicluster-access-credential-management-secure-fleet-operations.html">049 — Argo CD Multi-Cluster Access, Credential Management and Secure Fleet Operations</a></p></li>
+<li data-lesson=""><p><a href="10-argocd-security-multitenancy-ha/050-argocd-security-multitenancy-high-availability-production-capstone.html">050 — Argo CD Security, Multi-Tenancy and High Availability Production Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-11">Module 11</h3>
+<p class="topic"><strong>Environment promotion and release governance</strong></p>
+<ul>
+<li data-lesson=""><p><a href="11-environment-promotion-release-governance/051-environment-promotion-architecture-release-governance.html">051 — Environment Promotion Architecture and Release Governance</a></p></li>
+<li data-lesson=""><p><a href="11-environment-promotion-release-governance/052-gitlab-promotion-pipelines-approval-gates-release-automation.html">052 — GitLab Promotion Pipelines, Approval Gates and Release Automation</a></p></li>
+<li data-lesson=""><p><a href="11-environment-promotion-release-governance/053-production-change-windows-release-evidence-compliance-automation.html">053 — Production Change Windows, Release Evidence and Compliance Automation</a></p></li>
+<li data-lesson=""><p><a href="11-environment-promotion-release-governance/054-gitops-release-rollback-disaster-recovery-deployment-safety-controls.html">054 — GitOps Release Rollback, Disaster Recovery and Deployment Safety Controls</a></p></li>
+<li data-lesson=""><p><a href="11-environment-promotion-release-governance/055-enterprise-environment-promotion-release-governance-capstone.html">055 — Enterprise Environment Promotion and Release Governance Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-12">Module 12</h3>
+<p class="topic"><strong>Progressive delivery, rollback and Argo Rollouts</strong></p>
+<ul>
+<li data-lesson=""><p><a href="12-progressive-delivery-advanced-deployment-strategies/056-progressive-delivery-fundamentals-canary-blue-green-release-risk.html">056 — Progressive Delivery Fundamentals: Canary, Blue-Green and Release Risk</a></p></li>
+<li data-lesson=""><p><a href="12-progressive-delivery-advanced-deployment-strategies/057-argo-rollouts-canary-analysis-traffic-routing-automated-promotion.html">057 — Argo Rollouts Canary Analysis, Traffic Routing and Automated Promotion</a></p></li>
+<li data-lesson=""><p><a href="12-progressive-delivery-advanced-deployment-strategies/058-blue-green-deployment-preview-validation-zero-downtime-cutover-operations.html">058 — Blue-Green Deployment, Preview Validation and Zero-Downtime Cutover Operations</a></p></li>
+<li data-lesson=""><p><a href="12-progressive-delivery-advanced-deployment-strategies/059-feature-flags-experimentation-progressive-release-observability.html">059 — Feature Flags, Experimentation and Progressive Release Observability</a></p></li>
+<li data-lesson=""><p><a href="12-progressive-delivery-advanced-deployment-strategies/060-enterprise-progressive-delivery-automated-recovery-capstone.html">060 — Enterprise Progressive Delivery and Automated Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-13">Module 13</h3>
+<p class="topic"><strong>Secrets, policy and workload identity</strong></p>
+<ul>
+<li data-lesson=""><p><a href="13-secrets-policy-workload-identity/061-gitops-secrets-management-external-secrets-workload-identity-fundamentals.html">061 — GitOps Secrets Management, External Secrets and Workload Identity Fundamentals</a></p></li>
+<li data-lesson=""><p><a href="13-secrets-policy-workload-identity/062-sops-sealed-secrets-encryption-key-lifecycle-gitops.html">062 — SOPS, Sealed Secrets and Encryption Key Lifecycle for GitOps</a></p></li>
+<li data-lesson=""><p><a href="13-secrets-policy-workload-identity/063-kubernetes-admission-policies-opa-gatekeeper-kyverno-gitops-security.html">063 — Kubernetes Admission Policies, OPA Gatekeeper and Kyverno for GitOps Security</a></p></li>
+<li data-lesson=""><p><a href="13-secrets-policy-workload-identity/064-policy-as-code-supply-chain-security-image-signing-provenance-enforcement.html">064 — Policy-as-Code Supply Chain Security, Image Signing and Provenance Enforcement</a></p></li>
+<li data-lesson=""><p><a href="13-secrets-policy-workload-identity/065-enterprise-gitops-security-secrets-policy-compliance-capstone.html">065 — Enterprise GitOps Security, Secrets and Policy Compliance Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-14">Module 14</h3>
+<p class="topic"><strong>GitOps on Amazon EKS</strong></p>
+<ul>
+<li data-lesson=""><p><a href="14-amazon-eks/066-amazon-eks-gitops-architecture-cluster-bootstrap-platform-foundations.html">066 — Amazon EKS GitOps Architecture, Cluster Bootstrap and Platform Foundations</a></p></li>
+<li data-lesson=""><p><a href="14-amazon-eks/067-eks-managed-node-groups-karpenter-production-capacity-automation.html">067 — EKS Managed Node Groups, Karpenter and Production Capacity Automation</a></p></li>
+<li data-lesson=""><p><a href="14-amazon-eks/068-eks-networking-aws-load-balancer-controller-storage-integration-gitops.html">068 — EKS Networking, AWS Load Balancer Controller and Storage Integration for GitOps</a></p></li>
+<li data-lesson=""><p><a href="14-amazon-eks/069-eks-security-workload-identity-observability-upgrade-operations.html">069 — EKS Security, Workload Identity, Observability and Upgrade Operations</a></p></li>
+<li data-lesson=""><p><a href="14-amazon-eks/070-eks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">070 — EKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-15">Module 15</h3>
+<p class="topic"><strong>GitOps on Azure AKS</strong></p>
+<ul>
+<li data-lesson=""><p><a href="15-azure-aks/071-azure-aks-gitops-architecture-cluster-provisioning-platform-foundations.html">071 — Azure AKS GitOps Architecture, Cluster Provisioning and Platform Foundations</a></p></li>
+<li data-lesson=""><p><a href="15-azure-aks/072-aks-node-pools-autoscaling-scheduling-production-capacity-management.html">072 — AKS Node Pools, Autoscaling, Scheduling and Production Capacity Management</a></p></li>
+<li data-lesson=""><p><a href="15-azure-aks/073-aks-networking-ingress-azure-disk-azure-files-csi-gitops.html">073 — AKS Networking, Ingress, Azure Disk and Azure Files CSI Integration for GitOps</a></p></li>
+<li data-lesson=""><p><a href="15-azure-aks/074-aks-security-microsoft-entra-workload-identity-observability-upgrade-operations.html">074 — AKS Security, Microsoft Entra Workload Identity, Observability and Upgrade Operations</a></p></li>
+<li data-lesson=""><p><a href="15-azure-aks/075-aks-enterprise-gitops-production-operations-disaster-recovery-capstone.html">075 — AKS Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-16">Module 16</h3>
+<p class="topic"><strong>GitOps on Google GKE</strong></p>
+<ul>
+<li data-lesson=""><p><a href="16-google-gke/076-gke-gitops-architecture-cluster-provisioning-platform-foundations.html">076 — Google Kubernetes Engine GitOps Architecture, Cluster Provisioning and Platform Foundations</a></p></li>
+<li data-lesson=""><p><a href="16-google-gke/077-gke-node-pools-autoscaling-scheduling-production-capacity-management.html">077 — GKE Node Pools, Autoscaling, Scheduling and Production Capacity Management</a></p></li>
+<li data-lesson=""><p><a href="16-google-gke/078-gke-networking-ingress-gateway-api-persistent-storage-gitops.html">078 — GKE Networking, Ingress, Gateway API and Persistent Storage Integration for GitOps</a></p></li>
+<li data-lesson=""><p><a href="16-google-gke/079-gke-security-workload-identity-federation-observability-upgrade-operations.html">079 — GKE Security, Workload Identity Federation, Observability and Upgrade Operations</a></p></li>
+<li data-lesson=""><p><a href="16-google-gke/080-gke-enterprise-gitops-production-operations-disaster-recovery-capstone.html">080 — GKE Enterprise GitOps Production Operations and Disaster Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-17">Module 17</h3>
+<p class="topic"><strong>Multi-cloud, multi-cluster and fleet operations</strong></p>
+<ul>
+<li data-lesson=""><p><a href="17-multicloud-multicluster/081-multicloud-multicluster-gitops-architecture-governance-platform-foundations.html">081 — Multi-Cloud and Multi-Cluster GitOps Architecture, Governance and Platform Foundations</a></p></li>
+<li data-lesson=""><p><a href="17-multicloud-multicluster/082-multicluster-argocd-applicationsets-fleet-placement-progressive-deployment-governance.html">082 — Multi-Cluster Argo CD ApplicationSets, Fleet Placement and Progressive Deployment Governance</a></p></li>
+<li data-lesson=""><p><a href="17-multicloud-multicluster/083-multicloud-workload-identity-secrets-network-security-policy-enforcement.html">083 — Multi-Cloud Workload Identity, Secrets, Network Security and Policy Enforcement</a></p></li>
+<li data-lesson=""><p><a href="17-multicloud-multicluster/084-multicluster-observability-slos-incident-response-crosscloud-disaster-recovery.html">084 — Multi-Cluster Observability, SLOs, Incident Response and Cross-Cloud Disaster Recovery</a></p></li>
+<li data-lesson=""><p><a href="17-multicloud-multicluster/085-multicloud-gitops-enterprise-operations-reliability-disaster-recovery-capstone.html">085 — Multi-Cloud GitOps Enterprise Operations, Reliability and Disaster Recovery Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-18">Module 18</h3>
+<p class="topic"><strong>Observability, SLOs and troubleshooting</strong></p>
+<ul>
+<li data-lesson=""><p><a href="18-observability-slo-troubleshooting/086-enterprise-gitops-observability-architecture-metrics-logs-distributed-tracing.html">086 — Enterprise GitOps Observability Architecture, Metrics, Logs and Distributed Tracing</a></p></li>
+<li data-lesson=""><p><a href="18-observability-slo-troubleshooting/087-gitops-slis-slos-error-budgets-reliability-alerting.html">087 — GitOps Service-Level Indicators, SLOs, Error Budgets and Reliability Alerting</a></p></li>
+<li data-lesson=""><p><a href="18-observability-slo-troubleshooting/088-gitops-incident-investigation-root-cause-analysis-advanced-troubleshooting.html">088 — GitOps Incident Investigation, Root Cause Analysis and Advanced Troubleshooting</a></p></li>
+<li data-lesson=""><p><a href="18-observability-slo-troubleshooting/089-gitops-production-incident-response-oncall-operations-reliability-game-days.html">089 — GitOps Production Incident Response, On-Call Operations and Reliability Game Days</a></p></li>
+<li data-lesson=""><p><a href="18-observability-slo-troubleshooting/090-enterprise-gitops-observability-incident-response-reliability-acceptance-capstone.html">090 — Enterprise GitOps Observability, Incident Response and Reliability Acceptance Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-19">Module 19</h3>
+<p class="topic"><strong>Reliability, disaster recovery and resilience</strong></p>
+<ul>
+<li data-lesson=""><p><a href="19-enterprise-reliability-disaster-recovery/091-enterprise-gitops-reliability-engineering-high-availability-resilience-architecture.html">091 — Enterprise GitOps Reliability Engineering, High Availability and Resilience Architecture</a></p></li>
+<li data-lesson=""><p><a href="19-enterprise-reliability-disaster-recovery/092-enterprise-gitops-disaster-recovery-backup-restore-cross-region-failover.html">092 — Enterprise GitOps Disaster Recovery, Backup, Restore and Cross-Region Failover</a></p></li>
+<li data-lesson=""><p><a href="19-enterprise-reliability-disaster-recovery/093-enterprise-gitops-business-continuity-chaos-engineering-disaster-recovery-game-days.html">093 — Enterprise GitOps Business Continuity, Chaos Engineering and Disaster Recovery Game Days</a></p></li>
+<li data-lesson=""><p><a href="19-enterprise-reliability-disaster-recovery/094-enterprise-gitops-operational-readiness-resilience-testing-recovery-automation.html">094 — Enterprise GitOps Operational Readiness, Resilience Testing and Recovery Automation</a></p></li>
+<li data-lesson=""><p><a href="19-enterprise-reliability-disaster-recovery/095-enterprise-gitops-reliability-disaster-recovery-operational-resilience-capstone.html">095 — Enterprise GitOps Reliability, Disaster Recovery and Operational Resilience Capstone</a></p></li>
+</ul>
+</section><section class="group"><h3 id="module-20">Module 20</h3>
+<p class="topic"><strong>Enterprise end-to-end capstone and SRE assessment</strong></p>
+<ul>
+<li data-lesson=""><p><a href="20-final-enterprise-gitops-capstone/096-enterprise-gitops-final-project-platform-architecture-requirements-production-design.html">096 — Enterprise GitOps Final Project: Platform Architecture, Requirements and Production Design</a></p></li>
+<li data-lesson=""><p><a href="20-final-enterprise-gitops-capstone/097-enterprise-gitops-final-project-infrastructure-provisioning-gitlab-cicd-argocd-implementation.html">097 — Enterprise GitOps Final Project: Infrastructure Provisioning, GitLab CI/CD and Argo CD Implementation</a></p></li>
+<li data-lesson=""><p><a href="20-final-enterprise-gitops-capstone/098-enterprise-gitops-final-project-production-deployment-security-observability-release-operations.html">098 — Enterprise GitOps Final Project: Production Deployment, Security, Observability and Release Operations</a></p></li>
+<li data-lesson=""><p><a href="20-final-enterprise-gitops-capstone/099-enterprise-gitops-final-project-failure-simulation-disaster-recovery-production-reliability-validation.html">099 — Enterprise GitOps Final Project: Failure Simulation, Disaster Recovery and Production Reliability Validation</a></p></li>
+<li data-lesson=""><p><a href="20-final-enterprise-gitops-capstone/100-enterprise-gitops-final-assessment-production-readiness-review-end-to-end-graduation-capstone.html">100 — Enterprise GitOps Final Assessment, Production Readiness Review and End-to-End Graduation Capstone</a></p></li>
+</ul>
+</section></section>
+<p class="warning">Educational reference. Use isolated labs. Live qualification and independent review remain open. <a href="READINESS.html">Review validation</a></p></div></main><footer class="wrap"><a href="../index.html">All tutorials</a><a href="#top">Back to top ↑</a></footer></body></html>
