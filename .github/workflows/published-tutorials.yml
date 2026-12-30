@@ -1,0 +1,14 @@
+name: Published tutorial regression
+
+on:
+  push:
+    branches: [openshift-pages]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    uses: sssamant21/platform-engineering-tutorials/.github/workflows/tutorial-browsers.yml@main
+    with:
+      pages_sha: ${{ github.sha }}
