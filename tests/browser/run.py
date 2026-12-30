@@ -3,7 +3,6 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 from lxml import html
-from playwright.async_api import async_playwright
+from playwright.async_api import Error, async_playwright
 
 COUNTS = {"kubernetes": 105, "openshift": 18, "gitops": 100, "python": 120}
 SCRIPT = Path(__file__).with_name("check.js").read_text()
@@ -70,6 +69,7 @@ async def run(args):
     base = f"http://127.0.0.1:{server.server_port}"
     results = args.output
     results.mkdir(parents=True, exist_ok=True)
+    (results / "checks.jsonl").write_text("")
     queue = list(pages)
     failures = []
     async with async_playwright() as pw:
@@ -96,16 +96,20 @@ async def run(args):
                         errors.extend(f"{width}: {issue}" for issue in issues)
                 except Exception as e:
                     errors.append(str(e)[:600])
-                    if page.is_closed():
-                        raise
-                if errors:
-                    failures.append(path)
-                    if len(failures) <= 5:
-                        await page.screenshot(path=results / (Path(path).stem[:70]+str(len(failures))+".png"))
                 record = {"path": path, "errors": errors.copy(), "engine": args.engine, "version": browser.version}
                 with (results / "checks.jsonl").open("a") as stream:
                     print(json.dumps(record), file=stream)
                 print("FAIL" if errors else "PASS", path, *errors, flush=True)
+                if errors:
+                    failures.append(path)
+                    if page.is_closed():
+                        raise RuntimeError(f"Browser closed on {path}")
+                    if len(failures) <= 5:
+                        try:
+                            name = Path(path).stem[:70] + str(len(failures)) + ".png"
+                            await page.screenshot(path=results / name, timeout=5000)
+                        except Error as exc:
+                            print("Screenshot unavailable", path, str(exc)[:180], flush=True)
             await page.close()
 
         await asyncio.gather(*(worker() for _ in range(args.workers)))
