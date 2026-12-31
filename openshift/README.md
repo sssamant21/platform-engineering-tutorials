@@ -1,5 +1,7 @@
 # Red Hat OpenShift Container Platform (OCP) Administration
 
+[Copyright and licensing](../COPYRIGHT.md)
+
 **Enterprise Learning Path for Platform Engineers, SREs and DBREs**
 
 A dedicated, hands-on OpenShift administration track alongside [Kubernetes Administration](../kubernetes/README.md). Kubernetes concepts are prerequisites; these lessons focus on Red Hat OpenShift operational differences and production administration.

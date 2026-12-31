@@ -1,5 +1,7 @@
 # GitLab CI/CD, Helm, GitOps & Argo CD — Enterprise Tutorial Series
 
+[Copyright and licensing](../COPYRIGHT.md)
+
 **100 chapters · 20 modules · EKS / AKS / GKE**
 
 This track teaches production-oriented platform engineering using GitLab CI/CD for continuous integration and artifact publishing, Helm for Kubernetes packaging, and Argo CD for GitOps reconciliation.

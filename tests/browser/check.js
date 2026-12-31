@@ -10,6 +10,13 @@ async ({course, number, count, previous, next, width}) => {
   check(document.styleSheets.length > 0, 'Styles unavailable');
   const fit = () => check(document.documentElement.scrollWidth <= width + 1, 'Page overflow');
   fit();
+  if (course === 'rights') {
+    check(path('.portal-link') === '/index.html', 'Policy return link');
+    check(all('[data-track]').length === 5, 'Policy scope');
+    check(one('#permissions'), 'Permission instructions');
+    return issues;
+  }
+  check(path('a[data-rights]') === '/copyright.html' && one('a[data-rights]').offsetWidth, 'Copyright link');
   if (!course) {
     check(all('.cards article').length === 5, 'Card count');
     for (const name of ['kubernetes','openshift','gitops','python','infrastructure-as-code'])

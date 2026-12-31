@@ -1,5 +1,7 @@
 # Kubernetes Administration
 
+[Copyright and licensing](../COPYRIGHT.md)
+
 **105 chapters / 21 parts** — from Kubernetes fundamentals to production SRE capstones, with dedicated Amazon EKS, Azure AKS and Google GKE modules.
 
 **Review status** — All 105 chapters have completed documentation review. The [section reports](QUALITY-AUDIT.md#section-reports) link each topic to its supporting sources or identify it as a course decision. Lab coverage varies. Full operational qualification and independent acceptance remain open. Use disposable environments and review the [quality audit](QUALITY-AUDIT.md) before starting.
