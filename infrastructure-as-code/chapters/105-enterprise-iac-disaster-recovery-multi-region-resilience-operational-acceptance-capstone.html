@@ -5,7 +5,7 @@
 <p><strong>Acceptance requires three separate decisions.</strong> Establish who may write, reconcile the payment ledger before routing customers, then review whether the full exercise met the recovery contract. A fast restore alone cannot answer any of these questions.</p>
 <h2 id="1-capstone-outcomes">1. Capstone outcomes</h2>
 <p>Combine Chapter 101's recovery measurements, Chapter 102's destination-copy verification, Chapter 103's single-writer handoff and Chapter 104's abort rules. Produce an evidence record, a reproducible recovery test and a decision with named reviewers.</p>
-<p>The <a href="../labs/chapter-105/index.html">standalone lab</a> uses one synthetic incident. It restores a local SQLite database and simulates repeated event delivery. Cloud resources, Kubernetes, PostgreSQL, Kafka, approvals and UTC incident times are represented by training data. The four preceding labs have independent scenarios. Do not merge their timestamps or scores into this incident.</p>
+<p>The <a href="../labs/chapter-105/README.html">standalone lab</a> uses one synthetic incident. It restores a local SQLite database and simulates repeated event delivery. Cloud resources, Kubernetes, PostgreSQL, Kafka, approvals and UTC incident times are represented by training data. The four preceding labs have independent scenarios. Do not merge their timestamps or scores into this incident.</p>
 <h2 id="2-enterprise-scenario-and-recovery-contract">2. Enterprise scenario and recovery contract</h2>
 <p>The Tier-1 service uses Kubernetes, PostgreSQL, Kafka and GitOps. Its infrastructure is managed in code. East normally handles writes. West must recover without relying on East's identity service, state backend, registry, network or encryption key access.</p>
 <table>

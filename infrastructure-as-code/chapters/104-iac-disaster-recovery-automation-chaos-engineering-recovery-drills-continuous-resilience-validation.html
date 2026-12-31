@@ -5,7 +5,7 @@
 <p><strong>Abort the experiment.</strong> A missing signal removes the team's ability to verify the safety boundary. Stop further injection, confirm that the fault has cleared and verify the service through an independent path. A later healthy reading cannot establish what happened during the gap.</p>
 <h2 id="1-learning-outcomes-and-prerequisites">1. Learning outcomes and prerequisites</h2>
 <p>Apply the recovery objectives, backup verification and fencing practices from Chapters 101–103. You will define a measurable hypothesis, bound an experiment, distinguish a preflight refusal from a runtime abort, test transaction rollback and schedule a review when evidence expires.</p>
-<p>The <a href="../labs/chapter-104/index.html">offline lab</a> replays fictional telemetry. A separate SQLite exercise interrupts a local transaction in a temporary database. No command injects a cloud or Kubernetes fault. The stop decisions are retrospective and cannot stop a live controller.</p>
+<p>The <a href="../labs/chapter-104/README.html">offline lab</a> replays fictional telemetry. A separate SQLite exercise interrupts a local transaction in a temporary database. No command injects a cloud or Kubernetes fault. The stop decisions are retrospective and cannot stop a live controller.</p>
 <h2 id="2-design-the-exercise">2. Design the exercise</h2>
 <p><strong>Hypothesis.</strong> During a dependency delay affecting one disposable staging target, fewer than 2% of requests fail and p99 latency stays below 500 ms. After the fault ends, the service must return to baseline within the recovery objective. A retried order must produce exactly one charge in the local ledger.</p>
 <table>

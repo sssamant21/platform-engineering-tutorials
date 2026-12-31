@@ -4,7 +4,7 @@
 <p>An orders service loses its primary site at 12:00 UTC. The database starts at 12:20, but customers cannot complete a validated order until 12:35. A manager asks whether the team met its 15-minute data-loss objective and 60-minute service recovery objective. What evidence would justify saying yes?</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>By the end of this chapter you can set a service recovery contract, identify dependencies that could prevent a restore, calculate the two recovery intervals and withhold approval when evidence is missing. Review the state, Kubernetes, security and SLO chapters before attempting a live rehearsal.</p>
-<p>The <a href="../labs/chapter-101/index.html">local lab</a> creates and restores a real temporary SQLite database with fictional orders. Its incident times, cloud protections and reviewer identities are simulated. The separate Terraform and OpenTofu plans contain no provider resources.</p>
+<p>The <a href="../labs/chapter-101/README.html">local lab</a> creates and restores a real temporary SQLite database with fictional orders. Its incident times, cloud protections and reviewer identities are simulated. The separate Terraform and OpenTofu plans contain no provider resources.</p>
 <h2 id="2-recovery-theory-and-terminology">2. Recovery theory and terminology</h2>
 <p>The <strong>recovery point objective (RPO)</strong> is the maximum acceptable loss of data expressed in time. The <strong>recovery time objective (RTO)</strong> is the maximum permitted interruption before the agreed business capability returns. Business and service owners set both before an incident. Use a common clock and retain the source of each timestamp.</p>
 <table>
