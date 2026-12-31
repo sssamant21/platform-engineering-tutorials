@@ -58,7 +58,7 @@ GCP route selection considers applicable routes, destinations, priorities and ne
 
 Use route advertisements, firewall policies and Cloud DNS resolution as a coordinated design. GCP routes and firewall rules are separate: reachability requires both a path and permission.
 
-For Public NAT check the actual source after any Pod masquerading. Verify gateway region, primary or secondary range coverage, port allocation and an applicable static route with default internet gateway next hop. A more specific route through a hybrid appliance can bypass this path. Public NAT does not require a BGP session. Dynamic routing mode affects the regional scope of learned routes. Inspect routes in both directions and check policy-based routing before comparing prefix lengths and priorities.
+For [Google Cloud Public NAT](https://docs.cloud.google.com/nat/docs/public-nat), check the actual source after any Pod masquerading. Verify gateway region, primary or secondary range coverage, port allocation and an applicable static route with default internet gateway next hop. A more specific route through a hybrid appliance can bypass this path. Public NAT does not require a BGP session. Dynamic routing mode affects the regional scope of learned routes. Inspect routes in both directions and check policy-based routing before comparing prefix lengths and priorities.
 
 ## 5. Firewall rules and hierarchical policy
 

@@ -24,6 +24,8 @@ Infrastructure as Code (IaC) describes infrastructure in files that can be revie
 | Kubernetes YAML/Helm | Cluster resources and packaging | YAML/templates | Clients submit desired state through the API server. [Controllers](https://kubernetes.io/docs/concepts/architecture/controller/) reconcile observed and desired state. | Kubernetes native workloads | Not a substitute for cloud bootstrap |
 | Argo CD / Flux | GitOps reconciliation | Git + K8s manifests | Controller-specific sync and remediation settings | Drift detection and app delivery | Reconciliation and ownership boundaries |
 
+Consult the [HashiCorp licensing FAQ](https://www.hashicorp.com/en/license-faq) and the [OpenTofu license text](https://raw.githubusercontent.com/opentofu/opentofu/main/LICENSE) alongside the license file shipped with your selected release.
+
 **Licensing and governance:** Terraform's licensing terms changed from earlier open-source releases; verify the license for the version and intended commercial use. OpenTofu uses an open-source license. Terragrunt and other tools have their own licensing and support terms. Do not treat tooling as legally interchangeable without review.
 
 ## 2. Reference enterprise architecture

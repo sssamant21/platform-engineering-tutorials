@@ -27,6 +27,8 @@ Inputs form an API for the root module or reusable child module. A type constrai
 
 ## 2. Variable blocks and type system
 
+The environment check follows the same three-value pattern shown in [HashiCorp’s input variable examples](https://developer.hashicorp.com/terraform/language/values/variables). The allowed names are a lab convention. Choose names that match your own deployment boundaries.
+
 ~~~hcl
 variable "environment" {
   type        = string

@@ -48,6 +48,8 @@ For target S, eligible requests N and bad outcomes B, the budget is N × (1 − 
 
 At 99.9% over one million requests, 1,000 failures are allowed. With 200 failures, availability is 99.98%, consumption is 20% and 800 remain. At exactly 1,000 failures the objective is still met, but no allowance remains. The lab holds discretionary changes at that boundary. Keep negative remaining values visible after a breach.
 
+The window lengths and burn multipliers below follow the multiwindow method in [The Site Reliability Workbook, Chapter 5](https://sre.google/workbook/alerting-on-slos/). Validate these settings against your traffic before paging responders.
+
 A continuous time-based 99.9% objective permits 43.2 minutes of downtime in 30 days. A request objective depends on traffic. If traffic is uniform, 14.4 times normal burn for one hour consumes about 2% of a 30-day budget. Six times normal for six hours consumes about 5%. Use actual counts when demand varies.
 
 ### 3.3 Choose a response

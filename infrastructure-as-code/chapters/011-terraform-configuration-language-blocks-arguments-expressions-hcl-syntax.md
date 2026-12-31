@@ -63,6 +63,8 @@ A failed variable validation or resource precondition can block an operation. A 
 
 > **Operational check.** Terraform derives dependencies from references, so ordering files by name cannot enforce execution order. [References and dependencies](https://developer.hashicorp.com/terraform/language/expressions/references).
 
+The environment check follows the same three-value pattern shown in [HashiCorp’s input variable examples](https://developer.hashicorp.com/terraform/language/values/variables). The allowed names are a lab convention. Choose names that match your own deployment boundaries.
+
 ## 5. Lab A — Typed configuration and resource references
 Prerequisites: Terraform >=1.5 or approved compatible OpenTofu, Python 3.9+, Git. Start at the repository root in a fresh disposable checkout with no existing state or input overrides. Keep the introductory snippets separate from the supplied lab. Run each command individually and stop on unexpected results. If using OpenTofu, substitute `tofu` for the executable throughout. The terraform_data resource is built into Terraform/OpenTofu; no cloud credentials or external provider downloads required.
 

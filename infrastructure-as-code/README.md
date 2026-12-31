@@ -6,6 +6,8 @@ Production-oriented learning track for Terraform, OpenTofu, Terragrunt, Ansible,
 
 Start with [Chapter 001](chapters/001-iac-fundamentals-architecture-enterprise-use-cases.md). Review the [validation results and limitations](STATUS.md) before running labs. Use a disposable working copy and synthetic inputs. Treat cloud procedures as design exercises until explicitly authorized.
 
+[Sources and reuse](STATUS.md#sources-and-reuse)
+
 ## Curriculum
 
 | Part | Chapters | Theme |

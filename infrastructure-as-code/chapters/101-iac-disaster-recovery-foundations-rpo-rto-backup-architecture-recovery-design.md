@@ -14,7 +14,7 @@ The [local lab](../labs/chapter-101/README.md) creates and restores a real tempo
 
 ## 2. Recovery theory and terminology
 
-The **recovery point objective (RPO)** is the maximum acceptable loss of data expressed in time. The **recovery time objective (RTO)** is the maximum permitted interruption before the agreed business capability returns. Business and service owners set both before an incident. Use a common clock and retain the source of each timestamp.
+Set two separate [recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html). The **recovery point objective (RPO)** answers how far back the team can afford to go when restoring data. The **recovery time objective (RTO)** sets the longest the business can wait for the agreed capability to return. Business and service owners set both before an incident. Use a common clock and retain the source of each timestamp.
 
 | UTC on October 19, 2026 | Evidence | Meaning |
 |---|---|---|

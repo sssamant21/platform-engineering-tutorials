@@ -49,7 +49,7 @@ For a reversible application change, verify the previous version against the cur
 
 Calculate availability by dividing successful requests by eligible requests. Subtract the integer failure count before dividing to preserve a rare success at high volume.
 
-For a production DORA-style measure, count eligible production deployments requiring immediate intervention, such as a hotfix or rollback, divided by all eligible production deployments. Record the service, reporting window, attribution policy and review cutoff. Exclude pre-deployment failures. Collapse repeated notifications for the same deployment upstream. A distinct production deployment gets its own identity. Mark unresolved classifications as pending and report the incomplete cohort.
+To calculate [DORA’s change fail rate](https://dora.dev/guides/dora-metrics/), start with the eligible production deployments. What fraction forced the team to intervene immediately, for example by rolling back or issuing a hotfix? Record the service, reporting window, attribution policy and review cutoff. Exclude pre-deployment failures. Collapse repeated notifications for the same deployment upstream. A distinct production deployment gets its own identity. Mark unresolved classifications as pending and report the incomplete cohort.
 
 In this exercise, the staging deployment ledger covers 19 September through 18 October 2026 UTC, ending at midnight on 19 October. One of 50 deployments required intervention, giving **2%**. The 20:00 incident on 19 October falls outside this cohort. It cannot change that result. The staging value illustrates the calculation and carries no production performance claim.
 
