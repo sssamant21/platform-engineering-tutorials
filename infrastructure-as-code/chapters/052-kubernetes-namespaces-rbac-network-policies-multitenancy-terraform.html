@@ -1,0 +1,427 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 052 — Kubernetes Namespaces, RBAC, Network Policies and Multitenancy with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 052</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">← Previous 051</a><a href="../index.html">IaC · 52 of 120</a><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">Next 053 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-052/index.html">Lab 052</a></header><div class="layout"><main><h1 id="chapter-052--kubernetes-namespaces-rbac-network-policies-and-multitenancy-with-terraform">Chapter 052 — Kubernetes Namespaces, RBAC, Network Policies and Multitenancy with Terraform</h1>
+<p><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">← 051</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-052/index.html">Lab 052</a> · <a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">053 →</a></p>
+<p><strong>Part 11 — Kubernetes and Helm | Chapter 052/120</strong><br/>
+<strong>Audience:</strong> Platform engineers, Kubernetes administrators, SRE, DBRE and security engineers.<br/>
+<strong>Prerequisites:</strong> Chapter 051, Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9 and Bash. Live exercises require an explicitly approved disposable Kubernetes cluster.</p>
+<blockquote>
+<p><strong>Evidence and safety:</strong> The required Terraform lab uses only <code>terraform_data</code>, with no Kubernetes API or credentials. Optional <code>*.tf.example</code> manifests are review-only and must be validated separately. The policy gate checks declared evidence and a simplified plan fixture, <strong>not actual Kubernetes admission, RBAC or network enforcement</strong>. Never run the examples against production without approval.</p>
+</blockquote>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>Design tenant isolation using namespaces, Kubernetes RBAC, ServiceAccounts, NetworkPolicy, ResourceQuota, LimitRange and Pod Security Admission (PSA); implement Terraform ownership and safe dependency ordering; build negative automated policy tests; validate effective permissions and network flows in a sandbox; troubleshoot production SRE/DBRE incidents and execute an audited multitenancy runbook.</p>
+<h2 id="2-enterprise-reference-architecture">2. Enterprise reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Platform responsibility</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cluster</td>
+<td>Approve the API target, state location and provisioning identity</td>
+<td>Check endpoint, identity and reviewed Terraform plan</td>
+</tr>
+<tr>
+<td>Tenant namespace</td>
+<td>Protect governance labels, quota, limits and Pod Security mode</td>
+<td>Confirm workload admission and rejection cases</td>
+</tr>
+<tr>
+<td>Workload identity</td>
+<td>Scope each binding and credential to its purpose</td>
+<td>Compare allowed and denied API requests</td>
+</tr>
+<tr>
+<td>Data plane</td>
+<td>Restrict traffic to required endpoints and ports</td>
+<td>Verify permitted flows and negative controls with the installed CNI</td>
+</tr>
+<tr>
+<td>Data lifecycle</td>
+<td>Separate storage ownership from workload delivery</td>
+<td>Verify backups, restore evidence and deletion controls</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Threat model:</strong> accidental cross-tenant reads, service-account privilege escalation, wildcard RBAC, namespace deletion, data exfiltration, unrestricted egress, DNS failures, noisy-neighbor resource exhaustion, insecure admission, leaked tokens and Terraform/GitOps ownership conflict. Namespaces alone do not isolate nodes, kernel or cluster-scoped resources. For strong adversarial tenant isolation, evaluate dedicated clusters or stronger runtime isolation.</p>
+<h2 id="3-namespace-and-identity-architecture">3. Namespace and identity architecture</h2>
+<p>The sample permits DNS to matching CoreDNS pods and PostgreSQL traffic to one example IPv4 address from payments-client pods. Check the actual resolver, destination address and network plugin. Test both a permitted connection and a denied connection from the selected pods. A successful RBAC check says nothing about packet delivery.</p>
+<p>Use a stable naming convention <code>&lt;team&gt;-&lt;environment&gt;</code>, e.g. <code>payments-prod</code>. Label namespaces with owner, environment, cost center and PSA mode; do not let tenants alter platform governance labels. Apply resource quotas and LimitRanges before workloads. Namespace deletion can delete <strong>all namespaced objects</strong> and cause data loss; treat deletion/replacement as a destructive change requiring incident-command approval.</p>
+<p>Create a dedicated ServiceAccount per workload. Set <code>automount_service_account_token = false</code> when Kubernetes API access is unnecessary. Avoid static service-account tokens, long-lived cloud keys and the default ServiceAccount. Use EKS Pod Identity/IRSA, AKS Workload Identity or GKE Workload Identity Federation as applicable. Restrict access to Secrets, the pods/exec subresource and RoleBindings. Review the special verbs impersonate, escalate and bind separately. Pod-level token automount settings take precedence over ServiceAccount defaults. An explicit projected token can still provide API credentials.</p>
+<h2 id="4-rbac-policy-design">4. RBAC policy design</h2>
+<p>RBAC grants permissions through Role/ClusterRole and RoleBinding/ClusterRoleBinding. A Role is namespaced; ClusterRole may describe namespaced permissions but ClusterRoleBinding can grant cluster-wide scope. Prefer RoleBinding scoped to a namespace, with precise API groups, resources and verbs. Kubernetes RBAC is additive: no explicit deny. The <code>*</code> wildcard can unintentionally include future resource types and subresources; avoid it.</p>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-reader
+  namespace: payments-prod
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-reader-binding
+  namespace: payments-prod
+subjects:
+  - kind: ServiceAccount
+    name: app-observer
+    namespace: payments-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: app-reader
+</code></pre>
+<p>This production naming example grants deployment reads within payments-prod. A RoleBinding can name a ServiceAccount from another namespace. Its permissions apply in the binding namespace, so check both namespaces and the role reference. A RoleBinding to a ClusterRole grants only applicable namespaced rights there. Changing roleRef requires replacement of the binding. Review other bindings, group memberships and authorization mechanisms for additional access.</p>
+<p>The optional sandbox uses payments-sandbox and an actual short-lived observer identity. If authorized impersonation is used separately, account for the subject's groups and compare with the real identity. An authorization result alone cannot establish admission or network reachability.</p>
+<h2 id="5-networkpolicy-and-cni-enforcement">5. NetworkPolicy and CNI enforcement</h2>
+<p>NetworkPolicy is implemented by a supporting CNI; simply creating policy objects is not evidence of enforcement. Standard Kubernetes NetworkPolicy rules are additive. A namespace's default-deny ingress and egress policies should be followed by narrowly scoped DNS, application ingress and private database egress allowances. Egress DNS may need both UDP and TCP port 53 and the correct CoreDNS namespace/pod labels. Consider kube-dns NodeLocal DNSCache, service mesh, Cilium/Calico features and cloud firewalls separately.</p>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: payments-prod
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+</code></pre>
+<p>For private PostgreSQL, validate actual destination IP/port and CNI behavior. IPBlock policies may interact with service NAT, external gateways and pod IP ranges. Avoid broad <code>0.0.0.0/0</code> exceptions. NetworkPolicy does not replace Kubernetes RBAC, TLS, database authentication or cloud network controls.</p>
+<p><strong>Selector exercise.</strong> This additional policy targets only payments-client Pods. The namespace and Pod selectors in one peer must both match. Moving them into separate list items would allow either match and expand access. Protect client labels with admission controls. A tenant able to create arbitrarily labeled Pods could otherwise acquire the same egress.</p>
+<pre><code class="language-yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: payments-client-egress
+  namespace: payments-prod
+spec:
+  podSelector:
+    matchLabels: {app: payments-client}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock: {cidr: 10.42.8.10/32}
+      ports:
+        - {protocol: TCP, port: 5432}
+</code></pre>
+<p>Treat the private address as a fictional external database endpoint. Verify routing, DNS topology, CNI translation order and destination ownership before use. Source egress and destination ingress must each permit the connection when isolated. Default deny cannot override another policy's allowance. No application ingress is opened here.</p>
+<table>
+<thead>
+<tr>
+<th>Test from approved sandbox workloads</th>
+<th>Expected observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Selected client to actual DNS resolver</td>
+<td>UDP and TCP queries both succeed</td>
+</tr>
+<tr>
+<td>Selected client to approved database</td>
+<td>TCP 5432 succeeds, then validate TLS and an authorized read</td>
+</tr>
+<tr>
+<td>Unselected client to the same database</td>
+<td>New connection blocked</td>
+</tr>
+<tr>
+<td>Selected client to an unauthorized but healthy test endpoint</td>
+<td>New connection blocked</td>
+</tr>
+<tr>
+<td>Other tenant to a listening payments Pod</td>
+<td>Ingress blocked</td>
+</tr>
+</tbody>
+</table>
+<p>Use an independent positive control for the listener, record CNI flow evidence and start fresh connections after policy propagation. A timeout alone cannot identify the cause.</p>
+<h2 id="6-resource-governance-and-pod-security">6. Resource governance and Pod Security</h2>
+<p>ResourceQuota limits namespace aggregate requests, limits, object counts and PVC storage where configured. LimitRange sets defaults/min/max per container or PVC; quota and limit violations can reject admission with HTTP 403. A Deployment may exist while its ReplicaSet reports FailedCreate. If a Pod exists and is Pending, inspect scheduling events, capacity and storage binding separately. Choose requests from observed p95/p99 usage and HPA behavior, not arbitrary maximums. Apply Pod Security Admission <code>restricted</code> where workloads are compatible; use <code>warn</code> and <code>audit</code> before enforcement during migrations. PSA does not replace image provenance, policy engines, kernel isolation or runtime detection.</p>
+<p><strong>Rollout calculation.</strong> Assume a clean namespace and one container per Pod. The sandbox defaults requests to 250m CPU and 256 MiB memory. Eight Pods consume two CPU cores and 2 GiB of requests. The quota permits ten Pods and 4 GiB but only two requested cores. A ninth surge Pod needs 2.25 cores in total and fails admission. Seven steady replicas plus one surge fit. Include sidecars, admission defaults, existing workloads and terminating Pods when computing real headroom.</p>
+<h2 id="7-terraform-patterns-and-ownership">7. Terraform patterns and ownership</h2>
+<p>Use separate platform roots for cluster/bootstrap, shared add-ons and tenant resources. Pin <code>hashicorp/kubernetes</code> provider and explicit context, isolate state by cluster and environment, and avoid mixing cluster creation and Kubernetes API resources in the same initial plan. Terraform resource types include <code>kubernetes_namespace_v1</code>, <code>kubernetes_service_account_v1</code>, <code>kubernetes_role_v1</code>, <code>kubernetes_role_binding_v1</code>, <code>kubernetes_resource_quota_v1</code>, <code>kubernetes_limit_range_v1</code>, and <code>kubernetes_network_policy_v1</code>.</p>
+<p>Never allow Terraform and Helm/Argo CD/Flux to control the same resource without explicit handoff. Do not put Kubernetes Secret values in Terraform state. Plan deletes and replacements must be reviewed independently of <code>prevent_destroy</code>, which can be removed with configuration changes.</p>
+<h2 id="8-executable-hands-on-labs">8. Executable hands-on labs</h2>
+<p>Lab directory <code>infrastructure-as-code/labs/chapter-052/</code>.</p>
+<h3 id="lab-1--offline-terraform-tenant-contracts">Lab 1 — Offline Terraform tenant contracts</h3>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The initial plan check requires the Terraform 1.12.2 status fields and exact exercise inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-052"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/tenant_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{namespace,network,operations,rbac}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h3 id="lab-2--policy-gate-and-negative-tests">Lab 2 — Policy gate and negative tests</h3>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits an operations update and three no-ops. Change just the namespace in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider, planned inputs and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Kubernetes compliance, effective access or recovery.</p>
+<p>The four local contracts cover namespace governance, RBAC, networking and operations. The production fixture keeps the namespace name in namespace and the settings in namespace_controls. Its exact Role, subject, network and quota profile is intentionally narrow. Only the three workload sizing inputs vary within the fixed budget. The offline checks do not parse arbitrary Kubernetes manifests or provider plans.</p>
+<h3 id="lab-3--optional-sandbox-integration">Lab 3 — Optional sandbox integration</h3>
+<ol>
+<li>Review the separate examples/kubernetes-tenancy.tf.example root with provider 2.38.0. Verify the disposable cluster, provider credentials, lock file, namespace ownership and actual DNS and database endpoints. Production names in the YAML are illustrative.</li>
+<li>Inspect the eight resources. Gate workload admission until the namespace labels, quotas, LimitRange, ServiceAccount, RBAC and both policies are established and verified. Terraform references establish object dependencies but cannot prove CNI enforcement.</li>
+<li>Run the observer checks in Section 10. Use a separate approved workload for network testing. The observer has no automatic API token mount or general egress. The example includes no application, API egress exception or inbound allow rule.</li>
+<li>Verify restricted Pod admission with compliant and rejected test cases. Check quota failure events and rollout recovery. Record the flow matrix and test a fresh connection after each policy change.</li>
+<li>Inventory namespaced objects, persistent storage, backups and external dependencies before authorized teardown. Keep namespace destruction protection in place until a separate cleanup review.</li>
+</ol>
+<h3 id="lab-4--offline-isolation-failure-tests">Lab 4 — Offline isolation failure tests</h3>
+<p>Change one field at a time in private copies of fixtures/tenant-safe.json. Pair each with fixtures/plan-safe.json and the original policy. Run python3 tenant_gate.py with those three paths in that order. Expect exit 1 for each mutation and exit 0 after reverting it. Do not apply weakened policies to a cluster.</p>
+<table>
+<thead>
+<tr>
+<th>Mutation</th>
+<th>Expected reason for rejection</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Replace rbac.verbs with a wildcard list</td>
+<td>Excessive API grant</td>
+</tr>
+<tr>
+<td>Change rbac.subject_namespace to orders-prod</td>
+<td>Cross-tenant principal</td>
+</tr>
+<tr>
+<td>Set rbac.subject to default</td>
+<td>Shared identity</td>
+</tr>
+<tr>
+<td>Change network.db_cidr to 0.0.0.0/0</td>
+<td>Broad database access</td>
+</tr>
+<tr>
+<td>Remove TCP/53 from network.dns_ports</td>
+<td>Missing resolver transport</td>
+</tr>
+<tr>
+<td>Set namespace_controls.peak_pods to 9</td>
+<td>CPU quota exceeded</td>
+</tr>
+<tr>
+<td>Pair the original manifest with fixtures/plan-destructive.json</td>
+<td>Replacement denied</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-sredbre-scenarios">9. Production SRE/DBRE scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Detection</th>
+<th>Diagnosis</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cross-tenant RBAC exposure</td>
+<td>audit reads from wrong namespace</td>
+<td>RoleBinding subjects and effective rights</td>
+<td>revoke scoped grant, audit access</td>
+</tr>
+<tr>
+<td>Cluster-admin wildcard</td>
+<td>privilege escalation alert</td>
+<td>ClusterRole/ClusterRoleBinding</td>
+<td>revoke and rotate affected credentials</td>
+</tr>
+<tr>
+<td>Default-deny breaks DNS</td>
+<td>DNS timeouts, app 5xx</td>
+<td>egress to CoreDNS UDP/TCP 53</td>
+<td>allow minimal DNS traffic</td>
+</tr>
+<tr>
+<td>Database access blocked</td>
+<td>connection timeouts</td>
+<td>policy, service NAT, private CIDR, TLS</td>
+<td>scoped DB egress and validation</td>
+</tr>
+<tr>
+<td>Quota exhausted</td>
+<td>HTTP 403, ReplicaSet FailedCreate</td>
+<td>ResourceQuota, requests/limits</td>
+<td>approve quota/capacity changes</td>
+</tr>
+<tr>
+<td>Noisy neighbor</td>
+<td>CPU throttling, p99 latency</td>
+<td>requests, limits, node contention</td>
+<td>rightsize, topology, capacity</td>
+</tr>
+<tr>
+<td>PSA rejects Pod creation</td>
+<td>forbidden admission</td>
+<td>restricted profile violations</td>
+<td>correct pod security context</td>
+</tr>
+<tr>
+<td>Secret leaked into state</td>
+<td>audit finding</td>
+<td>Terraform state history</td>
+<td>revoke secret, secure state, rotate</td>
+</tr>
+<tr>
+<td>Namespace delete in plan</td>
+<td>planned delete/replace</td>
+<td>state drift, ownership</td>
+<td>block, restore config, incident review</td>
+</tr>
+<tr>
+<td>GitOps and Terraform conflict</td>
+<td>perpetual drift</td>
+<td>managed fields and controller logs</td>
+<td>transfer ownership, reconcile</td>
+</tr>
+<tr>
+<td>Stateful pod eviction</td>
+<td>database unavailable</td>
+<td>PDB, PV affinity, quorum</td>
+<td>halt rollout, DBRE recovery</td>
+</tr>
+<tr>
+<td>ServiceAccount token abuse</td>
+<td>anomalous API calls</td>
+<td>audit logs, bound roles</td>
+<td>revoke, reduce token exposure</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-troubleshooting-commands">10. Troubleshooting commands</h2>
+<p>Use the approved immutable kubeconfig for system:serviceaccount:payments-sandbox:app-observer with a short-lived credential, trusted embedded CA and reviewed authentication plugins. Obtain the absolute path, file digest, context and HTTPS server independently from trusted inventory. Run from the repository root with a kubectl version supporting auth whoami. The observer needs access to API readiness and self-review endpoints. Investigate any missing prerequisite separately.</p>
+<pre><code class="language-bash">set -euo pipefail
+: "${KUBE_FILE:?}" "${EXPECTED_FILE_SHA256:?}" "${EXPECTED_KUBE_CONTEXT:?}" "${EXPECTED_SERVER:?}"
+export KUBE_FILE EXPECTED_FILE_SHA256 EXPECTED_KUBE_CONTEXT EXPECTED_SERVER
+export EXPECTED_USER=system:serviceaccount:payments-sandbox:app-observer
+bash infrastructure-as-code/labs/chapter-052/examples/kubernetes-tenant-diagnostics.sh.example
+</code></pre>
+<p>Require get, list and watch for deployments in payments-sandbox and reject the same actions in orders-sandbox. Expect Secret reads and selected mutation permissions to be denied. An API failure or empty response cannot count as a denial. For further investigation use an authorized platform identity to inspect bindings, additive policies, quota usage, events and volume ownership.</p>
+<p>Avoid dumping Secrets, access tokens or production kubeconfig contents. Validate current context before any mutation.</p>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>Pre-change:</strong> verify cluster and namespace, tenant owner, state location, service identity, RBAC diff, policy enforcement, quotas, PSA, network flow matrix, backups, change ticket and Security/DBRE approval. Block delete/replace.</p>
+<p><strong>RBAC exposure:</strong> freeze access changes, capture audit events, identify affected principals/resources, remove offending binding, revoke credentials, validate effective permissions and notify incident command.</p>
+<p><strong>NetworkPolicy outage:</strong> inspect CNI enforcement and DNS/DB allow rules, use approved connectivity probes, restore minimum flows and validate SLOs. Never leave an allow-all emergency policy untracked.</p>
+<p><strong>Quota exhaustion:</strong> assess namespace utilization and application requests, verify cluster capacity and fair-share policy, adjust only with owner approval, observe Pending pods and p95 latency.</p>
+<p><strong>Stateful disruption:</strong> check PDBs, PVC topology, database quorum, replication and backup. Coordinate DBRE before any eviction, PVC deletion or namespace cleanup.</p>
+<p><strong>Drift and rollback:</strong> identify Terraform/GitOps ownership, halt competing reconciler under approval, restore reviewed configuration and reconcile live objects, run a reviewed plan, validate audit logs and tenant isolation.</p>
+<h2 id="12-100-point-operational-assessment">12. 100-point operational assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant architecture and isolation design</td>
+<td style="text-align:right">20</td>
+<td>diagrams and threat model</td>
+</tr>
+<tr>
+<td>RBAC and service-account least privilege</td>
+<td style="text-align:right">20</td>
+<td>effective permission tests</td>
+</tr>
+<tr>
+<td>NetworkPolicy, DNS, DB connectivity and PSA</td>
+<td style="text-align:right">20</td>
+<td>actual enforcement probes</td>
+</tr>
+<tr>
+<td>Terraform contracts and automated negative tests</td>
+<td style="text-align:right">15</td>
+<td>test output and reviewed plan</td>
+</tr>
+<tr>
+<td>SRE/DBRE incident drills and recovery</td>
+<td style="text-align:right">15</td>
+<td>timeline and runbooks</td>
+</tr>
+<tr>
+<td>Monitoring, FinOps, audit and approvals</td>
+<td style="text-align:right">10</td>
+<td>SLO/cost/sign-off</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100 with zero critical failures: no wildcard cluster-admin, exposed Secret, public/broad tenant access, unapproved namespace deletion or missing stateful recovery evidence. Authored tests alone do not count as executed evidence.</p>
+<h2 id="13-cleanup-and-chapter-review">13. Cleanup and chapter review</h2>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<p>Questions: Why is namespace isolation insufficient by itself? Why is Kubernetes RBAC additive? What breaks when default-deny egress omits DNS? How does quota exhaustion affect a rollout? Why does Terraform state need a separate security review?</p>
+<blockquote>
+<p><strong>Operational check.</strong> When both directions are isolated, source egress and destination ingress policies must both allow the connection. <a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policy</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Resource quotas</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/policy/limit-range/">Limit ranges</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">RBAC practices</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Network policy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/">Kubeconfig trust</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">Authorization checks</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_whoami/">Identity checks</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">RBAC authorization</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Multi-tenancy</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">ServiceAccount tokens</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/cluster-administration/networking/">Cluster networking</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/health-checks/">API readiness</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/index.md">Provider configuration</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/namespace_v1.md">Namespace</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/resource_quota_v1.md">Quota</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/limit_range_v1.md">LimitRange</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/network_policy_v1.md">NetworkPolicy</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/role_v1.md">Role</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/role_binding_v1.md">RoleBinding</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-kubernetes/blob/v2.38.0/docs/resources/service_account_v1.md">ServiceAccount</a></li>
+</ul>
+<p><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">← 051</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-052/index.html">Lab 052</a> · <a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">053 →</a></p>
+</main><aside><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-enterprise-reference-architecture">2. Enterprise reference architecture</a><a href="#3-namespace-and-identity-architecture">3. Namespace and identity architecture</a><a href="#4-rbac-policy-design">4. RBAC policy design</a><a href="#5-networkpolicy-and-cni-enforcement">5. NetworkPolicy and CNI enforcement</a><a href="#6-resource-governance-and-pod-security">6. Resource governance and Pod Security</a><a href="#7-terraform-patterns-and-ownership">7. Terraform patterns and ownership</a><a href="#8-executable-hands-on-labs">8. Executable hands-on labs</a><a href="#9-production-sredbre-scenarios">9. Production SRE/DBRE scenarios</a><a href="#10-troubleshooting-commands">10. Troubleshooting commands</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-100-point-operational-assessment">12. 100-point operational assessment</a><a href="#13-cleanup-and-chapter-review">13. Cleanup and chapter review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">← Previous 051</a><a href="../index.html">IaC · 52 of 120</a><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">Next 053 →</a></nav></body></html>

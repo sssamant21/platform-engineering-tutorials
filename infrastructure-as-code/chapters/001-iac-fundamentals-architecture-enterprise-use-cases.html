@@ -1,0 +1,299 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 001 — Infrastructure as Code Fundamentals, Architecture and Enterprise Use Cases</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 001</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="../index.html">IaC · 1 of 120</a><a href="002-iac-tooling-landscape-selection-criteria.html">Next 002 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-001/index.html">Lab 001</a></header><div class="layout"><main><h1 id="chapter-001--infrastructure-as-code-fundamentals-architecture-and-enterprise-use-cases">Chapter 001 — Infrastructure as Code Fundamentals, Architecture and Enterprise Use Cases</h1>
+<p><a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-001/index.html">Lab 001</a> · <a href="002-iac-tooling-landscape-selection-criteria.html">002 →</a></p>
+<p><strong>Track:</strong> Enterprise Infrastructure as Code | <strong>Audience:</strong> DevOps, SRE, DBRE, Platform Engineering | <strong>Difficulty:</strong> Beginner → operational | <strong>Cloud cost:</strong> $0</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Explain IaC, declarative vs imperative models, reconciliation, idempotence, desired vs actual state, drift, state, providers, modules, plan/apply lifecycle, approvals, and recovery. Run a safe local lab, test changes, distinguish changed inputs from drift, and clean up.</p>
+<h2 id="1-why-infrastructure-as-code">1. Why Infrastructure as Code?</h2>
+<p>Manual console changes are difficult to review, reproduce and audit. IaC expresses infrastructure intent in version-controlled configuration. A reviewed change can be validated, planned, approved, applied, monitored, and rolled back or remediated. IaC is <strong>not</strong> inherently safe: poor state handling, overly broad IAM, concurrent applies, destructive plans, and secrets in state remain serious risks.</p>
+<p><strong>Declarative:</strong> describe desired outcome (Terraform/OpenTofu, CloudFormation, Bicep). <strong>Imperative:</strong> describe steps (shell scripts, procedural automation). Ansible is commonly task-oriented and can converge systems when modules are idempotent. Git is a source of intent; state records managed object bindings; provider APIs operate on real infrastructure.</p>
+<p><strong>Idempotence:</strong> repeated application of the same configuration should converge without unnecessary changes, assuming stable providers and no external changes. <strong>Drift:</strong> actual infrastructure changes outside the reviewed IaC workflow. <strong>Immutable patterns:</strong> replace instances or images rather than mutating long-lived hosts. <strong>Reconciliation:</strong> compare desired and observed conditions and take corrective actions.</p>
+<p>During a <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">normal plan</a>, Terraform refreshes managed objects by default and compares the proposed configuration with prior state and observed values. Skipping refresh can hide remote changes. Applying a saved plan does not produce a fresh plan. It does not continuously watch the infrastructure. A scheduled plan can detect differences in managed attributes. Separate changes in code or inputs from changes made outside Terraform.</p>
+<h2 id="2-architecture-and-lifecycle">2. Architecture and lifecycle</h2>
+<pre><code class="language-text">Engineer -&gt; Git branch -&gt; Pull request -&gt; CI checks
+                                 | fmt / validate / tests / security
+                                 v
+                           terraform plan
+                                 |
+                         review + approval
+                                 v
+                     controlled terraform apply
+                                 |
+                     cloud/provider APIs
+                                 |
+               monitoring + drift detection + audit
+                                 |
+                  incident response / recovery
+</code></pre>
+<p>A production deployment separates <strong>code repository</strong>, <strong>remote state backend</strong>, <strong>execution identity</strong>, <strong>policy gates</strong>, and <strong>runtime observability</strong>. Use short-lived federated CI credentials, least privilege, state encryption and locking, environment separation, and human approval for destructive production changes. Do not apply an old saved plan after configuration or environment changes; regenerate and review it.</p>
+<h3 id="terraform-primitives">Terraform primitives</h3>
+<ul>
+<li><code>terraform</code> block: CLI and provider requirements.</li>
+<li><code>provider</code>: integration that implements resource types and data sources. Terraform includes the provider for <code>terraform_data</code>, so this lab needs no external provider.</li>
+<li><code>resource</code>: managed object.</li>
+<li><code>data</code>: queries a data source, for example to look up an existing network.</li>
+<li><code>variable</code>: configurable input with type and validation.</li>
+<li><code>locals</code>: reusable expressions.</li>
+<li><code>output</code>: exposed result.</li>
+<li><strong><a href="https://developer.hashicorp.com/terraform/language/state/purpose">State</a>:</strong> records bindings between configuration and managed objects; treat it as sensitive operational data.</li>
+<li><strong>Module:</strong> reusable collection of configuration files.</li>
+</ul>
+<h2 id="3-prerequisites">3. Prerequisites</h2>
+<p>Install Terraform CLI 1.5+ (or a compatible current version) and Git. The examples use Bash. In PowerShell, run commands individually and read <code>$LASTEXITCODE</code> immediately after each native command. Confirm <code>terraform version</code>. This lab uses only built-in <code>terraform_data</code>: no cloud account, provider download, or paid resources.</p>
+<p>From the repository root, enter <a href="../labs/chapter-001/index.html">the lab directory</a> with <code>cd infrastructure-as-code/labs/chapter-001</code>. Alternatively, copy the three files below to an empty directory. Use a fresh local workspace with no existing state, backend overrides or input overrides. Stop if you see unexpected resources or a remote backend prompt.</p>
+<p>The example file <code>terraform.tfvars.example</code> is for reference. Terraform uses the defaults here. A file named <code>terraform.tfvars</code> would be loaded automatically. The labels in this lab are strings stored locally and cannot switch cloud accounts.</p>
+<h2 id="4-executable-lab-desired-state-and-change-planning">4. Executable lab: desired state and change planning</h2>
+<p><strong>main.tf</strong></p>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.5.0"
+}
+
+variable "environment" {
+  description = "Isolated lab environment"
+  type        = string
+  default     = "lab"
+  validation {
+    condition     = contains(["lab", "staging", "prod"], var.environment)
+    error_message = "environment must be lab, staging, or prod."
+  }
+}
+
+variable "team" {
+  type    = string
+  default = "platform-sre"
+}
+
+locals {
+  metadata = {
+    environment = var.environment
+    team        = var.team
+    managed_by  = "terraform"
+  }
+}
+
+resource "terraform_data" "inventory" {
+  input = local.metadata
+}
+
+output "inventory" {
+  value = terraform_data.inventory.output
+}
+</code></pre>
+<p><strong>terraform.tfvars.example</strong></p>
+<pre><code class="language-hcl">environment = "lab"
+team        = "platform-sre"
+</code></pre>
+<p><strong>.gitignore</strong></p>
+<pre><code class="language-gitignore">.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+</code></pre>
+<p>Keep <code>.terraform.lock.hcl</code> under version control when provider dependencies are introduced. Never commit credentials, secret tfvars, saved plans, or state snapshots.</p>
+<h3 id="lab-a--initialize-and-deploy">Lab A — initialize and deploy</h3>
+<p>Run commands individually. Stop on unexpected errors. Formatting checks style, and validation checks configuration consistency. Neither proves cloud access or runtime safety. Saved plans may contain secrets. Passing one to <code>terraform apply</code> authorizes execution immediately. The JSON output command below can reveal sensitive values, so use it only with this synthetic data.</p>
+<pre><code class="language-bash">terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=chapter001.tfplan
+terraform show chapter001.tfplan
+</code></pre>
+<p>Expect one create for <code>terraform_data.inventory</code>, zero changes and zero destroys. Stop if the plan differs. After review, run the following commands.</p>
+<pre><code class="language-bash">terraform apply chapter001.tfplan
+terraform output -json
+terraform state list
+</code></pre>
+<p><strong>Expected:</strong> one <code>terraform_data.inventory</code> resource created; <code>inventory</code> output includes environment <code>lab</code>, team <code>platform-sre</code>, managed_by <code>terraform</code>. The exact formatting varies by CLI version.</p>
+<h3 id="lab-b--idempotence">Lab B — idempotence</h3>
+<pre><code class="language-bash">terraform plan -detailed-exitcode
+</code></pre>
+<p>Expected exit code <strong>0</strong> for no changes. Exit code <strong>2</strong> means changes are proposed; <strong>1</strong> means error. In PowerShell, inspect <code>$LASTEXITCODE</code>; in bash, <code>echo $?</code> immediately after the command.</p>
+<h3 id="lab-c--controlled-change">Lab C — controlled change</h3>
+<pre><code class="language-bash">terraform plan -var='team=database-reliability' -out=team-change.tfplan
+terraform show team-change.tfplan
+</code></pre>
+<p>Expect one in-place update to <code>terraform_data.inventory</code>, zero creates and zero destroys. Changing <code>input</code> updates this resource. A change to <code>triggers_replace</code> would cause replacement if configured. Stop if the plan differs. After review, run the following commands.</p>
+<pre><code class="language-bash">terraform apply team-change.tfplan
+terraform output
+</code></pre>
+<p>Check that the output team is <code>database-reliability</code>. Compare these two plans without applying either.</p>
+<pre><code class="language-bash">terraform plan -var='team=database-reliability' -detailed-exitcode
+</code></pre>
+<p>Read the exit status before issuing the next command. Continue only on 0.</p>
+<pre><code class="language-bash">terraform plan -detailed-exitcode
+</code></pre>
+<p>Inspect the status immediately after each command. Expect <strong>0</strong> then <strong>2</strong>. The saved plan included the temporary team value. The plain plan uses the default <code>platform-sre</code> again, so it proposes changing the team back. This difference comes from the inputs. No external system changed.</p>
+<h3 id="lab-d--validation-failure">Lab D — validation failure</h3>
+<pre><code class="language-bash">terraform plan -var='environment=production'
+</code></pre>
+<p>Expected: input validation error. The accepted value is <code>prod</code>, not <code>production</code>. Do not apply.</p>
+<h3 id="lab-e--inspect-state-safely">Lab E — inspect state safely</h3>
+<pre><code class="language-bash">terraform state list
+terraform state show terraform_data.inventory
+</code></pre>
+<p>Never edit <code>terraform.tfstate</code> manually. For a real incident, back up state securely and use documented state operations only after review. The state may contain secrets even if outputs are marked sensitive.</p>
+<h3 id="lab-f--cleanup">Lab F — cleanup</h3>
+<pre><code class="language-bash">terraform destroy -var='team=database-reliability'
+terraform state list
+</code></pre>
+<p>Expected: resource destroyed and no managed resources listed. Approve only if the preview destroys exactly <code>terraform_data.inventory</code>. Remove the two saved lab plans after cleanup. The local state file may remain and should be protected or removed according to lab retention policy.</p>
+<h2 id="5-validation-and-acceptance-tests">5. Validation and acceptance tests</h2>
+<p>Record results as you complete each lab in order. The initial plan and idempotence checks assume the default team before Lab C.</p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Command</th>
+<th>Pass criteria</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Formatting</td>
+<td><code>terraform fmt -check</code></td>
+<td>exit 0</td>
+</tr>
+<tr>
+<td>Configuration</td>
+<td><code>terraform validate</code></td>
+<td>success</td>
+</tr>
+<tr>
+<td>Initial plan</td>
+<td><code>terraform plan</code></td>
+<td>one new resource</td>
+</tr>
+<tr>
+<td>Applied inventory</td>
+<td><code>terraform output -json</code></td>
+<td>expected metadata</td>
+</tr>
+<tr>
+<td>Idempotence</td>
+<td><code>terraform plan -detailed-exitcode</code></td>
+<td>exit 0</td>
+</tr>
+<tr>
+<td>Input guard</td>
+<td><code>terraform plan -var='environment=production'</code></td>
+<td>nonzero with validation message</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td><code>terraform state list</code></td>
+<td>no resources after destroy</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Acceptance:</strong> record CLI version, sanitized plan summary, test results, resource count, cleanup confirmation. Never paste secret-bearing state or plans into tickets.</p>
+<h2 id="6-sredbre-production-scenarios">6. SRE/DBRE production scenarios</h2>
+<p><strong>Scenario 1 — Console drift:</strong> An engineer manually changes an RDS instance class. Freeze conflicting changes, inspect plan and cloud audit logs, determine whether desired code or runtime should win, review service impact, and reconcile via an approved PR. Do not blindly apply a plan that may resize or replace a database.</p>
+<p><strong>Scenario 2 — Lost or locked state:</strong> A pipeline exits mid-apply. Check whether a different run is active and confirm backend health. Only consider force-unlocking your own stale lock after automatic unlocking failed. Confirm the original writer has stopped, verify the backend, workspace and lock ID, and coordinate recovery with the incident commander. Restore from versioned backend backups only after checking actual infrastructure and state lineage.</p>
+<p><strong>Scenario 3 — Destructive plan:</strong> A networking module change proposes replacement of a production subnet. Stop the pipeline, inspect dependency graph, state address moves, provider schema and lifecycle, then redesign/migrate. Approval is not a substitute for safe design.</p>
+<p><strong>Scenario 4 — Secret exposure:</strong> A password appears in state or CI logs. Restrict access, revoke and rotate the credential, assess audit logs, and follow incident response. Marking a value <code>sensitive</code> hides some CLI output but does <strong>not</strong> remove it from state.</p>
+<p><strong>Scenario 5 — CI identity failure:</strong> Terraform receives 403/AccessDenied. Check workload identity federation trust, role scope, expiration, provider region/project/account, and policy denies. Do not solve by granting administrator access.</p>
+<p><strong>Scenario 6 — Provider/API throttling:</strong> Concurrent large applies trigger rate limits. Reduce concurrency, segment state, add retry/backoff where supported, inspect quotas and provider errors, and verify partial changes before re-running.</p>
+<h2 id="7-troubleshooting-quick-reference">7. Troubleshooting quick reference</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform: command not found</code></td>
+<td>PATH and installation</td>
+<td>Install supported CLI, reopen terminal</td>
+</tr>
+<tr>
+<td><code>terraform init</code> fails</td>
+<td>Network/proxy, backend config</td>
+<td>Verify connectivity and backend credentials</td>
+</tr>
+<tr>
+<td>Invalid variable</td>
+<td>Type/validation message</td>
+<td>Use <code>lab</code>, <code>staging</code> or <code>prod</code></td>
+</tr>
+<tr>
+<td>Plan exit 2 with <code>-detailed-exitcode</code></td>
+<td>Proposed changes</td>
+<td>Review diff; not a failure by itself</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Plan actions, dependency graph</td>
+<td>Stop; evaluate migration/data loss</td>
+</tr>
+<tr>
+<td>State lock</td>
+<td>Backend lease and active jobs</td>
+<td>Wait or coordinate recovery</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>Cloud audit events vs plan</td>
+<td>Decide intent, approve reconciliation</td>
+</tr>
+<tr>
+<td>Destroy blocked</td>
+<td>Dependencies and policy</td>
+<td>Review ownership; do not force-delete</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-operational-runbooks">8. Operational runbooks</h2>
+<p><strong>Change runbook:</strong> ticket → scope and risk → PR review → <code>fmt</code>/<code>validate</code>/security checks → immutable plan artifact → independent approval → apply same reviewed plan in controlled window → service smoke tests → audit evidence.</p>
+<p><strong>Failure runbook:</strong> halt concurrent applies → preserve sanitized logs and plan metadata → assess partial resources and state → recover backend access → generate fresh plan → approve repair → validate application SLOs → write incident follow-up.</p>
+<p><strong>Drift runbook:</strong> scheduled plan with no apply and appropriate backend locking permissions → triage actionable changes → classify approved emergency vs unauthorized changes → update code or revert drift via reviewed workflow → retain audit trail.</p>
+<p><strong>Rollback note:</strong> Terraform has no universal <code>undo</code>. Revert the configuration in Git, generate and review a new plan, and apply only after understanding whether resources/data will be destroyed. Database rollback often requires independent backups and tested restore procedures.</p>
+<h2 id="9-security-and-cost-controls">9. Security and cost controls</h2>
+<p>Use remote state with encryption, versioning, least-privilege access and locking; isolate prod state and identities; avoid storing secrets in configuration; use a secret manager and assume state remains sensitive; add policy-as-code and static analysis; require approvals for delete/replace; use tagging and budget alerts; routinely detect orphan resources. The introductory <code>terraform_data</code> lab incurs no cloud charges.</p>
+<h2 id="10-knowledge-check">10. Knowledge check</h2>
+<ol>
+<li>Why is Git not a replacement for Terraform state?</li>
+<li>What does exit code 2 mean with <code>terraform plan -detailed-exitcode</code>?</li>
+<li>Why must a production database replacement be reviewed?</li>
+<li>How can <code>sensitive = true</code> still leave a secret exposed?</li>
+<li>Why is force-unlock dangerous?</li>
+<li>What evidence should accompany an IaC production change?</li>
+</ol>
+<details>
+<summary>Check your answers</summary>
+<ol>
+<li>Git records intent. State maps resource addresses to managed objects.</li>
+<li>The plan succeeded and contains changes. Inspect the changes before deciding whether to apply.</li>
+<li>Replacement can interrupt service or destroy data. Verify migration, recovery and rollback procedures.</li>
+<li>Display redaction leaves ordinary sensitive values in state and saved plans. JSON output can expose them.</li>
+<li>Removing an active lock allows competing writers to damage state.</li>
+<li>Record the commit, target, reviewed plan identity, approvals, checks, outcome and recovery evidence. Keep secrets out of the record.</li>
+</ol>
+</details>
+<h3 id="official-terraform-references">Official Terraform references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in resource lifecycle</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Planning and exit codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan approval</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/output">Output and redaction</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">State locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Variable precedence</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Validation scope</a></li>
+</ul>
+<h2 id="11-next-chapter">11. Next chapter</h2>
+<p><a href="002-iac-tooling-landscape-selection-criteria.html">Chapter 002 — IaC Tooling Landscape and Enterprise Selection Criteria</a></p>
+<blockquote>
+<p><strong>Operational check.</strong> Applying a saved plan counts as approval. Check the plan and target before running <code>terraform apply PLANFILE</code>. <a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan approval</a>.</p>
+</blockquote>
+<p><a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-001/index.html">Lab 001</a> · <a href="002-iac-tooling-landscape-selection-criteria.html">002 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-why-infrastructure-as-code">1. Why Infrastructure as Code?</a><a href="#2-architecture-and-lifecycle">2. Architecture and lifecycle</a><a href="#3-prerequisites">3. Prerequisites</a><a href="#4-executable-lab-desired-state-and-change-planning">4. Executable lab: desired state and change planning</a><a href="#5-validation-and-acceptance-tests">5. Validation and acceptance tests</a><a href="#6-sredbre-production-scenarios">6. SRE/DBRE production scenarios</a><a href="#7-troubleshooting-quick-reference">7. Troubleshooting quick reference</a><a href="#8-operational-runbooks">8. Operational runbooks</a><a href="#9-security-and-cost-controls">9. Security and cost controls</a><a href="#10-knowledge-check">10. Knowledge check</a><a href="#11-next-chapter">11. Next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="../index.html">IaC · 1 of 120</a><a href="002-iac-tooling-landscape-selection-criteria.html">Next 002 →</a></nav></body></html>

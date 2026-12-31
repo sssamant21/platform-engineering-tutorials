@@ -1,0 +1,109 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 061 — Ansible Foundations Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-061--ansible-foundations-acceptance">Chapter 061 — Ansible Foundations Acceptance</h1>
+<p><strong>Status: NOT ACCEPTED.</strong> Authored tests and playbook require execution evidence.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, inventory and scoping</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Playbooks, modules, variables and templates</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Idempotence, check mode and drift</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security, secrets and privileges</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">10</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE scenarios and runbooks</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100 and zero critical findings. Need inventory proof, first/second run changed counts, drift repair, policy tests, rollback simulation and sign-off.</p>
+<h2 id="record-local-and-operational-evidence-separately">Record local and operational evidence separately</h2>
+<table>
+<thead>
+<tr>
+<th>Local result</th>
+<th>Required observation</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope</td>
+<td>Only localhost, local connection, expected Python and selected host count</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>First run</td>
+<td>Two changes, one handler marker, modes 0750 and 0640</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td>Zero changes, matching checksum, no handler marker</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Drift and rollback</td>
+<td>Preview preserves bytes, repair restores checksum, port rollback converges</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Permission drift</td>
+<td>Preview preserves restrictive modes, repair restores 0750 and 0640 with unchanged bytes, repeat changes nothing</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Peer alone, both aliases, redirected host and escalation override rejected. Only the reviewed local alias passes with all four declarations</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Rejections</td>
+<td>Invalid inventory, input types, linked paths and missing canary declarations rejected</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Record the revision, Python and ansible-core versions, date, reviewer and sanitized output. Keep live access, service restart, backup recovery and multi-host rollout pending until independently demonstrated. Do not include credentials or sensitive diffs.</p>
+</main></html>

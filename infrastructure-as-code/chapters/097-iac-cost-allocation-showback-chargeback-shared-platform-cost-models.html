@@ -1,0 +1,706 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 097 — IaC Cost Allocation, Showback, Chargeback and Shared Platform Cost Models</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 097</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">← Previous 096</a><a href="../index.html">IaC · 97 of 120</a><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">Next 098 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-097/index.html">Lab 097</a></header><div class="layout"><main><h1 id="chapter-097--iac-cost-allocation-showback-chargeback-and-shared-platform-cost-models">Chapter 097 — IaC Cost Allocation, Showback, Chargeback and Shared Platform Cost Models</h1>
+<p><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">← 096</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-097/index.html">Lab 097</a> · <a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">098 →</a></p>
+<p><strong>Part 20 — FinOps · Chapter 097/120 · SRE/DBRE enterprise tutorial</strong></p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>The September statement balances to USD 23.34. Analytics says it was overcharged by one cent. Could the team be right?</p>
+<p>Yes. Moving a cent between recipients preserves the total. In this <a href="../labs/chapter-097/index.html">offline lab</a>, trace each allocation to a source line, verify the division of a shared Kubernetes pool, limit a team statement to its own charges and decide whether the result is ready for Finance review.</p>
+<p><strong>Showback</strong> reports consumption and cost to accountable teams. <strong>Chargeback</strong> assigns costs to budgets or accounts under an approved internal accounting policy. A showback report can support a dispute before any posting. Responsibility for a shared service does not automatically make its operator the only consumer.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Accountable role</th>
+<th>Evidence and decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingest</td>
+<td>Billing data owner</td>
+<td>Verify the export version, billing scope, period, currency and source completeness</td>
+</tr>
+<tr>
+<td>Map</td>
+<td>Platform team and service owners</td>
+<td>Resolve ownership at usage time and retain unknown amounts</td>
+</tr>
+<tr>
+<td>Meter</td>
+<td>SRE and DBRE</td>
+<td>Collect the agreed cost drivers and document missing samples</td>
+</tr>
+<tr>
+<td>Allocate</td>
+<td>FinOps</td>
+<td>Apply a versioned policy and retain every source-to-team entry</td>
+</tr>
+<tr>
+<td>Show back</td>
+<td>Service owner</td>
+<td>Review a scoped statement and raise disputes with source IDs</td>
+</tr>
+<tr>
+<td>Close</td>
+<td>Finance</td>
+<td>Verify basis, retained amounts, disputes, sign-off and posting controls</td>
+</tr>
+</tbody>
+</table>
+<p>Keep source snapshots and approved weights independently versioned. Record the effective date, methodology, exclusions, currency precision and approver. Reprocessing an unchanged period should reproduce the same statement. A production posting service must separately prevent duplicate journals, for example by enforcing a unique close identifier. Correct a closed period through a linked adjustment and retain the original.</p>
+<h2 id="3-allocation-and-accounting">3. Allocation and accounting</h2>
+<h3 id="31-work-the-september-example">3.1 Work the September example</h3>
+<p>The synthetic AWS export uses USD amortized cost. Amounts have already been normalized to cents. The platform team operates the shared Kubernetes pool. The approved usage weights are 2 for Payments and 1 for Analytics.</p>
+<table>
+<thead>
+<tr>
+<th>Source line</th>
+<th style="text-align:right">Source USD</th>
+<th style="text-align:right">Payments</th>
+<th style="text-align:right">Analytics</th>
+<th style="text-align:right">Unallocated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Direct compute</td>
+<td style="text-align:right">12.34</td>
+<td style="text-align:right">12.34</td>
+<td style="text-align:right">0.00</td>
+<td style="text-align:right">0.00</td>
+</tr>
+<tr>
+<td>Shared Kubernetes</td>
+<td style="text-align:right">10.01</td>
+<td style="text-align:right">6.67</td>
+<td style="text-align:right">3.34</td>
+<td style="text-align:right">0.00</td>
+</tr>
+<tr>
+<td>Unknown owner</td>
+<td style="text-align:right">0.99</td>
+<td style="text-align:right">0.00</td>
+<td style="text-align:right">0.00</td>
+<td style="text-align:right">0.99</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>23.34</strong></td>
+<td style="text-align:right"><strong>19.01</strong></td>
+<td style="text-align:right"><strong>3.34</strong></td>
+<td style="text-align:right"><strong>0.99</strong></td>
+</tr>
+</tbody>
+</table>
+<p>For each team, multiply the pool by its weight and divide by the sum of weights. The exact shares of 1,001 cents are 667⅓ and 333⅔. Flooring both leaves one cent. Analytics receives it because its fractional remainder is larger. Break exact ties by ascending stable team ID. Apply this procedure once per source pool. Rounding after combining pools can produce a different distribution.</p>
+<p><strong>Allocation coverage is 95.76%</strong> because 2,235 of 2,334 eligible cents have known recipients. The reconciliation difference is zero because 2,235 + 99 = 2,334. The 99 cents stay visible and require a documented disposition. If eligible spend is zero, report coverage as undefined. If a source partition is missing, report incomplete data and withhold the close.</p>
+<h3 id="32-separate-idle-capacity-from-unknown-ownership">3.2 Separate idle capacity from unknown ownership</h3>
+<p>Idle capacity is paid capacity that the model identifies as unused. Unallocated cost lacks a reliable attribution. Both can stay central for different reasons.</p>
+<p>Consider a different policy for the same 1,001-cent pool. Retain 101 cents of measured idle cost centrally and split 900 active cents in the same 2-to-1 ratio. Payments receives 600 cents and Analytics 300. Replace the original shared allocation if Finance adopts this policy. Adding both distributions would double-count the pool. The example keeps its original unknown 99 cents separate from measured idle cost.</p>
+<h3 id="33-select-cost-drivers-for-shared-platforms">3.3 Select cost drivers for shared platforms</h3>
+<table>
+<thead>
+<tr>
+<th>Pool</th>
+<th>Candidate driver</th>
+<th>Evidence to challenge the result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kubernetes nodes</td>
+<td>CPU and memory allocation over time, with separately priced GPU hours</td>
+<td>Check requests against use, system workloads, node churn, idle cost and overhead</td>
+</tr>
+<tr>
+<td>Persistent storage</td>
+<td>Volume size and provisioned performance over time</td>
+<td>Check retained volumes, snapshots and deleted namespaces</td>
+</tr>
+<tr>
+<td>NAT and load balancing</td>
+<td>Metered bytes for variable fees and an agreed split for fixed charges</td>
+<td>Compare flow attribution with billed totals and unattributed traffic</td>
+</tr>
+<tr>
+<td>PostgreSQL and MongoDB</td>
+<td>Separate compute, storage, backup and replica pools</td>
+<td>Query counts alone miss differences in CPU, I/O and retention</td>
+</tr>
+<tr>
+<td>Redis and Kafka</td>
+<td>Reserved memory, retained byte-hours and measured network use</td>
+<td>Include replication, headroom, failover capacity and licensing</td>
+</tr>
+<tr>
+<td>Elasticsearch and OpenSearch</td>
+<td>Tier-specific storage, indexing and search work</td>
+<td>Compare shard fan-out, query mix, replicas and recovery load</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>Attributed compute credits, idle warehouse time and historical storage</td>
+<td>Resolve service accounts, concurrent activity and background tasks</td>
+</tr>
+</tbody>
+</table>
+<p>For example, a tenant with 20% of stored bytes and 60% of search work would receive USD 120 of a USD 600 storage pool and USD 240 of a USD 400 search pool. A storage-only model would charge USD 200 instead of USD 360. Validate both drivers and the split between pools before adopting this model. Do not feed chargeback outcomes directly into rightsizing or data deletion.</p>
+<h3 id="34-reconcile-the-selected-cost-basis">3.4 Reconcile the selected cost basis</h3>
+<ul>
+<li><strong>AWS.</strong> Use Cost Categories for business grouping and evaluate split cost allocation data for supported workloads. Reconcile the workload distribution to its parent cost before choosing which view to aggregate.</li>
+<li><strong>Azure.</strong> Cost allocation rules redistribute costs for internal analysis. Exclude those allocation entries when reconciling original subscription charges to the invoice. Billing tag inheritance can affect usage records independently of resource tags.</li>
+<li><strong>Google Cloud.</strong> Keep project, SKU, usage period and invoice month. Aggregate repeated signed credits within each billing row before summing costs. Expanding repeated fields can duplicate base charges.</li>
+</ul>
+<p>Use a documented mapping for FOCUS BilledCost and EffectiveCost where applicable. Compare each internal distribution with its source on the same basis. A separate invoice reconciliation must explain commitments, adjustments, tax, fees, timing and any currency conversion. Preserve source precision until the agreed rounding boundary. The lab handles nonnegative amortized cents only. Retain refunds and credits in a separate signed adjustment ledger and link them to the original period.</p>
+<h2 id="4-iac-policy-and-operational-design">4. IaC policy and operational design</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-097/native/main.tf">provider-free module</a> requires nonblank workload tags and checks that the shared pool contains exactly two registered teams with positive integer weights. This exercise assumes the registry contains Payments and Analytics. In production, obtain authorized team IDs and effective weights from controlled records. Verify actual resource tags, tenant permissions and billing visibility after deployment.</p>
+<p>Use separate roles for statement preparation, Finance review and posting. Authenticate the viewer before selecting a team and enforce access in the data layer. The Python exercise models this mapping with fixed identities. It does not supply authentication or database row-level security.</p>
+<h2 id="5-executable-offline-labs">5. Executable offline labs</h2>
+<h3 id="lab-a--validate-the-september-close">Lab A — Validate the September close</h3>
+<p>Start at the repository root with Bash and Python 3.10+ linked to SQLite 3.25 or newer. Keep the same shell for all steps.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-097
+bash run-preflight.sh
+</code></pre>
+<p>Expect a synthetic pass, a deliberate rejection, 118 passing tests and READY_FOR_REVIEW. The negative test requires exit 1. Malformed primary input exits 2 and stops the preflight. The example compares three normalized rows with a pinned source file and verifies an export age of three hours at 04:00 UTC on 1 October 2026. A digest stored with the verifier cannot authenticate its own source.</p>
+<h3 id="lab-b--compare-active-and-idle-allocation">Lab B — Compare active and idle allocation</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from allocate import distribute, split_capacity
+weights = {'payments': 2, 'analytics': 1}
+assert distribute(1001, weights) == {'payments': 667, 'analytics': 334}
+alternative = split_capacity(1001, 101, weights)
+assert alternative == {'payments': 600, 'analytics': 300, '__idle__': 101}
+print(alternative)
+LAB
+</code></pre>
+<p>A missing driver requires investigation. Never replace unavailable usage with equal weights unless an approved fallback explicitly allows it.</p>
+<h3 id="lab-c--catch-a-balanced-mischarge">Lab C — Catch a balanced mischarge</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from ledger_gate import ROOT, POLICY, read
+from allocate import allocate
+from reconcile import reconcile, audit
+doc = read(ROOT / 'safe.json')
+errors, result = allocate(doc, POLICY)
+assert not errors and not audit(doc, POLICY, result)
+for entry in (result['ledger_cents'], result['entries']['shared-k8s']):
+    entry['payments'] -= 1
+    entry['analytics'] += 1
+assert reconcile(result) == []
+assert audit(doc, POLICY, result) == ['allocation mismatch']
+print('Balanced total, incorrect recipient amounts')
+LAB
+</code></pre>
+<p>The arithmetic check verifies that subtotals sum to the source amount. The audit independently recomputes each split with SQLite window functions and checks the recipient entries and aggregate ledger. Both implementations share the approved source. Neither establishes that the weights are economically fair.</p>
+<h3 id="lab-d--restrict-showback">Lab D — Restrict showback</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from ledger_gate import ROOT, POLICY, read
+from allocate import allocate
+from showback import statement
+doc = read(ROOT / 'safe.json')
+errors, ledger = allocate(doc, POLICY)
+assert not errors
+view = statement('analytics-reader', 'analytics', doc, POLICY, ledger)
+assert view['total_cents'] == 334 and len(view['lines']) == 1
+print(view)
+LAB
+python3 -m unittest test_integration.CloseTests.test_unauthorized
+</code></pre>
+<p>Analytics sees its own 334-cent entry. Finance needs a separate, privileged cross-team view. Use only synthetic identities in this exercise.</p>
+<h3 id="lab-e--challenge-the-review-decision">Lab E — Challenge the review decision</h3>
+<pre><code class="language-bash">python3 chargeback_gate.py
+python3 -m unittest test_integration.CloseTests.test_open_dispute test_integration.CloseTests.test_self_approval test_integration.CloseTests.test_omission
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-097/fixtures/review.json">review record</a> covers the period, source digest, allocation version, recipient totals and central retention of 99 cents. The example keeps that amount out of team charges.</p>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Example</th>
+<th>Required response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QUARANTINE</td>
+<td>Missing pool, incorrect recipient, wrong scope or failed isolation</td>
+<td>Stop and reconstruct the evidence</td>
+</tr>
+<tr>
+<td>HOLD</td>
+<td>Open dispute, missing independent approval or unapproved residual treatment</td>
+<td>Resolve the dispute or obtain a documented decision</td>
+</tr>
+<tr>
+<td>READY_FOR_REVIEW</td>
+<td>Reconciled staging example with matching approval records</td>
+<td>Send to a reviewer only through the authorized process</td>
+</tr>
+</tbody>
+</table>
+<p>The classifier considers operational risk flags. The complete decision also checks source, allocation and review evidence. No path posts a journal, transfers money or changes infrastructure.</p>
+<h3 id="lab-f--validate-the-module">Lab F — Validate the module</h3>
+<p>With Terraform and OpenTofu on PATH, run the following. The tested versions were Terraform 1.11.4 and OpenTofu 1.9.1.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine checks one valid plan and seven invalid inputs, including blank and null tags, a reserved recipient, missing or unknown teams, and zero or fractional weights. The scripts use temporary local plans without applying changes.</p>
+<h3 id="lab-g--live-acceptance-still-required">Lab G — Live acceptance still required</h3>
+<p>Use a closed billing period and approved read-only access. Compare native provider controls with the source snapshot, reconcile actual namespace and database usage, verify tenant access with separate identities and obtain Finance review of rates, residuals and disputes. Record independent decisions in the <a href="../labs/chapter-097/acceptance.html">assessment</a>. Test any proposed capacity change separately against SLOs, durability and recovery objectives.</p>
+<h2 id="6-sixty-sredbre-incident-simulations">6. Sixty SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>First safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS CUR shared EC2 cost assigned twice</td>
+<td>Match split entries to the parent line and remove the overlapping representation.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Azure subscription charge mapped to wrong team</td>
+<td>Check the subscription mapping in effect on the usage date.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>GCP BigQuery export delayed by two days</td>
+<td>Withhold the period until all expected exports and late updates arrive.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>AWS savings plan benefit allocated inconsistently</td>
+<td>Reconstruct eligible usage and the approved benefit-sharing policy.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Azure reservation amortization misapplied</td>
+<td>Compare the purchase schedule with allocated benefit periods and unused amounts.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>GCP CUD credits double-subtracted</td>
+<td>Trace the signed credit once from the source to the selected cost basis.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Unblended and amortized costs mixed</td>
+<td>Rebuild the distribution using one basis and document any reconciliation bridge.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Cross-currency allocation without FX evidence</td>
+<td>Separate original currencies until Finance supplies dated rates and a rounding rule.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Invoice adjustment omitted from reconciliation</td>
+<td>Identify the adjustment reference and record a linked correction.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Refund misclassified as savings</td>
+<td>Separate one-time refunds from demand-normalized operating savings.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Tax incorrectly charged to workload</td>
+<td>Confirm whether policy retains tax centrally or distributes it to eligible teams.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Marketplace subscription has no owner</td>
+<td>Check procurement records and retain the fee centrally pending ownership.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>EKS node idle cost omitted</td>
+<td>Reconcile allocated work plus idle capacity with the underlying node cost.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>EKS system namespace cost billed to tenant</td>
+<td>Review system workload classifications and the platform overhead rule.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>AKS node pool cost shared across wrong namespaces</td>
+<td>Join pod placement to node pool and namespace identity at usage time.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>GKE autopilot cost mixed with standard cluster</td>
+<td>Separate billing modes before attributing compute costs.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Kubernetes requests used without actual usage context</td>
+<td>Compare reserved resources and measured demand over the same interval.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Pod CPU request exceeds node allocatable</td>
+<td>Check workload scheduling, effective requests and allocatable capacity on eligible nodes.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Namespace deleted before billing reconciliation</td>
+<td>Recover namespace UID and the ownership snapshot from the usage period.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>PersistentVolume cost remains after namespace deletion</td>
+<td>Trace the claim, volume, reclaim policy and current storage bill.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Ingress load balancer shared by four services</td>
+<td>Allocate fixed and variable components separately using approved service drivers.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>NAT gateway egress cost assigned to one team</td>
+<td>Compare flow volumes with processing charges and preserve any unmatched balance.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Cross-region transfer billed to wrong service</td>
+<td>Check direction, source region and billed account before assigning transfer.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>CloudWatch/Prometheus shared observability cost omitted</td>
+<td>Reconcile ingestion, storage and query charges with the monitoring pool.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>OpenTelemetry trace ingestion grows unexpectedly</td>
+<td>Compare sampled span volume by service with ingestion meter growth.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Service mesh telemetry cardinality spikes</td>
+<td>Identify high-cardinality dimensions and validate actual pricing units.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Shared KMS key cost cannot be attributed</td>
+<td>Review permitted key usage metadata and retain unsupported charges centrally.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Platform control plane fee missing</td>
+<td>Trace the provider management fee to an explicit overhead entry.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Cluster autoscaler node churn changes allocation</td>
+<td>Integrate node lifetime and workload placement over the billed interval.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>GPU pool idle capacity hidden from tenants</td>
+<td>Publish reserved, used and idle accelerator capacity separately.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>PostgreSQL shared instance billed entirely to one schema</td>
+<td>Separate compute, storage and shared overhead before attributing schema activity.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Aurora shared cluster storage misallocated</td>
+<td>Compare tenant storage over time with cluster-level charges.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>RDS backup overage incorrectly assigned</td>
+<td>Allocate excess backup consumption against the agreed baseline and retention rules.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>PostgreSQL replica cost missing from allocation</td>
+<td>Reconcile reader instances and shared availability costs with the cluster ledger.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>MongoDB shared replica set charged by query count only</td>
+<td>Compare read and write load, working set and storage before revising weights.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>MongoDB snapshot cost assigned to retired tenant</td>
+<td>Use ownership at snapshot creation and the approved retirement policy.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Redis shared cluster memory reservation ignored</td>
+<td>Check reserved capacity, working set and high-availability overhead.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Redis Enterprise license spread without policy</td>
+<td>Match contractual entitlements to the Finance-approved distribution rule.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Kafka broker shared storage attributed to one topic</td>
+<td>Measure retained byte-hours per topic and account for replication once.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>MSK cross-AZ traffic omitted from chargeback</td>
+<td>Trace billed data transfer separately from broker and storage charges.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Kafka partition skew distorts cost allocation</td>
+<td>Compare partition throughput and retained bytes with simple partition counts.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>OpenSearch shared shard costs attributed by document count</td>
+<td>Measure tier storage, indexing and query work separately.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Elasticsearch hot/warm storage allocation is stale</td>
+<td>Refresh historical placement and account for time in each tier.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Snowflake multi-team warehouse credits misattributed</td>
+<td>Reconcile attributed query compute and idle time against metered warehouse credits.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Snowflake storage billed by current rather than historical owner</td>
+<td>Recover the ownership mapping active during the billed interval.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Snowflake CDC warehouse cost omitted</td>
+<td>Identify the task execution warehouse and its service owner.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Chargeback rate changes without approval</td>
+<td>Freeze the statement and retrieve the approved rate version and effective date.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Finance ledger rounding creates cents mismatch</td>
+<td>Compare floor shares and remainder ordering per pool before aggregating.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Negative credit line breaks allocation engine</td>
+<td>Route the signed adjustment to a linked ledger and preserve its original sign.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Duplicate source billing line doubles chargeback</td>
+<td>Compare source identity, revision and delivery history before reversing a duplicate.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Billing feed missing provider account</td>
+<td>Compare the expected account register with all received partitions.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Unallocated residual silently discarded</td>
+<td>Rebuild the central bucket and verify reported coverage against eligible spend.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Team tag renamed mid-billing period</td>
+<td>Apply an effective-dated alias mapping and retain the original value.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Cost center owner departed organization</td>
+<td>Escalate to the cost-center steward and update the authorized reviewer list.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Showback dashboard exposes another team's financial data</td>
+<td>Restrict access, audit exposures and rerun cross-team denial tests.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Chargeback export changes after invoice signoff</td>
+<td>Preserve the approved snapshot and open a versioned adjustment request.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Budget alert points to wrong business owner</td>
+<td>Verify the escalation roster and confirm delivery with a test notification.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Optimization reduces PostgreSQL recovery capacity</td>
+<td>Pause the change and retest failover capacity and restore time.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Chargeback incentive encourages unsafe Kafka retention</td>
+<td>Review replay and retention obligations with data owners before any change.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Shared platform allocation dispute has no escalation</td>
+<td>Hold the disputed amount and assign a Finance reviewer and resolution deadline.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-twelve-enterprise-production-runbooks">7. Twelve enterprise production runbooks</h2>
+<p><strong>R1 — Incomplete source</strong></p>
+<p>Stop the close. Compare expected accounts and partitions with delivered versions. Replay missing records and rerun source totals.</p>
+<p><strong>R2 — Duplicate distribution</strong></p>
+<p>Locate the parent line and all dependent splits. Keep exactly one representation and verify each team balance.</p>
+<p><strong>R3 — Ownership gap</strong></p>
+<p>Preserve unknown amounts, obtain a dated mapping from the steward and verify historical attribution before reissue.</p>
+<p><strong>R4 — Idle capacity</strong></p>
+<p>Quantify paid capacity and active use over the same interval. Confirm whether the approved policy retains or spreads idle cost.</p>
+<p><strong>R5 — Missing driver</strong></p>
+<p>Inspect meter coverage and units. Use only a documented fallback and disclose affected spend to reviewers.</p>
+<p><strong>R6 — Rounding dispute</strong></p>
+<p>Recompute floor shares and exact remainders from the original weights. Compare every awarded cent with the approved tie rule.</p>
+<p><strong>R7 — Invoice variance</strong></p>
+<p>Reconcile period, currency, prepaid benefits, fees and adjustments. Obtain Finance acceptance for any documented bridge.</p>
+<p><strong>R8 — Tenant exposure</strong></p>
+<p>Restrict the affected view, preserve access logs and validate isolation with separate reader identities before reopening.</p>
+<p><strong>R9 — Rate change</strong></p>
+<p>Verify approver, version and effective date. Preview the change against a closed period and notify affected owners.</p>
+<p><strong>R10 — Database risk</strong></p>
+<p>Separate cost attribution from infrastructure change. Verify capacity during failover and recovery before proposing any reduction.</p>
+<p><strong>R11 — Disputed statement</strong></p>
+<p>Record the source ID, disputed amount and alternative calculation. Assign a reviewer and deadline and retain the final decision.</p>
+<p><strong>R12 — Close and correction</strong></p>
+<p>Archive source, weights, postings and evidence. Confirm the posting identifier is unique and link subsequent corrections to the original.</p>
+<h2 id="8-troubleshooting-matrix">8. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely failure</th>
+<th>Required action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Distribution exceeds same-basis source total</td>
+<td>duplicate line, mixed basis or rounding</td>
+<td>quarantine, reconcile raw export</td>
+</tr>
+<tr>
+<td>Shared pool has no weight</td>
+<td>missing namespace/tenant usage</td>
+<td>preserve residual pending an approved driver</td>
+</tr>
+<tr>
+<td>Deleted namespace still billed</td>
+<td>persistent volume or delayed billing</td>
+<td>inspect cloud inventory and usage period</td>
+</tr>
+<tr>
+<td>One team receives all NAT charges</td>
+<td>single-owner heuristic</td>
+<td>verify shared egress policy</td>
+</tr>
+<tr>
+<td>Negative cost breaks ledger</td>
+<td>refund or credit handling</td>
+<td>separate adjustment ledger</td>
+</tr>
+<tr>
+<td>Historical report changes</td>
+<td>ownership mapping overwritten</td>
+<td>effective-dated immutable policy</td>
+</tr>
+<tr>
+<td>Invoice total differs from dashboard</td>
+<td>credits, taxes, FX or late export</td>
+<td>like-for-like accounting comparison</td>
+</tr>
+<tr>
+<td>Database becomes slow after optimization</td>
+<td>underprovisioning</td>
+<td>rollback with DBRE and SLO evidence</td>
+</tr>
+<tr>
+<td>Team can see other tenant cost</td>
+<td>missing row-level access</td>
+<td>revoke access and investigate</td>
+</tr>
+<tr>
+<td>Cost allocation passes but no approval</td>
+<td>showback conflated with chargeback</td>
+<td>finance approval gate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-final-100-point-assessment">9. Final 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enterprise architecture, IAM, billing provenance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Direct/shared/idle/unallocated model and accounting</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Kubernetes and DBRE workload allocation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests, deterministic cents</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Finance reconciliation, showback/chargeback governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident response, runbooks and independent acceptance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with <strong>zero critical failures</strong>. Critical: wrong billing account, double-charging, unallocated spend hidden, false invoice reconciliation, tenant data leak, unauthorized financial settlement, destructive cost remediation or DBRE/SLO regression. Offline tests are not native billing acceptance.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Declare a shared-cost allocation method. Report unattributed amounts separately so totals can be reconciled. <a href="https://www.finops.org/framework/capabilities/allocation/">FinOps cost allocation</a>.</p>
+</blockquote>
+<h2 id="10-official-references-and-next-chapter">10. Official references and next chapter</h2>
+<ul>
+<li><a href="https://www.finops.org/framework/capabilities/allocation/">FinOps cost allocation</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/invoicing-chargeback/">FinOps invoicing and chargeback</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/data-ingestion/">FinOps data ingestion</a></li>
+<li><a href="https://focus.finops.org/focus-specification/">FOCUS specification</a></li>
+<li><a href="https://opencost.io/docs/specification/">OpenCost specification</a></li>
+<li><a href="https://docs.aws.amazon.com/cur/latest/userguide/split-cost-allocation-data.html">AWS split cost allocation data</a></li>
+<li><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/manage-cost-categories.html">AWS Cost Categories</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/allocate-costs">Azure cost allocation</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/enable-tag-inheritance">Azure tag inheritance</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/detailed-usage">Google detailed billing export</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/bq-examples">Google billing query examples</a></li>
+<li><a href="https://docs.python.org/3/library/decimal.html">Python decimal arithmetic</a></li>
+</ul>
+<p><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">← 096</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-097/index.html">Lab 097</a> · <a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">098 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-allocation-and-accounting">3. Allocation and accounting</a><a href="#4-iac-policy-and-operational-design">4. IaC policy and operational design</a><a href="#5-executable-offline-labs">5. Executable offline labs</a><a href="#6-sixty-sredbre-incident-simulations">6. Sixty SRE/DBRE incident simulations</a><a href="#7-twelve-enterprise-production-runbooks">7. Twelve enterprise production runbooks</a><a href="#8-troubleshooting-matrix">8. Troubleshooting matrix</a><a href="#9-final-100-point-assessment">9. Final 100-point assessment</a><a href="#10-official-references-and-next-chapter">10. Official references and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">← Previous 096</a><a href="../index.html">IaC · 97 of 120</a><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">Next 098 →</a></nav></body></html>

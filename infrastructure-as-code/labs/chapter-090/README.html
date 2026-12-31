@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 090 — Enterprise IaC Testing, Compliance, Drift and Audit Reliability Capstone</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-090--enterprise-iac-testing-compliance-drift-and-audit-reliability-capstone">Chapter 090 — Enterprise IaC Testing, Compliance, Drift and Audit Reliability Capstone</h1>
+<p>Requires Python 3.10+ and Bash. Run <code>bash run-preflight.sh</code>.</p>
+<p><strong>146 local Python tests passed, including a temporary SQLite recovery drill.</strong> This is a synthetic offline lab, not real production assurance.</p>
+<ul>
+<li><code>capstone_gate.py</code>: exact target, 40 claimed controls, test counts, critical failures, RPO/RTO, cost and cleanup</li>
+<li><code>coverage_gate.py</code>: synthetic 11-layer coverage, distinct test IDs, negative policy and DBRE restore claims</li>
+<li><code>drift_decision.py</code>: conservative risk-based decision without infrastructure mutation</li>
+<li><code>reconciliation.py</code>: independent approval and SLO verification state machine</li>
+<li><code>audit_chain.py</code>: SHA-256 canonical JSON evidence chain, <strong>not signer authentication</strong></li>
+<li><code>fixtures/</code>: synthetic safe/unsafe and coverage records</li>
+</ul>
+<p>End-to-end Terratest/Molecule against the target, cloud IAM, Terraform/OpenTofu, OPA/Sentinel, Kubernetes/GitOps, managed database restores, SLO verification and security/audit acceptance remain pending. A passing fixture does not certify them.</p>
+</main></html>

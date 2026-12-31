@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 056 — OpenTofu Migration Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-056--opentofu-migration-acceptance">Chapter 056 — OpenTofu Migration Acceptance</h1>
+<p><strong>Status: NOT ACCEPTED.</strong> Local declared-evidence tests do not establish real backend or state compatibility.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th style="text-align:right">Points</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture and compatibility inventory</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>State safety, locks, backup and rollback</td>
+<td style="text-align:right">25</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu parity and migration</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security, identity, policy and CI</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and recovery</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Governance, FinOps and change</td>
+<td style="text-align:right">10</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100 and zero critical failures. Require actual isolated state restore, exclusive lock verification, native-plan inspection, cloud/database validation and approvals.</p>
+<h2 id="evidence-for-each-root">Evidence for each root</h2>
+<p>Record the revision, source and target versions, resolved provider addresses, module pins, workspace, backend object version, lineage, serial and approved runner identities. Use restricted references for evidence. Do not attach raw state or plans.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Required observation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Writer exclusion</td>
+<td>Other jobs drained and competing writes prevented throughout review</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Baseline and candidate</td>
+<td>Same inventory, IDs and outputs with no unexplained changes</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Independently decrypted and verified backup, documented recovery time and data gap against targets</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>First candidate write</td>
+<td>Approved changes only, stable lineage, reviewed serial and clean follow-up plan</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Downstream clients</td>
+<td>State consumers, application probes and database checks pass</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Missing mandatory evidence blocks approval regardless of score. Local fixtures cannot close these rows.</p>
+</main></html>

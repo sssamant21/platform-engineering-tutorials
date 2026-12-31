@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 068 — Azure Bicep Operations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-068--azure-bicep-operations-runbooks">Chapter 068 — Azure Bicep Operations Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Verify tenant, subscription, resource group, caller, module pins, Azure Policy, locks, quotas and approvals.</p>
+<h2 id="r2-what-if">R2 What-if</h2>
+<p>Inspect additions, modifications, deletes, unresolved expressions and secure parameters.</p>
+<h2 id="r3-rbac">R3 RBAC</h2>
+<p>Inspect identity, token, role assignment and scope. Avoid broad Owner grants.</p>
+<h2 id="r4-policylock">R4 Policy/lock</h2>
+<p>Identify denying policy or lock, review remediation and owner-approved exception.</p>
+<h2 id="r5-partial-deployment">R5 Partial deployment</h2>
+<p>Inspect ARM deployment operations, preserve evidence, reconcile resource graph.</p>
+<h2 id="r6-dbre-stateful-change">R6 DBRE stateful change</h2>
+<p>Validate PITR, backups, replicas, SLO and restore evidence before Azure SQL/PostgreSQL changes.</p>
+<h2 id="r7-secret-incident">R7 Secret incident</h2>
+<p>Revoke/rotate, restrict CI logs, audit Key Vault and federated identity.</p>
+<h2 id="r8-drift">R8 Drift</h2>
+<p>Compare deployed resources to Bicep/Git, reconcile through reviewed what-if.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Review storage, disks, SKUs, retention, tags and orphaned assets.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Verify Azure Monitor, Activity Log, backups, security and handover.</p>
+<h2 id="evidence-for-a-storage-change">Evidence for a storage change</h2>
+<ol>
+<li>Bind the request to the caller, tenant, subscription, resource group, deployment name, revision, module, compiler and parameter digests. Review resource IDs in the preview.</li>
+<li>For public network or Shared Key changes, identify all readers and writers. Verify private DNS resolution and an authorized data-plane read from an intended network before cutover. A successful ARM operation alone is insufficient.</li>
+<li>On failure, pause promotion and inspect both deployment records. Preserve correlation IDs, failed provider operations and actual resource state. Reconcile a fresh preview with the approved baseline.</li>
+<li>Separate configuration repair from data recovery. Confirm the relevant recovery mechanism covers the lost object, container or account. Restore to an isolated target when appropriate, verify data and application health and obtain owner approval before cutover.</li>
+</ol>
+</main></html>

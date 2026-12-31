@@ -1,0 +1,409 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 072 — Pulumi Resource Models, Providers, Components and Dependency Management</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 072</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">← Previous 071</a><a href="../index.html">IaC · 72 of 120</a><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">Next 073 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-072/index.html">Lab 072</a></header><div class="layout"><main><h1 id="chapter-072--pulumi-resource-models-providers-components-and-dependency-management">Chapter 072 — Pulumi Resource Models, Providers, Components and Dependency Management</h1>
+<p><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">← 071</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-072/index.html">Lab 072</a> · <a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">073 →</a></p>
+<p><strong>Part 15 — Pulumi · Chapter 072/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="goals-and-prerequisites">Goals and prerequisites</h2>
+<p>After Chapter 071, build one component and answer three questions from its checkpoint. Who owns each resource? Which provider runs it? Which operations must finish before the monitor starts?</p>
+<p>Use Python 3.12 and Bash. The native exercise targets Linux x86-64 and needs venv, curl, tar, sha256sum and internet access for setup. No cloud account is needed. The commands print synthetic values and never create a database.</p>
+<h2 id="1-resource-model-and-identity">1. Resource model and identity</h2>
+<table>
+<thead>
+<tr>
+<th>Pulumi type</th>
+<th>Example</th>
+<th>What Pulumi tracks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ComponentResource</td>
+<td>LabService named demo</td>
+<td>Logical grouping, children and registered outputs</td>
+</tr>
+<tr>
+<td>ProviderResource</td>
+<td>Command provider named local-lab</td>
+<td>A configured provider instance with its own URN and ID</td>
+</tr>
+<tr>
+<td>CustomResource</td>
+<td>Three local commands</td>
+<td>Provider-managed inputs, outputs and IDs</td>
+</tr>
+</tbody>
+</table>
+<p>A URN is the logical identity within a stack. For a child, read the following example from left to right as stack, project, qualified type and logical name.</p>
+<pre><code class="language-text">urn:pulumi:dev::iac-ch072-pulumi::iac:lab:Service$command:local:Command::demo-primary
+</code></pre>
+<p>The qualified type includes ancestor types below the stack root. It omits ancestor names. Two services of the same type that both call a child <code>primary</code> risk a duplicate URN. Prefixing child names with the service name avoids that collision. Renaming the service now changes the generated child names too. The provider ID is separate from this logical identity.</p>
+<h2 id="2-inputs-outputs-and-dependency-graph">2. Inputs, outputs and dependency graph</h2>
+<p>In <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-072/components.py">components.py</a>, the monitor must receive the primary's output and wait for an independent audit step.</p>
+<pre><code class="language-python">self.monitor = local.Command(
+    name + "-monitor",
+    create='test "$TARGET" = primary-ready &amp;&amp; printf healthy',
+    environment={"TARGET": self.primary.stdout},
+    opts=pulumi.ResourceOptions(parent=self, depends_on=[self.audit]),
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Relationship</th>
+<th>Implementation</th>
+<th>Evidence in exported state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ownership</td>
+<td>All three children specify parent</td>
+<td>Each parent URN matches demo</td>
+</tr>
+<tr>
+<td>Data flow</td>
+<td>Primary stdout becomes TARGET</td>
+<td>The environment property depends on the primary</td>
+</tr>
+<tr>
+<td>Ordering only</td>
+<td>Monitor depends on audit</td>
+<td>Audit appears in dependencies without supplying TARGET</td>
+</tr>
+<tr>
+<td>Provider routing</td>
+<td>Component receives a command provider map</td>
+<td>Each child references the same provider URN and ID</td>
+</tr>
+</tbody>
+</table>
+<p>Primary and audit can run concurrently. The monitor waits for both. Removing the audit edge could still produce a healthy result by chance, so the test inspects the graph. In a database rollout, model the endpoint as data and an independent prerequisite as an explicit dependency. Check replica lag and application connectivity separately.</p>
+<p>An Output can carry an unknown value, dependencies and secret status. Pass it directly to an input where possible. Use <code>apply</code> for pure transformations. A callback may be skipped during preview. Avoid resource registration inside callbacks and keep secrets out of commands, logs and ordinary outputs.</p>
+<h2 id="3-providers-and-multi-account-boundaries">3. Providers and multi-account boundaries</h2>
+<p>In the command example, the monitor consumes the primary command’s stdout. This establishes a dependency on the primary. The separate depends_on entry orders the monitor after the audit command. Check both edges and confirm the inherited provider before evaluating protection or teardown.</p>
+<p>The SDK package supplies Python types. The provider plugin executes operations. The provider resource selects an instance. A component can pass a package-to-provider map to its children through <code>providers</code>. A compatible child can override its inherited choice with <code>provider</code>. For two regions of the same package, pass distinct instances to separate components or directly to the relevant children.</p>
+<p>An explicit provider can still use ambient credentials. Verify the effective AWS account and region, Azure tenant and subscription, or GCP principal and project using the actual deployment identity. Block unexpected defaults and confirm child bindings before promotion. The local test establishes provider routing only.</p>
+<h2 id="4-components-and-lifecycle-decisions">4. Components and lifecycle decisions</h2>
+<p>LabService validates the name and provider, merges resource options, registers the children and calls <code>register_outputs</code> with health. The program separately exports health at stack scope. The primary is protected by default.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Effect</th>
+<th>Review question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>protect</td>
+<td>Blocks Pulumi deletion, including a replacement requiring deletion</td>
+<td>Who can approve a protection change?</td>
+</tr>
+<tr>
+<td>retain_on_delete</td>
+<td>Removes management while leaving the underlying object in place on deletion</td>
+<td>Who takes over billing, security and cleanup?</td>
+</tr>
+<tr>
+<td>delete_before_replace</td>
+<td>Deletes first and can propagate to dependents</td>
+<td>Can the service survive the gap?</td>
+</tr>
+<tr>
+<td>aliases</td>
+<td>Associates a previous logical identity with a refactored declaration</td>
+<td>Does the preview still request replacement for a provider-specific reason?</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-lab-a--compare-mocks-with-a-native-checkpoint">5. Lab A — Compare mocks with a native checkpoint</h2>
+<p>From the repository root, start with standard-library policy checks.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-072
+bash run-preflight.sh --offline
+</code></pre>
+<p>Stay in that directory. Review the code before execution. The following subshell installs dependencies into a temporary environment. The runner verifies the command plugin checksum and uses a private CLI home, fresh file backend and disposable passphrase. Run only trusted code. Local commands have the runner's operating system privileges.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  tools=$(mktemp -d)
+  trap 'rm -rf -- "$tools"' EXIT
+  python3.12 -m venv "$tools/venv"
+  source "$tools/venv/bin/activate"
+  python -m pip install -r requirements.txt
+  python -m pip check
+  curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.283.0/pulumi-v3.283.0-linux-x64.tar.gz -o "$tools/cli.tgz"
+  echo "4b7eb35ecf9491ef3bb8f61a2c84f28ebdef07b8a04c53140f4550e364039125  $tools/cli.tgz" | sha256sum -c -
+  tar -xzf "$tools/cli.tgz" -C "$tools"
+  export PATH="$tools/pulumi:$PATH"
+  export CH072_PLUGIN_ARCHIVE="$tools/command.tgz"
+  curl -fsSL https://github.com/pulumi/pulumi-command/releases/download/v1.3.0/pulumi-resource-command-v1.3.0-linux-amd64.tar.gz -o "$CH072_PLUGIN_ARCHIVE"
+  bash run-preflight.sh --native
+)
+</code></pre>
+<p>The default <code>bash run-preflight.sh</code> runs policy and mock tests with the pinned packages installed. Native mode adds <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-072/verify_local.py">the integration runner</a>. Direct Python versions are pinned. Production builds also need reviewed transitive locks and package provenance.</p>
+<ol>
+<li>Seven SDK tests check types, bad inputs, IDs, data flow and separate component instances using synthetic responses.</li>
+<li>The native runner previews and updates dev. It checks six resources including the stack root, provider, component and three children. The stack output must be <code>healthy</code>.</li>
+<li>A second preview must propose no changes. A destroy preview must fail specifically on the protected primary. An unrelated error fails the test.</li>
+<li>Only for this disposable graph, the runner updates protection through the program and confirms unchanged URNs and IDs. It then destroys the resources and checks that the checkpoint is empty. Never automate protection removal this way for production data.</li>
+</ol>
+<h2 id="6-lab-b--challenge-the-policy">6. Lab B — Challenge the policy</h2>
+<p>The preflight runs 54 policy tests followed by seven SDK mock tests, for 61 in total. A safe synthetic manifest passes and the unsafe fixture must return exit code 1. Invalid JSON returns 2. Try weakening one control group in memory.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from test_resource_gate import POLICY, SAFE, validate
+del POLICY["required_controls"]["dbre"]
+issues = validate(SAFE, POLICY)
+if issues != ["policy differs from reviewed lab scope"]:
+    raise SystemExit("Unexpected policy result")
+print(issues)
+PY
+</code></pre>
+<p>The gate compares the policy to a fixed baseline, rejects duplicate keys, verifies exact Boolean controls and checks hashes of reviewed program files. Review hash changes independently. The declarations simulate approvals. They cannot verify cloud access, backups or human review.</p>
+<h2 id="7-lab-c--refactor-and-recovery-tabletop">7. Lab C — Refactor and recovery tabletop</h2>
+<p>Rename demo to payments on paper. List the old and new component URNs and each generated child name. For a component rename, consider <code>pulumi.Alias(name="demo")</code> in the new component's options. Pulumi can inherit aliases for children, including prefix-based names. Verify each mapping in preview and add explicit child aliases where necessary. Changing the parent type can alter qualified child types even when leaf names stay fixed.</p>
+<p>Repeat with only a provider region change. The URN can remain stable while a replacement is proposed. Freeze the rollout, preserve the restricted checkpoint, compare provider IDs and live inventory, and require a reviewed migration plan. Restoring a checkpoint cannot recover lost database rows. Rehearse data restoration and measure recovery time and data loss separately.</p>
+<h2 id="8-operational-delivery">8. Operational delivery</h2>
+<ol>
+<li>Validate backend, stack, project and cloud target identities.</li>
+<li>Pin SDK and provider versions and scan dependencies and provenance.</li>
+<li>Run component tests, static policy gate and <code>pulumi preview --diff</code> with an authorized account.</li>
+<li>Review resource URNs, parent/provider changes, replacements, deletions and secret outputs.</li>
+<li>Confirm DBRE backup/PITR, restore drill, replica quorum, connection budgets and RPO/RTO.</li>
+<li>Approve canary and bounded rollout and monitor SLO and error budget.</li>
+<li>Preserve audit, state checkpoints, provider versions, stack outputs and post-change health evidence.</li>
+</ol>
+<h2 id="9-production-incident-simulations">9. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong Pulumi stack</td>
+<td>stack mismatch</td>
+<td>abort</td>
+</tr>
+<tr>
+<td>Wrong AWS account</td>
+<td>caller mismatch</td>
+<td>revoke session</td>
+</tr>
+<tr>
+<td>Wrong Azure subscription</td>
+<td>subscription mismatch</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>Wrong GCP project</td>
+<td>project mismatch</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Wrong provider region</td>
+<td>preview target mismatch</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Ambient credential override</td>
+<td>unexpected identity</td>
+<td>stop and verify effective principal</td>
+</tr>
+<tr>
+<td>Provider plugin drift</td>
+<td>version mismatch</td>
+<td>pin and rebuild</td>
+</tr>
+<tr>
+<td>SDK API mismatch</td>
+<td>type/runtime error</td>
+<td>align versions</td>
+</tr>
+<tr>
+<td>Component parent rename</td>
+<td>changed URN or proposed create/delete</td>
+<td>add reviewed aliases</td>
+</tr>
+<tr>
+<td>Missing alias</td>
+<td>unexpected replace</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Implicit dependency missing</td>
+<td>ordering race</td>
+<td>add reviewed edge</td>
+</tr>
+<tr>
+<td>Dependency cycle</td>
+<td>engine error</td>
+<td>redesign graph</td>
+</tr>
+<tr>
+<td>Secret Output logged</td>
+<td>CI exposure</td>
+<td>rotate/revoke</td>
+</tr>
+<tr>
+<td>Protected resource delete</td>
+<td>protection error</td>
+<td>assess, never bypass casually</td>
+</tr>
+<tr>
+<td>Retained resource orphan</td>
+<td>FinOps alert</td>
+<td>reconcile ownership</td>
+</tr>
+<tr>
+<td>Database replacement</td>
+<td>preview replace</td>
+<td>DBRE PITR gate</td>
+</tr>
+<tr>
+<td>Aurora failover</td>
+<td>connection errors</td>
+<td>quorum/replica review</td>
+</tr>
+<tr>
+<td>PostgreSQL replication lag</td>
+<td>replica alarm</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>MongoDB stepdown</td>
+<td>election event</td>
+<td>protect quorum</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>p99 increase</td>
+<td>connection recovery</td>
+</tr>
+<tr>
+<td>MSK ISR shrink</td>
+<td>under-replicated partitions</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>OpenSearch disk pressure</td>
+<td>latency/disk</td>
+<td>capacity review</td>
+</tr>
+<tr>
+<td>EKS PDB conflict</td>
+<td>blocked rollout</td>
+<td>revise strategy</td>
+</tr>
+<tr>
+<td>AKS node drain</td>
+<td>eviction failure</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>State lock conflict</td>
+<td>concurrent update</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Provider rate limit</td>
+<td>API 429</td>
+<td>backoff</td>
+</tr>
+<tr>
+<td>Stale preview</td>
+<td>diff changed</td>
+<td>re-preview</td>
+</tr>
+<tr>
+<td>Missing backups</td>
+<td>restore evidence absent</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Canary SLO regression</td>
+<td>error budget burn</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>State checkpoint loss</td>
+<td>missing checkpoint</td>
+<td>freeze and reconcile inventory</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-runbooks">10. Runbooks</h2>
+<p><strong>R1 Provider identity</strong> — verify stack, account, region, subscription, project, provider version and workload identity.</p>
+<p><strong>R2 Component refactor</strong> — compare old/new URNs, aliases, parentage, providers and resource options before preview.</p>
+<p><strong>R3 Dependency failure</strong> — inspect inferred/explicit edges, cyclic relationships and eventual-consistency assumptions.</p>
+<p><strong>R4 Preview replacement</strong> — stop stateful replacement, inspect protection/retain/aliases and DBRE sign-off.</p>
+<p><strong>R5 Secret incident</strong> — revoke and rotate, audit logs, review secret outputs and provider configuration.</p>
+<p><strong>R6 DBRE stateful recovery</strong> — validate backup, PITR, replicas, RPO/RTO and restore drills.</p>
+<p><strong>R7 State recovery</strong> — preserve stack checkpoint, investigate active operations, use approved backup/restore.</p>
+<p><strong>R8 Provider upgrade</strong> — pin versions, test compatibility and canary before rollout.</p>
+<p><strong>R9 FinOps</strong> — inventory retained resources, orphaned identities, tags and owner.</p>
+<p><strong>R10 Post-change</strong> — verify SLO, backups, state encryption, outputs, drift and handover.</p>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Custom, component and provider resource architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Inputs, Outputs, dependency graph and options</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Mocked executable component tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Provider isolation, secrets and governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated policy tests and negative fixtures</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, runbooks and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with zero critical findings. Critical findings include a wrong provider target, unauthorized database replacement, leaked secret, unprotected stateful resource, invalid recovery evidence or missing approval. Attach actual unit test logs, real preview, DBRE restore evidence and signed acceptance for production.</p>
+<p><strong>Validation scope</strong> — Local graph and policy checks passed. Cloud identity, migration, data recovery and operational approval remain open.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Children can inherit provider settings from a parent component. Check the effective provider before deploying across accounts. <a href="https://www.pulumi.com/docs/iac/concepts/resources/options/parent/">Parent</a>.</p>
+</blockquote>
+<h2 id="12-official-pulumi-references">12. Official Pulumi references</h2>
+<ul>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/">Resources</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/names/">Resource names and identity</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/providers/">Providers</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/components/">Components</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/inputs-outputs/">Inputs and outputs</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/parent/">Parent</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/providers/">Provider maps</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/provider/">Single provider</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/dependson/">Explicit dependencies</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/protect/">Protection</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/aliases/">Aliases</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/retainondelete/">Retention</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/deletebeforereplace/">Delete before replacement</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/guides/testing/unit/">Unit testing</a></li>
+<li><a href="https://www.pulumi.com/registry/packages/command/api-docs/local/command/">Local commands</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_destroy/">Destroy preview</a></li>
+</ul>
+<p><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">← 071</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-072/index.html">Lab 072</a> · <a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">073 →</a></p>
+</main><aside><a href="#goals-and-prerequisites">Goals and prerequisites</a><a href="#1-resource-model-and-identity">1. Resource model and identity</a><a href="#2-inputs-outputs-and-dependency-graph">2. Inputs, outputs and dependency graph</a><a href="#3-providers-and-multi-account-boundaries">3. Providers and multi-account boundaries</a><a href="#4-components-and-lifecycle-decisions">4. Components and lifecycle decisions</a><a href="#5-lab-a--compare-mocks-with-a-native-checkpoint">5. Lab A — Compare mocks with a native checkpoint</a><a href="#6-lab-b--challenge-the-policy">6. Lab B — Challenge the policy</a><a href="#7-lab-c--refactor-and-recovery-tabletop">7. Lab C — Refactor and recovery tabletop</a><a href="#8-operational-delivery">8. Operational delivery</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-official-pulumi-references">12. Official Pulumi references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">← Previous 071</a><a href="../index.html">IaC · 72 of 120</a><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">Next 073 →</a></nav></body></html>

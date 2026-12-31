@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 035 — SRE/DBRE operational runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-035--sredbre-operational-runbooks">Chapter 035 — SRE/DBRE operational runbooks</h1>
+<h2 id="release-and-promotion">Release and promotion</h2>
+<ol>
+<li>Inventory root modules, source revisions, owners and isolated backend identities.</li>
+<li>Verify immutable source provenance, code review, contract compatibility and provider lockfile.</li>
+<li>Run <code>bash run-preflight.sh</code> and retain sanitized results and commit IDs.</li>
+<li>Create disposable dev plan; inspect delete/replacement actions and drift.</li>
+<li>Verify staging with separate state and least-privilege credentials.</li>
+<li>Verify a recoverable backup, a timed restore drill and PITR coverage. Generate a fresh production plan against the confirmed backend. Obtain change and DBRE approval for that exact artifact and maintenance window.</li>
+<li>Recheck the caller, workspace, state version and approved artifact. Discard stale plans. Apply under lock and verify service objectives, replication and backup.</li>
+<li>Record evidence in acceptance.md; mark incomplete gates pending.</li>
+</ol>
+<h2 id="failed-quality-gate">Failed quality gate</h2>
+<p>Freeze release. Reproduce with pinned toolchain. Inspect module contracts, dependency cycles, source SHA, plan and failed negative test. Fix the cause; never disable a gate to force success.</p>
+<h2 id="unexpected-replacement">Unexpected replacement</h2>
+<p>Freeze deployment; capture sanitized plan, current state version and approved backup. Determine whether address changes need <code>moved</code> blocks, provider arguments changed, or resource recreation is unavoidable. Obtain DBRE approval and validated recovery plan before proceeding.</p>
+<h2 id="post-deploy-db-incident">Post-deploy DB incident</h2>
+<p>Stop concurrent applies; preserve evidence; verify state lock, service endpoints, database health, replication and backup. Escalate to DBRE. Use a reviewed forward-fix or compatible release; a Git revert does not restore database data.</p>
+<h2 id="supply-chain-compromise">Supply-chain compromise</h2>
+<p>Quarantine module release, revoke publishing credentials, inventory consumers, pin reviewed commit, rotate exposed secrets, inspect IAM/state access and file incident RCA.</p>
+<h2 id="disaster-recovery">Disaster recovery</h2>
+<p>Restore Terraform state only via approved backend controls, and restore actual data independently. Validate RPO/RTO, drift, service health and consistency before reopening deployments.</p>
+<h2 id="recovery-rehearsal-evidence">Recovery rehearsal evidence</h2>
+<ol>
+<li>Name an incident commander and recovery owner. Record the approved recovery point and time objectives. Freeze competing writers and preserve backend versions.</li>
+<li>In an isolated target, recover a known snapshot and reconcile object IDs and data consistency. Verify replication, representative reads and writes, and application health.</li>
+<li>Measure the interval between the latest consistent recovered point and the incident. Measure elapsed time from disruption to verified service restoration. Compare both with the approved objectives.</li>
+<li>Treat missing evidence or missed objectives as an unresolved recovery gate. Record owners, corrective actions and a retest date. Obtain independent sign-off before reopening promotion.</li>
+</ol>
+</main></html>

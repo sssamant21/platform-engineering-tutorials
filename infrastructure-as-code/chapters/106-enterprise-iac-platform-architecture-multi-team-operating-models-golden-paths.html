@@ -1,0 +1,516 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 106 — Enterprise IaC Platform Architecture, Multi-Team Operating Models and Golden Paths</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 106</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">← Previous 105</a><a href="../index.html">IaC · 106 of 120</a><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">Next 107 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-106/index.html">Lab 106</a></header><div class="layout"><main><h1 id="chapter-106--enterprise-iac-platform-architecture-multi-team-operating-models-and-golden-paths">Chapter 106 — Enterprise IaC Platform Architecture, Multi-Team Operating Models and Golden Paths</h1>
+<p><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">← 105</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-106/index.html">Lab 106</a> · <a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">107 →</a></p>
+<p><strong>Part 22 — Enterprise Platforms · Chapter 106/120 · Enterprise SRE/DBRE</strong></p>
+<p>Checkout needs a payments API with PostgreSQL. Discovery needs a stateless search interface. Both teams want a repeatable way to request infrastructure. The platform must prevent one team from claiming the other's service, using its state or bypassing database review.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Design a supported route from a service request to an auditable proposal. Decide which settings belong to the service team, which come from the catalog and which must be verified by the delivery system. Apply earlier work on IaC state, Kubernetes, GitOps, FinOps and disaster recovery.</p>
+<p>A <strong>golden path</strong> is a maintained default for a common engineering task. It includes a documented interface, tested implementation, support owner, upgrade policy and a route for exceptions. In this chapter the path ends at review. The <a href="../labs/chapter-106/index.html">local lab</a> uses fictional identities and creates no infrastructure.</p>
+<h2 id="2-platform-architecture">2. Platform architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Trusted input</th>
+<th>Decision or output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request</td>
+<td>Authenticated principal and permitted service list</td>
+<td>Resolve team and service ownership</td>
+</tr>
+<tr>
+<td>Catalog</td>
+<td>Independently maintained service record</td>
+<td>Select region, tier, module, budget and required reviewers</td>
+</tr>
+<tr>
+<td>Planning</td>
+<td>Reviewed source revision and target environment</td>
+<td>Produce an environment-specific plan and cost estimate</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Policy results, plan references and independent reviewers</td>
+<td>Reject, request changes or mark ready for review</td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>Protected runner identity and authorized target</td>
+<td>Apply the reviewed change and verify deployed resources</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Runtime telemetry, service ownership and recovery evidence</td>
+<td>Detect drift, respond to incidents, upgrade or retire</td>
+</tr>
+</tbody>
+</table>
+<p>The portal collects intent. The policy engine must verify it independently because users can also submit requests through Git or an API. Keep the catalog and policy release under separate review from application changes. A catalog owner label helps route work. Use authenticated membership and authorization policy to decide access.</p>
+<p>Delivery and runtime have different responsibilities. A planning identity reads inventory and may require narrowly scoped backend lock permissions. An apply identity changes infrastructure after approval. A workload identity grants application access at runtime. A compromise of one identity should not confer all three roles.</p>
+<h2 id="3-multi-team-operating-model">3. Multi-team operating model</h2>
+<p>Start with a central platform team maintaining shared modules and baseline controls. As demand grows, delegate specialist modules to domain teams. Keep common release tests, support obligations and a named owner for each version. In a federated model, DBRE can maintain the database contract while the platform team maintains the delivery workflow.</p>
+<p>The following example assigns responsibility (R), accountability (A), consultation (C) and notification (I). A/R means one group performs and owns the activity.</p>
+<table>
+<thead>
+<tr>
+<th>Activity</th>
+<th>Platform</th>
+<th>App team</th>
+<th>SRE</th>
+<th>DBRE</th>
+<th>Security</th>
+<th>FinOps</th>
+<th>Data owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shared module releases</td>
+<td>A/R</td>
+<td>C</td>
+<td>C</td>
+<td>C</td>
+<td>C</td>
+<td>I</td>
+<td>I</td>
+</tr>
+<tr>
+<td>Identity and network baseline</td>
+<td>R</td>
+<td>I</td>
+<td>C</td>
+<td>C</td>
+<td>A</td>
+<td>I</td>
+<td>I</td>
+</tr>
+<tr>
+<td>Application SLO and rollout</td>
+<td>C</td>
+<td>A/R</td>
+<td>C</td>
+<td>I</td>
+<td>I</td>
+<td>I</td>
+<td>I</td>
+</tr>
+<tr>
+<td>Database template and restore</td>
+<td>R</td>
+<td>C</td>
+<td>C</td>
+<td>A/R</td>
+<td>C</td>
+<td>I</td>
+<td>C</td>
+</tr>
+<tr>
+<td>Budget allocation</td>
+<td>C</td>
+<td>R</td>
+<td>I</td>
+<td>C</td>
+<td>I</td>
+<td>A</td>
+<td>I</td>
+</tr>
+<tr>
+<td>Retention and disposal decision</td>
+<td>I</td>
+<td>C</td>
+<td>I</td>
+<td>R</td>
+<td>C</td>
+<td>I</td>
+<td>A</td>
+</tr>
+<tr>
+<td>Incident coordination</td>
+<td>C</td>
+<td>R</td>
+<td>A/R</td>
+<td>R</td>
+<td>C</td>
+<td>I</td>
+<td>I</td>
+</tr>
+</tbody>
+</table>
+<p>The data owner approves retention and disposal. DBRE implements authorized changes and verifies recovery safety. Local policy determines when compliance or change authorities must also approve. Put on-call routes, escalation contacts and supported versions in the catalog.</p>
+<h2 id="4-two-worked-golden-paths">4. Two worked golden paths</h2>
+<table>
+<thead>
+<tr>
+<th>Catalog field</th>
+<th>Payments API</th>
+<th>Search UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service ID</td>
+<td>payments-api</td>
+<td>search-ui</td>
+</tr>
+<tr>
+<td>Team</td>
+<td>checkout</td>
+<td>discovery</td>
+</tr>
+<tr>
+<td>Tier</td>
+<td>critical</td>
+<td>standard</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>us-east-1</td>
+<td>us-west-2</td>
+</tr>
+<tr>
+<td>Module release</td>
+<td>2.3.1</td>
+<td>1.4.0</td>
+</tr>
+<tr>
+<td>Cost center</td>
+<td>cc-410</td>
+<td>cc-510</td>
+</tr>
+<tr>
+<td>Monthly estimate / ceiling</td>
+<td>$5,000 / $10,000</td>
+<td>$1,200 / $2,000</td>
+</tr>
+<tr>
+<td>Availability objective</td>
+<td>99.95%</td>
+<td>99.90%</td>
+</tr>
+<tr>
+<td>Reviews</td>
+<td>Platform, SRE, Security, DBRE</td>
+<td>Platform, SRE</td>
+</tr>
+</tbody>
+</table>
+<p>Tier and database usage are separate dimensions. A standard service with a database still needs a DBRE review under this policy. A critical stateless service still needs Security. The table contains the two combinations implemented here. The availability numbers are illustrative. A real contract also defines the eligible requests, success criteria and observation window.</p>
+<p>Both paths require a supported module, workload identity, external secret management, protected state, policy and plan checks, budget authorization and rollback evidence. Payments additionally requires restricted classification, a named retention owner, 14 days of point-in-time recovery (PITR) coverage, a 15-minute recovery point objective and a 60-minute recovery time objective. Fourteen days of backup history alone cannot demonstrate either recovery objective.</p>
+<p><strong>Exception example.</strong> If Checkout needs another region, reject the current request. Record the reason, data residency review, affected service, compensating controls, accountable owner and expiry. Approve a reviewed catalog change or a narrowly scoped exception. Re-run planning and invalidate the old approval. The exercise provides no bypass switch.</p>
+<h2 id="5-modules-environments-and-state">5. Modules, environments and state</h2>
+<table>
+<thead>
+<tr>
+<th>Repository area</th>
+<th>Owner</th>
+<th>Review focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog and policy</td>
+<td>Platform and domain owners</td>
+<td>Ownership, supported tiers, regional and financial controls</td>
+</tr>
+<tr>
+<td>Versioned modules</td>
+<td>Module maintainers</td>
+<td>Interface, migration guidance, tests and compatibility</td>
+</tr>
+<tr>
+<td>Environment roots</td>
+<td>Service team with platform review</td>
+<td>Target identity, backend, selected release and input changes</td>
+</tr>
+<tr>
+<td>Workflows and runbooks</td>
+<td>Platform and SRE</td>
+<td>Promotion, drift, incident response and recovery</td>
+</tr>
+</tbody>
+</table>
+<p>Terraform and OpenTofu use the dependency lock file to record provider selections and checksums. <strong>Remote module versions need their own controls.</strong> Pin an exact registry module version or an immutable source revision. Verify the selected artifact and review dependency changes. A local module is supplied by its directory. The lab's version string represents an approved catalog release and the digest covers the two local HCL files, with line endings normalized.</p>
+<p>The Payments staging proposal uses these derived values.</p>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Namespace</td>
+<td>checkout-payments-api-stage</td>
+</tr>
+<tr>
+<td>State key</td>
+<td>stage/checkout/payments-api/us-east-1/terraform.tfstate</td>
+</tr>
+<tr>
+<td>Planning identity</td>
+<td>plan-stage-checkout-payments-api</td>
+</tr>
+</tbody>
+</table>
+<p>Different names help avoid collisions. Enforce isolation with backend permissions, encryption, recovery copies, separate environment credentials and tested access denials. State locking depends on backend support and protects operations against the same state. Two state files can still attempt to control the same cloud resource. Maintain one authoritative owner per resource.</p>
+<h2 id="6-policy-and-supply-chain-controls">6. Policy and supply-chain controls</h2>
+<ol>
+<li>Resolve the authenticated issuer, subject, team membership and environment permissions. In GitHub Actions, restrict the cloud trust policy to expected OIDC claims and use short-lived credentials.</li>
+<li>Check the catalog against the request and the planned resources. A requester-provided database flag cannot determine which approvals are required.</li>
+<li>Verify source revision, module release, provider selection, artifact provenance, licensing and vulnerability results. Restrict admitted images to approved repositories and digests.</li>
+<li>Calculate the estimate from the intended configuration. Match currency, billing period, cost center and approved ceiling. Require cost-owner review for exceptions.</li>
+<li>Inspect resource changes for public exposure, replacement, deletion, privilege expansion and changes to data protection. Route high-risk changes through a dedicated review workflow.</li>
+<li>Bind independent approvals to the exact revision, policy, target, plan and estimate. Expire reviews after their authorized window. Regenerate the plan and repeat review after a material change.</li>
+<li>Restrict state and plan access. Values marked sensitive may still exist in saved state or plans. Avoid passing secret values through IaC where a runtime reference is sufficient. Test restoration of encrypted state and the required keys.</li>
+<li>Reconcile deployed resources with the approved change. Assign one controller to each resource. Record policy outcome, release, deployment status, drift findings and rollback verification.</li>
+</ol>
+<p>For Kubernetes workloads, evaluate the available identity integration for the deployment platform, such as EKS Pod Identity or IAM roles for service accounts, Microsoft Entra Workload ID on AKS, or Workload Identity Federation for GKE. Validate the exact service account and permitted cloud actions. The example catalog uses AWS-style regions only.</p>
+<h2 id="7-lab-a--review-two-service-requests">7. Lab A — Review two service requests</h2>
+<p>Use Bash and Python 3.10+ from the repository root. Keep the same shell for all blocks.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-106
+python3 review.py fixtures/payments.json
+python3 review.py fixtures/search.json
+</code></pre>
+<p>Both fixtures should return REVIEW_READY with the distinct outputs and reviewer sets above. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-106/platform_gate.py">component gate</a> evaluates the catalog and basic controls. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-106/review.py">integrated reviewer</a> also compares requester ID, release, normalized proposal, database settings, service objective and reviewer records.</p>
+<p>The lab accepts dev and stage only. Production promotion requires a separate authorized workflow and a plan generated for production. Never reuse a staging plan against production. The clock is fixed at October 19, 2026, 12:00 UTC. Reviewer IDs and supplied approval flags are synthetic. The digest demonstrates how stale approvals can be detected. It cannot authenticate the approver or prove that a provider plan was reviewed.</p>
+<h2 id="8-lab-b--prove-that-unsafe-requests-fail">8. Lab B — Prove that unsafe requests fail</h2>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The unsafe fixture claims Payments has no database and omits DBRE approval. Expect NO_GO with classification and dbre_approval failures. The CLI returns 0 for review readiness, 1 for denial and 2 for invocation or parsing errors. The preflight checks the specific denial.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from review import read, review
+d = read("fixtures/payments.json")
+d["request"]["team"] = "discovery"
+assert "owner" in review(d)["failed_controls"]
+d = read("fixtures/payments.json")
+d["proposal"]["state_key"] = "prod/other/terraform.tfstate"
+assert review(d)["failed_controls"] == ["proposal"]
+d = read("fixtures/payments.json")
+d["request"]["cost_estimate_usd"] = 5050
+d["proposal"]["monthly_usd"] = 5050
+assert review(d)["decision"] == "NO_GO"
+LAB
+</code></pre>
+<p>The revised $5,050 estimate is still below the service ceiling, but the reviewers approved a different amount. Obtain a new review before advancing.</p>
+<p>With both CLIs installed, run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-106/native/modules/service/main.tf">local module</a> through its isolated wrapper.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine accepts four designs and rejects twelve. The script compares the planned output with the Python catalog projection for each successful case. The Python gate and HCL module intentionally use separate representations for this exercise. In production, publish a versioned catalog and run consistency checks whenever it changes. The module emits a proposal only. A direct module plan cannot establish authorization or create an access boundary.</p>
+<h2 id="9-lab-c--kubernetes-golden-path-manual">9. Lab C — Kubernetes golden path (manual)</h2>
+<ol>
+<li>Select an authorized staging account and cluster. Create a dedicated namespace, least-privilege service account and workload identity. Verify the expected subject and deny access to another team's resources.</li>
+<li>Review a Deployment and Service with readiness and liveness probes, resource requests, limits and quota. Define placement and replica requirements from the service objective.</li>
+<li>Verify that the network plugin enforces NetworkPolicy. Test required DNS and application flows plus denied cross-tenant access. A namespace alone cannot isolate all workloads or cluster-scoped objects.</li>
+<li>Test autoscaling against a known workload. For CPU utilization targets, verify CPU requests and metrics availability. Check a controlled voluntary eviction against the PodDisruptionBudget. A disruption budget cannot prevent involuntary node loss.</li>
+<li>Review the isolated plan, rendered manifests, admission decision and GitOps ownership. Confirm the controller cannot silently revert an authorized recovery. Verify deployment, telemetry, application behavior and rollback.</li>
+<li>Submit a wrong-team request. Confirm denial at both policy and runtime authorization layers. Retain redacted evidence and remove only authorized disposable resources.</li>
+</ol>
+<h2 id="10-lab-d--stateful-dbre-golden-path-manual">10. Lab D — Stateful DBRE golden path (manual)</h2>
+<p>For Payments, review the PostgreSQL version, capacity, storage growth, failover topology, encryption, authorized clients and maintenance window. Confirm the data owner and retention requirements. Validate a base backup and continuous required WAL coverage for the selected restore point.</p>
+<p>Restore into an isolated target. Compare committed payment IDs and amounts, test a new transaction and measure the recoverable gap and time to validated service. Apply Chapter 105's duplicate-event and failback checks where relevant. Withhold operational acceptance if recovery proof is missing. Use engine-specific procedures for MongoDB, Redis, Kafka and Elasticsearch.</p>
+<h2 id="11-troubleshooting-scenarios">11. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong team ownership</td>
+<td>missing catalog owner</td>
+<td>block request</td>
+</tr>
+<tr>
+<td>Unauthorized prod request</td>
+<td>RBAC denial</td>
+<td>verify identity/approval</td>
+</tr>
+<tr>
+<td>Module version drift</td>
+<td>changed source revision or artifact digest</td>
+<td>verify the approved release</td>
+</tr>
+<tr>
+<td>Terraform state contention</td>
+<td>backend lock</td>
+<td>identify owner, retry safely</td>
+</tr>
+<tr>
+<td>State backend unavailable</td>
+<td>API errors</td>
+<td>isolated recovery procedure</td>
+</tr>
+<tr>
+<td>Excessive IAM privileges</td>
+<td>policy scan</td>
+<td>reduce permissions</td>
+</tr>
+<tr>
+<td>Secrets in plan output</td>
+<td>sensitive output</td>
+<td>stop and rotate as required</td>
+</tr>
+<tr>
+<td>Unsupported region</td>
+<td>policy gate</td>
+<td>choose approved location</td>
+</tr>
+<tr>
+<td>Budget exceeded</td>
+<td>cost estimate</td>
+<td>revise or approve exception</td>
+</tr>
+<tr>
+<td>Public storage exposure</td>
+<td>security scan</td>
+<td>block deployment</td>
+</tr>
+<tr>
+<td>Kubernetes quota exceeded</td>
+<td>admission failure</td>
+<td>adjust approved quota</td>
+</tr>
+<tr>
+<td>NetworkPolicy denies traffic</td>
+<td>connection failures</td>
+<td>review allowed paths</td>
+</tr>
+<tr>
+<td>HPA never scales</td>
+<td>metrics unavailable</td>
+<td>restore metrics pipeline</td>
+</tr>
+<tr>
+<td>PDB blocks maintenance</td>
+<td>eviction failures</td>
+<td>restore healthy replicas before retrying</td>
+</tr>
+<tr>
+<td>GitOps drift loop</td>
+<td>reconciliation events</td>
+<td>fix source of truth</td>
+</tr>
+<tr>
+<td>Database PITR missing</td>
+<td>archive gap</td>
+<td>stop acceptance</td>
+</tr>
+<tr>
+<td>DBRE restore inconsistent</td>
+<td>checksum mismatch</td>
+<td>quarantine recovery</td>
+</tr>
+<tr>
+<td>SLO absent</td>
+<td>no telemetry</td>
+<td>block critical promotion</td>
+</tr>
+<tr>
+<td>Module rollback fails</td>
+<td>incompatible schema</td>
+<td>use reviewed migration</td>
+</tr>
+<tr>
+<td>Service retirement incomplete</td>
+<td>orphaned resources</td>
+<td>owner-led cleanup</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>RB-01 Service onboarding</strong> — verify owner, service tier, catalog contract, budget and support contacts.</p>
+<p><strong>RB-02 Module release</strong> — test compatibility, pin versions, scan dependencies and stage rollout.</p>
+<p><strong>RB-03 Policy rejection</strong> — explain violated control, remediation and approved exception route.</p>
+<p><strong>RB-04 State incident</strong> — preserve locks and snapshots and restore isolated state before any reconciliation.</p>
+<p><strong>RB-05 Credential incident</strong> — revoke exposed identity, audit activity and restore workload identity.</p>
+<p><strong>RB-06 Kubernetes golden path incident</strong> — validate admission, quotas, probes, PDB/HPA, routing and GitOps sync.</p>
+<p><strong>RB-07 DBRE platform incident</strong> — verify database ownership, PITR, replication, capacity and recovery SLO.</p>
+<p><strong>RB-08 Drift and reconciliation</strong> — compare Git, state and live resources and review plan before apply.</p>
+<p><strong>RB-09 Rollback</strong> — restore approved module/application version, verify state and customer transactions.</p>
+<p><strong>RB-10 Platform decommission</strong> — obtain data owner approval, respect retention, remove access and record resource disposal.</p>
+<h2 id="13-enterprise-acceptance-100-points">13. Enterprise acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ownership and service catalog</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Versioned modules and golden paths</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Least privilege and workload identity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Policy, supply-chain and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Isolated IaC state and recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Kubernetes deployment and SLO</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE data durability and restore</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>FinOps tagging and budget controls</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Incident response, rollback and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../labs/chapter-106/acceptance.html">operational checklist</a> requires at least 90/100 <strong>plus</strong> real policy enforcement, reviewed production plans, state recovery, application SLOs, DBRE restore evidence where relevant, and independent security/SRE approval. Any mandatory control failure is <strong>NO-GO</strong> regardless of score.</p>
+<h2 id="14-cleanup-and-next-chapter">14. Cleanup and next chapter</h2>
+<p>Preserve sanitized plans, policy outputs, module hashes, catalog entries, test reports and approvals. Do not delete production infrastructure or data to complete the lab.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Commit provider dependency selections for reviewed root configurations. Track module source revisions separately. <a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Terraform dependency lock file</a>.</p>
+</blockquote>
+<h2 id="15-references">15. References</h2>
+<ul>
+<li><a href="https://tag-app-delivery.cncf.io/whitepapers/platforms/">CNCF Platforms White Paper</a></li>
+<li><a href="https://backstage.io/docs/features/software-catalog/descriptor-format/">Backstage catalog descriptor format</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Terraform dependency lock file</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Terraform state and sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/files/dependency-lock/">OpenTofu dependency lock file</a></li>
+<li><a href="https://opentofu.org/docs/language/state/encryption/">OpenTofu state and plan encryption</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect">GitHub Actions OIDC</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html">Amazon EKS service accounts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview">Microsoft Entra Workload ID on AKS</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">Workload Identity Federation for GKE</a></li>
+</ul>
+<p><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">← 105</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-106/index.html">Lab 106</a> · <a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">107 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-platform-architecture">2. Platform architecture</a><a href="#3-multi-team-operating-model">3. Multi-team operating model</a><a href="#4-two-worked-golden-paths">4. Two worked golden paths</a><a href="#5-modules-environments-and-state">5. Modules, environments and state</a><a href="#6-policy-and-supply-chain-controls">6. Policy and supply-chain controls</a><a href="#7-lab-a--review-two-service-requests">7. Lab A — Review two service requests</a><a href="#8-lab-b--prove-that-unsafe-requests-fail">8. Lab B — Prove that unsafe requests fail</a><a href="#9-lab-c--kubernetes-golden-path-manual">9. Lab C — Kubernetes golden path (manual)</a><a href="#10-lab-d--stateful-dbre-golden-path-manual">10. Lab D — Stateful DBRE golden path (manual)</a><a href="#11-troubleshooting-scenarios">11. Troubleshooting scenarios</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-enterprise-acceptance-100-points">13. Enterprise acceptance (100 points)</a><a href="#14-cleanup-and-next-chapter">14. Cleanup and next chapter</a><a href="#15-references">15. References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">← Previous 105</a><a href="../index.html">IaC · 106 of 120</a><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">Next 107 →</a></nav></body></html>

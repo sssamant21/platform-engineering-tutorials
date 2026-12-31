@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 078 — Production SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-078--production-sredbre-runbooks">Chapter 078 — Production SRE/DBRE runbooks</h1>
+<ol>
+<li><strong>Target preflight</strong> — verify Pulumi stack/backend, CloudFormation account/region, Azure tenant/subscription/scope.</li>
+<li><strong>Identity</strong> — validate OIDC claims, role scopes, protected runners, signed commits and dependency pins.</li>
+<li><strong>Pulumi preview</strong> — review resource changes, aliases, locks, secret provider and policy findings.</li>
+<li><strong>CloudFormation</strong> — inspect change set, replacement flags, capabilities, StackSets scope and rollback state.</li>
+<li><strong>Bicep</strong> — validate scope, what-if changes, deployment stack deletion risk, Azure Policy and RBAC.</li>
+<li><strong>Approval</strong> — bind independent SRE/security/DBRE approval to digest, target, commit and ticket.</li>
+<li><strong>DBRE recovery</strong> — verify PITR, backup integrity, quorum, RPO/RTO and successful restore rehearsal.</li>
+<li><strong>Partial update</strong> — freeze promotion and preserve checkpoints and investigate actual cloud resources.</li>
+<li><strong>Canary</strong> — stop on SLO/error-budget breach and coordinate rollback/forward fix with service owners.</li>
+<li><strong>Audit</strong> — retain immutable change evidence, service health, state backup and handover.</li>
+</ol>
+<h2 id="approval-expires-after-the-canary">Approval expires after the canary</h2>
+<p>Stop promotion. Record the live canary revision and traffic share, inspect each target and check for pending operations. Regenerate affected reviews and obtain independent approval. If audit collection fails after promotion, record the actual deployment and restore the evidence trail before further changes.</p>
+</main></html>

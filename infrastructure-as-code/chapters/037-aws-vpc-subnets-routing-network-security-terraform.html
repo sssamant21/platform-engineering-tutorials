@@ -1,0 +1,334 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 037 — AWS VPC, Subnets, Routing and Network Security with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 037</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">← Previous 036</a><a href="../index.html">IaC · 37 of 120</a><a href="038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">Next 038 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-037/index.html">Lab 037</a></header><div class="layout"><main><h1 id="chapter-037--aws-vpc-subnets-routing-and-network-security-with-terraform">Chapter 037 — AWS VPC, Subnets, Routing and Network Security with Terraform</h1>
+<p><a href="036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">← 036</a> · <a href="../index.html#part-08">Part 08</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-037/index.html">Lab 037</a> · <a href="038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">038 →</a></p>
+<p><strong>Part 08 — AWS Infrastructure as Code · Chapter 037/120</strong><br/>
+<strong>Audience:</strong> Platform Engineers, SRE, DBRE, Cloud Security, Network Engineering<br/>
+<strong>Prerequisites:</strong> Chapters 001–036 · <strong>Tools:</strong> Terraform &gt;=1.7, Python &gt;=3.9, Bash<br/>
+<strong>Safety:</strong> The executable lab is <strong>offline</strong>, using only <code>terraform_data</code>; it creates no AWS networking resources. AWS provider snippets are review-only examples. Live AWS integration and security acceptance remain pending.</p>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>Design a multi-AZ, segmented VPC with predictable CIDR allocations, explicit public/private routing, private databases, least-privilege security groups, layered network ACLs, VPC endpoints, flow logs, and auditable change controls. Translate the architecture into Terraform contracts, test unsafe scenarios, and run SRE/DBRE troubleshooting and recovery procedures.</p>
+<h2 id="2-enterprise-reference-architecture">2. Enterprise reference architecture</h2>
+<p>Use the following paths for this two-zone exercise. Compare AZ IDs across accounts because zone names can map differently.</p>
+<table>
+<thead>
+<tr>
+<th>Traffic</th>
+<th>Path</th>
+<th>Required checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inbound HTTPS</td>
+<td>Internet gateway → internet-facing ALB → private application</td>
+<td>Listener, target health, ALB and application security groups</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>Application → database over the VPC local route</td>
+<td>Application egress and database ingress on TCP 5432, authentication and TLS</td>
+</tr>
+<tr>
+<td>Outbound IPv4</td>
+<td>Application → same-zone public NAT gateway → internet gateway</td>
+<td>Explicit subnet associations, public NAT address and return path</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>Application subnet route table → gateway endpoint</td>
+<td>Service prefix list, endpoint policy, IAM and bucket policy</td>
+</tr>
+</tbody>
+</table>
+<p>This lab uses zonal NAT. Regional NAT gateways also exist and can expand across zones. Review support, pricing and the selected provider schema before choosing that design. Database subnets have no internet default route. Flow Logs observe traffic independently of the forwarding path.</p>
+<h2 id="3-vpc-and-subnet-cidr-planning">3. VPC and subnet CIDR planning</h2>
+<p>In the dev plan, the key in <code>terraform_data.subnet_contract[&quot;db_a&quot;]</code> must match the JSON index. The routing contract may still be waiting for subnet IDs. The database default route and security rules must already be known. Check the unknown-value mask as well as the supplied input before accepting them.</p>
+<p>A VPC defines an isolated IPv4/IPv6 routing domain. Choose nonoverlapping address space across peered VPCs, Transit Gateway attachments, VPNs and on-premises networks. For the standard AWS IPv4 ranges used here, VPC and subnet prefix lengths are /16 through /28. AWS reserves the first four and last address per subnet. A /24 leaves 251 usable addresses before allocations. Budget for ENIs, scaling and failover. The offline example uses <code>10.80.0.0/16</code> and six <code>/24</code> subnets:</p>
+<table>
+<thead>
+<tr>
+<th>AZ</th>
+<th>Public</th>
+<th>Private application</th>
+<th>Private database</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a</td>
+<td>10.80.0.0/24</td>
+<td>10.80.10.0/24</td>
+<td>10.80.20.0/24</td>
+</tr>
+<tr>
+<td>b</td>
+<td>10.80.1.0/24</td>
+<td>10.80.11.0/24</td>
+<td>10.80.21.0/24</td>
+</tr>
+</tbody>
+</table>
+<p>For IPv6, explicitly consider egress-only internet gateways, security group rules, DNS and dual-stack application compatibility. Never assume IPv4 NAT protects IPv6 routes.</p>
+<h2 id="4-routing-and-gateways">4. Routing and gateways</h2>
+<ul>
+<li><strong>Public route table:</strong> <code>0.0.0.0/0 → igw</code>; an internet-facing resource also needs appropriate addressing and security controls.</li>
+<li><strong>Private application route table:</strong> <code>0.0.0.0/0 → same-AZ NAT gateway</code> if outbound internet is approved; otherwise omit the internet default route and configure the required service endpoints. An endpoint is not a catch-all default route.</li>
+<li><strong>Private database route table:</strong> local VPC routes only, plus explicitly approved service endpoints or private transit routes. No internet default route.</li>
+<li><strong>Gateway endpoints:</strong> S3/DynamoDB route table integration; endpoint policies and IAM still matter.</li>
+<li><strong>Interface endpoints:</strong> private IPs in subnets, private DNS and endpoint security groups; review hourly and data-processing costs.</li>
+<li><strong>Transit Gateway / peering:</strong> route propagation, asymmetric paths, overlapping CIDRs and security boundaries need independent review.</li>
+</ul>
+<p>A subnet without an explicit association uses its VPC main route table. Check the most specific matching route first, including any more-specific routes that bypass the expected default. A route table only chooses a path; it does not replace security groups, NACLs, IAM or TLS.</p>
+<h2 id="5-security-groups-and-nacls">5. Security groups and NACLs</h2>
+<p>Security groups are <strong>stateful</strong> and attach to ENIs. Prefer explicit source security-group references, tightly scoped ports, and dedicated groups for ALB, application and database tiers. Rules from every attached group combine. A restrictive group cannot cancel a broad allow in another group. A permitted request gets stateful return traffic. Security group rules alone do not authenticate the application.</p>
+<p>NACLs are <strong>stateless</strong>, subnet-scoped and require both directions, including ephemeral return ports. Use them as coarse guardrails, not a substitute for security groups. Rules are processed by ascending number and the first match wins. Check ephemeral return ports for each client and intermediary. Neither security groups nor NACLs block the Amazon-provided Route 53 Resolver. Use Resolver DNS Firewall for that traffic. Custom DNS servers still need reachable paths. Avoid open database ports such as 5432, 3306, 27017, 6379 and 9200 from <code>0.0.0.0/0</code> or <code>::/0</code>.</p>
+<h2 id="6-terraform-aws-network-design">6. Terraform AWS network design</h2>
+<p>The production-oriented snippets in <code>examples/aws-network.tf.example</code> illustrate <code>aws_vpc</code>, <code>aws_subnet</code>, <code>aws_internet_gateway</code>, <code>aws_route_table</code>, <code>aws_route_table_association</code>, <code>aws_security_group</code>, and a PostgreSQL security group reference in each direction of the initiating path. The snippet covers one public subnet. It omits endpoints, NAT, private subnets, custom NACLs, Flow Logs and workloads. A route to an internet gateway makes the subnet public even with automatic public IPv4 assignment disabled. Review the selected AWS 5.x provider schema and lock file.</p>
+<p>Use stable <code>for_each</code> keys such as <code>public_a</code> and <code>db_b</code> rather than <code>count</code> indexes for long-lived subnets. Separate network foundations from DB/application roots and pass minimal outputs (subnet IDs, security group IDs). Protect route and subnet address changes with plan review and stateful-service impact analysis.</p>
+<h2 id="7-hands-on-lab-directory">7. Hands-on lab directory</h2>
+<pre><code class="language-text">labs/chapter-037/
+  versions.tf, variables.tf, main.tf, outputs.tf
+  environments/dev.tfvars, environments/prod.tfvars
+  examples/aws-network.tf.example, examples/network-diagnostics.sh.example
+  network-policy.json
+  fixtures/network-safe.json, fixtures/network-unsafe.json
+  fixtures/plan-safe.json, fixtures/plan-destructive.json
+  network_gate.py, test_network_gate.py, run-preflight.sh, .gitignore
+</code></pre>
+<p>The offline Terraform root models VPC CIDR, AZ/subnet allocation, route intents, SG ingress, logging and endpoint controls. It does <strong>not</strong> provision VPCs or enforce AWS-side policy.</p>
+<h2 id="8-lab-a--offline-topology-contracts">8. Lab A — Offline topology contracts</h2>
+<p>Use one fresh Bash session starting at the repository root, with encrypted local storage and no Terraform overrides or AWS credentials. The fixed lab allocations are dev 10.80.0.0/16, staging 10.85.0.0/16 and prod 10.90.0.0/16. Only dev and prod have variable files. Use the dev fixture only.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-037"
+work=$(mktemp -d)
+mkdir "$work/dev"
+cd "$work/dev"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" inputs.tfvars
+terraform version
+terraform fmt -check -recursive
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=inputs.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/network_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Inspect the saved plan and require nine local creations, no AWS resources and the exact dev inputs. The initial-dev check covers JSON format 1.2, input values, addresses, provider, actions and planned routing and security inputs. Review actual attributes separately.</p>
+<pre><code class="language-bash">{
+  printf '%s\n' terraform_data.{vpc,routing,security}_contract
+  printf 'terraform_data.subnet_contract["%s"]\n' public_a public_b app_a app_b db_a db_b
+} | LC_ALL=C sort &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=inputs.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Do not reuse this state for another environment.</p>
+<h2 id="9-lab-b--positive-and-negative-policy-gates">9. Lab B — Positive and negative policy gates</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh" --policy-only
+</code></pre>
+<p>Expect a synthetic production update to pass. Unsafe network metadata and destructive actions must be rejected independently. For full preflight, run the wrapper without the flag in a clean checkout. It also checks formatting, initializes the local root, validates and inspects a temporary initial dev plan. A missing CLI fails full preflight.</p>
+<p>The six subnet instances plus VPC, routing and security produce nine addresses. The separate production fixture allows only a routing contract update and eight no-ops. It checks canonical IPv4 ranges, containment, overlap, named tiers in both zones, a same-zone NAT map or endpoint-only mode with an empty NAT map, and the single application-to-PostgreSQL rule. These checks model the exercise. They cannot establish actual reachability or verify AWS controls.</p>
+<p>Run the game-day mutations offline. Each test passes when the gate rejects the injected fault.</p>
+<pre><code class="language-bash">(
+  cd "$lab"
+  python3 -m unittest -v test_network_gate.IntegrationChecks.test_missing_edge test_network_gate.NetworkGateTests.test_nat_wrong_az test_network_gate.IntegrationChecks.test_cidr_sources test_network_gate.NetworkGateTests.test_destructive
+)
+</code></pre>
+<h2 id="10-lab-c--optional-aws-network-plan-review">10. Lab C — Optional AWS network plan review</h2>
+<ol>
+<li>Obtain an approved sandbox account, region and budget.</li>
+<li>Verify <code>aws sts get-caller-identity</code>, IAM role and account allowlist.</li>
+<li>Review the example file; adapt subnet AZ names, tags, cost controls, NAT and endpoints.</li>
+<li>Use a separate root and remote backend; run <code>terraform init</code>, <code>terraform validate</code>, <code>terraform plan</code>.</li>
+<li>Inspect all routes, subnet associations, security group ingress/egress and endpoint policies.</li>
+<li>Reject destructive changes. Stop after plan review. Do not apply the partial example.</li>
+</ol>
+<p>For an existing approved us-east-1 sandbox VPC only, the optional read-only script expects AWS_PROFILE, EXPECTED_AWS_ACCOUNT_ID, EXPECTED_AWS_ROLE and VPC_ID from the reviewed inventory. Verify the profile and endpoints first. Protect the output. The script checks caller and VPC ownership before listing configuration. Its VPC-scoped Flow Logs query omits separate subnet and ENI subscriptions.</p>
+<p>Reachability Analyzer models configured paths without sending traffic. Pair the analysis with authorized application connectivity checks, TLS verification and workload metrics. Flow Logs can omit traffic or skip records and cannot establish a successful database transaction.</p>
+<h2 id="11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Failure mode</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RDS/Aurora PostgreSQL</td>
+<td>DB subnet route/SG blocks replicas or clients</td>
+<td>connection tests, replication lag, Multi-AZ failover</td>
+</tr>
+<tr>
+<td>EKS</td>
+<td>CNI IP exhaustion, node route/NAT issue</td>
+<td>free IPs, pod scheduling, API and node health</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>cross-AZ traffic or SG blocks transport</td>
+<td>shard allocation, node health, query p99</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>client/replica port blocked</td>
+<td>failover and reconnect</td>
+</tr>
+<tr>
+<td>MSK/Kafka</td>
+<td>broker DNS/port path blocked</td>
+<td>ISR, consumer lag, produce/consume</td>
+</tr>
+<tr>
+<td>S3 endpoints</td>
+<td>route/policy denies backup</td>
+<td>backup and restore checks</td>
+</tr>
+<tr>
+<td>Hybrid routing</td>
+<td>asymmetric TGW/VPN path</td>
+<td>bidirectional traceroute, flow logs, route tables</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-troubleshooting-and-incident-simulations">12. Troubleshooting and incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Private instances cannot reach package repositories</td>
+<td>NAT route, NACL or DNS</td>
+<td>inspect route association, zonal NAT and resolver</td>
+</tr>
+<tr>
+<td>Database suddenly reachable from internet</td>
+<td>SG/route/public address regression</td>
+<td>contain access, audit and rotate exposed credentials</td>
+</tr>
+<tr>
+<td>One AZ fails while another works</td>
+<td>NAT/AZ route mismatch</td>
+<td>inspect AZ-specific route tables</td>
+</tr>
+<tr>
+<td>Cross-VPC traffic fails</td>
+<td>overlap or TGW route propagation</td>
+<td>verify CIDRs, attachment tables and return path</td>
+</tr>
+<tr>
+<td>S3 access denied through endpoint</td>
+<td>endpoint policy or IAM</td>
+<td>compare identity, bucket and endpoint policies</td>
+</tr>
+<tr>
+<td>TLS handshake fails</td>
+<td>SG/NACL/MTU/DNS</td>
+<td>collect flow logs and packet/connection evidence</td>
+</tr>
+<tr>
+<td>High NAT bill</td>
+<td>cross-AZ egress or endpoint absence</td>
+<td>review flow and billing metrics</td>
+</tr>
+<tr>
+<td>Terraform wants to replace subnet</td>
+<td>immutable CIDR/AZ argument</td>
+<td>freeze, assess DB/EKS impact and migration</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Game day 1:</strong> remove a required app→DB SG edge in a disposable environment and prove detection/recovery.<br/>
+<strong>Game day 2:</strong> point a private AZ route at another AZ's NAT and detect resilience/cost risk.<br/>
+<strong>Game day 3:</strong> model a public DB ingress rule and prove the policy gate rejects it.<br/>
+<strong>Game day 4:</strong> model an unapproved subnet replacement and verify CI blocks it.</p>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>Network deployment:</strong> verify account/region and backend → CIDR overlap review → route and SG diff → network/security approval → plan-policy gate → deploy in maintenance window → connectivity, DNS, Flow Logs and DBRE acceptance.</p>
+<p><strong>Network outage:</strong> declare incident → identify blast radius by AZ/tier → preserve route/SG changes and flow logs → verify DNS, NAT, NACL and return path → rollback only reviewed change → validate application and DB health.</p>
+<p><strong>Unexpected exposure:</strong> isolate offending SG/route → inspect CloudTrail and flow logs → rotate credentials as appropriate → notify security → preserve audit evidence → implement least-privilege fix.</p>
+<p><strong>Subnet migration:</strong> inventory ENIs, EKS nodes, RDS subnet groups and IP demand → create new subnets → stage workloads → drain/replicate safely → cut over and observe → decommission only after data/service acceptance.</p>
+<p><strong>DR:</strong> verify cross-region address allocation, routing, endpoints, DNS, replication and RPO/RTO. Terraform state recovery does not restore databases.</p>
+<h2 id="14-100-point-acceptance-rubric">14. 100-point acceptance rubric</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CIDR/subnet/AZ architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Routes, NAT and endpoints</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SG/NACL least privilege</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automated negative tests and plan gates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Observability, troubleshooting and DBRE runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Change/audit evidence</td>
+<td style="text-align:right">5</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85, with zero critical failures: internet-exposed DB port, overlapping production CIDR, missing required AZ isolation, unauthorized delete/replace, unverified route change or false DR claim.</p>
+<h2 id="15-cleanup-and-review">15. Cleanup and review</h2>
+<p>In the original offline session confirm the dev workspace and inventory.</p>
+<pre><code class="language-bash">cd "$work/dev"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=inputs.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only after confirming the nine expected local deletions.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the private offline directory, including saved plans and state backups, under your storage policy.</p>
+<p>Review: Why are NACLs stateless? What does a route table not protect? Why use same-AZ NAT? What makes a subnet public? Why avoid <code>count</code> for stable subnets? How do endpoint policies interact with IAM? What can Flow Logs establish? Why can a network plan be correct but database recovery fail?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Network ACLs are stateless. Check return traffic rules as well as the initiating direction. <a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html">Network ACLs</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html">Subnet sizing</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-cidr-blocks.html">VPC address ranges</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html">NAT gateways</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html">Regional NAT gateways</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html">Security group rules</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html">Network ACLs</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html">Route selection</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html">Flow Log limitations</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html">Internet gateways</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/gateway-endpoints.html">Gateway endpoints</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html">Interface endpoints</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/reachability/what-is-reachability-analyzer.html">Reachability Analyzer</a></li>
+<li><a href="https://docs.aws.amazon.com/ram/latest/userguide/working-with-az-ids.html">Availability Zone IDs</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan options</a></li>
+</ul>
+<p><a href="036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">← 036</a> · <a href="../index.html#part-08">Part 08</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-037/index.html">Lab 037</a> · <a href="038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">038 →</a></p>
+</main><aside><a href="#1-objectives">1. Objectives</a><a href="#2-enterprise-reference-architecture">2. Enterprise reference architecture</a><a href="#3-vpc-and-subnet-cidr-planning">3. VPC and subnet CIDR planning</a><a href="#4-routing-and-gateways">4. Routing and gateways</a><a href="#5-security-groups-and-nacls">5. Security groups and NACLs</a><a href="#6-terraform-aws-network-design">6. Terraform AWS network design</a><a href="#7-hands-on-lab-directory">7. Hands-on lab directory</a><a href="#8-lab-a--offline-topology-contracts">8. Lab A — Offline topology contracts</a><a href="#9-lab-b--positive-and-negative-policy-gates">9. Lab B — Positive and negative policy gates</a><a href="#10-lab-c--optional-aws-network-plan-review">10. Lab C — Optional AWS network plan review</a><a href="#11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</a><a href="#12-troubleshooting-and-incident-simulations">12. Troubleshooting and incident simulations</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-100-point-acceptance-rubric">14. 100-point acceptance rubric</a><a href="#15-cleanup-and-review">15. Cleanup and review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">← Previous 036</a><a href="../index.html">IaC · 37 of 120</a><a href="038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">Next 038 →</a></nav></body></html>

@@ -1,0 +1,321 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 017 — Terraform Local Values, Expressions, Functions and Dynamic Configuration</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 017</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="016-terraform-input-variables-type-constraints-defaults-validation.html">← Previous 016</a><a href="../index.html">IaC · 17 of 120</a><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">Next 018 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-017/index.html">Lab 017</a></header><div class="layout"><main><h1 id="chapter-017--terraform-local-values-expressions-functions-and-dynamic-configuration">Chapter 017 — Terraform Local Values, Expressions, Functions and Dynamic Configuration</h1>
+<p><a href="016-terraform-input-variables-type-constraints-defaults-validation.html">← 016</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-017/index.html">Lab 017</a> · <a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">018 →</a></p>
+<p><strong>Part 04 — Variables and Expressions</strong> · <strong>Audience:</strong> SRE / DBRE / Platform Engineering · <strong>Core lab:</strong> $0, built-in Terraform provider · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Build maintainable local values and expressions; select functions for strings, collections, types and networking; distinguish unknown values from null; design stable for_each maps and dynamic nested blocks; avoid leaking secrets; verify invariants with executable no-cloud labs and automated policy tests; apply production change controls.</p>
+<h2 id="1-architecture-inputs--normalized-locals--graph">1. Architecture: inputs → normalized locals → graph</h2>
+<pre><code class="language-text">environment tfvars + typed variable declarations
+                     |
+        validation and expression evaluation
+                     |
+   locals: normalized names, tags, service maps
+                     |
+   stable for_each keys -&gt; terraform_data resources
+                     |
+  dependency graph -&gt; plan -&gt; policy -&gt; approval
+                     |
+       apply -&gt; state inspection -&gt; verify
+</code></pre>
+<p>A <code>locals</code> block defines named expressions, not mutable variables or an execution step. Terraform evaluates expressions as needed, and references create graph dependencies. Locals improve reuse and readability, but excessive layers can hide intent. Keep business rules near their owning module, with clear names and tests.</p>
+<h2 id="2-expression-foundations">2. Expression foundations</h2>
+<p>This standalone example assumes string inputs for service and environment and a numeric replicas input. It illustrates a calculated minimum. The lab instead rejects undersized production requests so that the reviewed count matches the planned count.</p>
+<pre><code class="language-hcl">locals {
+  prefix        = lower(trimspace(var.service))
+  environment   = var.environment
+  resource_name = format("%s-%s", local.prefix, local.environment)
+  is_production = var.environment == "prod"
+  replicas      = local.is_production ? max(var.replicas, 3) : var.replicas
+}
+</code></pre>
+<p><strong>References:</strong> <code>var.service</code>, <code>local.prefix</code>, <code>terraform_data.service["api"].output</code>, <code>module.network.subnet_ids</code>. <strong>Conditionals:</strong> <code>condition ? true_value : false_value</code>; Terraform must unify branch types. <strong>For expressions:</strong> <code>[for x in xs : ...]</code> or <code>{for k, v in map : k =&gt; ...}</code>, with optional <code>if</code> filters. <strong>Splat:</strong> <code>resource.example[*].id</code> for appropriate collections; prefer explicit keyed access for for_each maps.</p>
+<p><strong>Null and unknown:</strong> <code>null</code> means an intentionally absent value, while an unknown value is deferred until plan/apply resolves it. <code>try</code> catches dynamic expression errors, not arbitrary API failures. <code>can</code> is helpful for validations. <code>coalesce</code> selects the first argument that is neither null nor an empty string, after compatible type conversion; <code>lookup</code> retrieves map entries with a default. An unknown value by itself does not trigger a <code>try</code> fallback. A present null map entry stays null with <code>lookup</code>. Do not use these functions to conceal a missing production configuration.</p>
+<h2 id="3-function-selection">3. Function selection</h2>
+<p>A <a href="https://developer.hashicorp.com/terraform/language/block/variable#nullable">non-nullable variable</a> can still contain null elements. The tag validation checks every value so that Terraform and the Python input contract both reject a null tag.</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Functions</th>
+<th>Operational use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strings</td>
+<td>lower, upper, trimspace, replace, format, regex</td>
+<td>Normalize naming and tags</td>
+</tr>
+<tr>
+<td>Numeric</td>
+<td>min, max, ceil, floor</td>
+<td>Bounds and capacity calculations</td>
+</tr>
+<tr>
+<td>Collections</td>
+<td>keys, values, merge, concat, distinct, sort, flatten, setunion</td>
+<td>Deterministic maps and inventory</td>
+</tr>
+<tr>
+<td>Type/guard</td>
+<td>tostring, tonumber, try, can, coalesce, lookup</td>
+<td>Explicit conversion and optional inputs</td>
+</tr>
+<tr>
+<td>Encoding</td>
+<td>jsonencode, jsondecode, yamlencode, yamldecode</td>
+<td>Serialize data. Encoding provides no confidentiality</td>
+</tr>
+<tr>
+<td>Files</td>
+<td>file, templatefile, fileset</td>
+<td>Controlled static templates and assets</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>cidrsubnet, cidrhost, cidrnetmask</td>
+<td>Subnet design. cidrnetmask accepts IPv4 only</td>
+</tr>
+<tr>
+<td>Time/identity</td>
+<td>timestamp, uuid, plantimestamp</td>
+<td>Avoid volatile plan churn from unstable expressions</td>
+</tr>
+</tbody>
+</table>
+<p>File functions read files that already exist when the run starts. They cannot depend on a file created during the same apply. A later map wins for matching keys in <code>merge</code>, including the entire value of a nested map.</p>
+<p>Functions are not general-purpose side-effecting scripts. Do not use <code>timestamp()</code> or <code>uuid()</code> directly in stable resource attributes if you need idempotent plans. Use <code>terraform console</code> to evaluate expressions interactively without applying infrastructure.</p>
+<h2 id="4-dynamic-blocks-and-for_each">4. Dynamic blocks and for_each</h2>
+<p>A <code>dynamic</code> block generates <strong>nested blocks supported by a resource schema</strong>, not arbitrary top-level resources or meta-arguments. For example, a cloud security-group resource can use <code>dynamic "ingress"</code> for provider-defined ingress blocks. The offline lab intentionally uses <strong>for_each on terraform_data</strong>, because terraform_data has no repeatable provider-specific nested block to generate.</p>
+<pre><code class="language-hcl"># Illustrative only; requires a provider with ingress block support.
+dynamic "ingress" {
+  for_each = var.ingress_rules
+  content {
+    from_port   = ingress.value.port
+    to_port     = ingress.value.port
+    protocol    = "tcp"
+    cidr_blocks = ingress.value.cidrs
+  }
+}
+</code></pre>
+<p>A dynamic block does not justify wide-open production ingress. Validate CIDRs and ports, verify effective security groups and enforce policy-as-code. For resources, prefer <code>for_each</code> with stable map keys; count indices can shift and trigger churn. <code>for_each</code> accepts a map or set of strings. Map keys or set members must be known before apply. Use a nonsensitive collection for identity and retrieve sensitive payloads separately. A key derived from <code>uuid()</code> or <code>timestamp()</code> cannot identify instances reliably.</p>
+<h2 id="5-lab-files-and-prerequisites">5. Lab files and prerequisites</h2>
+<pre><code class="language-text">labs/chapter-017/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars.json
+  environments/prod.tfvars.json
+  expression-policy.json
+  expression_policy.py
+  test_expression_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>Terraform &gt;=1.5 or compatible OpenTofu, Python 3.9+, Git. No external providers, cloud credentials or charges. Bash examples work on Linux, macOS and Windows WSL2; PowerShell users can run commands individually.</p>
+<h2 id="6-lab-a--locals-comprehensions-and-stable-addresses">6. Lab A — Locals, comprehensions and stable addresses</h2>
+<p>Review the supplied HCL: typed service map, normalized labels, merged tags, production capacity precondition and a for_each collection of <code>terraform_data</code> resources. A dependent audit record captures the sorted service keys.</p>
+<p>Use a fresh local checkout with no extra variable files or injected CLI flags. Run these blocks in order in a disposable Bash session. The same JSON files supply Python and Terraform. They replace the earlier separate HCL and JSON fixtures. For OpenTofu, export IAC_CLI=tofu and use tofu for subsequent Terraform commands.</p>
+<pre><code class="language-bash">set -euo pipefail
+cd infrastructure-as-code/labs/chapter-017
+bash run-preflight.sh
+terraform init -input=false
+terraform validate
+terraform plan -input=false -var-file=environments/dev.tfvars.json -out=chapter017.tfplan
+terraform show -no-color chapter017.tfplan
+</code></pre>
+<p>From empty state expect three creations, <code>terraform_data.service["api"]</code>, <code>terraform_data.service["worker"]</code> and <code>terraform_data.audit</code>. Check the owner, two replicas per service and the dev CIDR. Stop on any unexpected change. Use only fictional data because saved plans and JSON output can expose sensitive values.</p>
+<pre><code class="language-bash">terraform apply chapter017.tfplan
+terraform output -json
+terraform state list
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode || rc=$?
+echo "plan exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Exit 0 means no changes, 1 means an error and 2 means changes remain. Changing a tier preserves its address. Whether an update requires replacement depends on resource behavior.</p>
+<h2 id="7-lab-b--explore-expressions-in-terraform-console">7. Lab B — Explore expressions in terraform console</h2>
+<pre><code class="language-bash">terraform console -var-file=environments/dev.tfvars.json
+</code></pre>
+<p>Evaluate the following expressions one by one:</p>
+<pre><code class="language-hcl">lower(trimspace("  PATIENT-API  "))
+merge({ owner = "sre" }, { environment = "dev" })
+sort(keys(var.services))
+[for k, v in var.services : upper(k)]
+{ for k, v in var.services : k =&gt; v.replicas if v.enabled }
+cidrsubnet("10.20.0.0/16", 8, 1)
+try(var.services["missing"].replicas, 0)
+jsonencode({ environment = var.environment, services = keys(var.services) })
+</code></pre>
+<p>Expect <code>patient-api</code>, a map-like object containing both keys, the list <code>["api", "worker"]</code>, the tuple <code>["API", "WORKER"]</code>, an object with both replica counts equal to 2, <code>10.20.1.0/24</code>, the number 0 and a JSON string. The keys function already orders map keys lexically, so the extra sort is redundant. In this lab the final merge argument protects the owner, environment and application labels from tag overrides.</p>
+<p>Exit with <code>exit</code>. Compare the results with the HCL locals and explain the type and ordering of each expression.</p>
+<h2 id="8-lab-c--environment-specific-and-negative-drills">8. Lab C — Environment-specific and negative drills</h2>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/prod.tfvars.json
+for bad in 'environment=production' 'service=INVALID_NAME' 'tags={team=null}' 'services={}' 'network_cidr=127.0.0.0/8' \
+  'services={api={replicas=3,enabled=false,tier="frontend"}}' \
+  'services={api={replicas=2,enabled=true,tier="frontend"}}'; do
+  if terraform plan -input=false -var-file=environments/prod.tfvars.json -var="$bad"; then
+    echo "Unexpected success for $bad" &gt;&amp;2
+    exit 1
+  fi
+done
+</code></pre>
+<p>The prod preview uses the same local state as dev. Never apply it. Verify six variable validation errors and one production precondition failure. Unrelated errors do not count. The overrides replace the entire services map.</p>
+<p>Preview a key rename without editing the files. Expect a deletion of the worker address, creation of the jobs address and an audit update. Do not apply. Disabling a managed service also removes its address from the desired collection. For a real rename, review a moved block and verify the resulting plan.</p>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/dev.tfvars.json \
+  -var='services={api={replicas=2,enabled=true,tier="frontend"},jobs={replicas=2,enabled=true,tier="backend"}}'
+</code></pre>
+<h2 id="9-lab-d--automated-expression-and-capacity-policy">9. Lab D — Automated expression and capacity policy</h2>
+<p>The supplied Python standard-library validator reads a JSON policy and the exact <strong>.tfvars.json</strong> files used above; it does not parse arbitrary HCL. This is a preflight illustration, not a substitute for evaluating Terraform expressions or reading real cloud state. Tests exercise input types, naming, duplicate canonical names, invalid environments, production capacity, owner and allowed CIDR ranges.</p>
+<pre><code class="language-bash">python3 expression_policy.py environments/dev.tfvars.json expression-policy.json
+python3 expression_policy.py environments/prod.tfvars.json expression-policy.json
+python3 -m unittest -v test_expression_policy.py
+bash run-preflight.sh
+</code></pre>
+<p>The default preflight fails if the selected CLI is missing. Use <code>bash run-preflight.sh --policy-only</code> for Python checks alone. The checker requires the filename to match the environment. It checks the file before CLI overrides or Terraform type conversion. A stricter JSON policy minimum applies only to the Python pass.</p>
+<p>This lab requires at least one enabled service, a nonblank owner and tier, and 1–12 integer replicas per service. Each enabled production service needs at least three. These are teaching thresholds. The audit record accepts a canonical IPv4 network wholly inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. Python's is_private also covers some special-purpose ranges, so the validator checks explicit RFC 1918 membership. The lab creates no network and cannot establish isolation or detect overlaps. In production, complement this with Terraform plan JSON, IAM/backend checks and real network-policy review.</p>
+<h2 id="10-lab-e--cleanup">10. Lab E — Cleanup</h2>
+<pre><code class="language-bash">terraform plan -destroy -input=false -var-file=environments/dev.tfvars.json -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Confirm only the two dev service records and their audit record will be deleted before applying.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+rm -f chapter017.tfplan cleanup.tfplan
+git status --short
+</code></pre>
+<p>Expected: empty state. Never commit state, saved plans, credentials or JSON plans containing sensitive data.</p>
+<h2 id="11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> Compute storage/IOPS from bounded inputs, not volatile timestamps; verify actual provider limits, backup/PITR and replacement risk before apply.</p>
+<p><strong>PostgreSQL:</strong> Generate instance parameter maps deterministically. Dynamic defaults must not silently reduce max connections, WAL or replication safety.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Normalize shard/volume tags and calculate capacity with real ingest/query measurements; do not encode a universal IOPS default that masks storage saturation.</p>
+<p><strong>EKS:</strong> for_each over node pools with stable keys, validate min/max and AZ placement; review PDBs and surge cost.</p>
+<p><strong>AKS:</strong> Generate consistent resource naming but verify subscription, tenant and state backend separately.</p>
+<p><strong>Redis:</strong> Use bounded capacity and replica settings; ensure failover topology and memory headroom before changes.</p>
+<p><strong>Snowflake:</strong> Map warehouses to owners and cost centers; enforce size/auto-suspend policy and least-privilege role grants.</p>
+<p><strong>Kafka/MSK:</strong> Generate broker/subnet mapping deterministically and verify broker/AZ constraints, replication and client connectivity.</p>
+<h2 id="12-troubleshooting-matrix">12. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid function argument</td>
+<td>Wrong type/format</td>
+<td>Inspect type and inputs</td>
+</tr>
+<tr>
+<td>Invalid index</td>
+<td>Missing map key</td>
+<td>Validate or use explicit lookup</td>
+</tr>
+<tr>
+<td>Invalid for_each argument</td>
+<td>Unknown/sensitive keys</td>
+<td>Derive stable nonsensitive keys</td>
+</tr>
+<tr>
+<td>Duplicate object key</td>
+<td>Normalization collision</td>
+<td>Reject canonical-name duplicates</td>
+</tr>
+<tr>
+<td>Unexpected resource replacement</td>
+<td>Key renamed or unstable expression</td>
+<td>Halt, inspect plan, use moved block if appropriate</td>
+</tr>
+<tr>
+<td>Dynamic block rejected</td>
+<td>Provider schema has no nested block</td>
+<td>Use supported block/resource structure</td>
+</tr>
+<tr>
+<td>Null output</td>
+<td>Optional value missing</td>
+<td>Validate required production fields</td>
+</tr>
+<tr>
+<td>Console expression unknown</td>
+<td>Apply-time value</td>
+<td>Inspect plan dependencies</td>
+</tr>
+<tr>
+<td>Capacity check fails</td>
+<td>Prod below minimum</td>
+<td>Correct inputs, get DBRE approval</td>
+</tr>
+<tr>
+<td>Network CIDR rejected</td>
+<td>Invalid or public range</td>
+<td>Correct approved network design</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-operational-runbooks">13. Operational runbooks</h2>
+<p><strong>Expression change review:</strong> confirm inputs and versions → console-check representative expressions → fmt/validate → policy tests → plan JSON → inspect key stability and replacement → SRE/DBRE approval → apply → SLO/cost verification.</p>
+<p><strong>Unexpected replacement:</strong> stop apply → compare for_each keys and normalized names → inspect moved-block migration → validate state/backend → regenerate approved plan.</p>
+<p><strong>Capacity incident:</strong> preserve service mitigation → compare intended vs observed capacity → fix local expressions and limits → test staging → approve production rollout → monitor.</p>
+<p><strong>Security exposure:</strong> halt deployment → inspect generated CIDRs, grants and templates → contain access → rotate credentials if exposed → reconcile and audit.</p>
+<h2 id="14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Locals, functions and type reasoning</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Stable keyed resources and deterministic plan</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Console and negative exercises</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated policy and unit tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Production runbooks and risk review</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cleanup, secrets and evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass at 85+ without critical failures. Publication is not proof of execution; collect sanitized CLI versions, unit-test output, plan exit codes and cleanup evidence.</p>
+<h2 id="15-knowledge-check">15. Knowledge check</h2>
+<p>Why use locals instead of duplicating expressions? What is the difference between null and unknown? When should you use try vs can? Why sort map keys? Why do volatile functions cause perpetual changes? What can dynamic blocks generate? Why must for_each keys be known? What happens when normalized keys collide? Why is a passing JSON policy not sufficient for production security? How do you prove idempotence?</p>
+<blockquote>
+<p><strong>Operational check.</strong> The try function catches dynamic evaluation errors. It cannot make an undeclared reference valid. <a href="https://developer.hashicorp.com/terraform/language/functions/try">try</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/locals">Local values</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/for">For expressions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/dynamic-blocks">Dynamic blocks</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">Resource iteration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/coalesce">coalesce</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/try">try</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/syntax/json">JSON syntax</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Input variables</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">terraform_data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/cidrsubnet">cidrsubnet</a></li>
+<li><a href="https://docs.python.org/3/library/ipaddress.html">Python IP address classification</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc1918.html">RFC 1918 private address space</a></li>
+</ul>
+<p><a href="016-terraform-input-variables-type-constraints-defaults-validation.html">← 016</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-017/index.html">Lab 017</a> · <a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">018 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-architecture-inputs--normalized-locals--graph">1. Architecture: inputs → normalized locals → graph</a><a href="#2-expression-foundations">2. Expression foundations</a><a href="#3-function-selection">3. Function selection</a><a href="#4-dynamic-blocks-and-for_each">4. Dynamic blocks and for_each</a><a href="#5-lab-files-and-prerequisites">5. Lab files and prerequisites</a><a href="#6-lab-a--locals-comprehensions-and-stable-addresses">6. Lab A — Locals, comprehensions and stable addresses</a><a href="#7-lab-b--explore-expressions-in-terraform-console">7. Lab B — Explore expressions in terraform console</a><a href="#8-lab-c--environment-specific-and-negative-drills">8. Lab C — Environment-specific and negative drills</a><a href="#9-lab-d--automated-expression-and-capacity-policy">9. Lab D — Automated expression and capacity policy</a><a href="#10-lab-e--cleanup">10. Lab E — Cleanup</a><a href="#11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</a><a href="#12-troubleshooting-matrix">12. Troubleshooting matrix</a><a href="#13-operational-runbooks">13. Operational runbooks</a><a href="#14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</a><a href="#15-knowledge-check">15. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="016-terraform-input-variables-type-constraints-defaults-validation.html">← Previous 016</a><a href="../index.html">IaC · 17 of 120</a><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">Next 018 →</a></nav></body></html>

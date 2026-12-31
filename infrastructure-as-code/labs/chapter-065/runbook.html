@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 065 — Ansible Enterprise SRE/DBRE Capstone Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-065--ansible-enterprise-sredbre-capstone-runbooks">Chapter 065 — Ansible Enterprise SRE/DBRE Capstone Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Verify pinned toolchain, inventory, list-hosts, change ticket, backup, SLO and approvals.</p>
+<h2 id="r2-security-incident">R2 Security incident</h2>
+<p>Revoke identities, rotate Vault keys/secrets, quarantine CI artifacts and audit provenance.</p>
+<h2 id="r3-canary-failure">R3 Canary failure</h2>
+<p>Stop later batches, record changed hosts, diagnose, require reviewed recovery.</p>
+<h2 id="r4-partial-rollout">R4 Partial rollout</h2>
+<p>Reconcile desired/current state, preserve evidence and re-plan serial rollout.</p>
+<h2 id="r5-database-recovery">R5 Database recovery</h2>
+<p>Verify quorum, replication, PITR, connection budget, RPO/RTO and SLO.</p>
+<h2 id="r6-drift">R6 Drift</h2>
+<p>Detect unauthorized change, review diff, reconcile Git source and verify idempotence.</p>
+<h2 id="r7-backuprestore">R7 Backup/restore</h2>
+<p>Isolate target, verify checksum, restore, measure RPO/RTO and approve cutover.</p>
+<h2 id="r8-secrets">R8 Secrets</h2>
+<p>Use approved vault identities, no_log, restricted logs, rotation and audit.</p>
+<h2 id="r9-post-change">R9 Post-change</h2>
+<p>Verify SLO, backups, drift, monitoring, cost and ownership handover.</p>
+<h2 id="r10-game-day-escalation">R10 Game-day escalation</h2>
+<p>Declare incident, establish commander, freeze automation, communicate and record RCA/COA.</p>
+<h2 id="decision-record-for-a-failed-canary">Decision record for a failed canary</h2>
+<ol>
+<li>Freeze promotion. Record the inventory revision, job ID, first failing task and whether B started. Preserve the marker and the configuration diff in restricted evidence storage.</li>
+<li>In the synthetic exercise, expect A on port 18066, B on 18065 and the first failure marked as rescued followed by an explicit failure. A different failure requires diagnosis before retry.</li>
+<li>Verify the reviewed baseline and confirm there is no other writer. In a disposable copy only, the verifier archives the marker after checking the failure state. It restores A through the approved playbook, verifies both files and requires a zero-change repeat.</li>
+<li>For live service work, identify which processes actually loaded the change. Require DBRE approval for rollback or forward repair. Preserve quorum and check error rate, latency, connection capacity and replication before admitting traffic.</li>
+</ol>
+<h2 id="recovery-evidence">Recovery evidence</h2>
+<p>Record the service, backup ID, independent integrity record, recovery environment, incident start, recovered commit watermark, first successful end-to-end transaction and time of sustained readiness. Use a common time zone. Compare measured loss and outage with approved limits independently. If either fails or the watermark cannot be established, record an open finding. Keep the recovery target isolated pending a reviewed cutover decision.</p>
+</main></html>

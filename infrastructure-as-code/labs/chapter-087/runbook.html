@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 087 — Ephemeral integration SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-087--ephemeral-integration-sredbre-runbooks">Chapter 087 — Ephemeral integration SRE/DBRE runbooks</h1>
+<ol>
+<li><strong>Wrong account</strong> — halt, revoke identity, inspect cloud audit and scope.</li>
+<li><strong>Terratest failure</strong> — preserve state and provider logs, verify target, isolate cleanup.</li>
+<li><strong>Molecule failure</strong> — inspect inventory, become, driver and idempotence.</li>
+<li><strong>Kubernetes outage</strong> — admission, CNI/DNS, PVC, RBAC and readiness.</li>
+<li><strong>State lock</strong> — identify competing runs. Never force-unlock without review.</li>
+<li><strong>Orphan cleanup</strong> — verify run ID and ownership before delete, audit cost.</li>
+<li><strong>Budget/TTL</strong> — quarantine expired lease, notify owner, controlled teardown.</li>
+<li><strong>PostgreSQL/RDS</strong> — verify PITR, KMS, WAL, lag, RPO and RTO.</li>
+<li><strong>MongoDB/Redis</strong> — quorum, persistence, ACL, backup and failover.</li>
+<li><strong>Kafka/OpenSearch</strong> — ISR, lag, shard allocation and snapshot restore.</li>
+<li><strong>GitOps</strong> — resolve one writer and approved source rollback.</li>
+<li><strong>Final acceptance</strong> — attach redacted native logs, resource inventory, SLO, cost and signatures.</li>
+</ol>
+</main></html>

@@ -1,0 +1,286 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 012 — Terraform Resource Blocks, Data Sources, Meta-Arguments and Dependency Graph</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 012</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">← Previous 011</a><a href="../index.html">IaC · 12 of 120</a><a href="013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">Next 013 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-012/index.html">Lab 012</a></header><div class="layout"><main><h1 id="chapter-012--terraform-resource-blocks-data-sources-meta-arguments-and-dependency-graph">Chapter 012 — Terraform Resource Blocks, Data Sources, Meta-Arguments and Dependency Graph</h1>
+<p><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">← 011</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-012/index.html">Lab 012</a> · <a href="013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">013 →</a></p>
+<p><strong>Part 03 — Terraform Language and Workflow</strong> · <strong>Audience:</strong> SRE / DBRE / Platform Engineering · <strong>Cost:</strong> $0 for core lab · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Explain managed resources vs data sources; provider/resource addressing; implicit and explicit dependencies; graph planning and destroy ordering; lifecycle, count, for_each, depends_on and provider meta-arguments; safely review replacement, drift and graph cycles. Execute a no-cloud Terraform/OpenTofu lab and automated policy tests.</p>
+<h2 id="1-architecture-desired-state-and-dependency-graph">1. Architecture: desired state and dependency graph</h2>
+<p>Terraform loads all .tf files in a root module, evaluates references, builds a dependency graph, compares state and configuration, and proposes operations. A plan is not a command execution trace: unknown values and provider behavior may affect the final operation.</p>
+<p>This teaching diagram points from prerequisite to dependent. It expands both instances for clarity.</p>
+<div style="overflow:auto"><svg id="flow" width="100%" xmlns="http://www.w3.org/2000/svg" class="flowchart" style="max-width: 231px;" viewBox="0 0 231 286" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#flow{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#000000;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#flow .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#flow .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#flow .error-icon{fill:#552222;}#flow .error-text{fill:#552222;stroke:#552222;}#flow .edge-thickness-normal{stroke-width:1px;}#flow .edge-thickness-thick{stroke-width:3.5px;}#flow .edge-pattern-solid{stroke-dasharray:0;}#flow .edge-thickness-invisible{stroke-width:0;fill:none;}#flow .edge-pattern-dashed{stroke-dasharray:3;}#flow .edge-pattern-dotted{stroke-dasharray:2;}#flow .marker{fill:#666;stroke:#666;}#flow .marker.cross{stroke:#666;}#flow svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#flow p{margin:0;}#flow .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#000000;}#flow .cluster-label text{fill:#333;}#flow .cluster-label span{color:#333;}#flow .cluster-label span p{background-color:transparent;}#flow .label text,#flow span{fill:#000000;color:#000000;}#flow .node rect,#flow .node circle,#flow .node ellipse,#flow .node polygon,#flow .node path{fill:#eee;stroke:#999;stroke-width:1px;}#flow .rough-node .label text,#flow .node .label text,#flow .image-shape .label,#flow .icon-shape .label{text-anchor:middle;}#flow .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#flow .rough-node .label,#flow .node .label,#flow .image-shape .label,#flow .icon-shape .label{text-align:center;}#flow .node.clickable{cursor:pointer;}#flow .root .anchor path{fill:#666!important;stroke-width:0;stroke:#666;}#flow .arrowheadPath{fill:#333333;}#flow .edgePath .path{stroke:#666;stroke-width:2.0px;}#flow .flowchart-link{stroke:#666;fill:none;}#flow .edgeLabel{background-color:white;text-align:center;}#flow .edgeLabel p{background-color:white;}#flow .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#flow .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#flow .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#flow .cluster text{fill:#333;}#flow .cluster span{color:#333;}#flow div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#flow .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#flow rect.text{fill:none;stroke-width:0;}#flow .icon-shape,#flow .image-shape{background-color:white;text-align:center;}#flow .icon-shape p,#flow .image-shape p{background-color:white;padding:2px;}#flow .icon-shape rect,#flow .image-shape rect{opacity:0.5;background-color:white;fill:white;}#flow .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#flow .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#flow :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="flow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="flow_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="flow_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M73,38L73,42.167C73,46.333,73,54.667,73,62.333C73,70,73,77,73,80.5L73,84" id="L_S_A_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_S_A_0" data-points="W3sieCI6NzMsInkiOjM4fSx7IngiOjczLCJ5Ijo2M30seyJ4Ijo3MywieSI6ODh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M103,33.909L116.333,38.758C129.667,43.606,156.333,53.303,169.667,61.652C183,70,183,77,183,80.5L183,84" id="L_S_W_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_S_W_0" data-points="W3sieCI6MTAzLCJ5IjozMy45MDkwOTA5MDkwOTA5MX0seyJ4IjoxODMsInkiOjYzfSx7IngiOjE4MywieSI6ODh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M48.625,38L41.854,42.167C35.083,46.333,21.542,54.667,14.771,65.5C8,76.333,8,89.667,8,103C8,116.333,8,129.667,10.725,139.967C13.45,150.267,18.9,157.533,21.625,161.167L24.35,164.8" id="L_S_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_S_D_0" data-points="W3sieCI6NDguNjI1LCJ5IjozOH0seyJ4Ijo4LCJ5Ijo2M30seyJ4Ijo4LCJ5IjoxMDN9LHsieCI6OCwieSI6MTQzfSx7IngiOjI2Ljc1LCJ5IjoxNjh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M64.563,118L62.219,122.167C59.875,126.333,55.188,134.667,51.741,142.364C48.294,150.061,46.087,157.121,44.984,160.652L43.881,164.182" id="L_A_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_A_D_0" data-points="W3sieCI6NjQuNTYyNSwieSI6MTE4fSx7IngiOjUwLjUsInkiOjE0M30seyJ4Ijo0Mi42ODc1LCJ5IjoxNjh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M157.688,118L150.656,122.167C143.625,126.333,129.563,134.667,115.051,142.694C100.539,150.722,85.578,158.444,78.097,162.305L70.617,166.165" id="L_W_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_W_D_0" data-points="W3sieCI6MTU3LjY4NzUsInkiOjExOH0seyJ4IjoxMTUuNSwieSI6MTQzfSx7IngiOjY3LjA2MjUsInkiOjE2OH1d" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M97.375,118L104.146,122.167C110.917,126.333,124.458,134.667,136.419,142.608C148.38,150.549,158.76,158.098,163.95,161.873L169.14,165.647" id="L_A_R_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_A_R_0" data-points="W3sieCI6OTcuMzc1LCJ5IjoxMTh9LHsieCI6MTM4LCJ5IjoxNDN9LHsieCI6MTcyLjM3NSwieSI6MTY4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M190.5,118L192.583,122.167C194.667,126.333,198.833,134.667,200.037,142.353C201.24,150.04,199.48,157.08,198.6,160.6L197.72,164.119" id="L_W_R_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_W_R_0" data-points="W3sieCI6MTkwLjUsInkiOjExOH0seyJ4IjoyMDMsInkiOjE0M30seyJ4IjoxOTYuNzUsInkiOjE2OH1d" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M38,198L38,202.167C38,206.333,38,214.667,38,222.333C38,230,38,237,38,240.5L38,244" id="L_D_O_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_D_O_0" data-points="W3sieCI6MzgsInkiOjE5OH0seyJ4IjozOCwieSI6MjIzfSx7IngiOjM4LCJ5IjoyNDh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_S_A_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_S_W_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_S_D_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_A_D_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_W_D_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_A_R_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_W_R_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_D_O_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g></g><g class="nodes"><g class="node default" id="flowchart-S-0" transform="translate(73, 23)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Seed</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-A-1" transform="translate(73, 103)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Service · api</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-W-3" transform="translate(183, 103)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Service · worker</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-D-5" transform="translate(38, 183)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Audit</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-R-11" transform="translate(193, 183)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Output · service_records</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-O-15" transform="translate(38, 263)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Output · audit_record</p></span></div></foreignObject></g></g></g></g></g></svg></div>
+<p>Both service instances and the audit read the seed environment directly. The service instances can proceed independently after the seed. The audit reads service names from the input map, which creates no dependency on the service resources. Its explicit <code>depends_on</code> adds that ordering. The audit records metadata only. A dependency cannot prove that an application is healthy.</p>
+<p>An expression reference such as terraform_data.seed.output establishes an <strong>implicit dependency</strong>. Explicit depends_on is justified when a real ordering requirement cannot be expressed through data flow. Overuse makes plans conservative and reduces concurrency.</p>
+<h2 id="2-resource-and-data-blocks">2. Resource and data blocks</h2>
+<p>A resource block declares a managed object and has a resource type and local name:</p>
+<pre><code class="language-hcl">resource "terraform_data" "example" {
+  input = { owner = "platform-sre" }
+}
+</code></pre>
+<p>A data block reads information through a provider, generally without managing its lifecycle:</p>
+<pre><code class="language-hcl">data "aws_caller_identity" "current" {}
+</code></pre>
+<p>The AWS example is illustrative only: it requires the AWS provider and suitable credentials. Data sources can be evaluated during plan or deferred until apply when their inputs depend on values not yet known. Data lookups can fail due to permissions, missing objects, network outages, or API throttling. Reading a data source does not imply Terraform owns that object.</p>
+<p>Resource address examples include <code>terraform_data.seed</code>, <code>terraform_data.service["api"]</code> and <code>module.network.aws_subnet.private["a"]</code>. The lookup above is addressed as <code>data.aws_caller_identity.current</code>. Addresses identify state bindings. Changing count indices or for_each keys can cause replacements even when resource settings are similar.</p>
+<h2 id="3-meta-arguments-and-operational-tradeoffs">3. Meta-arguments and operational tradeoffs</h2>
+<p>Check the action on each address in the rename exercise. The service key identifies the instance, while the same string inside <code>input.name</code> is stored data. Moving the binding preserves identity but still leaves an input update.</p>
+<table>
+<thead>
+<tr>
+<th>Meta-argument</th>
+<th>Purpose</th>
+<th>Failure mode / safety control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>count</td>
+<td>Create indexed instances</td>
+<td>List reordering or index shift causes churn</td>
+</tr>
+<tr>
+<td>for_each</td>
+<td>Create instances keyed by a map or set of strings</td>
+<td>Key rename changes addresses; prefer stable keys</td>
+</tr>
+<tr>
+<td>depends_on</td>
+<td>Explicit dependency edge</td>
+<td>Unnecessary broad edges and unknown values</td>
+</tr>
+<tr>
+<td>lifecycle.create_before_destroy</td>
+<td>Replacement ordering</td>
+<td>Quota, name uniqueness, cost spikes</td>
+</tr>
+<tr>
+<td>lifecycle.prevent_destroy</td>
+<td>Block planned destruction</td>
+<td>Does not prevent out-of-band deletion or deletion after removing block</td>
+</tr>
+<tr>
+<td>lifecycle.ignore_changes</td>
+<td>Disregard specified attributes when planning updates</td>
+<td>May conceal emergency/manual drift</td>
+</tr>
+<tr>
+<td>lifecycle.replace_triggered_by</td>
+<td>Force replacement on tracked change</td>
+<td>Cascading replacement risk</td>
+</tr>
+<tr>
+<td>provider</td>
+<td>Select configured provider alias</td>
+<td>Wrong cloud account/subscription</td>
+</tr>
+<tr>
+<td>providers (module)</td>
+<td>Pass provider configurations</td>
+<td>Identity isolation errors</td>
+</tr>
+</tbody>
+</table>
+<p>Choose either <code>count</code> or <code>for_each</code> on a block. The count or the instance keys must be known before remote operations. Sensitive values cannot identify <code>for_each</code> instances because the keys appear in addresses. Map values may contain attributes that become known later.</p>
+<p><strong>Lifecycle rules.</strong> Terraform processes graph-shaping settings early. Use literal booleans for <code>prevent_destroy</code> and <code>create_before_destroy</code>. Other rules have specific syntax. For example, <code>ignore_changes</code> takes attribute paths or <code>all</code>, and <code>replace_triggered_by</code> takes managed resource references. Preconditions and postconditions accept expressions. A provider alias selects a configuration. Independently verify its credentials and backend.</p>
+<h2 id="4-implicit-explicit-and-destroy-dependencies">4. Implicit, explicit and destroy dependencies</h2>
+<p>Resource B referencing resource A normally causes A to be created first and B to be destroyed first. The graph is not necessarily linear; independent resources may run concurrently. Use terraform graph to emit DOT for review (Graphviz optional). Avoid building brittle ordering with null_resource/local-exec sleeps or arbitrary time delays.</p>
+<p>A dependency cycle such as A → B → A is invalid. Diagnose by examining mutual references, explicit depends_on, module outputs and provider configuration. Break the cycle through clearer resource boundaries rather than using -target as a permanent workaround.</p>
+<h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
+<p>Terraform &gt;=1.5 or an approved compatible OpenTofu, Python 3.9+, Git. Use Bash on Linux, macOS or WSL2 in a fresh disposable checkout. Begin at the repository root with no existing state or variable overrides. Run commands individually and stop on unexpected results. Substitute <code>tofu</code> for the executable throughout if choosing OpenTofu. No cloud account, credentials, external provider or charges required. Use one CLI consistently and keep local state disposable.</p>
+<h2 id="6-lab-a--resource-graph-stable-keys-and-output">6. Lab A — Resource graph, stable keys and output</h2>
+<p>Inspect labs/chapter-012/main.tf, variables.tf and outputs.tf. The lab uses terraform_data (built-in provider) with a seed resource, keyed services and an audit resource that explicitly depends on all services.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-012
+terraform fmt -check
+terraform init
+terraform validate
+terraform plan -out=chapter012.tfplan
+terraform show -no-color chapter012.tfplan
+</code></pre>
+<p>Expect four creates with no updates or destroys. Check the addresses below. Passing a saved plan to apply executes immediately, so stop on any discrepancy. Use JSON output only with synthetic values.</p>
+<pre><code class="language-bash">terraform apply chapter012.tfplan
+terraform output -json
+terraform state list
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Immediately check <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0. With detailed exit codes, 2 indicates changes and 1 indicates an error.</p>
+<table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Default input or result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform_data.seed</code></td>
+<td>Environment staging, chapter 012</td>
+</tr>
+<tr>
+<td><code>terraform_data.service["api"]</code></td>
+<td>Owner platform-sre, tier frontend</td>
+</tr>
+<tr>
+<td><code>terraform_data.service["worker"]</code></td>
+<td>Owner data-sre, tier backend</td>
+</tr>
+<tr>
+<td><code>terraform_data.audit</code></td>
+<td>Sorted service names api and worker</td>
+</tr>
+</tbody>
+</table>
+<p>Inspect <code>service_records.value</code> and <code>audit_record.value</code> in the JSON. Generate a local graph. The second command requires Graphviz.</p>
+<pre><code class="language-bash">terraform graph &gt; graph.dot
+dot -Tsvg graph.dot -o graph.svg
+</code></pre>
+<p>The default DOT view can group instances by resource block. Use state addresses to confirm individual instances. DOT dependency arrows can point toward prerequisites, opposite to the creation order illustrated above. Neither view establishes runtime health or timing.</p>
+<h2 id="7-lab-b--count-vs-for_each-and-change-risk">7. Lab B — Count vs for_each and change risk</h2>
+<p>A count example is provided as commented teaching material in the tutorial; the canonical lab uses for_each with stable map keys.</p>
+<pre><code class="language-hcl"># Illustrative only: do not add alongside the canonical resources.
+resource "terraform_data" "counted" {
+  count = length(var.services)
+  input = keys(var.services)[count.index]
+}
+</code></pre>
+<p>In the same disposable root with Lab A state, preview a third service without applying. The supplied map replaces the entire default, so retain both original keys.</p>
+<pre><code class="language-bash">terraform plan -var='services={api={owner="platform-sre",tier="frontend"},batch={owner="data-sre",tier="backend"},worker={owner="data-sre",tier="backend"}}'
+</code></pre>
+<p>Expect one new service and an in-place audit update because the service name list changes. The original service addresses remain stable. In the illustrative count example, <code>keys</code> sorts lexically. Adding batch would shift worker from index 1 to index 2.</p>
+<p>For a rename drill, temporarily rename the default key <code>worker</code> to <code>jobs</code> in <code>variables.tf</code> and run <code>terraform plan</code>. Expect the old instance to be removed and a new one created. Add the following temporary block to <code>main.tf</code> and replan.</p>
+<pre><code class="language-hcl">moved {
+  from = terraform_data.service["worker"]
+  to   = terraform_data.service["jobs"]
+}
+</code></pre>
+<p>Expect the binding to move. The input name and audit list still change. Do not apply either preview. Restore both files to their original form and confirm the baseline plan is empty.</p>
+<h2 id="8-lab-c--lifecycle-safeguards-and-failure-injection">8. Lab C — Lifecycle safeguards and failure injection</h2>
+<p>The audit resource has <code>prevent_destroy = true</code>. With Lab A state still present, preview destruction.</p>
+<pre><code class="language-bash">terraform plan -destroy
+</code></pre>
+<p>Expect a nonzero exit and a diagnostic identifying the protected audit resource. Other errors do not satisfy the drill. Leave the protection in place until Lab E. The guard depends on the lifecycle rule remaining in configuration. It cannot prevent external deletion or recover data. Keep independent backups, deletion protection and access controls.</p>
+<p>For a separate optional preview, add <code>lifecycle { replace_triggered_by = [terraform_data.seed] }</code> inside the service block only, then run <code>terraform plan -var='environment=dev'</code>. A seed change should trigger replacement of both services. Remove the temporary rule without applying and return to default inputs.</p>
+<h2 id="9-lab-d--automated-graph-policy-checks">9. Lab D — Automated graph policy checks</h2>
+<p>The supplied graph_policy.py validates a fictional dependency inventory (graph.json), detecting duplicate IDs, missing references, cycles, prohibited prod auto-apply and production DB destroy without DBRE approval. It is not a Terraform graph parser and does not replace plan analysis.</p>
+<pre><code class="language-bash">python3 graph_policy.py graph.json
+python3 -m unittest -v test_graph_policy.py
+</code></pre>
+<p>Expect PASS and all tests passing. The JSON records direct prerequisites by ID. It simplifies the audit’s dependencies by omitting the transitive seed prerequisite already reached through both services. The inventory is separate from the actual Terraform graph.</p>
+<p>Allowed node kinds are <code>metadata</code>, <code>service</code>, <code>audit</code>, <code>database</code> and <code>rds</code>. The exercise accepts <code>create</code>, <code>update</code>, <code>no-op</code>, <code>delete</code> and <code>replace</code>. Use JSON booleans for both flags. Production forbids automatic apply and requires DBRE approval for database or RDS deletion and replacement. Real CI must classify resources from a trusted inventory, verify the actual plan and authenticate approvals independently. A typed approval flag is only a simulation.</p>
+<h2 id="10-lab-e--cleanup-and-acceptance">10. Lab E — Cleanup and acceptance</h2>
+<p>Only in the disposable lab, confirm the correct workspace and four Lab A addresses. Temporarily remove the audit lifecycle block, leaving the resource itself intact. Review the diff, then prepare the cleanup plan.</p>
+<pre><code class="language-bash">terraform validate
+terraform plan -destroy -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Expect exactly four destroys. Normally the audit is removed before the two services and the seed last. Stop on any other scope. Applying the following saved plan does not ask for confirmation.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+</code></pre>
+<p>Confirm an empty list. Restore the original lifecycle block, remove both saved plans and generated graph files, and protect any local state backups. Never remove a state binding to bypass protection.</p>
+<h2 id="11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> create_before_destroy may not work for a uniquely named DB and could trigger expensive or destructive replacement. Stop, validate snapshot/PITR and DBRE cutover plan.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Ignoring a storage throughput setting can hide a manual change to that setting from the proposed update. Check IOPS separately. Track drift explicitly and reconcile only after service SLOs recover.</p>
+<p><strong>EKS:</strong> for_each key rename can replace node groups; check PDBs, AZ capacity and safe migration before approving.</p>
+<p><strong>AKS:</strong> provider alias targeting a different subscription can manage the wrong cluster. Verify tenant/subscription, backend and workload identity.</p>
+<p><strong>PostgreSQL:</strong> dependency graph does not guarantee app schema readiness. Use controlled migrations and health gates rather than arbitrary sleeps.</p>
+<p><strong>Redis:</strong> count index changes can churn replicas and affect failover; prefer stable instance identity and maintenance windows.</p>
+<p><strong>Snowflake:</strong> data source lookup of an existing role does not manage grants. Review access and least-privilege changes separately.</p>
+<p><strong>Kafka/MSK:</strong> destroy ordering of security groups, subnets and brokers affects availability; preserve quorum and review planned changes.</p>
+<h2 id="12-troubleshooting-matrix">12. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cycle: ...</td>
+<td>Circular references/depends_on</td>
+<td>Break mutual edge; redesign boundaries</td>
+</tr>
+<tr>
+<td>Invalid for_each argument</td>
+<td>Unknown keys or wrong collection type</td>
+<td>Use known stable map/set keys</td>
+</tr>
+<tr>
+<td>Reference to undeclared resource</td>
+<td>Typo or module scope</td>
+<td>Correct address and module output</td>
+</tr>
+<tr>
+<td>Instance key missing</td>
+<td>Renamed/deleted key</td>
+<td>Review moved block/state migration</td>
+</tr>
+<tr>
+<td>prevent_destroy blocks destroy</td>
+<td>Lifecycle safeguard</td>
+<td>Owner-approved config change before cleanup</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Immutable field/key/index drift</td>
+<td>Halt and inspect plan</td>
+</tr>
+<tr>
+<td>Data source not found</td>
+<td>API permission/missing object</td>
+<td>Check credentials, scope and resource existence</td>
+</tr>
+<tr>
+<td>Excessive unknown values</td>
+<td>Overbroad depends_on</td>
+<td>Narrow dependencies</td>
+</tr>
+<tr>
+<td>Provider alias mismatch</td>
+<td>Wrong identity or account</td>
+<td>Validate subscription/account/backend</td>
+</tr>
+<tr>
+<td>Graph command fails</td>
+<td>Configuration not initialized</td>
+<td>init/validate and retry</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-operational-runbooks">13. Operational runbooks</h2>
+<p><strong>Dependency review:</strong> identify root module and owner → verify provider lockfile and separately pinned CLI → terraform validate → terraform graph → inspect plan addresses, create/delete/replace → review DBRE impact → approve → apply → monitor.</p>
+<p><strong>Cycle recovery:</strong> preserve error → locate references and explicit edges → break dependency in code → validate/plan → document change; avoid -target as routine repair.</p>
+<p><strong>Destructive DB plan:</strong> stop CI → verify identity/backend → compare state and resource address changes → confirm backup/PITR → owner+DBRE sign-off → schedule cutover or reject.</p>
+<p><strong>Emergency drift:</strong> record manual incident changes → stabilize SLO → reconcile HCL and state under change control → test → RCA/COA.</p>
+<p><strong>State lock contention:</strong> identify legitimate writer → wait or coordinate abort → never force-unlock without evidence and authorization.</p>
+<h2 id="14-security-finops-and-acceptance">14. Security, FinOps and acceptance</h2>
+<ul>
+<li>[ ] Resource vs data-source semantics explained.</li>
+<li>[ ] for_each addresses and dependency graph reviewed.</li>
+<li>[ ] fmt/init/validate/plan/apply and no-change plan pass.</li>
+<li>[ ] prevent_destroy negative drill blocks deletion.</li>
+<li>[ ] Python policy tests pass and negative tests fail closed.</li>
+<li>[ ] Production replacements have owner/DBRE approval, recovery and cost assessment.</li>
+<li>[ ] Cleanup completed; state and plan files not committed.</li>
+<li>[ ] Lab evidence captured without secrets.</li>
+</ul>
+<h2 id="15-knowledge-check">15. Knowledge check</h2>
+<p>Why does a data source not own its target? When does Terraform defer a data read? How do references create edges? When is depends_on needed? Why do count indices churn? How can moved blocks help? What are prevent_destroy limitations? Why can create_before_destroy fail for databases? What is a graph cycle? Why does a passing graph review not replace an approved plan?</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle">Lifecycle rules</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">Keyed instances</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on">Explicit dependencies</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/data-sources">Data source reads</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/graph">Graph output</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in resources</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Moving addresses</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Destroy plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/count">Indexed instances</a></li>
+<li><a href="https://docs.python.org/3/library/graphlib.html">Python graph validation</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Keys for for_each must be known before remote resource operations begin. <a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">Keyed instances</a>.</p>
+</blockquote>
+<p><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">← 011</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-012/index.html">Lab 012</a> · <a href="013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">013 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-desired-state-and-dependency-graph">1. Architecture: desired state and dependency graph</a><a href="#2-resource-and-data-blocks">2. Resource and data blocks</a><a href="#3-meta-arguments-and-operational-tradeoffs">3. Meta-arguments and operational tradeoffs</a><a href="#4-implicit-explicit-and-destroy-dependencies">4. Implicit, explicit and destroy dependencies</a><a href="#5-lab-prerequisites">5. Lab prerequisites</a><a href="#6-lab-a--resource-graph-stable-keys-and-output">6. Lab A — Resource graph, stable keys and output</a><a href="#7-lab-b--count-vs-for_each-and-change-risk">7. Lab B — Count vs for_each and change risk</a><a href="#8-lab-c--lifecycle-safeguards-and-failure-injection">8. Lab C — Lifecycle safeguards and failure injection</a><a href="#9-lab-d--automated-graph-policy-checks">9. Lab D — Automated graph policy checks</a><a href="#10-lab-e--cleanup-and-acceptance">10. Lab E — Cleanup and acceptance</a><a href="#11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</a><a href="#12-troubleshooting-matrix">12. Troubleshooting matrix</a><a href="#13-operational-runbooks">13. Operational runbooks</a><a href="#14-security-finops-and-acceptance">14. Security, FinOps and acceptance</a><a href="#15-knowledge-check">15. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">← Previous 011</a><a href="../index.html">IaC · 12 of 120</a><a href="013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">Next 013 →</a></nav></body></html>

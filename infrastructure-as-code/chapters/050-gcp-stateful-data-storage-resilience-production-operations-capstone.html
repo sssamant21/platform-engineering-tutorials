@@ -1,0 +1,430 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 050 — GCP Stateful Data, Storage, Resilience and Production Operations Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 050</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="049-gcp-compute-gke-application-infrastructure-terraform.html">← Previous 049</a><a href="../index.html">IaC · 50 of 120</a><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">Next 051 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-050/index.html">Lab 050</a></header><div class="layout"><main><h1 id="chapter-050--gcp-stateful-data-storage-resilience-and-production-operations-capstone">Chapter 050 — GCP Stateful Data, Storage, Resilience and Production Operations Capstone</h1>
+<p><a href="049-gcp-compute-gke-application-infrastructure-terraform.html">← 049</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-050/index.html">Lab 050</a> · <a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">051 →</a></p>
+<p><strong>Part 10 — GCP Infrastructure as Code | Chapter 050/120 | Final GCP capstone</strong><br/>
+<strong>Audience:</strong> DBRE, SRE, platform engineering, security, incident command, FinOps<br/>
+<strong>Prerequisites:</strong> Chapters 046–049, Bash, Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9, GCP sandbox only for optional approved integration.</p>
+<blockquote>
+<p><strong>Evidence boundary:</strong> The mandatory lab is <strong>offline</strong>: Terraform <code>terraform_data</code> contracts and JSON policy fixtures create <strong>no GCP infrastructure</strong>. Review-only Google provider examples illustrate resource types but are not production-ready. Backups, RPO/RTO, CMEK, service reliability, restore success and security approvals must be proven in a real approved environment. Do not use Terraform state as a database backup or put credentials in Terraform inputs.</p>
+</blockquote>
+<h2 id="1-learning-objectives-and-capstone-scenario">1. Learning objectives and capstone scenario</h2>
+<p>Design, deploy and operate resilient GCP data services with Terraform: Cloud SQL for PostgreSQL/MySQL, AlloyDB for PostgreSQL, Spanner, Bigtable, Firestore, Memorystore, Cloud Storage, Persistent Disk/Hyperdisk, Filestore and GKE CSI integration. Choose by transaction semantics, scaling, latency, consistency, geographic scope and operational ownership. Implement private connectivity, IAM/WIF, CMEK, backup/PITR, regional availability, disaster recovery, retention, observability, change management and FinOps. Perform fail-closed plan reviews and SRE/DBRE incident simulations.</p>
+<p><strong>Capstone case:</strong> A regulated application uses private GKE workloads, Cloud SQL for PostgreSQL as its transactional source, Cloud Storage for backup exports and artifacts, and Memorystore for cache. The platform must survive a zone failure and restore from data corruption; recovery targets are <em>illustrative design requirements</em>, not measured results: <strong>RPO &lt;=15 minutes</strong> and <strong>RTO &lt;=60 minutes</strong>. Verify each target in drills, including DNS, IAM, KMS and application cutover.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Dependencies</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provisioning</td>
+<td>CI federation, limited deploy identity, private state bucket</td>
+<td>Reviewed diff, backend access test and separate state recovery drill</td>
+</tr>
+<tr>
+<td>Transactions</td>
+<td>GKE, bounded connection pools, private Cloud SQL HA</td>
+<td>TLS verification, reconnect behavior and committed write markers</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Backups, transaction logs, KMS and isolated destination</td>
+<td>Restored data, integrity checks and application verification</td>
+</tr>
+<tr>
+<td>Regional continuity</td>
+<td>Independent access, network, replica or restore capacity</td>
+<td>Fenced former writer, measured loss and timed cutover</td>
+</tr>
+<tr>
+<td>Cache and files</td>
+<td>Memorystore rebuild, object generations, CSI backups</td>
+<td>Bounded database load, checksum verification and volume restore</td>
+</tr>
+</tbody>
+</table>
+<p>Treat exports as independent copies with their own access and retention. State, exports and managed database backups have separate recovery procedures.</p>
+<p><strong>Failure-domain rule:</strong> High availability, backup, read replica and disaster recovery are different. HA addresses local component failure; a replica can copy corruption; backup/PITR addresses recoverable history; cross-region DR needs separate identity, network, KMS and tested application cutover.</p>
+<h2 id="3-service-selection-matrix">3. Service-selection matrix</h2>
+<p>The example retains 14 automated backups by count and requests seven days of transaction logs. Confirm the actual earliest recoverable timestamp before choosing a restore point. The bucket’s 604,800-second soft delete window applies separately to Cloud Storage.</p>
+<p>For the optional direct gcloud session, export EXPECTED_GCP_ACCOUNT, EXPECTED_GCP_PROJECT_ID and EXPECTED_GCP_PROJECT_NUMBER from trusted inventory. Use a clean profile without impersonation or <a href="https://docs.cloud.google.com/sdk/docs/authenticate">credential overrides</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Good fit</th>
+<th>Operational risks</th>
+<th>Recovery design</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud SQL PostgreSQL</td>
+<td>relational OLTP, managed Postgres</td>
+<td>connection limits, storage/IOPS, maintenance, replica lag</td>
+<td>HA, backups, PITR, validated restore</td>
+</tr>
+<tr>
+<td>AlloyDB for PostgreSQL</td>
+<td>high-throughput PostgreSQL-compatible workloads</td>
+<td>architecture, cost, compatibility, cluster lifecycle</td>
+<td>service-specific backup/replica/DR</td>
+</tr>
+<tr>
+<td>Spanner</td>
+<td>globally distributed transactional workloads</td>
+<td>schema/query model, cost, operational semantics</td>
+<td>instance configuration and backup strategy</td>
+</tr>
+<tr>
+<td>Bigtable</td>
+<td>low-latency wide-column/time-series at scale</td>
+<td>row-key hotspots, replication and schema design</td>
+<td>cluster replication, backups as supported</td>
+</tr>
+<tr>
+<td>Firestore</td>
+<td>document/mobile/serverless workloads</td>
+<td>query/index constraints, pricing, index fan-out</td>
+<td>exports, PITR/backup where supported</td>
+</tr>
+<tr>
+<td>Memorystore</td>
+<td>cache and selected in-memory workloads</td>
+<td>eviction, failover, cache stampede</td>
+<td>HA where available; rebuild from source</td>
+</tr>
+<tr>
+<td>Cloud Storage</td>
+<td>objects, exports, archival</td>
+<td>accidental delete, public access, lifecycle misconfiguration</td>
+<td>versioning, soft delete/retention and replication</td>
+</tr>
+<tr>
+<td>Persistent Disk/Hyperdisk</td>
+<td>VM/GKE block storage</td>
+<td>zone attachment, performance provisioning, snapshots</td>
+<td>snapshot policy, restore, regional disk where appropriate</td>
+</tr>
+<tr>
+<td>Filestore</td>
+<td>shared NFS for supported workloads</td>
+<td>throughput, tier/zone dependencies</td>
+<td>backup/replication strategy</td>
+</tr>
+</tbody>
+</table>
+<p>Product features, editions, quotas and regional support change: verify current service documentation and pinned Terraform provider schema. Do not assume AlloyDB, Spanner or Redis failover has the same semantics as Cloud SQL.</p>
+<h2 id="4-cloud-sql-and-alloydb-architecture">4. Cloud SQL and AlloyDB architecture</h2>
+<p>Cloud SQL for PostgreSQL HA uses service-managed failover with regional configuration as supported by edition and region. Plan maintenance, connection draining, application retry and DNS/connection recovery. Read replicas are for read scaling or DR strategies, not a substitute for backups. For Cloud SQL, distinguish automated backup retention, transaction-log-based PITR retention, export and cross-region replica; availability and limits vary by edition. PITR restore typically creates a new instance and requires application cutover and validation, not an in-place undo.</p>
+<p>For AlloyDB, validate cluster/instance topology, primary and read pool, automated backups, continuous backup, CMEK, networking and compatible extensions. Model connection pools carefully: HPA scaling from 10 to 100 pods with 20 connections each can overwhelm a managed database even when compute looks healthy. Protect credentials with Secret Manager and Workload Identity; avoid service-account keys and passwords in Terraform state.</p>
+<p><strong>Zone failure.</strong> Regional Cloud SQL HA synchronously replicates storage across zones. The standby does not serve read traffic. On failover the connection address remains the same but existing sessions break. Reconnect with bounded backoff and jitter. Resolve uncertain commits using an idempotency key or transaction ledger before retrying writes.</p>
+<p><strong>Region failure.</strong> Cross-region replication is asynchronous. Inspect the last applied transaction and compare it with an independent commit record. Lag metrics alone cannot establish the exact loss. Verify the chosen edition and DR topology before promotion. A standard promotion breaks replication from the old primary. Plan to rebuild protection and rehearse the return path.</p>
+<p><strong>Corruption.</strong> Select a timestamp before the first bad commit within the available recovery window. Verify the backup type and permitted recovery destinations. For this exercise recover to a new isolated instance. Compare the restored transaction sequence against the independent ledger and reconcile valid intervening changes before switching clients. A regional replica may already contain the corruption.</p>
+<h2 id="5-storage-architecture-and-lifecycle">5. Storage architecture and lifecycle</h2>
+<p>Cloud Storage buckets use globally unique names and a location/storage class/replication design. Select regional, dual-region or multi-region location based on latency, durability, recovery and cost; understand that location does not replace object versioning, retention or an isolated backup copy. Enable public access prevention, uniform bucket-level access, audit logging and versioning/soft delete as appropriate. Lifecycle policies can <strong>delete data</strong>: simulate and peer-review retention and age filters. Retention policies and Bucket Lock can be irreversible; never lock a bucket in a lab without approval.</p>
+<p>For GKE: use the supported Persistent Disk CSI driver, correct StorageClass binding mode, disk topology and Pod scheduling. <code>WaitForFirstConsumer</code> helps align volumes to selected nodes. Distinguish PV reclaim policy <code>Delete</code> versus <code>Retain</code>, CSI snapshots and database-consistent backups. A volume snapshot without WAL consistency is not guaranteed to restore a healthy PostgreSQL instance.</p>
+<p><strong>Object recovery.</strong> Uniform access centralizes permissions in IAM. Public access prevention still permits signed URLs. Inspect signing privileges and expiry separately. Overwriting a live object with versioning enabled retains a noncurrent generation. Deleting a specific generation can move it into soft delete when enabled. Record the bucket, object, generation and expiry before recovery. Restore or copy under controlled conditions, compare checksums and use generation preconditions to avoid overwriting newer work. Keep an independent copy outside the source failure domain.</p>
+<p>A locked bucket retention policy cannot be removed or shortened. Model noncurrent generations, soft-deleted bytes and minimum storage duration charges in the budget. For a multi-volume database, coordinate a supported consistent backup across data and logs and prove recovery by starting an isolated copy.</p>
+<h2 id="6-private-connectivity-identity-and-encryption">6. Private connectivity, identity and encryption</h2>
+<p>Private Cloud SQL connectivity may use private services access or Private Service Connect depending on instance/service support and project design; validate service networking, DNS, firewall, TLS and connection method. GKE nodes and workloads require scoped IAM and Workload Identity Federation. Use CMEK only after reviewing KMS key location, permissions for Google-managed service agents, key version lifecycle, service availability and recovery. A disabled or destroyed CMEK key version can render stored data inaccessible; test key-access recovery in a sandbox. Protect GCS Terraform state with access control, versioning, encryption, restricted logging and locking.</p>
+<p><strong>Key recovery.</strong> Identify the exact key version and resource service agent. Verify key location and permissions for the source and recovery target. Restore a version scheduled for destruction before its deadline, then separately authorize re-enabling the disabled version. A newly rotated key cannot recover data requiring destroyed key material. Preserve versions required by older backups. Test decryption with an authorized operation against a restored copy.</p>
+<h2 id="7-backup-pitr-and-dr-engineering">7. Backup, PITR and DR engineering</h2>
+<p>Define workload-specific RPO/RTO, retention, legal hold, immutable/offline copies where supported, restore isolation, key availability and approval ownership. Document <strong>what</strong> is protected (data, schema, IAM, configuration, DNS, certificates), <strong>how</strong> it is restored and <strong>who</strong> approves cutover. For Cloud SQL: inventory backups, PITR settings and recovery windows; restore to isolated test instance, verify tables/row counts/checksums/application queries, measure elapsed time, and decide promotion/cutover. Never overwrite a healthy production instance as a first restore attempt.</p>
+<p>DR runbook phases: declare incident; freeze writes when required; identify last-known-good recovery point; confirm KMS/IAM/network dependencies; restore into a supported, isolated destination; validate consistency and replication; switch application endpoints; measure RPO/RTO; monitor; perform reconciliation and post-incident review. <strong>Do not equate a successful backup job with a tested restore.</strong></p>
+<h2 id="measure-recovery-from-application-evidence">Measure recovery from application evidence</h2>
+<p>Use synchronized UTC clocks and an independent, ordered record of acknowledged commits. For this outage drill, record the last contiguous verified recovery point, service interruption and the first successful end-to-end check after integrity validation. Use a known marker cadence and disclose its uncertainty. If the interval could cross the target, leave the result unverified. Record any missing transactions separately. For delayed corruption also track detection time, containment, valid writes after the selected point and reconciliation.</p>
+<table>
+<thead>
+<tr>
+<th>Synthetic event</th>
+<th>UTC on 2025-01-01</th>
+<th style="text-align:right">Epoch seconds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recovered through</td>
+<td>09:50:00</td>
+<td style="text-align:right">1735725000</td>
+</tr>
+<tr>
+<td>Service interruption</td>
+<td>10:00:00</td>
+<td style="text-align:right">1735725600</td>
+</tr>
+<tr>
+<td>Application verified</td>
+<td>10:45:00</td>
+<td style="text-align:right">1735728300</td>
+</tr>
+</tbody>
+</table>
+<p>The observed recovery point gap is 600 seconds against a 900-second RPO. The outage lasts 2,700 seconds against a 3,600-second RTO. Include detection, decision, restore, validation and routing in elapsed outage time. A backup completion timestamp cannot establish either result.</p>
+<p>Before promotion, fence all former writers including workers and scheduled jobs. Stop if fencing, integrity or the recovery point cannot be verified. Confirm one writer, read back an approved test transaction through the application, verify cache behavior and monitor errors and latency. If new writes have landed, reconcile and resynchronize before failback. A DNS reversal alone risks divergent histories.</p>
+<h2 id="8-terraform-architecture-and-change-safety">8. Terraform architecture and change safety</h2>
+<pre><code class="language-text">gcp-data-platform/
+  foundations/          # projects, APIs, WIF, state and org policy
+  network/              # Shared VPC, PSA/PSC, DNS, firewall
+  encryption/           # KMS, service-agent grants
+  database/             # Cloud SQL/AlloyDB, backups, PITR, HA
+  object-storage/       # buckets, IAM, lifecycle, retention
+  cache/                # Memorystore, private access
+  gke-storage/          # CSI StorageClasses, snapshot policy
+  observability/        # metrics, logging, alerts, budgets
+  dr-validation/        # isolated restore drill evidence
+</code></pre>
+<p>Review resource types such as <code>google_sql_database_instance</code>, <code>google_sql_database</code>, <code>google_storage_bucket</code>, <code>google_storage_bucket_iam_member</code>, <code>google_kms_crypto_key</code>, <code>google_redis_instance</code>, <code>google_compute_disk</code>, <code>google_compute_snapshot</code>, <code>google_filestore_instance</code> and service-specific resources. Use version pinning, separate environment state, CI OIDC, review gates, <code>prevent_destroy</code> for selected critical objects, and organizational guardrails. <strong><code>prevent_destroy</code> is not a backup, and removing a resource block can remove its lifecycle guard</strong>; independently block delete/replace plans.</p>
+<h2 id="9-executable-hands-on-labs">9. Executable hands-on labs</h2>
+<p>Directory: <code>infrastructure-as-code/labs/chapter-050/</code>.</p>
+<h3 id="lab-a--offline-terraform-contracts">Lab A — Offline Terraform contracts</h3>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The initial plan check requires the Terraform 1.12.2 status fields and exact exercise inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-050"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/data_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{database,operations,security,storage}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h3 id="lab-b--policy-gate-and-negative-tests">Lab B — Policy gate and negative tests</h3>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits an operations update and three no-ops. Change just the project number in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider, planned inputs and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Google Cloud compliance, effective access or recovery.</p>
+<p>The synthetic production fixture checks a fixed teaching profile with variable drill timestamps. Set recovered_through to 1735724699 or service_verified_at to 1735729201 in separate copies. Each must fail by one second. The offline Terraform contracts check supplied loss and outage durations independently. The drill evidence is illustrative and cannot certify a cloud restore.</p>
+<h3 id="lab-c--optional-gcp-sandbox-plan">Lab C — Optional GCP sandbox plan</h3>
+<p>The Google 6.50.0 example uses private services access, PostgreSQL 16 Enterprise, encrypted connections, 14 retained automated backups by count and seven days of transaction logs. Confirm the actual earliest and latest restorable times. Validate server identity on clients. Check service networking, available address space, dedicated globally unique bucket name and regional support. The bucket has seven days of soft delete. It is separate from managed Cloud SQL backups. No export, CMEK binding, cross-region replica, application or restore is provisioned by this sketch.</p>
+<p>Review three distinct controls. Terraform lifecycle prevention depends on the resource configuration. Provider deletion protection covers Terraform deletes. Cloud SQL API deletion protection also covers other clients. Keep protections enabled. Disposable cleanup needs a separately authorized change for the exact resources after verifying retained data, holds and costs.</p>
+<ol>
+<li>Verify project, APIs, billing, IAM/WIF, quotas, approved region, KMS key and private network connectivity.</li>
+<li>Review <code>examples/google-data.tf.example</code> as a <strong>separate root</strong>. It may create billable services if applied. Never place credentials in variables or state.</li>
+<li>Inspect Cloud SQL HA/PITR/backup/maintenance settings, Cloud Storage access/lifecycle and deletion protection; peer-review plan.</li>
+<li>With change approval, deploy disposable data only; generate test transactions, simulate loss and restore to an isolated instance.</li>
+<li>Measure RPO/RTO, application connection recovery, IAM/KMS and data integrity; document cleanup, costs and evidence.</li>
+</ol>
+<h3 id="lab-d--dr-tabletop-and-recovery-acceptance">Lab D — DR tabletop and recovery acceptance</h3>
+<p>Use <code>runbook.md</code> and <code>acceptance.md</code>. Assign incident commander, DBRE, SRE, security and application owner. Inject (a) accidental deletion, (b) region outage, (c) disabled CMEK version, (d) connection exhaustion. Require actual evidence, not checkboxes, for recovery time, recovery point, consistency and application cutover.</p>
+<h2 id="10-production-sredbre-incidents">10. Production SRE/DBRE incidents</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signals</th>
+<th>Investigate</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud SQL CPU/IOPS saturation</td>
+<td>p95 query latency, disk queue</td>
+<td>Query Insights, metrics, explain, workload</td>
+<td>tune queries/indexes, rightsize</td>
+</tr>
+<tr>
+<td>Connection pool exhaustion</td>
+<td>connection refused/too many clients</td>
+<td>pool fan-out, max connections, GKE HPA</td>
+<td>cap pools, backpressure, pooler</td>
+</tr>
+<tr>
+<td>Storage growth</td>
+<td>capacity alert, write errors</td>
+<td>table/index bloat, retention, disk growth</td>
+<td>cleanup with owner, scale</td>
+</tr>
+<tr>
+<td>PostgreSQL replication lag</td>
+<td>stale reads, delayed replica</td>
+<td>WAL generation, apply lag, I/O</td>
+<td>reduce workload, resync as approved</td>
+</tr>
+<tr>
+<td>Cloud SQL HA failover</td>
+<td>reconnect errors</td>
+<td>instance events, DNS, driver retries</td>
+<td>reconnect, validate writes</td>
+</tr>
+<tr>
+<td>PITR restore fails</td>
+<td>backup unavailable</td>
+<td>retention, recovery window, IAM/KMS</td>
+<td>alternate recovery point, escalate</td>
+</tr>
+<tr>
+<td>Object lifecycle deletes data</td>
+<td>missing objects</td>
+<td>lifecycle history, audit logs, versions</td>
+<td>restore versions/isolated copy</td>
+</tr>
+<tr>
+<td>GCS public exposure</td>
+<td>security alert</td>
+<td>IAM, public access prevention</td>
+<td>block public access, audit</td>
+</tr>
+<tr>
+<td>CMEK key disabled</td>
+<td>database/object unavailable</td>
+<td>KMS state, service-agent access</td>
+<td>restore authorized key access</td>
+</tr>
+<tr>
+<td>GKE PV zone mismatch</td>
+<td>Pod Pending</td>
+<td>PV node affinity, CSI events</td>
+<td>migrate/restore correctly</td>
+</tr>
+<tr>
+<td>Memorystore eviction</td>
+<td>cache misses, backend surge</td>
+<td>memory, TTL, hit rate</td>
+<td>throttle, rebuild cache</td>
+</tr>
+<tr>
+<td>Terraform destructive plan</td>
+<td>delete/replace database</td>
+<td>diff, drift, immutable args</td>
+<td>block apply, migration plan</td>
+</tr>
+<tr>
+<td>Region outage</td>
+<td>service unavailable</td>
+<td>region status, data replication</td>
+<td>execute tested DR cutover</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-troubleshooting-commands">11. Troubleshooting commands</h2>
+<p>For a direct CLI session, set EXPECTED_GCP_ACCOUNT, EXPECTED_GCP_PROJECT_ID and EXPECTED_GCP_PROJECT_NUMBER from trusted inventory. Check credential overrides and Terraform ADC separately. From the repository root use an approved instance, key project and verified Kubernetes context. The backup command below covers standard backups. Check the vault separately for enhanced backups. Skip the snapshot query where the API is absent.</p>
+<pre><code class="language-bash">set -euo pipefail
+: "${EXPECTED_GCP_PROJECT_ID:?}" "${INSTANCE:?}" "${KEY_PROJECT:?}" "${RING:?}" "${KEY_LOCATION:?}" "${KUBE_CONTEXT:?}" "${NAMESPACE:?}"
+bash infrastructure-as-code/labs/chapter-050/examples/gcp-data-diagnostics.sh.example
+gcloud sql instances describe "$INSTANCE" --project="$EXPECTED_GCP_PROJECT_ID" --format='value(region,settings.availabilityType,settings.backupConfiguration.pointInTimeRecoveryEnabled)'
+gcloud sql backups list --instance="$INSTANCE" --project="$EXPECTED_GCP_PROJECT_ID" --format='table(id,status,endTime)'
+gcloud kms keys list --keyring="$RING" --location="$KEY_LOCATION" --project="$KEY_PROJECT" --format='value(name)'
+kubectl --context="$KUBE_CONTEXT" -n "$NAMESPACE" get pvc
+kubectl --context="$KUBE_CONTEXT" -n "$NAMESPACE" get volumesnapshots.snapshot.storage.k8s.io
+</code></pre>
+<p>Commands require scoped access and valid resource names; some commands/features vary by installed gcloud version and API. Avoid logging secrets, database passwords or sensitive backup contents.</p>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>Pre-change:</strong> confirm data owner, region, RPO/RTO, backup/PITR, latest restore evidence, CMEK, service-agent IAM, private network, budget, state version, Terraform diff, ticket, security and DBRE approval. Deny delete/replace of protected resources.</p>
+<p><strong>Cloud SQL slow queries:</strong> correlate CPU, IOPS, connections, waits, query fingerprints and plans; throttle expensive callers, add indexes with change review, confirm p95 and error-budget recovery.</p>
+<p><strong>Database connection storm:</strong> inspect GKE HPA/MIG scale and per-process pools, enforce backpressure, cap connections, recover transaction throughput and validate no partial writes.</p>
+<p><strong>PITR/data corruption:</strong> isolate affected writers, identify known-good time, restore to new instance, validate schema/data and application behavior, cut over under approval, measure RPO/RTO.</p>
+<p><strong>KMS incident:</strong> freeze key operations, check version state and service-agent access, recover access if possible, verify decrypt/read/write; do not destroy versions.</p>
+<p><strong>GCS accidental deletion:</strong> inspect audit/lifecycle, object versions/soft-delete availability and retention; recover safely and verify checksums.</p>
+<p><strong>GKE persistent volume incident:</strong> inspect topology, CSI, snapshots and reclaim policy; coordinate DBRE for consistent restore and zone migration.</p>
+<p><strong>Regional DR:</strong> fail over network, IAM/KMS, database, cache and app in dependency order; confirm business transactions, measure RPO/RTO, document failback.</p>
+<h2 id="13-100-point-final-part-10-assessment">13. 100-point final Part 10 assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stateful service selection and architecture</td>
+<td style="text-align:right">15</td>
+<td>ADR and data-flow diagram</td>
+</tr>
+<tr>
+<td>Database HA, backup, PITR and integrity</td>
+<td style="text-align:right">20</td>
+<td>tested restore and query checks</td>
+</tr>
+<tr>
+<td>Storage, encryption, identity and private access</td>
+<td style="text-align:right">20</td>
+<td>reviewed configuration and access tests</td>
+</tr>
+<tr>
+<td>Terraform labs, policy and destructive-change controls</td>
+<td style="text-align:right">15</td>
+<td>logs, fixtures and reviewed plan</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, DR and measured RPO/RTO</td>
+<td style="text-align:right">20</td>
+<td>timeline, drills, recovery metrics</td>
+</tr>
+<tr>
+<td>Monitoring, FinOps, audit and change approval</td>
+<td style="text-align:right">10</td>
+<td>dashboards, cost estimate, sign-off</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85/100 with zero critical failures:</strong> no proven restore, public database access, unapproved data deletion, inaccessible CMEK recovery, missing DBRE/security sign-off or missed mandatory RPO/RTO. Do not award points for tests merely authored but not run.</p>
+<h2 id="14-cleanup-and-final-review">14. Cleanup and final review</h2>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<p>Questions: How is HA different from PITR? Why does a read replica not prevent corruption propagation? Why can CMEK disablement cause an outage? How can GKE HPA exhaust Cloud SQL? Why are CSI snapshots not automatically transaction-consistent? How do you measure real RPO/RTO?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Cloud SQL regional HA uses a standby in a different zone. Plan separately for a regional failure. <a href="https://docs.cloud.google.com/sql/docs/postgres/high-availability">Cloud SQL HA</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/high-availability">Cloud SQL HA</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/restore">Restore options</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/pitr">Point-in-time recovery</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/intro-to-cloud-sql-disaster-recovery">Disaster recovery</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/configure-cmek">Cloud SQL CMEK</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/configure-private-services-access">Private services access</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/soft-delete">Soft delete</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/object-versioning">Object versioning</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/bucket-lock">Bucket Lock</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/public-access-prevention">Public access prevention</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/lifecycle">Object lifecycle</a></li>
+<li><a href="https://docs.cloud.google.com/kms/docs/destroy-restore">Key restoration</a></li>
+<li><a href="https://docs.cloud.google.com/alloydb/docs/backup/overview">AlloyDB recovery</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/volume-snapshots">GKE snapshots</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/deletion-protection">Deletion protection</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle">Terraform lifecycle</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/sql_database_instance.html.markdown">Google SQL instance resource</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/storage_bucket.html.markdown">Google bucket resource</a></li>
+</ul>
+<p>Part 10 live integration and recovery acceptance remain pending.</p>
+<p><a href="049-gcp-compute-gke-application-infrastructure-terraform.html">← 049</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-050/index.html">Lab 050</a> · <a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">051 →</a></p>
+</main><aside><a href="#1-learning-objectives-and-capstone-scenario">1. Learning objectives and capstone scenario</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-service-selection-matrix">3. Service-selection matrix</a><a href="#4-cloud-sql-and-alloydb-architecture">4. Cloud SQL and AlloyDB architecture</a><a href="#5-storage-architecture-and-lifecycle">5. Storage architecture and lifecycle</a><a href="#6-private-connectivity-identity-and-encryption">6. Private connectivity, identity and encryption</a><a href="#7-backup-pitr-and-dr-engineering">7. Backup, PITR and DR engineering</a><a href="#measure-recovery-from-application-evidence">Measure recovery from application evidence</a><a href="#8-terraform-architecture-and-change-safety">8. Terraform architecture and change safety</a><a href="#9-executable-hands-on-labs">9. Executable hands-on labs</a><a href="#10-production-sredbre-incidents">10. Production SRE/DBRE incidents</a><a href="#11-troubleshooting-commands">11. Troubleshooting commands</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-100-point-final-part-10-assessment">13. 100-point final Part 10 assessment</a><a href="#14-cleanup-and-final-review">14. Cleanup and final review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="049-gcp-compute-gke-application-infrastructure-terraform.html">← Previous 049</a><a href="../index.html">IaC · 50 of 120</a><a href="051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">Next 051 →</a></nav></body></html>

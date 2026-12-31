@@ -1,0 +1,400 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 061 — Ansible Foundations, Architecture, Inventory and Configuration Management</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 061</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">← Previous 060</a><a href="../index.html">IaC · 61 of 120</a><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">Next 062 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-061/index.html">Lab 061</a></header><div class="layout"><main><h1 id="chapter-061--ansible-foundations-architecture-inventory-and-configuration-management">Chapter 061 — Ansible Foundations, Architecture, Inventory and Configuration Management</h1>
+<p><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">← 060</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-061/index.html">Lab 061</a> · <a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">062 →</a></p>
+<p><strong>Part 13 — Ansible (061–065) · Chapter 061/120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, DevOps, infrastructure and platform engineers.<br/>
+<strong>Prerequisites</strong> — Python 3.12 with venv, Bash, a non-root Linux user and a private working directory. On Windows use WSL2 with a Linux filesystem. This exercise pins ansible-core 2.20.12. The 2.20 series supports Python 3.12–3.14 on the controller. For Python-based tasks on managed nodes, the 2.20 support range is Python 3.9–3.14. Check the matrix again before changing the pinned release.</p>
+<blockquote>
+<p><strong>Lab scope.</strong> Only localhost is configured. The demo writes a text file with a fictional service name and port. No daemon listens on that port, no real database is contacted and no restart occurs. Work from reviewed files in an isolated environment without production credentials. The optional inventory exercise uses two local aliases for assertion and debug tasks only.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Explain how Ansible selects hosts, resolves variables and runs modules. Predict a change, verify the result, prove convergence and repair drift. Explain why a successful simulation cannot authorize a rolling database change.</p>
+<h2 id="2-architecture-and-operating-model">2. Architecture and operating model</h2>
+<p>Ansible typically runs on a control node without a persistent Ansible agent on the managed hosts. The controller loads configuration and inventory, resolves the play’s host pattern and limit, then runs tasks through a connection plugin. Most POSIX modules require Python on the managed node. Linux hosts commonly use SSH. Windows automation can use WinRM or PSRP with suitable dependencies.</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Role in this lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control node</td>
+<td>Runs the pinned CLI and renders Jinja templates</td>
+</tr>
+<tr>
+<td>Inventory</td>
+<td>Places the explicit host <code>localhost</code> in group <code>sandbox</code></td>
+</tr>
+<tr>
+<td>Connection</td>
+<td>Executes locally as the user who started Ansible</td>
+</tr>
+<tr>
+<td>Play</td>
+<td>Selects the sandbox and disables fact gathering and privilege escalation</td>
+</tr>
+<tr>
+<td>Modules</td>
+<td>Inspect paths, create a directory, render and verify a file</td>
+</tr>
+<tr>
+<td>Handler</td>
+<td>Prints one marker after an actual template change</td>
+</tr>
+</tbody>
+</table>
+<p>Ansible checks the host’s current condition on each run. It does not require a central resource-binding file like Terraform state. Assign one owner for each managed file or service. For example, if GitOps controls a Kubernetes manifest, avoid having Ansible repeatedly overwrite it.</p>
+<h2 id="3-core-concepts">3. Core concepts</h2>
+<p>With the local connection, the controller user runs the module. Before the exercise, compare the inventory alias and the controller account. A successful local ping confirms this Python execution path only. Test remote transport and privilege escalation separately on approved hosts.</p>
+<h3 id="inventory-variables-and-facts">Inventory, variables and facts</h3>
+<p>The inventory is the set of known hosts and groups. The play pattern selects hosts and <code>--limit</code> narrows that selection. An empty selection can produce a successful command without executing tasks. Check the actual host list and recap.</p>
+<p>Ansible loads <code>group_vars/all.yml</code> relative to the inventory here. Variables supplied through <code>-e</code> have high precedence and can change connection settings. Use reviewed inputs only. The local inventory binds the Python interpreter to <code>ansible_playbook_python</code>, so modules run with the controller’s interpreter. The play does not gather system facts. Its registered <code>stat</code> results describe the paths observed during that run.</p>
+<h3 id="tasks-modules-and-handlers">Tasks, modules and handlers</h3>
+<p>A playbook contains plays. Each play associates a host pattern with tasks. A module performs an operation, a collection packages plugins and related content, and a role organizes reusable tasks, defaults, handlers and templates. This exercise uses only built-in modules, named with their full <code>ansible.builtin</code> prefix.</p>
+<p>An idempotent task leaves a compliant target unchanged. A changed template queues its handler. Multiple notifications normally run the same handler once per flush for each host. A later failure can prevent normal handler execution. If a health check requires the new service configuration to be active first, explicitly design the handler flush point and a rollback path. The demo verifies the whole file before its debug handler.</p>
+<h3 id="execution-safety">Execution safety</h3>
+<p>The default linear strategy processes a task across the current batch before moving to the next task. <code>forks</code> bounds workers and <code>serial</code> controls batch size. Neither is a health check or a human approval gate. Restrict <code>become</code> to approved tasks. Setting <code>become: false</code> does not reduce the privileges of a controller already running as root.</p>
+<p>Check mode predicts changes for supporting modules. Skipped tasks, registered values and tasks configured to run outside check mode can change what the preview demonstrates. Diff output may expose secrets. Use <code>diff: false</code> and <code>no_log: true</code> where appropriate and avoid debugging sensitive variables. Vault protects stored data. Decrypted values still need runtime and log protection.</p>
+<h2 id="4-repository-layout">4. Repository layout</h2>
+<p>All paths below are relative to <code>infrastructure-as-code/labs/chapter-061/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Files</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>requirements.txt</code>, <code>ansible.cfg</code>, <code>inventory.ini</code></td>
+<td>CLI pin, defaults and explicit local target</td>
+</tr>
+<tr>
+<td><code>group_vars/all.yml</code>, <code>templates/service.conf.j2</code></td>
+<td>Typed demo settings and deterministic template</td>
+</tr>
+<tr>
+<td><code>playbooks/site.yml</code></td>
+<td>Scope checks, file management, verification and handler</td>
+</tr>
+<tr>
+<td><code>policy.json</code>, <code>fixtures/</code>, <code>ansible_gate.py</code>, <code>test_ansible_gate.py</code></td>
+<td>Synthetic policy and negative cases</td>
+</tr>
+<tr>
+<td><code>run-preflight.sh</code>, <code>verify_local.py</code></td>
+<td>Repeatable verification in a fresh temporary directory</td>
+</tr>
+<tr>
+<td><code>examples/</code>, <code>runbook.md</code>, <code>acceptance.md</code></td>
+<td>Diagnostics, canary design and review evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-lab-a--ansible-control-node-and-inventory">5. Lab A — Ansible control node and inventory</h2>
+<p>Start at the repository root. Inspect the code before executing it. Use a fresh checkout owned by your user. Do not use sudo or supply inventory, connection or privilege overrides.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-061
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+bash examples/readonly-diagnostics.sh.example
+</code></pre>
+<p>Check the configuration path, inventory graph and selected hosts. Expect exactly one host, <code>localhost</code>, in the sandbox play. Stop if another host appears or nothing matches. Syntax checking does not execute the template with the target’s actual values.</p>
+<pre><code class="language-bash">ansible -i inventory.ini sandbox --limit localhost -m ansible.builtin.ping
+bash run-preflight.sh
+</code></pre>
+<p>The ping module verifies module execution and a usable Python interpreter. Its <code>pong</code> response is not an ICMP or database connectivity test. The runner copies selected files into a private temporary directory, checks the resolved host variables and exercises Labs B–D. The temporary managed file is removed on normal exit. The manual exercise below keeps its own file for inspection.</p>
+<h2 id="6-lab-b--idempotence-drift-and-rollback">6. Lab B — Idempotence, drift and rollback</h2>
+<p>Use only a fresh disposable lab directory with no existing <code>sandbox</code> path. The following Bash subshell stops before editing a pre-existing path. All diff output here contains synthetic values.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  [[ ! -e sandbox &amp;&amp; ! -L sandbox ]] || { echo "Use a fresh lab directory"; exit 1; }
+  play=(ansible-playbook -i inventory.ini playbooks/site.yml --limit localhost)
+  "${play[@]}" --check --diff
+  [[ ! -e sandbox ]]
+  "${play[@]}"
+  baseline=$(sha256sum sandbox/service.conf)
+  "${play[@]}"
+  printf 'drift\n' &gt; sandbox/service.conf
+  "${play[@]}" --check --diff
+  grep -qx drift sandbox/service.conf
+  "${play[@]}"
+  printf '%s\n' "$baseline" | sha256sum --check -
+  "${play[@]}" -e '{"service_port":18062}'
+  grep -qx 'service_port=18062' sandbox/service.conf
+  "${play[@]}"
+  printf '%s\n' "$baseline" | sha256sum --check -
+  "${play[@]}"
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th style="text-align:right">Expected changed count</th>
+<th>Handler marker</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fresh check</td>
+<td style="text-align:right">2 predicted</td>
+<td>Absent</td>
+</tr>
+<tr>
+<td>First apply</td>
+<td style="text-align:right">2</td>
+<td>Once</td>
+</tr>
+<tr>
+<td>Unchanged repeat</td>
+<td style="text-align:right">0</td>
+<td>Absent</td>
+</tr>
+<tr>
+<td>Drift preview</td>
+<td style="text-align:right">1 predicted</td>
+<td>Absent</td>
+</tr>
+<tr>
+<td>Repair</td>
+<td style="text-align:right">1</td>
+<td>Once</td>
+</tr>
+<tr>
+<td>Temporary port override</td>
+<td style="text-align:right">1</td>
+<td>Once</td>
+</tr>
+<tr>
+<td>Return to inventory defaults</td>
+<td style="text-align:right">1</td>
+<td>Once</td>
+</tr>
+<tr>
+<td>Final repeat</td>
+<td style="text-align:right">0</td>
+<td>Absent</td>
+</tr>
+</tbody>
+</table>
+<p>The first apply creates a directory with mode 0750 and a file with mode 0640. The play verifies the exact file content. A change emits <code>LAB_CONFIGURATION_UPDATED</code> without restarting anything. The JSON extra variable preserves the integer type. The next run omits that override and returns to port 18061. The automated runner also changes and restores the copied group variable directly. A matching checksum verifies bytes. Verify permissions independently.</p>
+<h3 id="what-if-only-permissions-change">What if only permissions change?</h3>
+<p>The automated lab changes directory mode 0750 to 0700 and file mode 0640 to 0600 without editing any text. The intended group loses access even though the checksum still matches. Check mode should predict two changes and leave the restricted modes in place. Applying should restore both modes, preserve the checksum and emit the handler marker once. The next run should report zero changes.</p>
+<p>The template task manages both content and file permissions. A file mode correction can therefore notify its handler. Before replacing the debug handler with a service restart, decide which changes actually require that disruption.</p>
+<h2 id="7-lab-c--automated-policy-tests">7. Lab C — Automated policy tests</h2>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>The fixture uses <code>inventory_file</code> for the approved filename and <code>inventory</code> for the control declarations. The expected fixture returns 0, an unsafe declaration returns 1, and invalid input or usage returns 2. The tests remove controls, weaken the policy and substitute incorrect types.</p>
+<p>The Python fixture gate checks declarations only. The full runner separately verifies the exact lab inventory, rejects unsafe inputs and linked destinations, checks the Ansible recap and compares file contents and modes. These guards assume trusted playbooks, plugins, CLI binaries and a private working directory. Never use them to execute untrusted code.</p>
+<h2 id="8-lab-d--design-a-two-phase-database-rollout">8. Lab D — Design a two-phase database rollout</h2>
+<p>The example in <code>examples/production-rolling.yml.example</code> uses assertions and debug output. The runner tests it with local inventory aliases. A variable claiming approval cannot authenticate an approver. Require a separate protected decision in the real change system.</p>
+<h3 id="verify-the-selected-host">Verify the selected host</h3>
+<p>The local aliases <code>canary</code> and <code>peer</code> both point to the controller. Choosing just one host is insufficient. The selected name must match the reviewed canary. The example checks <code>ansible_play_hosts_all</code> because <code>serial: 1</code> can make the current batch contain one host even when the play selects both.</p>
+<p>Run this exercise from the lab directory. Both commands use the same simulated declarations. The first must reject <code>peer</code> for the expected reason. The second should report two successful tasks and zero changes for <code>canary</code>.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  printf '[database]\ncanary ansible_connection=local\npeer ansible_connection=local\n' &gt; "$work/review.ini"
+  flags='{"change_approved":true,"dbre_approved":true,"backup_verified":true,"replica_health_verified":true}'
+  review=(ansible-playbook -i "$work/review.ini" examples/production-rolling.yml.example -e "$flags")
+  if "${review[@]}" --limit peer &gt; "$work/peer.log" 2&gt;&amp;1; then
+    echo "Unexpected peer acceptance" &gt;&amp;2
+    exit 1
+  fi
+  grep -q 'Canary scope or declaration missing' "$work/peer.log"
+  "${review[@]}" --limit canary | tee "$work/canary.log"
+  grep -Eq '^canary +: ok=2 +changed=0 +unreachable=0 +failed=0' "$work/canary.log"
+)
+</code></pre>
+<h3 id="apply-the-lesson-to-a-real-change">Apply the lesson to a real change</h3>
+<ol>
+<li>Select one approved canary by identity and current role. Confirm inventory, backup restore evidence, quorum, replication, available capacity and rollback owner. Do not assume inventory order identifies a safe replica.</li>
+<li>Validate the candidate configuration with the service’s supported validator. Apply only to the canary. Determine whether the setting needs a reload or restart. Wait for readiness and measure client errors, latency and replication against the agreed thresholds.</li>
+<li>Stop if any check fails. Restore the reviewed configuration where compatible and verify service health. Obtain separate approval before another invocation targets the remaining hosts in bounded batches. Recheck actual roles and health between batches.</li>
+</ol>
+<p>For PostgreSQL, confirm recovery and replication before changing a standby. Preserve a voting majority for MongoDB. Avoid taking a Redis primary and its replica down together. For Kafka, compare in-sync replicas with the configured minimum. For Elasticsearch, review shard allocation, disk pressure and recovery capacity before a rolling restart.</p>
+<h2 id="9-production-incidents-and-troubleshooting">9. Production incidents and troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Investigation</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong inventory</td>
+<td>unexpected host targets</td>
+<td><code>--list-hosts</code></td>
+<td>abort and restrict limit</td>
+</tr>
+<tr>
+<td>SSH authentication failure</td>
+<td>UNREACHABLE</td>
+<td>identity/sshd/network</td>
+<td>restore scoped access</td>
+</tr>
+<tr>
+<td>Privilege escalation denied</td>
+<td>permission error</td>
+<td>become rules</td>
+<td>request least privilege</td>
+</tr>
+<tr>
+<td>Variable precedence error</td>
+<td>wrong config</td>
+<td>hostvars and group_vars</td>
+<td>fix override source</td>
+</tr>
+<tr>
+<td>Template syntax error</td>
+<td>Jinja failure</td>
+<td>check-mode render with representative inputs</td>
+<td>repair and test</td>
+</tr>
+<tr>
+<td>Non-idempotent shell task</td>
+<td>repeated changed</td>
+<td>task design</td>
+<td>replace with module</td>
+</tr>
+<tr>
+<td>Handler restart storm</td>
+<td>service disruption</td>
+<td>notifications/serial</td>
+<td>canary and rollback</td>
+</tr>
+<tr>
+<td>Secrets leaked in diff</td>
+<td>CI alert</td>
+<td>logs/artifacts</td>
+<td>revoke/rotate</td>
+</tr>
+<tr>
+<td>Ansible collection mismatch</td>
+<td>module missing</td>
+<td>requirements/version</td>
+<td>pin and reinstall</td>
+</tr>
+<tr>
+<td>Python interpreter mismatch</td>
+<td>module failure</td>
+<td>remote interpreter</td>
+<td>set approved interpreter</td>
+</tr>
+<tr>
+<td>PostgreSQL outage</td>
+<td>DB health alert</td>
+<td>restart/replication</td>
+<td>stop rollout, DBRE</td>
+</tr>
+<tr>
+<td>MongoDB election storm</td>
+<td>primary changes</td>
+<td>rolling strategy</td>
+<td>preserve majority</td>
+</tr>
+<tr>
+<td>Redis cache unavailability</td>
+<td>latency/errors</td>
+<td>failover/restarts</td>
+<td>stop parallel restarts</td>
+</tr>
+<tr>
+<td>Kafka ISR reduction</td>
+<td>under-replicated partitions</td>
+<td>broker health</td>
+<td>freeze rollout</td>
+</tr>
+<tr>
+<td>Elasticsearch slow search</td>
+<td>queue/IOPS</td>
+<td>storage/shard pressure</td>
+<td>pause disruptive changes</td>
+</tr>
+<tr>
+<td>Kubernetes GitOps drift</td>
+<td>reconciliation loop</td>
+<td>ownership</td>
+<td>choose single writer</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-operational-runbooks">10. Operational runbooks</h2>
+<p><strong>R1 Preflight:</strong> pin toolchain/collections, validate inventory, <code>--list-hosts</code>, syntax-check, check mode, change approval and backups.</p>
+<p><strong>R2 Authentication:</strong> stop rollout, diagnose SSH/WinRM identity and privilege, restore scoped access without broad credentials.</p>
+<p><strong>R3 Idempotence:</strong> reproduce twice in sandbox, inspect changed status and module semantics, repair convergence.</p>
+<p><strong>R4 Drift:</strong> compare Git desired state to host, isolate unauthorized changes, review diff, reconcile by approved playbook.</p>
+<p><strong>R5 DBRE change:</strong> check quorum, replication, backup/PITR, connection pool and service SLO; use canary and serial rollouts.</p>
+<p><strong>R6 Secret incident:</strong> restrict access to affected logs and artifacts, preserve evidence under incident policy, revoke and rotate the exposed secret, then audit access.</p>
+<p><strong>R7 Rollback:</strong> stop further hosts, restore last known-good config, validate health, document partial completion.</p>
+<p><strong>R8 Post-change:</strong> verify SLO, logs, config checksum, backup status, owner sign-off and incident notes.</p>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, inventory and scoping</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Playbooks, modules, variables and templates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Idempotence, check mode and drift recovery</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Security, secrets and privilege controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and failure cases</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SRE/DBRE scenarios, runbooks and handover</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 and zero critical findings. Critical failures: wrong production target, leaked secret, uncontrolled restart, unapproved DB change or untested recovery. Publication and authored tests do not equal operational acceptance.</p>
+<h2 id="12-exit-criteria">12. Exit criteria</h2>
+<p>Submit local playbook output, second-run idempotence evidence, negative tests, inventory scope proof, incident simulation record and reviewed runbook. Live multi-host, cloud and DBRE acceptance remain pending.</p>
+<h3 id="official-ansible-references">Official Ansible references</h3>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/special_variables.html">Play host lists and batch variables</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html">Controller and target Python support</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html">Inventory and group variables</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Check mode and diff</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html">Handler notification and execution</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_strategies.html">Strategies and serial batches</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/general_precedence.html">Variable precedence</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/local_connection.html">Local connection identity</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/ping_module.html">Ping module</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html">Template module</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html">Vault and data at rest</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_privilege_escalation.html">Privilege escalation</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Modules without check mode support do not simulate changes. Confirm idempotence with a second isolated run. <a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Check mode and diff</a>.</p>
+</blockquote>
+<p><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">← 060</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-061/index.html">Lab 061</a> · <a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">062 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-architecture-and-operating-model">2. Architecture and operating model</a><a href="#3-core-concepts">3. Core concepts</a><a href="#4-repository-layout">4. Repository layout</a><a href="#5-lab-a--ansible-control-node-and-inventory">5. Lab A — Ansible control node and inventory</a><a href="#6-lab-b--idempotence-drift-and-rollback">6. Lab B — Idempotence, drift and rollback</a><a href="#7-lab-c--automated-policy-tests">7. Lab C — Automated policy tests</a><a href="#8-lab-d--design-a-two-phase-database-rollout">8. Lab D — Design a two-phase database rollout</a><a href="#9-production-incidents-and-troubleshooting">9. Production incidents and troubleshooting</a><a href="#10-operational-runbooks">10. Operational runbooks</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-exit-criteria">12. Exit criteria</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">← Previous 060</a><a href="../index.html">IaC · 61 of 120</a><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">Next 062 →</a></nav></body></html>

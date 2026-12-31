@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 059 — Terragrunt DAG, State and CI/CD Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-059--terragrunt-dag-state-and-cicd-runbooks">Chapter 059 — Terragrunt DAG, State and CI/CD Runbooks</h1>
+<h2 id="preflight">Preflight</h2>
+<p>Inventory DAG, output contracts, pinned versions, account/region, backend keys, locks, encrypted backups, restore evidence, OIDC and DBRE/Security approval.</p>
+<h2 id="dependency-failure">Dependency failure</h2>
+<p>Stop downstream, identify cycle/missing output, repair upstream and re-plan.</p>
+<h2 id="backend-collision">Backend collision</h2>
+<p>Freeze writers, preserve audit and lineage/serial, reconcile authoritative state.</p>
+<h2 id="partial-graph-apply">Partial graph apply</h2>
+<p>Inventory successful units, compare actual resources, isolate failure and resume with approved plan.</p>
+<h2 id="database-incident">Database incident</h2>
+<p>Deny unapproved replace/delete, verify PITR/backup, connections and replication, engage DBRE.</p>
+<h2 id="ci-security">CI security</h2>
+<p>Revoke compromised identity, rotate secrets, restrict plan artifacts and audit untrusted PR access.</p>
+<h2 id="state-dr">State DR</h2>
+<p>Restore encrypted backup to isolated backend, validate checksum/lineage/IDs and RPO/RTO.</p>
+<h2 id="post-change">Post-change</h2>
+<p>Verify drift, SLO, DB connectivity, backup, cost and sign-off.</p>
+<h2 id="reconcile-a-stale-downstream-plan">Reconcile a stale downstream plan</h2>
+<ol>
+<li>Suspend promotion and identify all readers of the changed output, including consumers outside the current run queue. Invalidate their saved plans and approvals.</li>
+<li>Preserve state object versions, lineage, serial, plan digests, reviewed revisions and timestamps in restricted storage. Compare effective outputs and resource IDs against the authorized target.</li>
+<li>If an apply failed, check the failed unit as well as completed units. A failed provider call can leave real infrastructure changed. Reconcile actual IDs and inventory before choosing repair or restoration.</li>
+<li>Hold writer exclusion across the review and execution window. Replan consumers from the verified output, repeat the policy and approval steps, then apply the exact saved plan for each unit. Recheck service health and downstream plans.</li>
+<li>Restore database contents only through a separate DBRE recovery procedure. A state snapshot restores IaC bindings, not application data.</li>
+</ol>
+<h2 id="matching-review-with-the-wrong-target">Matching review with the wrong target</h2>
+<p>Stop before apply. Resolve the account, workspace, unit, state location and upstream producer independently from protected inventory. Compare the effective configuration with that inventory. Inspect unexpected variable files and generated backend changes in an isolated checkout. Discard the affected plan and review, correct the inputs and repeat approval against a newly generated plan. If execution already started, reconcile both the intended and actual targets.</p>
+</main></html>

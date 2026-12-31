@@ -1,0 +1,325 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 004 — IaC Lifecycle, Version Control, Git Workflows and Change Management</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 004</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="003-declarative-imperative-desired-state-drift-idempotence.html">← Previous 003</a><a href="../index.html">IaC · 4 of 120</a><a href="005-enterprise-iac-architecture-operating-models-governance.html">Next 005 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-004/index.html">Lab 004</a></header><div class="layout"><main><h1 id="chapter-004--iac-lifecycle-version-control-git-workflows-and-change-management">Chapter 004 — IaC Lifecycle, Version Control, Git Workflows and Change Management</h1>
+<p><a href="003-declarative-imperative-desired-state-drift-idempotence.html">← 003</a> · <a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-004/index.html">Lab 004</a> · <a href="005-enterprise-iac-architecture-operating-models-governance.html">005 →</a></p>
+<p><strong>Part 01:</strong> Fundamentals and Architecture | <strong>Audience:</strong> DevOps, SRE, DBRE, Cloud and Platform Engineering | <strong>Level:</strong> Intermediate | <strong>Lab cost:</strong> $0</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Implement a controlled infrastructure delivery lifecycle from issue and Git branch to pull request, validation, plan, approval, apply, service verification, audit, and recovery. Explain plan immutability, change windows, protected branches, separation of duties, state protection, safe rollback, and emergency change processes. Execute local Terraform and Python change-policy labs with automated tests.</p>
+<h2 id="1-theory-iac-is-a-controlled-change-system">1. Theory: IaC is a controlled change system</h2>
+<p>Infrastructure as Code combines source-controlled intent, review, execution identity, state, provider APIs, and operational evidence. A valid configuration is not necessarily a safe configuration: changes can replace stateful resources, break networks, widen IAM, or cause outages. The change process must evaluate <strong>risk and impact</strong>, not only syntax.</p>
+<h3 id="the-production-lifecycle">The production lifecycle</h3>
+<ol>
+<li><strong>Request:</strong> change ticket, owner, business rationale, affected services, risk, rollback/restore plan.</li>
+<li><strong>Develop:</strong> short-lived feature branch; one scoped change; update tests and documentation.</li>
+<li><strong>Review:</strong> pull request, CODEOWNERS review, security/policy checks, blast-radius assessment.</li>
+<li><strong>Validate:</strong> format, syntax, unit/integration tests, secret scanning, static analysis.</li>
+<li><strong>Plan:</strong> create an immutable, reviewable plan against the correct workspace/backend and inputs.</li>
+<li><strong>Approve:</strong> authorized reviewers validate plan actions, destructive changes, service dependencies and maintenance window.</li>
+<li><strong>Apply:</strong> trusted runner, short-lived federated identity, concurrency guard and state lock; apply approved saved plan only if still valid.</li>
+<li><strong>Verify:</strong> resource status, connectivity, application SLOs, DB health, telemetry and alerts.</li>
+<li><strong>Audit:</strong> retain commit SHA, ticket, approvers, sanitized plan summary, pipeline/job ID and verification.</li>
+<li><strong>Recover:</strong> stop further applies, assess partial changes and state, replan a safe fix or execute independent backup/restore procedure.</li>
+</ol>
+<pre><code class="language-text">Ticket -&gt; feature branch -&gt; PR -&gt; fmt/validate/tests/scan
+                                  |
+                         plan + policy review
+                                  |
+                       approval / change window
+                                  |
+                     apply using scoped CI identity
+                                  |
+                 post-change SLO / DB / network tests
+                                  |
+                     audit evidence / close ticket
+                                  |
+                        incident recovery if needed
+</code></pre>
+<h3 id="git-strategies">Git strategies</h3>
+<ul>
+<li><strong>Trunk-based with short-lived branches:</strong> small PRs and fast feedback; often preferable to long-lived environment branches.</li>
+<li><strong>Environment promotion:</strong> promote the reviewed source revision. Generate and approve a separate plan for each target with its own inputs, credentials and state. Never promote a staging plan into production.</li>
+<li><strong>Protected main:</strong> no direct push; require checks and reviews; restrict who can approve production deployments.</li>
+<li><strong>CODEOWNERS:</strong> enable required code-owner review on the protected branch. If a matching rule lists two owners, either can satisfy that requirement. If both teams must approve, enforce each team separately with a required check that verifies reviewer identities and the reviewed revision.</li>
+<li><strong>Secrets:</strong> never commit credentials, state snapshots or binary plan artifacts. Saved plans may contain sensitive values.</li>
+</ul>
+<h3 id="planapply-integrity">Plan/apply integrity</h3>
+<p>A saved Terraform plan is tied to the configuration, variables, provider selection and state snapshot used when created. The plan can become stale if state changes; it must not be treated as a universal rollback artifact. Keep plan and apply in the same trusted execution context where feasible. A production pipeline should check commit SHA, environment, plan age, policy decision and approval. Record a digest of the saved plan in the protected approval record. Before applying, verify the digest, reviewed revision, target account, backend, workspace and change window against that record. If any differ, stop. Replan and obtain fresh approval after a changed merge result, changed inputs, a state update or suspected external changes. A state lock coordinates writers during operations. It does not reserve the target between planning and applying.</p>
+<h3 id="rollback-vs-recovery">Rollback vs recovery</h3>
+<p>Reverting a Git commit changes <strong>desired configuration</strong>; it does not restore deleted data or undo every provider-side effect. Re-plan and review actions. Stateful databases require backups, point-in-time recovery, schema migration strategy and service cutover procedures. Terraform has no general-purpose undo command.</p>
+<h2 id="2-repository-design">2. Repository design</h2>
+<pre><code class="language-text">infrastructure-as-code/
+  chapters/
+  labs/chapter-004/
+    main.tf
+    change_request.json
+    change_policy.py
+    test_change_policy.py
+    .gitignore
+  README.md
+  STATUS.md
+</code></pre>
+<p>In a larger organization, separate reusable modules from live environment configuration. Keep production state, credentials and approval boundaries separate from development. Pin module versions or immutable source revisions separately. Commit <code>.terraform.lock.hcl</code> for provider selections and checksums. Ignore rules do not remove files already tracked by Git. Avoid making one giant state file the single failure domain for all environments.</p>
+<h2 id="3-prerequisites">3. Prerequisites</h2>
+<p>Use Git 2.28+ for <code>git init -b</code>, Terraform 1.5+ and Python 3.9+ in a fresh disposable checkout. The commands below use Bash. If using a compatible OpenTofu version, substitute <code>tofu</code> throughout Lab B in a separate clean directory. No cloud account or network credentials required. Windows PowerShell is supported for Terraform/Python; use Git Bash or PowerShell for Git examples. Check <code>git --version</code>, <code>terraform version</code>, and <code>python3 --version</code>. Never run this lab against existing production state.</p>
+<h2 id="4-lab-a--local-git-branch-and-pr-simulation">4. Lab A — Local Git branch and PR simulation</h2>
+<p>Use a disposable clone or new local repository; do not change your repository's real main branch during this exercise.</p>
+<pre><code class="language-bash">(
+set -e
+work=$(mktemp -d)
+cd "$work"
+printf 'Temporary Git repository: %s\n' "$work"
+git init -b main
+git config user.name "IaC Lab"
+git config user.email "iac-lab@example.invalid"
+printf '# IaC change lab\n' &gt; README.md
+git add README.md
+git commit -m "docs: initialize IaC lab"
+git switch -c feat/CHG-004-lab-metadata
+printf 'environment=staging\nowner=platform-sre\n' &gt; metadata.txt
+git add metadata.txt
+git commit -m "feat(iac): add reviewed staging metadata"
+# Three dots compare the common ancestor with the feature branch tip.
+git diff main...HEAD
+git log --oneline --decorate -3
+git branch --show-current
+)
+</code></pre>
+<p>The subshell returns you to your starting directory. Inspect the printed temporary repository before discarding it. The three-dot diff compares the merge base with HEAD and excludes uncommitted work. Expected: a feature branch with a scoped commit; <code>git diff main...HEAD</code> displays only the proposed metadata change. Open a real PR only in an approved remote test repository. Git alone cannot enforce production approvals; configure branch protection and required checks in the hosting service.</p>
+<h2 id="5-lab-b--terraform-plan-apply-change-review-and-cleanup">5. Lab B — Terraform plan, apply, change review and cleanup</h2>
+<p>From the checkout root, enter <code>infrastructure-as-code/labs/chapter-004</code> for Labs B and C. Confirm there is no existing state, remote backend or input override. Run commands individually. This lab simulates human review. Lab C is a separate exercise and cannot authorize Lab B.</p>
+<pre><code class="language-bash">terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=change.tfplan
+terraform show -no-color change.tfplan
+</code></pre>
+<p>Expect one create for <code>terraform_data.change</code> and no destroys. Stop on any discrepancy. Applying a saved plan executes without another confirmation. After review, run the next block. Use JSON output only with synthetic data.</p>
+<pre><code class="language-bash">terraform apply change.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Read each detailed exit status immediately with <code>echo $?</code> or PowerShell <code>$LASTEXITCODE</code>. Expected: one <code>terraform_data.change</code> resource created and second plan exits 0. <code>-detailed-exitcode</code> exit 0 means no changes, 2 means changes, 1 means error.</p>
+<h3 id="review-a-staged-change">Review a staged change</h3>
+<pre><code class="language-bash">terraform plan -var='environment=staging' -out=staging.tfplan
+terraform show -no-color staging.tfplan
+</code></pre>
+<p>Expect one update in place to <code>terraform_data.change</code> with environment <code>staging</code> and no destroys. Stop on any discrepancy. Applying a saved plan executes without another confirmation. After review, run the next block. Use JSON output only with synthetic data.</p>
+<pre><code class="language-bash">terraform apply staging.tfplan
+terraform plan -var='environment=staging' -detailed-exitcode
+</code></pre>
+<p>Expected: an update plan, then no changes when reusing the staging input. Capture a <strong>sanitized</strong> plan summary for audit, not full plan files with possible secrets. Plan artifacts should have restricted access and short retention.</p>
+<h3 id="reject-unsafe-input">Reject unsafe input</h3>
+<pre><code class="language-bash">terraform plan -var='environment=production'
+</code></pre>
+<p>Expected: validation failure (the lab permits only lab/staging). Do not apply.</p>
+<h3 id="cleanup">Cleanup</h3>
+<p>Approve only the removal of the single lab resource. After verifying cleanup, remove both saved plans from the disposable directory.</p>
+<pre><code class="language-bash">terraform destroy -var='environment=staging'
+terraform state list
+</code></pre>
+<p>Expected: no managed resources. The state file may remain and must not be committed.</p>
+<h2 id="6-lab-c--executable-change-management-policy-gate">6. Lab C — Executable change-management policy gate</h2>
+<p>The included <code>change_policy.py</code> checks a JSON change request for ticket, environment, commit SHA, approvals, planned actions, rollback plan, and verification. It blocks production delete/replace actions unless an explicit destructive-change approval exists; this is a teaching example, not a substitute for policy-as-code integrated with real Terraform plan JSON.</p>
+<pre><code class="language-bash">python3 change_policy.py change_request.json
+python3 -m unittest -v test_change_policy.py
+</code></pre>
+<p>Expected result is PASS for the supplied staging request. Exit 0 means the synthetic document meets the example rules. Exit 1 indicates denial or invalid input.</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Required labels in this exercise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lab</td>
+<td>Empty approvals list allowed</td>
+</tr>
+<tr>
+<td>staging</td>
+<td><code>platform-reviewer</code> for every action</td>
+</tr>
+<tr>
+<td>prod</td>
+<td><code>production-owner</code> plus <code>destructive-change</code> if any action is delete or replace</td>
+</tr>
+</tbody>
+</table>
+<p>Try these cases on a copy. A staging delete with the reviewer label passes this simplified policy. Changing only the environment to prod fails. Adding only the production owner to a production delete still fails. An unknown action fails in every environment.</p>
+<p><strong>Trust boundary.</strong> Anyone editing the JSON can type approval labels. The script checks formatting, including a 7–40 character lowercase hexadecimal identifier, without looking up a commit, authenticating reviewers or checking that two distinct people approved. In production, resolve the full reviewed commit and obtain independent approvals from trusted systems. Derive actions from the approved plan. Terraform JSON represents replacement with either <code>["delete","create"]</code> or <code>["create","delete"]</code>. The lab's single <code>replace</code> label is a teaching shorthand. Block unsupported actions and keep raw plan JSON restricted.</p>
+<h2 id="7-lab-d--pull-request-quality-and-audit-checklist">7. Lab D — Pull-request quality and audit checklist</h2>
+<p>In an approved sandbox repository:</p>
+<ol>
+<li>Create a short-lived branch from current main.</li>
+<li>Commit Terraform code and tests; avoid <code>*.tfstate</code>, <code>*.tfplan</code>, <code>*.tfvars</code> with secrets.</li>
+<li>Open PR referencing change ticket, owner, blast radius and verification.</li>
+<li>Require formatting, validation, unit tests, secret scanning and plan summary checks.</li>
+<li>Inspect <code>resource_changes[].change.actions</code> in the <a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a>. Review standalone <code>["delete"]</code> and both replacement orders, <code>["delete","create"]</code> and <code>["create","delete"]</code>. The lab uses <code>replace</code> as a simplified request label. Searching the real array for that literal would miss replacements.</li>
+<li>Approve and merge; production deployment uses environment-specific authorization.</li>
+<li>Record commit SHA, plan summary, approvals, deployment run and post-change checks.</li>
+</ol>
+<p><strong>Example PR body</strong></p>
+<pre><code class="language-markdown">## Change
+Ticket: CHG-004
+Environment: staging
+Owner: platform-sre
+Scope: update local IaC metadata
+Impact: no cloud resources or service downtime
+Plan: one managed local metadata resource update
+Risk: low
+Rollback: revert desired config, generate and review fresh plan
+Verification: terraform validate; plan; output; no-change second plan
+Approvals: platform reviewer
+</code></pre>
+<h2 id="8-production-sre--dbre-use-cases">8. Production SRE / DBRE use cases</h2>
+<h3 id="case-a--rdsaurora-instance-class-change">Case A — RDS/Aurora instance class change</h3>
+<p>Require maintenance window, workload baseline, backups/PITR verification, failover expectations, connection pool monitoring, and service-owner approval. A plan that replaces the DB is a stop condition pending explicit migration/restore design.</p>
+<h3 id="case-b--eks-node-group-change">Case B — EKS node group change</h3>
+<p>Canary new capacity, verify PodDisruptionBudgets, storage and topology constraints, monitor pending pods and autoscaler behavior, and ensure rollback capacity. A green Terraform apply does not prove application health.</p>
+<h3 id="case-c--elasticsearch-data-node-disk-upgrade">Case C — Elasticsearch data-node disk upgrade</h3>
+<p>Assess IOPS, throughput, node evacuation, shard allocation, disk watermarks and search SLOs. Stage a change with observed storage metrics and explicit recovery triggers.</p>
+<h3 id="case-d--iam-policy-broadening">Case D — IAM policy broadening</h3>
+<p>Require security review and least-privilege diff; do not merge wildcard actions/resources solely to unblock CI. Prefer OIDC federation and scoped deploy roles.</p>
+<h3 id="case-e--stale-plan-during-concurrent-changes">Case E — Stale plan during concurrent changes</h3>
+<p>A second pipeline modifies state after plan generation. Stop applying old plan, regenerate against current state and request renewed approval for the new plan. Use concurrency controls and backend locking.</p>
+<h3 id="case-f--emergency-production-hotfix">Case F — Emergency production hotfix</h3>
+<p>Use break-glass access with ticket, incident commander, audit trail and time-bound permissions. After stabilization, reconcile emergency drift through a reviewed PR; do not let automated GitOps immediately revert the fix.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Investigation</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git push rejected</td>
+<td>Protected branch</td>
+<td>Open PR and satisfy checks</td>
+</tr>
+<tr>
+<td>Plan stale</td>
+<td>State changed since plan</td>
+<td>Regenerate and reapprove</td>
+</tr>
+<tr>
+<td>State locked</td>
+<td>Active job/backend lease</td>
+<td>Coordinate; never blindly force-unlock</td>
+</tr>
+<tr>
+<td>Policy gate denies</td>
+<td>Missing approval / destructive action</td>
+<td>Update request or redesign; no bypass</td>
+</tr>
+<tr>
+<td>CI AccessDenied</td>
+<td>OIDC trust, role scope, token audience</td>
+<td>Repair scoped identity, not admin access</td>
+</tr>
+<tr>
+<td>Unexpected replace</td>
+<td>Provider schema, immutable property, state address</td>
+<td>Stop; migration review</td>
+</tr>
+<tr>
+<td>Apply partially succeeds</td>
+<td>Provider/API failure</td>
+<td>Inspect actual resources and state; replan</td>
+</tr>
+<tr>
+<td>Post-apply SLO regression</td>
+<td>Application or dependency impact</td>
+<td>Incident response; safe restore/cutover</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-operational-runbooks">10. Operational runbooks</h2>
+<p><strong>Standard change:</strong> record ticket → branch → PR → test/scan → plan → approval → controlled apply → health checks → audit closure.</p>
+<p><strong>Failed deployment:</strong> freeze concurrent applies; preserve sanitized logs; inspect state and real resources; identify partial changes; regenerate plan; choose remediation/restore with owner approval; verify SLOs; record RCA.</p>
+<p><strong>Rollback:</strong> Git revert → new plan → check data-loss/replacement risks → apply if safe; otherwise use tested backup/restore and application cutover.</p>
+<p><strong>Emergency change:</strong> declare incident → scoped temporary access → record manual changes → stabilize → monitor → reconcile code and state → remove break-glass permissions → postmortem.</p>
+<h2 id="11-security-cost-and-compliance-controls">11. Security, cost and compliance controls</h2>
+<p>Protect remote state with encryption, versioning, locking and least privilege. Use protected branches, CODEOWNERS, two-person approvals for destructive production changes, secret scanning, policy-as-code, cost estimates and tagging. Keep state and plans out of Git and avoid leaking them into CI logs. Use separate identities for plan and apply where feasible, with time-limited credentials.</p>
+<h2 id="12-acceptance-tests">12. Acceptance tests</h2>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git branch</td>
+<td><code>git branch --show-current</code></td>
+<td>feature branch</td>
+</tr>
+<tr>
+<td>Git diff</td>
+<td><code>git diff main...HEAD</code></td>
+<td>only scoped change</td>
+</tr>
+<tr>
+<td>Terraform syntax</td>
+<td><code>terraform validate</code></td>
+<td>success</td>
+</tr>
+<tr>
+<td>Terraform idempotence</td>
+<td><code>terraform plan -detailed-exitcode</code></td>
+<td>exit 0 after initial apply. After staging include <code>-var=environment=staging</code></td>
+</tr>
+<tr>
+<td>Terraform input guard</td>
+<td>plan with production</td>
+<td>fails</td>
+</tr>
+<tr>
+<td>Policy happy path</td>
+<td><code>python3 change_policy.py change_request.json</code></td>
+<td>PASS, simulation only</td>
+</tr>
+<tr>
+<td>Policy negative cases</td>
+<td><code>python3 -m unittest -v test_change_policy.py</code></td>
+<td>all pass</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td><code>terraform state list</code> after destroy</td>
+<td>empty</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-knowledge-check">13. Knowledge check</h2>
+<ol>
+<li>Why is <code>terraform validate</code> insufficient for production safety?</li>
+<li>Why should an approved plan be tied to a commit and environment?</li>
+<li>What is the difference between Git revert and infrastructure rollback?</li>
+<li>When must an IaC change require a database restore plan?</li>
+<li>How do CODEOWNERS and branch protection complement each other?</li>
+<li>What happens if state changes after a saved plan was generated?</li>
+<li>What evidence should be retained after production deployment?</li>
+<li>How should emergency console drift be reconciled?</li>
+</ol>
+<h2 id="14-completion-and-next">14. Completion and next</h2>
+<p>Record the feature branch and diff, review decisions, policy tests, plan summaries, no-change result and cleanup. Track hosted PR checks and deployment evidence separately from the local simulation.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://git-scm.com/docs/git-diff">Git diff</a></li>
+<li><a href="https://git-scm.com/docs/gitignore">Git ignore rules</a></li>
+<li><a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners">GitHub code owners</a></li>
+<li><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches">Branch protection</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan execution</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON actions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lock file</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Ignore rules do not remove files already tracked in Git. Inspect the index separately. <a href="https://git-scm.com/docs/gitignore">Git ignore rules</a>.</p>
+</blockquote>
+<p><a href="003-declarative-imperative-desired-state-drift-idempotence.html">← 003</a> · <a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-004/index.html">Lab 004</a> · <a href="005-enterprise-iac-architecture-operating-models-governance.html">005 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-theory-iac-is-a-controlled-change-system">1. Theory: IaC is a controlled change system</a><a href="#2-repository-design">2. Repository design</a><a href="#3-prerequisites">3. Prerequisites</a><a href="#4-lab-a--local-git-branch-and-pr-simulation">4. Lab A — Local Git branch and PR simulation</a><a href="#5-lab-b--terraform-plan-apply-change-review-and-cleanup">5. Lab B — Terraform plan, apply, change review and cleanup</a><a href="#6-lab-c--executable-change-management-policy-gate">6. Lab C — Executable change-management policy gate</a><a href="#7-lab-d--pull-request-quality-and-audit-checklist">7. Lab D — Pull-request quality and audit checklist</a><a href="#8-production-sre--dbre-use-cases">8. Production SRE / DBRE use cases</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-operational-runbooks">10. Operational runbooks</a><a href="#11-security-cost-and-compliance-controls">11. Security, cost and compliance controls</a><a href="#12-acceptance-tests">12. Acceptance tests</a><a href="#13-knowledge-check">13. Knowledge check</a><a href="#14-completion-and-next">14. Completion and next</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="003-declarative-imperative-desired-state-drift-idempotence.html">← Previous 003</a><a href="../index.html">IaC · 4 of 120</a><a href="005-enterprise-iac-architecture-operating-models-governance.html">Next 005 →</a></nav></body></html>

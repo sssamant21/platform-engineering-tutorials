@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 064 — Ansible Security, Vault and Inventory Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-064--ansible-security-vault-and-inventory-runbooks">Chapter 064 — Ansible Security, Vault and Inventory Runbooks</h1>
+<h2 id="r1-inventory-preflight">R1 Inventory preflight</h2>
+<p>Review dynamic source, account/tenant/region, owner, host count, cache, list-hosts and --limit.</p>
+<h2 id="r2-vault-incident">R2 Vault incident</h2>
+<p>Stop execution, revoke vault identities, rotate secrets, audit access and re-encrypt.</p>
+<h2 id="r3-ci-identity">R3 CI identity</h2>
+<p>Revoke OIDC/runner trust, quarantine artifacts, restore signed runner.</p>
+<h2 id="r4-supply-chain">R4 Supply chain</h2>
+<p>Pin and verify collection and role digests. Block untrusted dependencies.</p>
+<h2 id="r5-privilege-escalation">R5 Privilege escalation</h2>
+<p>Audit become rules, SSH identity and task scope. Remove excess permissions.</p>
+<h2 id="r6-dbre-rollout">R6 DBRE rollout</h2>
+<p>Verify PITR, backup, replication/quorum, connection budget and SLO. Require canary approval.</p>
+<h2 id="r7-secret-leak">R7 Secret leak</h2>
+<p>Restrict logs, revoke/rotate credentials, fix no_log and callback settings.</p>
+<h2 id="r8-cross-tenant-inventory">R8 Cross-tenant inventory</h2>
+<p>Freeze execution, preserve snapshot, reconcile ownership and change approval.</p>
+<h2 id="r9-post-change">R9 Post-change</h2>
+<p>Verify host state, SLO, backup, drift, credential audit and handover.</p>
+<h2 id="local-incident-decision-record">Local incident decision record</h2>
+<ul>
+<li>If inventory parsing fails, stop. Verify the executable bit, selected configuration and script provenance before running discovery. Treat a successful command with zero approved hosts as a failure.</li>
+<li>If either alias changes tenant, quarantine the snapshot. Confirm no marker was written, reconcile source ownership and repeat discovery under a trusted identity. A matching count cannot establish tenancy.</li>
+<li>If the Vault rehearsal fails, retain the failing stage and CLI version only. Never attach password files, decrypted values or verbose process traces. Inspect the active configuration, identity label and password source separately.</li>
+<li>If a real Vault password leaks, assume accessible historical ciphertext can still be read. Revoke access, rotate underlying credentials, re-encrypt current material under a fresh password and verify consumer cutover. Record the exposure window and owner.</li>
+</ul>
+</main></html>

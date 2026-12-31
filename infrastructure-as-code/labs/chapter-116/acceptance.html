@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orders architecture readiness record</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="orders-architecture-readiness-record">Orders architecture readiness record</h1>
+<p><strong>Pending live verification.</strong> Create one record per service and target. Capture tenant, owner, cloud, region, environment, release and plan digests, policy version, state lineage, service tier, UTC window and incident ID. Record the agreed SLO, RPO, RTO and throughput limit before testing.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Proof required</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture</td>
+<td>Approved ADR, dependency map, failure domains and recovery access path</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Cloud team</td>
+<td>Effective permissions and organization controls for each in-scope cloud</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Allowed and denied boundary tests for state, keys, secrets and workloads</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Identity team</td>
+<td>Scoped federation, denied wrong audience and expired session</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>Contention test and isolated state recovery with serial and resource identity checks</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Release owner</td>
+<td>Provenance, policy outage denial, approved artifact and substitution rejection</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>GitOps owner</td>
+<td>Reconciliation timing, controlled correction and one authoritative writer</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Eligible and good event counts, coverage, budget and before/after service probes</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Incident commander</td>
+<td>Recovery timeline, rollback, client recovery and sustainable capacity under loss</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Backup chain, transaction consistency, prior-writer denial and measured recovery objectives</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>For each row record expected and actual results, restricted evidence location, reviewer and UTC timestamp. Annotate the approved basis for any database exclusion. Record cost under failover, audit continuity and cleanup of disposable resources.</p>
+<p>Preserve original failures. Track corrective actions by owner and deadline. Block promotion while required evidence is missing or a critical exception remains open. Obtain independent Security, SRE and applicable DBRE decisions on the exact release after retesting.</p>
+</main></html>

@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 065 — Ansible Part 13 Final Capstone Assessment</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-065--ansible-part-13-final-capstone-assessment">Chapter 065 — Ansible Part 13 Final Capstone Assessment</h1>
+<p><strong>Pending independent review.</strong> Record local evidence and live service evidence separately.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, roles, inventory and ownership</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security, Vault, supply chain and least privilege</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Rolling execution, errors and idempotence</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Policy automation and negative fixtures</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Backup/restore, DR and RPO/RTO</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and handover</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points with zero critical findings. Critical failures include wrong production targets, leaked secret, uncontrolled restart, lost quorum, masked canary failure, missing verified restore or approval. Attach live playbook/test logs, checksum restore proof, real DBRE DR evidence and signatures.</p>
+<h2 id="evidence-checklist">Evidence checklist</h2>
+<ul>
+<li>Attach the engine version, inventory identities, approved change reference and redacted test output.</li>
+<li>Require initial change counts of two and one, followed by zero on both aliases. Record selective drift repair and the failed first batch with an unchanged second alias.</li>
+<li>Attach both configuration digests and the negative restore tests. Identify the temporary local scope explicitly.</li>
+<li>For service acceptance, attach independent backup retrieval, point-in-time recovery, data reconciliation, traffic readiness, measured downtime and data loss, plus the reviewer's decision. A local checksum match cannot satisfy these criteria.</li>
+</ul>
+</main></html>

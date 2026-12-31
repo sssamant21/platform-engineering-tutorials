@@ -1,0 +1,693 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 095 — Enterprise IaC Observability, Drift, SLO and Incident Response Reliability Acceptance Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 095</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">← Previous 094</a><a href="../index.html">IaC · 95 of 120</a><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">Next 096 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-095/index.html">Lab 095</a></header><div class="layout"><main><h1 id="chapter-095--enterprise-iac-observability-drift-slo-and-incident-response-reliability-acceptance-capstone">Chapter 095 — Enterprise IaC Observability, Drift, SLO and Incident Response Reliability Acceptance Capstone</h1>
+<p><a href="094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">← 094</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-095/index.html">Lab 095</a> · <a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">096 →</a></p>
+<p><strong>Part 19 — Observability and Drift · Chapter 095/120 · Final capstone for Part 19</strong></p>
+<h2 id="1-mission-and-learning-outcomes">1. Mission and learning outcomes</h2>
+<p>Payments failed after a staging rollout. The service is responding again. The database is larger than the approved configuration, an unfamiliar bucket appears in inventory, and the release summary says 80% of the request budget remains. Should the next change proceed?</p>
+<p><strong>Hold the rollout while the discrepancies are investigated.</strong> In this <a href="../labs/chapter-095/index.html">capstone</a>, reconstruct the event, compare the initial inventory with a follow-up scan, recalculate the budget and verify recovery. Finish by identifying which production decisions still need independent evidence.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Evidence producer</th>
+<th>Record</th>
+<th>Independent check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Release pipeline</td>
+<td>Approved revision, plan digest, run, ticket and target</td>
+<td>Compare with protected build provenance and provider audit</td>
+</tr>
+<tr>
+<td>Inventory service</td>
+<td>Desired, managed and observed snapshots</td>
+<td>Confirm scope, all pages, collection time and unsupported properties</td>
+</tr>
+<tr>
+<td>Monitoring service</td>
+<td>Request counts, source time and alert windows</td>
+<td>Compare with application records and independent probes</td>
+</tr>
+<tr>
+<td>Incident commander</td>
+<td>Timeline, page receipt and competing explanations</td>
+<td>Review source logs, ordering uncertainty and mitigation effects</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Recovered commit boundary, balances and readiness</td>
+<td>Have the application owner verify transactions and service behavior</td>
+</tr>
+<tr>
+<td>Cleanup owner</td>
+<td>Lease, remaining IDs and revoked access</td>
+<td>Recollect inventory and check subsequent billing</td>
+</tr>
+</tbody>
+</table>
+<p>Use separate deployment, inventory, remediation and audit roles. Protect state history, restrict raw artifacts and redact exported data. The local gate expects six records describing the same run, service, environment, ticket, revision and artifact. A shared identifier helps join records. It cannot establish who produced them or whether they are authentic.</p>
+<h2 id="3-acceptance-domains-and-detailed-theory">3. Acceptance domains and detailed theory</h2>
+<h3 id="31-telemetry-architecture-and-quality">3.1 Telemetry architecture and quality</h3>
+<p>Collect metrics, logs, traces and audit events with a shared change identity, environment, owner and source revision. Preserve both event time and ingestion time. Bound clock skew. Avoid unbounded metric labels (resource IDs, trace IDs, user IDs). Track collector drops, scrape failures, log redaction, retention, alert-route ownership and native provider audit coverage. Missing telemetry is an alertable incident.</p>
+<h3 id="32-three-way-drift-and-reconciliation">3.2 Three-way drift and reconciliation</h3>
+<p>Compare reviewed desired configuration, managed resource bindings and independent observation. Verify identity, region, permissions, pagination and freshness before declaring a resource missing. Retain the original finding and collect a new scan after approved resolution.</p>
+<p>A larger database can be an emergency mitigation. Confirm current capacity requirements before reverting it. Trace the bucket through ownership records and audit events. Disappearance from one scan cannot establish safe disposal. Document whether the owner adopted, moved or retired the resource. The example rescan models the resulting inventory only.</p>
+<h3 id="33-change-intelligence-and-incident-rca">3.3 Change intelligence and incident RCA</h3>
+<p>Normalize source commit, immutable plan digest, cloud actor, change ticket, dependency topology, affected service, incident onset and SLO change. Rank candidate causes. Never infer causation from temporal overlap alone. Seek independent provider audit, observed configuration and rollback/counterfactual evidence, while documenting alternatives and contradictory observations.</p>
+<h3 id="34-slos-error-budgets-and-alert-delivery">3.4 SLOs, error budgets and alert delivery</h3>
+<p>The example uses one million eligible payments requests in 30 days. Count terminal outcomes once at the service boundary, including timeouts. Exclude synthetic probes consistently. With 200 failures, availability is 99.98%. The 99.9% target permits 1,000 failures. Consumption is 20%, leaving 800.</p>
+<p>Burn rate divides the window failure fraction by 0.001. Require matching populations, a common end time and at least 100 requests in each window. The example pages at 14.4× in both 5m and 1h, or 6× in both 30m and 6h. It opens a ticket at 1× in both 6h and 3d when no page takes priority. Unknown inputs block the release. A valid page can still fire alongside a missing-input alert. Low traffic requires complementary probes.</p>
+<p>At exactly 1,000 failures the objective is met with no allowance left. This exercise blocks a discretionary change at that boundary. A healthy long-term budget cannot override a fast burn, unresolved incident or failed data check.</p>
+<h3 id="35-stateful-dbre-acceptance">3.5 Stateful DBRE acceptance</h3>
+<p>For PostgreSQL/RDS/Aurora verify WAL/PITR, replication, KMS, restore consistency and measured application-ready RPO/RTO. For MongoDB verify replica elections, oplog continuity and restore. For Redis verify ACL, persistence, failover and cache recovery. For Kafka/MSK verify ISR, durable acknowledgments and consumer lag. For Elasticsearch/OpenSearch verify snapshot restores and shard health. For Snowflake verify grants, CDC and data correctness. A completed backup job alone is not a successful restore.</p>
+<h3 id="36-reliability-controls-and-incident-command">3.6 Reliability controls and incident command</h3>
+<p>Automated controllers may classify, alert and propose non-destructive mitigations. Require human authorization for production rollback and high-risk changes. Circuit-break repeated actions. Preserve immutable evidence and last-known-good state. Document RACI: incident commander owns coordination; SRE owns service SLO; DBRE owns data safety and recovery. Security owns identity/audit risk. Change authority owns release approval.</p>
+<h2 id="4-native-checks-for-authorized-staging">4. Native checks for authorized staging</h2>
+<p>Verify the account, project, subscription, workspace, region and cluster before each command. Use reviewed code, pinned tools and appropriately scoped identities. Protect plans, diffs and logs as potentially sensitive artifacts. The following checks are independent procedures for their respective environments.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Check</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform and OpenTofu</td>
+<td>Run <code>plan -refresh-only -detailed-exitcode</code> and then <code>plan -detailed-exitcode</code> with the selected CLI</td>
+<td>Capture each status immediately. 0 means no difference in that mode, 1 means error and 2 means a difference. Inspect replacements in either order and verify unmanaged objects separately</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td><code>pulumi refresh --preview-only --diff</code></td>
+<td>Inspect managed drift without persisting a refresh. Compare desired updates separately</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td><code>aws cloudformation detect-stack-drift --stack-name disposable-staging-stack</code></td>
+<td>Poll the returned detection ID with <code>describe-stack-drift-detection-status</code>. Inspect resource details, nested stacks and unchecked properties</td>
+</tr>
+<tr>
+<td>Bicep</td>
+<td><code>az deployment group what-if --resource-group disposable-staging-rg --template-file main.bicep</code></td>
+<td>Use a separately authorized deployment identity. Check unresolved values against native APIs</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td><code>argocd app diff disposable-staging-app</code> or <code>flux get kustomizations -A</code></td>
+<td>Compare revision, health, destination and ownership. Check whether self-healing could revert an emergency fix</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-executable-capstone-labs">5. Executable capstone labs</h2>
+<h3 id="lab-a--establish-a-baseline">Lab A — Establish a baseline</h3>
+<p>Start at the repository root with Bash and Python 3.10+ including SQLite. Use the same shell for the following commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-095
+bash run-preflight.sh
+</code></pre>
+<p>Expect a synthetic pass, explicit rejection of the unsafe fixture and 158 passing tests. An unreadable primary file returns 2 and fails the negative check, which requires 1. The gate checks 36 declarations against a fixed offline target. The scenario inside the records models staging payments. No command in the lab applies infrastructure changes.</p>
+<h3 id="lab-b--compare-the-evidence-before-and-after-review">Lab B — Compare the evidence before and after review</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from acceptance_gate import ROOT, record
+from drift_assess import assess
+for name in ['drift', 'rescan']:
+    errors, findings = assess(**record(ROOT, name))
+    assert not errors
+    print(name, findings)
+LAB
+</code></pre>
+<p>The first scan shows a database mismatch and the unmanaged bucket. The rescan has no findings. The capstone requires both records, a complete follow-up inventory, no remaining leased resources and revoked test access. It rejects an empty replacement baseline.</p>
+<h3 id="lab-c--reconstruct-the-incident">Lab C — Reconstruct the incident</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from acceptance_gate import ROOT, record
+from incident_assess import candidates
+errors, ranked = candidates(**record(ROOT, 'incident'))
+assert not errors and len(ranked) == 1
+assert ranked[0]['causal_proof'] is False
+print(ranked)
+for row in record(ROOT, 'recovery')['events']:
+    print(row['timestamp'], row['stage'])
+LAB
+</code></pre>
+<p>Change A preceded impact by five minutes. B was closer in time but belonged to another service. The simple ranker filters by service and environment in a 60-minute lookback. Review shared infrastructure and cross-service dependencies separately. Compare database waits and errors across affected and unaffected revisions. Keep the cause open if the mechanism remains unconfirmed.</p>
+<table>
+<thead>
+<tr>
+<th>UTC on 19 October 2026</th>
+<th>Evidence</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>19:55</td>
+<td>Deployment and independently modeled recovered watermark</td>
+<td>Check both sources</td>
+</tr>
+<tr>
+<td>20:00</td>
+<td>Outage begins</td>
+<td>Start service recovery timing</td>
+</tr>
+<tr>
+<td>20:01–20:02</td>
+<td>Page sent and receipt recorded</td>
+<td>One-minute delivery, separate from human acknowledgement</td>
+</tr>
+<tr>
+<td>20:20</td>
+<td>Data verified</td>
+<td>Await application readiness</td>
+</tr>
+<tr>
+<td>20:30</td>
+<td>Service ready</td>
+<td>Interruption of 30 minutes, within the 60-minute objective</td>
+</tr>
+<tr>
+<td>20:40</td>
+<td>Stability verified and inventory sampled</td>
+<td>Ten-minute observation complete</td>
+</tr>
+<tr>
+<td>20:41–20:42</td>
+<td>Telemetry sampled and gate evaluated</td>
+<td>Telemetry age one minute, inventory age two minutes</td>
+</tr>
+</tbody>
+</table>
+<p>The modeled recovered point precedes the outage by five minutes, within the 15-minute recovery point objective. Check actual committed transactions during a live drill.</p>
+<h3 id="lab-d--challenge-the-release-decision">Lab D — Challenge the release decision</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from acceptance_gate import ROOT, read, validate, POLICY
+e = read(ROOT / 'safe.json')
+assert validate(e, POLICY) == []
+assert validate(dict(e, rto_minutes=20), POLICY) == ['observation mismatch']
+print('Premature recovery claim rejected')
+LAB
+python3 -m unittest test_integration.Gate.test_exhausted test_integration.Gate.test_fast_page test_integration.Gate.test_slow_page test_integration.Gate.test_ticket
+</code></pre>
+<p>The data check at minute 20 cannot substitute for service readiness at minute 30. The gate also recalculates consumption and trailing rates from counts. This fixture format uses integer minutes and whole percentage points. Retain full precision in production.</p>
+<p>A low-risk approved staging change can reach PROPOSAL_ONLY. Production, an active incident or missing approval produces HOLD. Destructive, stateful, high-risk or untrusted input produces QUARANTINE. All outcomes are advisory.</p>
+<h3 id="lab-e--verify-the-alert-path">Lab E — Verify the alert path</h3>
+<p>Install promtool, amtool and the upstream Alertmanager binary on PATH. The local checks used promtool 2.53.3 and Alertmanager tools 0.28.1. Run in a disposable environment that allows loopback sockets.</p>
+<pre><code class="language-bash">bash run-rules.sh
+python3 delivery_lab.py
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-095/rules.yml">rules</a> expect precomputed burn, count and window-end gauges from one ledger exporter. Six rules are checked against 16 synthetic cases. Five route tests verify receiver selection. The Python drill starts an isolated Alertmanager and an HTTP receiver on loopback, injects a synthetic firing alert directly into the API, checks the receiver and run marker and shuts down both services. This bypasses the live Prometheus sender. The checked-in routing file has empty receivers and must stay out of production.</p>
+<h3 id="lab-f--verify-restored-data">Lab F — Verify restored data</h3>
+<pre><code class="language-bash">python3 restore_lab.py
+python3 -m unittest test_integration.Gate.test_same_total_wrong_rows test_integration.Gate.test_integrity
+</code></pre>
+<p>The temporary SQLite snapshot contains payments of 100 and 250 cents. Payment 3 for 75 cents was committed after the snapshot and is absent on restore. The test rejects 101 and 249 cents even though the total is still 350. Check IDs and amounts alongside structural integrity. This local drill does not measure the simulated recovery times or demonstrate managed database recovery.</p>
+<h2 id="6-production-style-staging-game-day-requires-live-execution">6. Production-style staging game day (requires live execution)</h2>
+<ol>
+<li>Create a disposable cloud account/project/resource group, GitOps cluster and isolated database with owner, TTL, budget and cleanup lease.</li>
+<li>Pin source commit, plan digest, backend state version, IAM/OIDC identity, approved ticket and policy version.</li>
+<li>Configure OTel collector, Prometheus, Alertmanager, audit sinks and read-only cloud inventory. Validate source freshness, pagination and cardinality.</li>
+<li>Deploy a reversible IaC change and observe native plan/apply, provider audit, application SLI and database telemetry.</li>
+<li>Inject benign tag drift, a stale scanner, missing audit records and a competing change candidate. Verify UNKNOWN/quarantine, correct incident correlation and no automatic destructive reconciliation.</li>
+<li>Inject controlled application error-rate degradation. Validate 5m/1h and 30m/6h alert behavior, page delivery, ownership, escalation and change freeze.</li>
+<li>Execute an approved canary rollback. Preserve state and ensure customer SLO recovery.</li>
+<li>Restore a <strong>disposable</strong> database backup. Measure RPO, RTO, data consistency and application readiness. Do not simulate a restore and call it complete.</li>
+<li>Check provider costs, orphan resources, exception expiry, audit immutability, owner sign-off and cleanup evidence.</li>
+<li>Submit 100-point assessment with independent SRE/DBRE/security reviewers and residual-risk record.</li>
+</ol>
+<h2 id="7-sixty-sredbre-incident-simulations">7. Sixty SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>First containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Terraform production plan introduces destructive database replacement</td>
+<td>Block apply and review replacement paths, dependent storage and the last usable restore.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>OpenTofu remote state serial rolls backward</td>
+<td>Freeze writers and compare lineage, serial and backend version history.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Terraform lock remains after interrupted apply</td>
+<td>Confirm the owning job has stopped before any approved lock recovery.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Provider throttling causes partial resource discovery</td>
+<td>Mark inventory unknown and repeat all pages with bounded retries.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>AWS IAM trust policy expands outside protected Git</td>
+<td>Review new principals and sessions against the protected trust policy.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Azure Policy assignment changes to audit-only</td>
+<td>Test a known denial and examine assignment scope and exemptions.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>GCP Org Policy exception silently expires</td>
+<td>Reevaluate effective constraints and remove stale waivers.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>CloudFormation drift detection omits unsupported resource</td>
+<td>Read unsupported properties through the service API and document coverage gaps.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Bicep what-if flags unsafe storage deletion</td>
+<td>Verify storage ownership, retention and recovery before any deletion.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Pulumi preview misses manually created resource</td>
+<td>Compare stack bindings with an independent account inventory.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Ansible rollout alters TLS on critical hosts</td>
+<td>Stop the next batch and check certificate chains from representative clients.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>CI OIDC subject admits untrusted branches</td>
+<td>Restrict subjects and audit sessions issued to unexpected workflows.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Immutable plan digest differs at apply time</td>
+<td>Invalidate approval and rebuild the plan against the intended target.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>GitOps sync overrides approved emergency mitigation</td>
+<td>Coordinate a protected source update with the incident commander.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Argo CD reconciles to wrong cluster</td>
+<td>Pause expansion and verify destination server, namespace and project permissions.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Flux source artifact digest changes unexpectedly</td>
+<td>Compare source revision and digest with the approved artifact.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Kubernetes admission webhook fails open</td>
+<td>Inspect failure policy and exercise a controlled denial.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>EKS pod networking breaks during node replacement</td>
+<td>Compare CNI events and pod reachability across old and new nodes.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>AKS workload identity permission regresses</td>
+<td>Trace the service account subject to its federated identity and effective grants.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>GKE controller loses cloud API permissions</td>
+<td>Inspect the denied operation and restore only required permissions.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Prometheus metrics go stale during outage</td>
+<td>Mark stale data unknown and verify impact through independent probes.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>OTel exporter drops spans from deployments</td>
+<td>Check exporter failures and queue depth and preserve deployment logs.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Grafana shows false-green panel after scrape failure</td>
+<td>Check the source heartbeat and prevent stale panels from authorizing changes.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Alertmanager critical route is silenced</td>
+<td>Inspect silences and inhibition and contact the responder independently.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Multi-window burn alert has wrong denominator</td>
+<td>Reconcile eligible request counts and end times for both windows.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Change failure rate double-counts retries</td>
+<td>Deduplicate notifications by actual deployment identity.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>SLO budget is exhausted before deployment</td>
+<td>Hold discretionary rollout and identify a reviewed reliability intervention.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Canary analysis excludes database query errors</td>
+<td>Include database timeouts and compare canary errors with control traffic.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Remediation controller loops on drift</td>
+<td>Stop repeated actions and identify competing field owners.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Rollback pipeline targets wrong environment</td>
+<td>Block rollback and match target identity to the approved artifact.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>PostgreSQL WAL archive stalls</td>
+<td>Check archive errors, remaining disk space and the last recoverable transaction.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Aurora cross-AZ failover exceeds RTO</td>
+<td>Separate promotion delay from DNS, reconnect and application recovery.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>RDS PITR retention is reduced below policy</td>
+<td>Inspect the earliest and latest restorable times and test a permitted point.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>MongoDB primary election exceeds SLO</td>
+<td>Check voting majority and client discovery before changing membership.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>MongoDB oplog gap blocks recovery</td>
+<td>Locate the missing operation range and select a consistent recovery chain.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Redis ACL change causes authentication errors</td>
+<td>Identify stale client credentials and test scoped access after rotation.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Redis eviction spike causes p99 latency breach</td>
+<td>Compare eviction policy, memory pressure and cache miss rate.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Kafka ISR falls below durability threshold</td>
+<td>Check under-replicated partitions and actual producer acknowledgements.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>MSK broker rotation causes lag and rebalance storm</td>
+<td>Pause further rotation and inspect leadership changes and consumer stability.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Elasticsearch shards breach high disk watermark</td>
+<td>Inspect per-node free space and relocation capacity before moving shards.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>OpenSearch snapshot repository loses access</td>
+<td>Verify repository access and exercise an isolated snapshot restore.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Snowflake warehouse resizing raises queue latency</td>
+<td>Compare queue delay with concurrency and workload demand.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Snowflake CDC pipeline silently stalls</td>
+<td>Reconcile task history and watermarks against source transactions.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>KMS key rotation prevents database restore</td>
+<td>Identify the original key version and verify restore grants.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>DR cross-region fencing fails</td>
+<td>Fence competing writers and reconcile divergent commits before routing.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>CloudTrail delivery gap hides IAM mutation</td>
+<td>Preserve independent IAM records and identify the missing delivery interval.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Azure Activity Log export is delayed</td>
+<td>Compare source event and ingestion times before reconstructing the timeline.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>GCP Cloud Asset Inventory is incomplete</td>
+<td>Check project coverage and export completion against the expected scope.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Drift scanner ignores paginated inventory</td>
+<td>Reject partial results and verify the terminal continuation token.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Evidence bundle digest is tampered</td>
+<td>Quarantine the records and obtain a trusted independent copy.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Clock skew changes incident ordering</td>
+<td>Preserve original offsets and mark uncertain ordering explicitly.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Correlation model mistakes coincidence for causation</td>
+<td>Test competing explanations against control cohorts and dependency evidence.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Policy exception lacks owner or expiry</td>
+<td>Suspend the waiver until ownership and an expiry are recorded.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Service owner cannot be paged</td>
+<td>Escalate through the backup schedule and verify acknowledgement.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Emergency change bypasses independent approval</td>
+<td>Contain the change and obtain an independent review of scope and impact.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Ephemeral test cluster leaks expensive resources</td>
+<td>Reconcile lease IDs against provider inventory and subsequent charges.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Audit retention falls below requirement</td>
+<td>Preserve current records and document the retention gap for review.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Recovery reports RPO without data consistency</td>
+<td>Reconcile restored IDs and amounts against the source watermark.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Production SLO recovers but data corruption remains</td>
+<td>Keep the incident open and contain affected writes pending reconciliation.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Postmortem corrective action has no accountable owner</td>
+<td>Assign an owner, deadline and reproducible verification test.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-twelve-production-runbooks">8. Twelve production runbooks</h2>
+<p><strong>R1 — Incident command</strong></p>
+<p>Declare scope and first impact. Assign operations and communications owners and publish the next update time.</p>
+<p><strong>R2 — Change provenance</strong></p>
+<p>Compare revision, artifact, account and approval with provider audit. Stop on any unexplained difference.</p>
+<p><strong>R3 — Inventory gap</strong></p>
+<p>Check read permissions, expected regions and pagination. Recollect a complete scan before classifying missing objects.</p>
+<p><strong>R4 — State recovery</strong></p>
+<p>Pause competing writers. Preserve state versions, verify lineage and review a fresh plan before resuming.</p>
+<p><strong>R5 — Telemetry loss</strong></p>
+<p>Verify source and scrape times and collector queues. Confirm a fresh canary signal reaches the dashboard.</p>
+<p><strong>R6 — Burn escalation</strong></p>
+<p>Recalculate both alert pairs from the same request population. Confirm receiver delivery and human acknowledgement independently.</p>
+<p><strong>R7 — GitOps conflict</strong></p>
+<p>Identify the owning controller and desired revision. Verify stable convergence after an approved source correction.</p>
+<p><strong>R8 — Policy regression</strong></p>
+<p>Review exceptions and effective grants. Repeat positive and negative controls before reopening promotion.</p>
+<p><strong>R9 — Data recovery</strong></p>
+<p>Restore to isolation, reconcile committed rows and test application access. Report both objectives and measured gaps.</p>
+<p><strong>R10 — Canary failure</strong></p>
+<p>Stop rollout expansion. Compare errors and saturation by revision and verify state compatibility before rollback.</p>
+<p><strong>R11 — Cleanup</strong></p>
+<p>Match resources to the lease manifest, revoke temporary access and confirm residual inventory and costs.</p>
+<p><strong>R12 — Handoff</strong></p>
+<p>Preserve evidence, contradictory observations and residual risks. Obtain independent decisions and track every corrective action through verification.</p>
+<h2 id="9-troubleshooting-and-failure-interpretation">9. Troubleshooting and failure interpretation</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely issue</th>
+<th>Required response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Green pipeline, failing service</td>
+<td>deployment-only success criterion</td>
+<td>verify customer SLO and DBRE</td>
+</tr>
+<tr>
+<td>Zero drift with partial inventory</td>
+<td>API pagination or permissions</td>
+<td>UNKNOWN, restore coverage</td>
+</tr>
+<tr>
+<td>Incorrect incident cause</td>
+<td>coincident change / skew</td>
+<td>competing hypotheses and audit</td>
+</tr>
+<tr>
+<td>Alert rule works, page absent</td>
+<td>routing, inhibition or silence</td>
+<td>test real notification</td>
+</tr>
+<tr>
+<td>SLO budget seems too large</td>
+<td>wrong denominator/window</td>
+<td>recompute from eligible requests</td>
+</tr>
+<tr>
+<td>Terraform state conflict</td>
+<td>concurrent writer/backend lock</td>
+<td>preserve version, coordinate owner</td>
+</tr>
+<tr>
+<td>Restore appears successful</td>
+<td>unverified data/application readiness</td>
+<td>measure actual RPO/RTO</td>
+</tr>
+<tr>
+<td>Reconciliation causes churn</td>
+<td>two controllers or bad desired state</td>
+<td>freeze and review ownership</td>
+</tr>
+<tr>
+<td>Evidence digest mismatch</td>
+<td>tampering or serialization mismatch</td>
+<td>quarantine and recollect</td>
+</tr>
+<tr>
+<td>Lab fixture passes</td>
+<td>synthetic self-report</td>
+<td>do not claim native acceptance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-final-100-point-enterprise-reliability-acceptance">10. Final 100-point enterprise reliability acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+<th>Evidence required</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enterprise architecture, IAM and provenance</td>
+<td style="text-align:right">15</td>
+<td>reviewed design, least privilege, immutable target</td>
+</tr>
+<tr>
+<td>Native telemetry and complete three-way drift</td>
+<td style="text-align:right">20</td>
+<td>fresh OTel/Prometheus, provider inventory and drift</td>
+</tr>
+<tr>
+<td>Change intelligence and incident RCA</td>
+<td style="text-align:right">15</td>
+<td>auditable timeline, alternatives and cause validation</td>
+</tr>
+<tr>
+<td>SLO, burn-rate alerting and real paging</td>
+<td style="text-align:right">20</td>
+<td>correct denominators, windows and delivered page</td>
+</tr>
+<tr>
+<td>Offline lab tests and remediation safety</td>
+<td style="text-align:right">15</td>
+<td>passing tests, negative cases, no destructive action</td>
+</tr>
+<tr>
+<td>DBRE restore, RPO/RTO and data correctness</td>
+<td style="text-align:right">10</td>
+<td>actual isolated restore and measured evidence</td>
+</tr>
+<tr>
+<td>Audit, cleanup, runbooks and sign-off</td>
+<td style="text-align:right">5</td>
+<td>retained evidence, zero orphans, independent review</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Passing threshold:</strong> &gt;=85/100 <strong>and zero critical failures</strong>. Automatic failure: wrong target, missing/false-green telemetry, critical policy/identity drift, unapproved destructive action, undelivered critical page, unverified data integrity, missed RPO/RTO or forged evidence. A passing offline lab is not a 100-point production pass.</p>
+<h2 id="11-completion-and-handoff">11. Completion and handoff</h2>
+<p>Part 19 content spans <strong>091 telemetry and dashboards, 092 drift, 093 incident RCA, 094 SLO/error budgets, 095 enterprise reliability capstone</strong>. The local checks cover the teaching examples. Record live evidence and reviewer decisions in the <a href="../labs/chapter-095/acceptance.html">assessment</a>.</p>
+<blockquote>
+<p><strong>Operational check.</strong> CloudFormation reports drift only for supported properties set in the template or supplied parameters. Keep uncovered properties visible. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">CloudFormation drift detection</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform planning</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu planning</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">CloudFormation drift detection</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_refresh/">Pulumi refresh</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE alerting on SLOs</a></li>
+<li><a href="https://sre.google/sre-book/managing-incidents/">Incident command</a></li>
+<li><a href="https://sre.google/sre-book/postmortem-culture/">Blameless postmortems</a></li>
+<li><a href="https://opentelemetry.io/docs/collector/resiliency/">OpenTelemetry collector resiliency</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Prometheus rule tests</a></li>
+<li><a href="https://prometheus.io/docs/alerting/latest/configuration/">Alertmanager routing</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html">AWS restore validation</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated synchronization</a></li>
+</ul>
+<p><a href="094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">← 094</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-095/index.html">Lab 095</a> · <a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">096 →</a></p>
+</main><aside><a href="#1-mission-and-learning-outcomes">1. Mission and learning outcomes</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-acceptance-domains-and-detailed-theory">3. Acceptance domains and detailed theory</a><a href="#4-native-checks-for-authorized-staging">4. Native checks for authorized staging</a><a href="#5-executable-capstone-labs">5. Executable capstone labs</a><a href="#6-production-style-staging-game-day-requires-live-execution">6. Production-style staging game day (requires live execution)</a><a href="#7-sixty-sredbre-incident-simulations">7. Sixty SRE/DBRE incident simulations</a><a href="#8-twelve-production-runbooks">8. Twelve production runbooks</a><a href="#9-troubleshooting-and-failure-interpretation">9. Troubleshooting and failure interpretation</a><a href="#10-final-100-point-enterprise-reliability-acceptance">10. Final 100-point enterprise reliability acceptance</a><a href="#11-completion-and-handoff">11. Completion and handoff</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">← Previous 094</a><a href="../index.html">IaC · 95 of 120</a><a href="096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">Next 096 →</a></nav></body></html>

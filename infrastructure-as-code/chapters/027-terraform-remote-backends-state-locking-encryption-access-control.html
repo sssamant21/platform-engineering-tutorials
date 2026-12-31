@@ -1,0 +1,365 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 027 — Terraform Remote Backends, State Locking, Encryption and Access Control</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 027</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">← Previous 026</a><a href="../index.html">IaC · 27 of 120</a><a href="028-terraform-state-operations-import-move-remove-drift-reconciliation.html">Next 028 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-027/index.html">Lab 027</a></header><div class="layout"><main><h1 id="chapter-027--terraform-remote-backends-state-locking-encryption-and-access-control">Chapter 027 — Terraform Remote Backends, State Locking, Encryption and Access Control</h1>
+<p><a href="026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">← 026</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-027/index.html">Lab 027</a> · <a href="028-terraform-state-operations-import-move-remove-drift-reconciliation.html">028 →</a></p>
+<p><strong>Part 06 — State and Remote Backends</strong> · <strong>Audience:</strong> SRE/DBRE/Platform Engineering · <strong>Core lab:</strong> no-cloud backend security acceptance simulation · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Design production remote state for AWS S3, Azure Blob, Google Cloud Storage and HCP Terraform; explain backend initialization and credential handling; compare locking and concurrency models; enforce encryption, least privilege, versioning, isolation and recovery; detect unsafe backend configurations through executable Python policy; simulate lock contention and migration failures without provisioning cloud resources.</p>
+<p><strong>Critical distinction:</strong> A remote backend stores Terraform state; it is not a database backup, application recovery system, secret vault or automatic guarantee of exclusive access. Capabilities and syntax depend on the Terraform/OpenTofu release and backend version. Terraform ships backend implementations with the CLI. Pin and verify the engine build. Upgrading the AWS provider plugin does not add S3 backend features. OpenTofu has separate release and compatibility requirements.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<pre><code class="language-text">Approved Git revision / change ticket
+                 |
+      CI workload identity / SSO
+                 |
+  terraform init -backend-config=...
+                 |
+  Remote backend (state + lock mechanism)
+   |          |            |
+  ACL/IAM   Encryption    Versioning
+   |          |            |
+     backend-specific audit trail
+                 |
+       saved plan + policy gate
+                 |
+   change approval + exact-plan apply
+                 |
+      DBRE/SRE health and data checks
+</code></pre>
+<p>State locking protects against concurrent state writes only when the backend and clients honor the same lock protocol. A stale lock is an incident requiring ownership verification, not an invitation to use <code>-lock=false</code> or force-unlock blindly. Backend storage encryption does not prevent a highly privileged reader from retrieving sensitive plaintext state.</p>
+<h2 id="3-backend-architecture-and-configuration">3. Backend architecture and configuration</h2>
+<p>To observe local contention, keep <code>terraform console -var-file=input.tfvars</code> open in the initialized disposable directory after Lab A applies. From a second shell in that directory run <code>terraform plan -input=false -lock-timeout=1s -var-file=input.tfvars</code>. On the tested Linux filesystem, the plan failed to acquire the local lock. Exit the console normally and repeat the plan. Expect no changes. Investigate any different result before drawing conclusions about locking. Cloud lock protocols require separate tests.</p>
+<p>Terraform initializes a backend before planning. A backend block selects the storage mechanism; backend configuration values are provided at init time. Backend blocks do not accept ordinary Terraform input variable references. <code>terraform init -reconfigure</code> accepts changed backend settings without automatically migrating existing state; <code>terraform init -migrate-state</code> attempts to copy state, potentially across multiple workspaces, and requires explicit verification and rollback planning.</p>
+<p>Never hardcode access keys, tokens or passwords in <code>.tf</code>, <code>.tfbackend</code>, command history or CI logs. Backend settings may be cached in <code>.terraform</code> and plan files; use approved environment-based identity and short-lived credentials. Isolate production state per workload, environment, account/subscription/project and privilege boundary.</p>
+<p>A root configuration can select only one backend. A partial backend block can take nonsecret settings at initialization using -backend-config. The HCP Terraform cloud block is an alternative to a backend block. Keep each example in a separate project. The cloud examples are not interchangeable with a .tfbackend file, which contains top-level backend arguments only.</p>
+<h2 id="4-backend-comparison">4. Backend comparison</h2>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>Storage</th>
+<th>Locking / concurrency</th>
+<th>Security and recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS S3</td>
+<td>versioned bucket/object key</td>
+<td>S3 lockfile support in current Terraform versions; legacy DynamoDB locking exists in older configurations but is deprecated in newer Terraform</td>
+<td>S3 IAM, TLS, SSE-KMS or SSE-S3, versioning, CloudTrail/data-event strategy, recovery</td>
+</tr>
+<tr>
+<td>Azure Blob</td>
+<td>Azure Storage blob</td>
+<td>Azure blob lease-based locking</td>
+<td>Entra ID/RBAC, TLS, encryption, versioning/soft delete, diagnostic logs</td>
+</tr>
+<tr>
+<td>Google Cloud Storage</td>
+<td>GCS bucket/object prefix</td>
+<td>GCS backend supports state locking</td>
+<td>IAM, TLS, Google-managed or CMEK encryption, object versioning and audit</td>
+</tr>
+<tr>
+<td>HCP Terraform</td>
+<td>managed remote state and runs</td>
+<td>platform-managed concurrency and workspace controls</td>
+<td>organization/workspace access, variables, run history, state versions</td>
+</tr>
+</tbody>
+</table>
+<h3 id="aws-s3">AWS S3</h3>
+<p>Terraform 1.10 introduced native S3 locking. Enable it with <code>use_lockfile = true</code>. Bucket versioning is separate. DynamoDB locking is deprecated in current Terraform. During a supported transition, clients configured with both mechanisms acquire both. Keep a common lock protocol until every writer is upgraded. Never mix S3-only and DynamoDB-only writers against the same key.</p>
+<p>For the default workspace in the example, use these distinct permission scopes.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Required S3 actions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bucket, with listing scoped to the relevant path</td>
+<td>s3:ListBucket</td>
+</tr>
+<tr>
+<td>iac/prod/database/terraform.tfstate</td>
+<td>s3:GetObject, s3:PutObject</td>
+</tr>
+<tr>
+<td>iac/prod/database/terraform.tfstate.tflock</td>
+<td>s3:GetObject, s3:PutObject, s3:DeleteObject</td>
+</tr>
+</tbody>
+</table>
+<p>Normal default-workspace state updates do not require deleting the state object. Omitting lock deletion can leave a lock after a successful write. Named workspaces change object paths and may require additional permissions. Review KMS key permissions separately if using SSE-KMS. The encrypt setting alone does not select a specific customer-managed key. Verify transport policy, version retention and object-level audit logging independently.</p>
+<h3 id="azure-blob">Azure Blob</h3>
+<p>The example uses Entra data-plane authorization and managed identity on a supported host. Use a reviewed container scope for Storage Blob Data Contributor. Verify extra management-plane permissions if looking up the blob endpoint. Test lease acquisition and release. Blob versioning is unavailable on hierarchical namespace accounts. Choose a compatible account and verify soft delete and retention separately.</p>
+<h3 id="google-cloud-storage">Google Cloud Storage</h3>
+<p>The backend prefix selects a directory-like object path. In the default workspace the example uses iac/staging/search/default.tfstate and a separate default.tflock object. Scope Storage Object Admin to a dedicated bucket, review all principals and test both state and lock operations. Confirm the actual Application Default Credentials used for backend access. Enable versioning and review lifecycle rules that expire older generations.</p>
+<h3 id="hcp-terraform">HCP Terraform</h3>
+<p>The example selects an organization and workspace with a cloud block. The inventory uses hcp as a label, not a Terraform backend type. Restrict state access separately from the ability to run changes. Workspace locking normally queues standard runs. Plan-only runs and planning stages of saved-plan runs can proceed while locked. Applying a saved plan requires an unlocked workspace. Use platform controls to investigate queued operations.</p>
+<h2 id="5-lock-and-state-security-controls">5. Lock and state security controls</h2>
+<p>Required production controls: approved storage identity; narrowly scoped read/write/list/delete permissions needed for state and lock operations; distinct production state key; encryption at rest/in transit; state versioning or equivalent rollback; access audit; non-public storage; lock enforcement; no static plaintext credentials; backup and restore drill; documented RPO/RTO and incident ownership. Evaluate break-glass identity separately.</p>
+<p>State snapshots can include passwords, tokens, private data and provider attributes even when Terraform marks values <code>sensitive</code>. Do not post <code>terraform state pull</code>, <code>terraform show -json</code>, saved plans or state snapshots to tickets or GitHub.</p>
+<h2 id="6-lab-design">6. Lab design</h2>
+<pre><code class="language-text">labs/chapter-027/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars
+  environments/prod.tfvars
+  backend-policy.json
+  backend-inventory.json
+  backend-inventory-unsafe.json
+  backend_security.py
+  test_backend_security.py
+  examples/s3.backend.tf.example
+  examples/azure.backend.tf.example
+  examples/gcs.backend.tf.example
+  examples/hcp-terraform.tf.example
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>The core uses local state and two built-in terraform_data resources. It requires Terraform 1.5 or later, Python 3.9 or later and Bash. The backend_type input classifies a simulated target. It cannot change or verify the active backend. Even the prod.tfvars example leaves this lab on local state. The separate .example files are excluded from init and require approved storage, identities and replacement of placeholder names before any cloud testing.</p>
+<h2 id="7-lab-a--local-baseline-and-graph">7. Lab A — Local baseline and graph</h2>
+<p>Start with a clean shell and no shared data directory, workspace or CLI overrides. Use an approved private temporary directory outside Git. Run these blocks in order. Full preflight requires an installed CLI. The policy-only option in Lab B works independently.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+cd infrastructure-as-code/labs/chapter-027
+src=$PWD
+bash run-preflight.sh
+lab=$(mktemp -d)
+echo "$lab"
+cp versions.tf main.tf variables.tf outputs.tf "$lab/"
+cp environments/dev.tfvars "$lab/input.tfvars"
+cd "$lab"
+terraform init -input=false
+terraform validate
+terraform graph &gt; graph.dot
+terraform plan -input=false -lock-timeout=30s -var-file=input.tfvars -out=chapter027.tfplan
+terraform show -no-color chapter027.tfplan
+</code></pre>
+<p>Verify that audit_contract references state_boundary and that only those two local terraform_data records will be created. Confirm dev and the local classification. Approve the saved plan before continuing. Applying a saved plan skips interactive confirmation.</p>
+<pre><code class="language-bash">terraform apply chapter027.tfplan
+terraform state list
+terraform output
+rc=0
+terraform plan -input=false -var-file=input.tfvars -detailed-exitcode || rc=$?
+echo "plan exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Expect two addresses and exit 0. Exit 1 indicates an error and 2 indicates changes. Do not reuse this state for production simulation.</p>
+<h2 id="8-lab-b--policy-and-negative-fixtures">8. Lab B — Policy and negative fixtures</h2>
+<pre><code class="language-bash">(
+  cd "$src"
+  python3 backend_security.py backend-inventory.json backend-policy.json
+  rc=0
+  python3 backend_security.py backend-inventory-unsafe.json backend-policy.json || rc=$?
+  [[ "$rc" == 1 ]] || exit 1
+  python3 -m unittest -v test_backend_security.py
+  bash run-preflight.sh --policy-only
+)
+</code></pre>
+<p>Exit 0 means the declared inventory matches the four reviewed profiles. Exit 1 means policy denial and 2 means usage or input error. The profiles intentionally cover one target per backend. Review the policy independently of the inventory. For larger estates identify each target by its storage account or bucket and object path, or its organization and workspace. A path by itself is not globally unique.</p>
+<p>Identity labels and HCP permission names are teaching shorthand. The JSON is neither deployable IAM nor a live permissions report. The checker requires literal true values for all six control declarations and public_access set to false. The versioning flag for HCP denotes state history. An unexpected field is denied, but a secret hidden in an allowed string may evade detection. Verify effective privileges, transport, encryption, audit events and restore results with service evidence.</p>
+<h2 id="9-lab-c--lock-contention-rehearsal">9. Lab C — Lock contention rehearsal</h2>
+<pre><code class="language-bash">(cd "$src" &amp;&amp; python3 -m unittest -v test_backend_security.BackendSecurityTests.test_lock_contention_model)
+</code></pre>
+<p>This test creates an exclusive temporary marker, confirms that a second acquisition fails, releases the marker and retries. It does not invoke the Terraform locking protocol. In an approved disposable backend, verify that a competing operation requiring the same lock waits or fails. For supported CLI operations, -lock-timeout=30s retries acquisition for up to 30 seconds. This setting does not expire an existing lock.</p>
+<p>Record the operation ID, lock ID, state path, owner and runner. Confirm job completion with its owner and check for active writers. Use backend-specific recovery only for a verified abandoned lock. Never disable locking to bypass contention. A lock protects a state operation, not the entire interval between plan and approval.</p>
+<h2 id="10-lab-d--backend-migration-rehearsal">10. Lab D — Backend migration rehearsal</h2>
+<ol>
+<li>Verify source and destination backend identity, permissions, versioning, lock behavior and object keys.</li>
+<li>Freeze writers and capture an encrypted, access-controlled, versioned state backup.</li>
+<li>Test migration with <strong>disposable</strong> source/destination backends.</li>
+<li>Use <code>terraform init -migrate-state</code> only after approved migration plan; inspect resulting lineage, serial and resource addresses.</li>
+<li>Run a fresh plan; ensure no unintended create/delete/replacement.</li>
+<li>Verify application/data health, then retire old access after a rollback period.</li>
+<li>If migration fails, stop writers, preserve both copies, determine authoritative state and recover under change control.</li>
+</ol>
+<p>Reconfiguration alone does not copy state. After migration discard existing plans. A saved plan can retain earlier backend settings. Replan from the verified target before resuming writers.</p>
+<p>The following in-memory exercise models a frozen copy with no expected changes. Require identical metadata for this specific scenario. Other supported migration procedures can alter metadata and require separate reconciliation.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PYLAB'
+source = {"lineage": "lab-a", "serial": 8, "addresses": ["network", "database"]}
+for patch in ({"lineage": "lab-b"}, {"serial": 7}, {"serial": 9}, {"addresses": []}):
+    candidate = dict(source, **patch)
+    mismatches = [field for field in source if candidate.get(field) != source[field]]
+    if not mismatches:
+        raise SystemExit("Expected migration discrepancy")
+    print("Stop and reconcile", mismatches)
+PYLAB
+</code></pre>
+<p>Matching metadata alone cannot prove equality of attributes or correctness of live infrastructure.</p>
+<h2 id="11-lab-e--failure-injection">11. Lab E — Failure injection</h2>
+<ul>
+<li>Disable encryption, versioning, lock support, TLS, audit or restore-test flag in a disposable JSON fixture; expect denial.</li>
+<li>Substitute a production path in the dev profile; expect denial.</li>
+<li>Add an access_key or client_secret field; expect denial.</li>
+<li>Change an identity reference to a static token; expect denial.</li>
+<li>Change permissions to <code>*</code> or make state public; expect denial.</li>
+<li>Set production backend to local; expect denial.</li>
+<li>Simulate an expired workload identity or storage 403; follow the identity runbook.</li>
+<li>Simulate a stale lock and an interrupted apply; document evidence needed before authorized unlock.</li>
+<li>Simulate object version restore with lineage/serial mismatch; freeze and reconcile rather than blindly overwrite.</li>
+</ul>
+<h2 id="12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> isolate Terraform state from database snapshots/PITR; test both restore workflows and IAM boundaries.</p>
+<p><strong>PostgreSQL:</strong> protect endpoint/parameter and possibly credential metadata; state rollback cannot undo SQL data changes.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> state restores do not reconstruct deleted indices or shards; retain separate snapshot/restore runbooks.</p>
+<p><strong>EKS/AKS:</strong> separate cluster foundation state from application namespaces; avoid cyclic Kubernetes provider bootstrap.</p>
+<p><strong>Redis:</strong> state does not preserve RDB/AOF data; validate replica and persistence recovery separately.</p>
+<p><strong>Snowflake:</strong> state can contain roles, grants, warehouses and sensitive connection settings; enforce RBAC and audit.</p>
+<p><strong>Kafka/MSK:</strong> broker configuration state is distinct from topic data, ISR, offsets and consumer recovery.</p>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backend 403/AccessDenied</td>
+<td>expired identity or wrong scope</td>
+<td>verify caller, resource, permissions</td>
+</tr>
+<tr>
+<td>Lock acquisition timeout</td>
+<td>concurrent writer or stale lock</td>
+<td>identify owner and active job</td>
+</tr>
+<tr>
+<td>State key not found</td>
+<td>wrong environment/key</td>
+<td>stop, verify backend identity</td>
+</tr>
+<tr>
+<td>Unexpected resource creation</td>
+<td>empty/wrong state</td>
+<td>stop, reconcile, never apply blindly</td>
+</tr>
+<tr>
+<td>State serial conflict</td>
+<td>concurrent update or stale copy</td>
+<td>compare versions and lineage</td>
+</tr>
+<tr>
+<td>S3 lockfile error</td>
+<td>unsupported CLI or permissions</td>
+<td>verify version and lock-object rights</td>
+</tr>
+<tr>
+<td>Azure lease conflict</td>
+<td>active lease/operation</td>
+<td>investigate owner before recovery</td>
+</tr>
+<tr>
+<td>GCS access error</td>
+<td>bucket/object IAM</td>
+<td>verify scoped permissions</td>
+</tr>
+<tr>
+<td>State contains secret</td>
+<td>provider attributes/output</td>
+<td>restrict, rotate if exposed</td>
+</tr>
+<tr>
+<td>Backend migration mismatch</td>
+<td>incomplete migration</td>
+<td>freeze, restore verified authoritative copy</td>
+</tr>
+<tr>
+<td>Partial apply</td>
+<td>API failure</td>
+<td>reconcile actual resources and state</td>
+</tr>
+<tr>
+<td>CI plan stale</td>
+<td>another apply occurred</td>
+<td>regenerate plan and approval</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-production-runbooks">14. Production runbooks</h2>
+<p><strong>Backend onboarding:</strong> identify account/project/subscription → configure private encrypted versioned storage → configure workload identity and scoped permissions → verify locking → test audit and restore → approve state key naming → stage rollout.</p>
+<p><strong>Lock incident:</strong> freeze competing pipelines → identify active lock owner and backend operation → confirm no writer remains → backup state → use the backend recovery procedure only for a verified abandoned lock with recorded approval and lock ID → replan and validate.</p>
+<p><strong>Backend outage:</strong> stop applies → protect latest verified state version → restore backend availability → validate lineage/serial/resources → replan, approve and resume.</p>
+<p><strong>Credential exposure:</strong> revoke/rotate, restrict state access, audit read events, remove leaked artifacts, improve identity and secrets handling.</p>
+<p><strong>State version recovery:</strong> freeze → compare trusted versions and remote resources → restore only with change approval → run read-only validation and plan → verify application/data health.</p>
+<h2 id="15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backend selection and architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Identity, encryption, isolation and audit</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Locking and concurrent-writer recovery</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable lab, policy and negative tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Migration, restore and SRE/DBRE runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+<p>Pass 85+ with no critical failures. Critical: public state, static plaintext credentials, production local backend, disabled locking, no recoverable state version, or unauthorized force-unlock. Record sanitized CLI version, state keys, policy/test output, lock test evidence and restore drill. <strong>Authored tests have not been executed by GitHub publication.</strong></p>
+<h2 id="16-cleanup">16. Cleanup</h2>
+<pre><code class="language-bash">[[ "$PWD" == "$lab" ]] || exit 1
+terraform plan -destroy -input=false -var-file=input.tfvars -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Confirm that the only deletions are the two disposable dev records. Stop if the backend or addresses differ.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+remaining=$(terraform state list)
+[[ -z "$remaining" ]] || exit 1
+rm -f chapter027.tfplan cleanup.tfplan graph.dot
+cd "$src"
+git status --short
+</code></pre>
+<p>Discard the private lab directory under local retention rules after verifying cleanup. Preserve state if cleanup fails. Never delete production backend objects during this lab.</p>
+<h2 id="17-knowledge-check">17. Knowledge check</h2>
+<p>How does a backend differ from a provider? Why are backend variables unavailable in a backend block? What does a lock protect? Why is encryption not equivalent to access control? Why is state versioning essential? How do S3 lockfiles differ from legacy DynamoDB locking? What does an Azure lease do? How should stale locks be handled? Why is a remote-state restore not a PostgreSQL PITR restore? What distinguishes <code>init -migrate-state</code> from <code>init -reconfigure</code>?</p>
+<blockquote>
+<p><strong>Operational check.</strong> S3 state locking through a lock file is opt-in. Check the engine version and lock object permissions. <a href="https://developer.hashicorp.com/terraform/language/backend/s3">S3 backend and lock permissions</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3">S3 backend and lock permissions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/azurerm">Azure Blob authentication</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/gcs">GCS permissions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/remote">Remote backend</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/block/terraform">Terraform cloud integration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">State locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Backend initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/force-unlock">Force-unlock limitations</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Planning and lock timeout</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cloud-docs/workspaces/run/remote-operations">HCP run and lock behavior</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend">Backend configuration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/local">Local backend</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview">Azure versioning limits</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/object-versioning">GCS object versions</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Versioning.html">S3 versioning</a></li>
+<li><a href="https://github.com/hashicorp/terraform/blob/v1.10.0/CHANGELOG.md">Terraform 1.10 release notes</a></li>
+<li><a href="https://github.com/hashicorp/terraform/blob/v1.10.0/internal/backend/remote-state/gcs/backend_state.go">Terraform 1.10 GCS object paths</a></li>
+</ul>
+<p><a href="026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">← 026</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-027/index.html">Lab 027</a> · <a href="028-terraform-state-operations-import-move-remove-drift-reconciliation.html">028 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-backend-architecture-and-configuration">3. Backend architecture and configuration</a><a href="#4-backend-comparison">4. Backend comparison</a><a href="#5-lock-and-state-security-controls">5. Lock and state security controls</a><a href="#6-lab-design">6. Lab design</a><a href="#7-lab-a--local-baseline-and-graph">7. Lab A — Local baseline and graph</a><a href="#8-lab-b--policy-and-negative-fixtures">8. Lab B — Policy and negative fixtures</a><a href="#9-lab-c--lock-contention-rehearsal">9. Lab C — Lock contention rehearsal</a><a href="#10-lab-d--backend-migration-rehearsal">10. Lab D — Backend migration rehearsal</a><a href="#11-lab-e--failure-injection">11. Lab E — Failure injection</a><a href="#12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-runbooks">14. Production runbooks</a><a href="#15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-knowledge-check">17. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">← Previous 026</a><a href="../index.html">IaC · 27 of 120</a><a href="028-terraform-state-operations-import-move-remove-drift-reconciliation.html">Next 028 →</a></nav></body></html>

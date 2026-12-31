@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-099--iac-cost-optimization-rightsizing-commitments-and-reliability-aware-finops-engineering">Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering</h1>
+<p>Requires Python 3.10+ and Bash. Run <code>bash run-preflight.sh</code>.</p>
+<p><strong>107 Python tests passed offline.</strong></p>
+<ul>
+<li>
+<p><code>evidence_gate.py</code>: exact synthetic scope, USD amortized basis, freshness, cost, headroom and DBRE guardrails</p>
+</li>
+<li>
+<p><code>savings.py</code>: Exact rational projected savings and percent, never actual provider savings</p>
+</li>
+<li>
+<p><code>commitments.py</code>: hourly coverage, utilization and break-even; no purchase</p>
+</li>
+<li>
+<p><code>optimization_gate.py</code>: advice-only QUARANTINE/HOLD/REVIEW_ONLY; no cloud action</p>
+</li>
+<li>
+<p><code>reconcile.py</code>: synthetic projected versus realized savings classification</p>
+</li>
+<li>
+<p><code>fixtures/</code>: safe/unsafe synthetic optimization evidence and staging proposal</p>
+</li>
+<li>
+<p><code>review.py</code> joins the pinned evidence and staging proposal.</p>
+</li>
+<li>
+<p><code>bash run-plan.sh terraform</code> and <code>bash run-plan.sh tofu</code> run independent local input and capacity checks.</p>
+</li>
+</ul>
+<p>No live AWS/Azure/GCP billing, Kubernetes rightsizing, financial commitment purchase, Terraform apply, DBRE restore or production acceptance executed.</p>
+</main></html>

@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 044 — Azure compute and AKS SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-044--azure-compute-and-aks-sredbre-runbooks">Chapter 044 — Azure compute and AKS SRE/DBRE runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Verify Azure tenant/subscription, state lock, quotas, private AKS DNS, node pool surge capacity, PDBs, workload identity, ACR access, approved image digest, ingress TLS, monitoring and database connection budgets. Review all Terraform replacement actions; get SRE, security and DBRE approval.</p>
+<h2 id="aks-upgrade-stuck">AKS upgrade stuck</h2>
+<p>Stop concurrent changes; inspect Kubernetes events, PDBs, drain timeouts, upgrade surge and node quota. Inspect disruptionsAllowed and replacement scheduling. Avoid forced eviction as a routine fix. Recover capacity and known-good workloads; verify application error budget and downstream database connectivity.</p>
+<h2 id="imagepullbackoff">ImagePullBackOff</h2>
+<p>Check ACR private DNS, network and kubelet identity permissions. Verify registry permission mode and a fresh pull on an uncached node. Verify digest exists and scan status. Do not insert registry passwords into Kubernetes or Terraform state as a shortcut.</p>
+<h2 id="managed-identity-403">Managed identity 403</h2>
+<p>Check workload identity issuer, federated subject, service account and scoped Key Vault/Storage roles. Restore least privilege, re-run probes, preserve audit evidence.</p>
+<h2 id="application-gateway-502">Application Gateway 502</h2>
+<p>Check backend probe status, endpoints, TLS, DNS and NSGs. Roll back unhealthy revision after change authorization. Confirm application and DB metrics recover.</p>
+<h2 id="database-connection-storm">Database connection storm</h2>
+<p>Count live, surge and terminating pods and all connection pools. Pause rollout or scale-out, cap concurrency, inspect pool and database connection limits, coordinate with DBRE and confirm replication/HA health.</p>
+<h2 id="zone-failure--disaster-recovery">Zone failure / disaster recovery</h2>
+<p>Follow tested failover plan, verify zone-independent capacity, DNS, ingress and data-tier RPO/RTO. Terraform redeployment alone does not recover data.</p>
+</main></html>

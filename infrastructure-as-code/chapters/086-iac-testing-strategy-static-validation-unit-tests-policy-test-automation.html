@@ -1,0 +1,695 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 086 — IaC Testing Strategy, Static Validation, Unit Tests and Policy Test Automation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 086</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">← Previous 085</a><a href="../index.html">IaC · 86 of 120</a><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">Next 087 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-086/index.html">Lab 086</a></header><div class="layout"><main><h1 id="chapter-086--iac-testing-strategy-static-validation-unit-tests-and-policy-test-automation">Chapter 086 — IaC Testing Strategy, Static Validation, Unit Tests and Policy Test Automation</h1>
+<p><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">← 085</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-086/index.html">Lab 086</a> · <a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">087 →</a></p>
+<p><strong>Part 18 — Testing and Compliance · Chapter 086/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="objectives-and-scope">Objectives and scope</h2>
+<p>A team changes its backup retention minimum from seven days to six. Formatting and syntax checks still pass. Which test would catch the change, and how would you prove the test works?</p>
+<p>Use the Python lab to check evidence quality, Terraform and OpenTofu to exercise a module without applying infrastructure, and Open Policy Agent (OPA) to test a rule against generated plans. Then deliberately weaken a temporary copy of the rule. The seven-day minimum is a teaching choice.</p>
+<h2 id="1-test-pyramid-and-architecture">1. Test pyramid and architecture</h2>
+<p>Run fast deterministic checks on every change. Reserve isolated infrastructure and recovery exercises for behavior that depends on live systems. Record what each check observed and what remains unknown.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Typical tools</th>
+<th>Pass condition</th>
+<th>What it cannot prove</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Format/syntax</td>
+<td>terraform fmt/validate, tofu fmt/validate, cfn-lint, bicep build, ansible-lint</td>
+<td>valid configuration</td>
+<td>safe real deployment</td>
+</tr>
+<tr>
+<td>IaC static/security</td>
+<td>Checkov, Trivy config, tfsec legacy, custom scanners</td>
+<td>no unapproved critical findings</td>
+<td>real IAM enforcement</td>
+</tr>
+<tr>
+<td>Unit/module</td>
+<td>plan-only module tests, pytest, Pulumi mocks, Pester where relevant</td>
+<td>deterministic expected outputs</td>
+<td>actual provider effects</td>
+</tr>
+<tr>
+<td>Policy</td>
+<td>OPA/Rego <code>opa test</code>, Sentinel test, CloudFormation Guard</td>
+<td>deny negative fixtures</td>
+<td>correct policy attachment/enforcement</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>Pulumi preview, Terraform plan, Bicep what-if</td>
+<td>intended target and reviewed changes</td>
+<td>successful execution</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>Terratest, ephemeral cloud/cluster, Molecule, Testcontainers</td>
+<td>resource behavior and teardown</td>
+<td>long-term reliability</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>PITR, backup restore, failover, GitOps rollback</td>
+<td>measured RPO/RTO and SLO</td>
+<td>every future incident</td>
+</tr>
+<tr>
+<td>Compliance</td>
+<td>immutable logs, owner, controls, evidence</td>
+<td>traceable signed acceptance</td>
+<td>external certification</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-terraformopentofu-testing">2. Terraform/OpenTofu testing</h2>
+<p>Formatting checks style. Validation checks configuration consistency against installed schemas. Initialize a fresh validation directory with <code>terraform init -backend=false</code> when the backend is unnecessary. This can still install dependencies. A real backend-dependent plan needs its own initialized working directory, verified identity and target.</p>
+<p>Terraform test runs default to apply when the command is omitted. Explicitly choose <code>command = plan</code> for plan-only assertions. Even a plan can contact a provider. The lab uses only the built-in <code>terraform_data</code> resource with synthetic input and no external providers. It creates no database or backups.</p>
+<table>
+<thead>
+<tr>
+<th>Input in days</th>
+<th>Expected outcome</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Omitted</td>
+<td>Plan shows 14</td>
+<td>Check the default</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Plan shows 7</td>
+<td>Minimum is inclusive</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Variable validation fails</td>
+<td>Below the minimum</td>
+</tr>
+<tr>
+<td>7.5</td>
+<td>Variable validation fails</td>
+<td>Retention must be a whole number</td>
+</tr>
+</tbody>
+</table>
+<p>The last two runs use <code>expect_failures</code> for the named variable. An unrelated initialization error is never an acceptable negative result. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-086/run-native.sh">native runner</a> copies the same test definitions into an isolated directory using the respective engine’s filename convention.</p>
+<p>With <code>-detailed-exitcode</code>, plan exit 0 means no changes, 1 means an error and 2 means planned changes. A fresh lab must propose exactly one create. The runner therefore requires 2 followed by a policy allow. In a general pipeline handle a legitimate no-op separately. Protect both binary plans and JSON exports because sensitive values can be present.</p>
+<h2 id="3-pulumi-cloudformation-bicep-and-ansible">3. Pulumi, CloudFormation, Bicep and Ansible</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>First check</th>
+<th>Additional evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pulumi</td>
+<td>Use mocks to assert resource inputs</td>
+<td>Inspect preview for the intended stack and rehearse provider behavior in isolation</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>Lint and evaluate Guard rules</td>
+<td>Review replacements and retention in a change set, then test execution permissions in staging</td>
+</tr>
+<tr>
+<td>Azure Bicep</td>
+<td>Build and lint</td>
+<td>Review what-if at the intended scope and investigate unresolved properties</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>Check syntax, lint and verify inventory</td>
+<td>Test supported modules in check mode, redact diffs and run an idempotence pass on disposable hosts</td>
+</tr>
+</tbody>
+</table>
+<p>Check mode depends on module support. Explicit task overrides can still execute changes. Keep production credentials out of untrusted validation jobs.</p>
+<h2 id="4-kubernetes-and-gitops-testing">4. Kubernetes and GitOps testing</h2>
+<p>Render Helm charts and Kustomize overlays and inspect the resulting namespaces, object identities and schemas. Server-side dry-run asks a real API server to evaluate the request without persisting it. It requires authorization and compatible admission webhooks. It cannot demonstrate scheduling, volume attachment or controller convergence.</p>
+<p>In an isolated cluster, verify allowed and forbidden RBAC requests, Pod Security, DNS, egress, storage provisioning and disruption behavior. Confirm the controller observes the intended Git revision. Coordinate rollback with Argo CD or Flux so reconciliation does not undo an emergency change.</p>
+<h2 id="5-policy-as-code-automation">5. Policy-as-code automation</h2>
+<p>Test a known allow, a known denial and an evaluation error separately. In OPA, a defined false decision can accompany process exit 0. Require explicit true for the reviewed Boolean query. Require discovered tests with <code>opa test --fail-on-empty</code>. Verify the policy revision, attachment, enforcement mode and override permissions in the target system.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-086/native/backup.rego">Rego rule</a> accepts one managed creation at the expected address with a lab target and valid retention. The narrow contract intentionally rejects no-op and update plans. Real adapters must handle supported plan versions, unknown fields, deletes and both replacement orders. Also test public exposure, identity scope and recovery requirements for actual providers.</p>
+<p>A negative test changes input while holding the policy fixed. A mutation test changes the implementation while holding the tests fixed. A surviving mutation means the tests did not distinguish that change. Investigate whether it altered observable behavior before adding another test.</p>
+<h2 id="6-test-environment-data-and-evidence-governance">6. Test environment, data and evidence governance</h2>
+<p>Use ephemeral isolated cloud accounts/projects, namespaces, resource prefixes, TTL tags and budget alarms. Seed only synthetic or properly anonymized data. Keep CI outputs, Terraform plans, state snapshots, Kubernetes Secrets and DB connection strings restricted. Pin image digests, dependencies and actions. Record source SHA, artifact digest, target, test tool version, policy bundle, run ID, timestamps, approval and cleanup outcome. A test report without independently verified execution logs leaves execution unconfirmed.</p>
+<h2 id="7-dbre-testing-and-reliability-acceptance">7. DBRE testing and reliability acceptance</h2>
+<p>Test the boundary using the JSON submitted to the gate. A reported recovery point gap of 15.0000000000000001 minutes exceeds a 15-minute objective even if conversion to a float displays 15. The reader rejects observations that lose decimal precision during conversion. Keep the original measurement for investigation.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Test</th>
+<th>Failure to simulate</th>
+<th>Acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>migration, lock, PITR, replica lag</td>
+<td>failed restore or KMS denial</td>
+<td>measured RPO/RTO, no data corruption</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>role, TLS, replica failover, backup</td>
+<td>quorum loss, oplog window</td>
+<td>consistent restore and healthy election</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>ACL, persistence, failover</td>
+<td>stale connection pool, memory pressure</td>
+<td>SLO and integrity restored</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>ACL, producer/consumer, ISR</td>
+<td>partition leader loss, lag</td>
+<td>no unintended loss, recovery</td>
+</tr>
+<tr>
+<td>OpenSearch/Elasticsearch</td>
+<td>snapshot, shard placement, query load</td>
+<td>IOPS saturation, rejected requests</td>
+<td>snapshot restore and latency SLO</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>role grants, pipeline integration</td>
+<td>warehouse failure, stale CDC</td>
+<td>reconciliation and pipeline health</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>PDB, CSI restore, node drain</td>
+<td>admission and CNI outage</td>
+<td>restored stateful service</td>
+</tr>
+</tbody>
+</table>
+<p>Define RPO/RTO and error budgets <strong>before</strong> the drill. Production change approval should require real backup restorability and monitored rollback, not just a <code>backup_exists=true</code> field.</p>
+<h2 id="8-executable-hands-on-labs">8. Executable hands-on labs</h2>
+<h3 id="lab-a--offline-evidence-gate">Lab A — Offline evidence gate</h3>
+<p>Start at the repository root with Bash and Python 3.10+. Stay in the <a href="../labs/chapter-086/index.html">lab directory</a> for all remaining commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-086
+bash run-preflight.sh
+</code></pre>
+<p>Expect the safe input to pass, the unsafe input to fail for cloud target, destruction and policy enforcement, then 111 tests to pass. The script requires exit 1 for the expected denial. Exit 2 for invalid invocation or unreadable primary JSON fails the run.</p>
+<p>The gate checks 30 declarations, the digest of native/main.tf and a synthetic matrix. The matrix describes a fictional run with 50 unit tests including 25 negative cases. Those figures are independent of the actual Python suite. The digest covers the module file only. A production release must independently bind the complete input set, tool versions, approved plan and signed results to its target.</p>
+<h3 id="lab-b--native-module-and-policy-tests">Lab B — Native module and policy tests</h3>
+<p>The local exercise used Terraform 1.11.4, OpenTofu 1.9.1 and OPA 1.23.3 on PATH. Run each engine in a separate temporary directory through the script.</p>
+<pre><code class="language-bash">bash run-native.sh terraform
+bash run-native.sh tofu
+</code></pre>
+<p>For each engine expect formatting and validation success, four passing module tests, 12 passing Rego tests and an allowed preview with one create. Both runs use the same 12 Rego cases. The runner removes its temporary directory on exit. Do not apply the generated plan.</p>
+<h3 id="lab-c--prove-the-test-catches-a-regression">Lab C — Prove the test catches a regression</h3>
+<pre><code class="language-bash">bash mutation-check.sh
+</code></pre>
+<p>The script lowers the minimum to six in a temporary rule. Expect <code>test_short: FAIL</code>, 11 passing cases and a successful mutation check. The original policy stays unchanged. A syntax error or an unexpectedly passing suite fails the exercise. The six-day input now passes the weakened rule, so the test caught the regression in the opening scenario.</p>
+<h3 id="lab-d--evidence-freshness-and-pipeline-order">Lab D — Evidence freshness and pipeline order</h3>
+<p>The matrix records a pass and completion hour for eight layers. The gate derives the oldest age on a fixed exercise clock and rejects missing, future or failed results. It requires at least 20 unit tests, including at least 10 negative tests, zero skipped critical tests and a maximum age of 24 hours. This is evidence validation, not statement or branch coverage.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from coverage_gate import assess
+from test_gate import ROOT, read
+m = read((ROOT / "fixtures/matrix-safe.json").read_bytes())
+assert not assess(m)
+m["results"]["restore"]["completed_hour"] = 76
+m["max_age_hours"] = 24
+assert not assess(m, now=100)
+m["results"]["restore"]["completed_hour"] = 75
+assert assess(m, now=100) == ["evidence stale or inconsistent"]
+LAB
+</code></pre>
+<p>The simulator requires explicit decisions. Policy unit tests precede the plan stage, which must include evaluating the generated plan. Staging integration, restore and canary evidence must precede final release approval.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from pipeline import Pipeline, STAGES
+p = Pipeline()
+for stage in STAGES:
+    try:
+        p.advance(stage, stage != "restore")
+    except PermissionError:
+        break
+assert p.halted and p.completed[-1] == "integration"
+print("Stopped before canary and approval")
+LAB
+</code></pre>
+<h3 id="lab-e--staging-integration-blueprint">Lab E — Staging integration blueprint</h3>
+<ol>
+<li>Verify the isolated account, namespace, state key, owner, expiry and budget. Stop for any shared production dependency.</li>
+<li>Capture the provider-backed preview and a known policy denial. Confirm enforcement independently of the test runner.</li>
+<li>Provision only in the isolated environment. Test intended and rejected operations, then restore synthetic data to a separate target. Reconcile records, measure recovery and check application health.</li>
+<li>Preserve redacted results even on failure. Verify cleanup against actual inventory, including storage and snapshots. Escalate leftovers to the named owner. A TTL tag needs a cleanup process.</li>
+<li>Attach the results to the <a href="../labs/chapter-086/acceptance.html">acceptance record</a>. The example CI jobs run the Python suite only. Native checks and staging have separate evidence requirements.</li>
+</ol>
+<h2 id="9-production-sredbre-incident-simulations">9. Production SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Terraform fmt passes but plan destroys RDS</td>
+<td>Block deletion and inspect the resource action and recovery plan.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>OpenTofu validate succeeds with wrong provider</td>
+<td>Verify provider source, version and lockfile against approved inputs.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Pulumi preview misses provider-side replacement</td>
+<td>Reproduce with the pinned provider in isolation before release.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>CloudFormation lint ignores runtime IAM denial</td>
+<td>Check the execution role against the exact proposed operations.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Bicep build succeeds but Azure Policy denies</td>
+<td>Review effective assignments and failing resource properties.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Ansible syntax-check passes destructive task</td>
+<td>Inspect the affected hosts and rehearse on disposable targets.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Kustomize overlay selects prod namespace</td>
+<td>Reject the rendered namespace and inspect overlay selection.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Helm template omits required Secret</td>
+<td>Verify the reference and secret delivery path without printing values.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>OPA Rego default allow regression</td>
+<td>Replay known denials against the last trusted policy.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Sentinel policy set advisory not mandatory</td>
+<td>Check workspace scope, overrides and enforcement level.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Kyverno policy audit rather than enforce</td>
+<td>Verify admission mode with a prohibited staging request.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Gatekeeper webhook unreachable</td>
+<td>Inspect endpoints, certificates and failure behavior.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>GitOps sync reverts emergency hotfix</td>
+<td>Coordinate a scoped pause and reconcile the owning Git revision.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>CI test runner gains prod OIDC identity</td>
+<td>Isolate the runner, restrict federation and trace issued sessions.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Test fixture contains real credential</td>
+<td>Revoke the credential and trace artifact and log exposure.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>State lock race during integration test</td>
+<td>Identify the writer and compare state versions before retry.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Testcontainers cleanup deletes wrong volume</td>
+<td>Stop cleanup and verify volume labels, backups and ownership.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Molecule test touches prod inventory</td>
+<td>Stop batches and inventory affected production hosts.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Terratest test uses shared AWS account</td>
+<td>Stop provisioning and reconcile resources by account and run ID.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Ephemeral environment not destroyed</td>
+<td>Assign cleanup ownership and inspect dependent resources.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Snapshot test hides schema drift</td>
+<td>Compare schemas directly and review the serialized difference.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Golden file updated without review</td>
+<td>Restore the reviewed baseline and inspect the proposed change.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Mocked IAM test misses explicit deny</td>
+<td>Test the effective principal against actual restrictive policies.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>RBAC test lacks cluster scope negative</td>
+<td>Add a forbidden cross-namespace and cluster-wide check.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Provider lockfile altered after test</td>
+<td>Invalidate earlier results and rerun with approved checksums.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Dependency registry compromise</td>
+<td>Quarantine dependencies and verify independent provenance.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Artifact digest changes after approval</td>
+<td>Reject the substituted artifact and repeat approval.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Signed provenance issuer mismatch</td>
+<td>Check trusted identity and issuer before accepting a rebuild.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Policy bundle version drift</td>
+<td>Freeze rollout and replay the reviewed bundle.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>OPA test input omits planned deletes</td>
+<td>Require the complete resource change list and both replacement orders.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>CloudFormation change set differs from tested plan</td>
+<td>Recreate and review the exact change set before execution.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Azure what-if reports unknown values</td>
+<td>Resolve unknown safety-critical properties before promotion.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Kubernetes server dry-run bypasses webhook</td>
+<td>Check webhook matching rules, dry-run support and audit events.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>API admission timeout fail-open</td>
+<td>Restore admission availability and inspect admitted resources.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>PostgreSQL migration unit tests skip locks</td>
+<td>Test concurrent writes and lock duration on a disposable copy.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Aurora PITR test cannot decrypt backup</td>
+<td>Verify recovery role permissions and the correct regional key.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>MongoDB replica set loses quorum</td>
+<td>Pause member changes and verify the voting majority.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Redis ACL test breaks application connection</td>
+<td>Test fresh logins and pool refresh under the proposed ACL.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Kafka MSK IAM test breaks consumer</td>
+<td>Check the consumer principal, group access and lag.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>OpenSearch snapshot test exceeds IOPS</td>
+<td>Throttle the drill and compare storage latency with the baseline.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Snowflake role test uses ACCOUNTADMIN</td>
+<td>Replace elevated credentials with a task-specific role.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>EKS network policy blocks DNS</td>
+<td>Verify resolver endpoints and scoped DNS egress.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>AKS workload identity audience mismatch</td>
+<td>Compare the projected audience and federated credential.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>GKE service account overgrant</td>
+<td>Review inherited permissions and workload bindings.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Canary SLO burn after rollout</td>
+<td>Stop expansion and compare canary and control health.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Load test overwhelms staging database</td>
+<td>Stop traffic generation and verify recovery of the database.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Synthetic secret scanning false negative</td>
+<td>Replay a synthetic marker and check rule and path coverage.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Scanner DB too stale for critical CVE</td>
+<td>Refresh the feed and rescan the same artifact digest.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Security exception expires unnoticed</td>
+<td>Reopen the finding and invalidate stale approval.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Compliance evidence missing change ticket</td>
+<td>Bind the ticket to the exact release and rerun review.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Test report fabricated from self-declared flags</td>
+<td>Require independent execution records and immutable receipts.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Backup restore not actually executed</td>
+<td>Restore into isolation and validate records and service probes.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>RPO exceeds accepted objective</td>
+<td>Reconcile the most recent recovered commit against outage time.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>RTO exceeds accepted objective</td>
+<td>Measure detection, restoration, validation and cutover delays.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Cross-region DR test leaves resources running</td>
+<td>Inventory all regions and assign cleanup for residual resources.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Emergency rollback fails due to GitOps</td>
+<td>Revert the owning revision and verify observed controller status.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Wrong workspace targeted by plan</td>
+<td>Stop before apply and verify backend, workspace and principal.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Test runner logs sensitive Terraform outputs</td>
+<td>Restrict logs and rotate exposed values.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Provider schema upgrade changes behavior</td>
+<td>Review schema differences and rerun compatibility tests.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Concurrency causes duplicate production applies</td>
+<td>Serialize writers and reconcile actual resources before retry.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-sredbre-runbooks">10. SRE/DBRE runbooks</h2>
+<p>Use the <a href="../labs/chapter-086/runbook.html">incident checklist</a> to record the affected revision, owner, failed expectation, containment, retest and closure evidence.</p>
+<p><strong>R1 — CI failure</strong> — classify tool, environment, regression and ownership.</p>
+<p><strong>R2 — Terraform/OpenTofu</strong> — inspect state, provider lock, plan delete/replace and target.</p>
+<p><strong>R3 — Pulumi/CloudFormation/Bicep</strong> — validate preview/change set/what-if and policy.</p>
+<p><strong>R4 — Ansible</strong> — isolate inventory, run syntax/lint/Molecule and audit become.</p>
+<p><strong>R5 — OPA/Sentinel</strong> — replay negative tests, inspect policy bundle and enforcement.</p>
+<p><strong>R6 — Kubernetes</strong> — verify admission, RBAC, CNI, namespace and server dry-run.</p>
+<p><strong>R7 — GitOps</strong> — reconcile source, controller ownership and rollback.</p>
+<p><strong>R8 — Ephemeral cleanup</strong> — identify resource TTL, state locks, finalizers and cost.</p>
+<p><strong>R9 — Secrets</strong> — quarantine CI logs, revoke/rotate, preserve evidence.</p>
+<p><strong>R10 — DBRE restore</strong> — verify backup, KMS, PITR, RPO/RTO and application health.</p>
+<p><strong>R11 — Canary</strong> — monitor SLO/error budget, halt and rollback safely.</p>
+<p><strong>R12 — Audit</strong> — attach redacted native logs, negative tests, cleanup and signed approval.</p>
+<h2 id="11-troubleshooting-matrix">11. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unit tests green, apply fails</td>
+<td>provider APIs, IAM, runtime state</td>
+<td>isolate in staging, add integration test</td>
+</tr>
+<tr>
+<td>OPA tests green, production bypasses</td>
+<td>policy set, mode, webhook</td>
+<td>block release, verify enforcement</td>
+</tr>
+<tr>
+<td>Plan proposes database replace</td>
+<td>dependency graph, provider schema</td>
+<td>stop, require DBRE restore and approval</td>
+</tr>
+<tr>
+<td>Ephemeral resources remain</td>
+<td>teardown logs, finalizers, locks</td>
+<td>owner-approved cleanup, cost audit</td>
+</tr>
+<tr>
+<td>Native dry-run differs from apply</td>
+<td>admission, defaults, controllers</td>
+<td>staging integration and diff</td>
+</tr>
+<tr>
+<td>Test runner leaks credentials</td>
+<td>logs, artifacts, access scopes</td>
+<td>quarantine and rotate</td>
+</tr>
+<tr>
+<td>Flaky integration tests</td>
+<td>shared state, timeouts, data races</td>
+<td>isolate resources and pin versions</td>
+</tr>
+<tr>
+<td>Restore drill exceeds RTO</td>
+<td>KMS, storage, network, operator</td>
+<td>DR remediation and repeat drill</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-100-point-assessment">12. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Test architecture and trust boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu, Pulumi, CloudFormation, Bicep and Ansible testing</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Kubernetes/GitOps and policy-as-code tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable negative tests and CI evidence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>DBRE recovery, RPO/RTO and SLO acceptance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, cleanup and runbook handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85</strong> with zero critical failures, real native test logs, independent security/SRE/DBRE approval, verified restore and resource cleanup. Critical failures include a destructive production change, policy fail-open, exposed secret, untrusted artifact, missing recovery or failed SLO. <strong>Publication and offline fixtures do not certify production readiness.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Terraform test can provision resources. Check whether each run plans or applies and whether providers are mocked. <a href="https://developer.hashicorp.com/terraform/language/tests">Terraform tests</a>.</p>
+</blockquote>
+<h2 id="13-official-references">13. Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Terraform validation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/tests">Terraform tests</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/test/">OpenTofu tests</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/policy-testing">OPA policy testing</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/cli">OPA CLI</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/guides/testing/unit/">Pulumi unit tests</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check mode</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API dry-run</a></li>
+<li><a href="https://helm.sh/docs/chart_template_guide/debugging/">Helm debugging</a></li>
+</ul>
+<p><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">← 085</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-086/index.html">Lab 086</a> · <a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">087 →</a></p>
+</main><aside><a href="#objectives-and-scope">Objectives and scope</a><a href="#1-test-pyramid-and-architecture">1. Test pyramid and architecture</a><a href="#2-terraformopentofu-testing">2. Terraform/OpenTofu testing</a><a href="#3-pulumi-cloudformation-bicep-and-ansible">3. Pulumi, CloudFormation, Bicep and Ansible</a><a href="#4-kubernetes-and-gitops-testing">4. Kubernetes and GitOps testing</a><a href="#5-policy-as-code-automation">5. Policy-as-code automation</a><a href="#6-test-environment-data-and-evidence-governance">6. Test environment, data and evidence governance</a><a href="#7-dbre-testing-and-reliability-acceptance">7. DBRE testing and reliability acceptance</a><a href="#8-executable-hands-on-labs">8. Executable hands-on labs</a><a href="#9-production-sredbre-incident-simulations">9. Production SRE/DBRE incident simulations</a><a href="#10-sredbre-runbooks">10. SRE/DBRE runbooks</a><a href="#11-troubleshooting-matrix">11. Troubleshooting matrix</a><a href="#12-100-point-assessment">12. 100-point assessment</a><a href="#13-official-references">13. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">← Previous 085</a><a href="../index.html">IaC · 86 of 120</a><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">Next 087 →</a></nav></body></html>

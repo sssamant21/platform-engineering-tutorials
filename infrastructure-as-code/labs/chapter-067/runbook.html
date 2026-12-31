@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — Nested Stack and StackSet Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-067--nested-stack-and-stackset-runbooks">Chapter 067 — Nested Stack and StackSet Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Verify caller, account, region, OU, StackSet target matrix, template digests, execution roles, quotas and approvals.</p>
+<h2 id="r2-nested-stack-failure">R2 Nested stack failure</h2>
+<p>Inspect parent and child events, restore reviewed child template and reconcile resources without force deletion.</p>
+<h2 id="r3-stackset-partial-deployment">R3 StackSet partial deployment</h2>
+<p>Enumerate failed instances by account/region, stop operations, diagnose roles/quotas, re-plan.</p>
+<h2 id="r4-export-dependency">R4 Export dependency</h2>
+<p>Identify import consumers, coordinate interface migration and avoid destructive renames.</p>
+<h2 id="r5-stateful-change">R5 Stateful change</h2>
+<p>Validate RDS backup/PITR, replica/quorum, connection budget, SLO and restore evidence.</p>
+<h2 id="r6-security-incident">R6 Security incident</h2>
+<p>Revoke roles, audit CloudTrail, quarantine templates/macros and rotate exposed secrets.</p>
+<h2 id="r7-drift">R7 Drift</h2>
+<p>Inspect resource/stack drift, establish ownership, reconcile via reviewed change set.</p>
+<h2 id="r8-rollback">R8 Rollback</h2>
+<p>Inspect failed resources and events, restore approved template, verify data and SLO.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Audit retained/orphaned resources, tags and cost before cleanup.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Verify all account/region instances, monitoring, backup, drift and handover.</p>
+<h2 id="worked-partial-rollout">Worked partial rollout</h2>
+<p>Hold promotion for 444455556666 in us-west-2. Preserve the original operation ID, StackSet revision, template digest and target list. Confirm three successful pairs and inspect the failed instance's events before identifying the cause. Verify the correct administration Region and caller mode before collecting evidence.</p>
+<table>
+<thead>
+<tr>
+<th>Evidence per account and Region</th>
+<th>Recovery requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Approved account, OU and Region</td>
+<td>Compare with current membership and account filters</td>
+</tr>
+<tr>
+<td>Original operation ID and outcome</td>
+<td>Preserve before retrying</td>
+</tr>
+<tr>
+<td>Stack ARN and detailed status</td>
+<td>Investigate missing instances, outdated state or failed deletes</td>
+</tr>
+<tr>
+<td>Retry ID and scope</td>
+<td>Authorize only the reviewed subset</td>
+</tr>
+<tr>
+<td>Drift, service checks and owner</td>
+<td>Record independently before closure</td>
+</tr>
+</tbody>
+</table>
+<p>A subset retry changes the last operation reference only for affected targets. Preserve successful prior results and reconcile the combined ledger. If data replacement is possible, block promotion until a DBRE owner verifies restoration, write reconciliation and rollback criteria.</p>
+</main></html>

@@ -1,0 +1,361 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 047 — GCP VPC, Subnets, Routing, Firewall Rules and Private Connectivity with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 047</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">← Previous 046</a><a href="../index.html">IaC · 47 of 120</a><a href="048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">Next 048 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-047/index.html">Lab 047</a></header><div class="layout"><main><h1 id="chapter-047--gcp-vpc-subnets-routing-firewall-rules-and-private-connectivity-with-terraform">Chapter 047 — GCP VPC, Subnets, Routing, Firewall Rules and Private Connectivity with Terraform</h1>
+<p><a href="046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">← 046</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-047/index.html">Lab 047</a> · <a href="048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">048 →</a></p>
+<p><strong>Part 10 — Google Cloud Platform | Chapter 047/120</strong><br/>
+<strong>Audience:</strong> Platform engineers, SREs, DBREs, network security, incident responders<br/>
+<strong>Prerequisites:</strong> Chapters 046, 026–035; Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9, Bash. Approved GCP project for optional cloud work.</p>
+<blockquote>
+<p><strong>Execution boundary:</strong> Required exercises use only built-in Terraform <code>terraform_data</code> resources and JSON policy fixtures; no cloud credentials or billable infrastructure required. <code>examples/google-vpc.tf.example</code> is <strong>review-only</strong>, not a complete production network. Live connectivity, packet traces, IAM and security acceptance remain pending.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Explain GCP global VPCs and regional subnets, IPv4 allocation, dual-stack considerations, Shared VPC, peering, Private Service Connect (PSC), Private Google Access, Cloud NAT, Cloud Router, Cloud DNS, Cloud VPN, Interconnect, firewall rules/policies, hierarchical policies and route selection. Design secure GKE/Cloud SQL/VM access without indiscriminate internet exposure. Implement an offline Terraform network contract and fail-closed security gate, simulate network failures and prepare SRE/DBRE runbooks.</p>
+<h2 id="2-enterprise-network-architecture">2. Enterprise network architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Traffic</th>
+<th>Path to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Private nodes to supported Google APIs</td>
+<td>API DNS, subnet Private Google Access, suitable routes and egress rules</td>
+</tr>
+<tr>
+<td>Internal IPv4 VM to an internet destination</td>
+<td>Matching route to the default internet gateway, permitted egress and regional Public NAT coverage</td>
+</tr>
+<tr>
+<td>Workload to Cloud SQL</td>
+<td>Supported private services access or PSC endpoint, DNS, TLS and database credentials</td>
+</tr>
+<tr>
+<td>On-premises to app VM</td>
+<td>VPN or Interconnect, route exchange using Cloud Router, scoped firewall allow and return path</td>
+</tr>
+</tbody>
+</table>
+<p>The Shared VPC host owns network resources. Service projects attach authorized workloads. These are separate traffic paths.</p>
+<p><strong>Critical distinctions:</strong> A GCP VPC is a <strong>global</strong> logical network; subnets are <strong>regional</strong>. VPC peering does not automatically provide transitive routing. PSC connects consumers to supported services; private services access (service networking) is a distinct pattern used by some managed services. Private Google Access enables internal-only VM access to supported Google APIs, while Cloud NAT supports outbound translation for workloads without external IPs. Neither implies that an arbitrary public SaaS endpoint is privately reachable.</p>
+<h2 id="3-vpc-modes-and-ip-address-design">3. VPC modes and IP address design</h2>
+<p>On Shared VPC, distinguish the host project that owns the network from the service project that owns the workload. Run the network inventory against the approved host project. Check DNS ownership separately.</p>
+<p>For the optional direct gcloud session, export EXPECTED_GCP_ACCOUNT, EXPECTED_GCP_PROJECT_ID and EXPECTED_GCP_PROJECT_NUMBER from trusted inventory. Use a clean profile without impersonation or <a href="https://docs.cloud.google.com/sdk/docs/authenticate">credential overrides</a>.</p>
+<p>Use custom-mode VPCs for explicit subnet ownership. Avoid auto-mode in regulated multi-environment platforms: automatic subnets can collide with hybrid ranges. Allocate CIDRs from a central registry; validate overlaps across GCP regions, AWS VPCs, Azure VNets, data centers and Kubernetes Pod/Service secondary ranges. IPv6 support and dual-stack constraints vary by resource; confirm before enabling.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Example CIDR</th>
+<th>Owner</th>
+<th>Constraint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Production subnet</td>
+<td>10.84.0.0/20</td>
+<td>Network platform</td>
+<td>no overlap</td>
+</tr>
+<tr>
+<td>GKE Pods secondary</td>
+<td>10.88.0.0/16</td>
+<td>GKE platform</td>
+<td>distinct from subnet/Services</td>
+</tr>
+<tr>
+<td>GKE Services secondary</td>
+<td>10.89.0.0/20</td>
+<td>GKE platform</td>
+<td>distinct from Pods</td>
+</tr>
+<tr>
+<td>Hybrid on-prem</td>
+<td>10.200.0.0/16</td>
+<td>Enterprise network</td>
+<td>route-advertisement review</td>
+</tr>
+</tbody>
+</table>
+<p>All ranges above are illustrative. Reserve room for node growth, alias IP allocation and future regions. For VPC-native GKE, subnet secondary IP ranges and Pod density affect scale. Readdressing production ranges can be disruptive.</p>
+<p><strong>Capacity exercise.</strong> Google Cloud reserves four addresses in a primary IPv4 subnet. A /20 therefore has 4,092 usable addresses before workload allocations. Secondary ranges follow different reservation rules. With the example VPC-native GKE allocation of one /24 per node, a /16 Pod range contains 256 blocks. At 240 nodes plus 20 surge nodes, 260 blocks are needed. Four blocks are missing even though the primary subnet has room. Recalculate using the actual maximum Pods per node, surge settings and Service address model.</p>
+<table>
+<thead>
+<tr>
+<th>Lab environment</th>
+<th>Primary</th>
+<th>Pods</th>
+<th>Services</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dev</td>
+<td>10.64.0.0/20</td>
+<td>10.68.0.0/16</td>
+<td>10.69.0.0/20</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td>10.74.0.0/20</td>
+<td>10.78.0.0/16</td>
+<td>10.79.0.0/20</td>
+</tr>
+<tr>
+<td>Prod</td>
+<td>10.84.0.0/20</td>
+<td>10.88.0.0/16</td>
+<td>10.89.0.0/20</td>
+</tr>
+</tbody>
+</table>
+<p>Reserve 10.100.0.0/16 separately for private services access in this exercise. The lab pins a fictional RFC1918 inventory for connected environments. Google Cloud supports additional address models. Compare all allocations with real IPAM before any use.</p>
+<h2 id="4-routing-and-egress">4. Routing and egress</h2>
+<p>GCP route selection considers applicable routes, destinations, priorities and next-hop types; never infer an exact path solely from a Terraform route block. Cloud Router dynamically exchanges routes using BGP with supported hybrid connectivity; it is not an ordinary packet-forwarding VM. Cloud NAT translates outbound traffic and does not permit unsolicited inbound connections. Configure sufficient NAT IP/port capacity and monitor port exhaustion during batch ingestion or Kubernetes scale-outs. Private Google Access is configured at subnet level where applicable, and API DNS choices (e.g., restricted/private Google API VIPs) require explicit DNS and route design.</p>
+<p>Use route advertisements, firewall policies and Cloud DNS resolution as a coordinated design. GCP routes and firewall rules are separate: reachability requires both a path and permission.</p>
+<p>For Public NAT check the actual source after any Pod masquerading. Verify gateway region, primary or secondary range coverage, port allocation and an applicable static route with default internet gateway next hop. A more specific route through a hybrid appliance can bypass this path. Public NAT does not require a BGP session. Dynamic routing mode affects the regional scope of learned routes. Inspect routes in both directions and check policy-based routing before comparing prefix lengths and priorities.</p>
+<h2 id="5-firewall-rules-and-hierarchical-policy">5. Firewall rules and hierarchical policy</h2>
+<p>GCP VPC firewall rules are stateful, with direction, priority, action, protocol/ports and targets (network tags or service accounts). Evaluate implied rules and hierarchical/global/regional network firewall policies in the actual organization. Prefer explicit source ranges, destination service identities and approved port sets; never use <code>0.0.0.0/0</code> ingress to SSH, RDP, PostgreSQL, Elasticsearch, Redis, MongoDB or Kafka. Logging for relevant allow/deny decisions supports incident reconstruction, but log availability/coverage must be validated.</p>
+<p><strong>Least-privilege baseline:</strong> ingress only from approved ingress/load-balancer health-check and application tiers; database port access only from approved workloads; egress to Google APIs and approved services, with DNS and NTP dependencies understood. Firewall policies should be versioned and tested before promotion.</p>
+<p>Within classic VPC firewall rules, lower priority numbers take precedence. A deny wins over an allow at equal priority for the same traffic. The implied rules deny ingress and allow egress at 65535. Review policy evaluation order and delegation before interpreting local rules. Check IPv6 independently.</p>
+<p>The sample allows TCP 443 from 10.200.10.0/28 to VMs using the dedicated application service account. Its separate TCP deny at 1000 matches all IPv4 sources, including private addresses, on the listed ports across VM targets. It can block intended internal administration and self-managed database access. It cannot configure a managed Cloud SQL firewall. Review exceptions before deployment. Retest with fresh connections after changes.</p>
+<h2 id="6-shared-vpc-and-environment-boundaries">6. Shared VPC and environment boundaries</h2>
+<p>Shared VPC separates network ownership (host project) from workload ownership (service projects). IAM roles for attaching resources to shared subnets and network administration must be scoped carefully. Use separate dev/staging/prod projects and state backends, explicit subnet attachments and cross-project firewall ownership. VPC peering can connect distinct networks but is not transitive and has overlapping CIDR restrictions. PSC and Cloud VPN/Interconnect solve different problems.</p>
+<p>Grant Compute Network User on only the required shared subnets where feasible. Check the workload service agents separately. A service project admin does not automatically own host-project routes or firewall policies. In a Shared VPC incident, collect host network evidence and service-project application evidence under their respective identities.</p>
+<h2 id="7-private-connectivity-to-data-services">7. Private connectivity to data services</h2>
+<p>For Cloud SQL for PostgreSQL, choose supported private IP / private services access or PSC design based on engine, edition, location and service support. Verify DNS, service networking, IP range allocation, TLS and IAM database authentication where supported. For GKE, account for control-plane endpoint mode, authorized networks/private access, Pod secondary ranges, Cloud NAT and Artifact Registry connectivity. For Memorystore and managed search or message systems, verify the product's actual private connectivity pattern rather than assuming a generic private endpoint exists.</p>
+<p><strong>Private services access (PSA).</strong> Reserve an allocated producer range outside workload subnets and establish the Service Networking connection. Check free address space, peering and hybrid route exchange. A peered client cannot assume transit through another VPC.</p>
+<p><strong>Private Service Connect (PSC).</strong> For a supported Cloud SQL instance, verify the allowed consumer project, regional forwarding rule, reserved consumer IP and accepted connection. Check the service DNS name from the actual client. A successful endpoint connection alone does not establish database authentication. Verify TLS and run a read-only application query.</p>
+<h2 id="8-observability-reliability-and-costs">8. Observability, reliability and costs</h2>
+<p>Enable VPC Flow Logs at appropriate sampling/metadata settings and retention, firewall logs, Cloud NAT logs/metrics, VPN/Interconnect/BGP health and Cloud DNS telemetry. Alert on packet drops, denied connections, NAT port allocation errors, DNS SERVFAIL/NXDOMAIN, route changes, BGP down, PSC endpoint errors and unexpected egress spend. Flow Logs are sampled/aggregated and are <strong>not</strong> a complete packet capture. Include cross-region and cross-zone egress, NAT, Cloud VPN, Interconnect and logging charges in FinOps review.</p>
+<h2 id="9-terraform-architecture">9. Terraform architecture</h2>
+<p>Separate network foundations, shared service projects, firewall policy, hybrid connectivity and workload attachments into modules. Pin provider version and Terraform CLI; use separate GCS state and identities per environment. Review <code>terraform plan</code> for subnet replacement, route withdrawal, firewall policy removal, PSC endpoint recreation and secondary range changes. Do not rely on <code>prevent_destroy</code> alone for data-plane safety.</p>
+<pre><code class="language-text">network-foundation/
+  project-api-enablement/
+  shared-vpc-host/
+  subnets-and-secondary-ranges/
+  firewall-and-hierarchical-policies/
+  nat-router-dns/
+  private-service-connect/
+  service-project-attachments/
+  observability-and-runbooks/
+</code></pre>
+<h2 id="10-executable-hands-on-labs">10. Executable hands-on labs</h2>
+<p>Directory: <code>infrastructure-as-code/labs/chapter-047/</code>.</p>
+<h3 id="lab-a--offline-network-architecture-contract">Lab A — Offline network architecture contract</h3>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The offline root requires Terraform 1.8.0 or later within the configured version range. Use 1.12.2 to reproduce the reference run. Terraform 1.7.5 omits <code>complete</code> and <code>applyable</code> from this plan. The gate requires both flags and compares planned contract values with the reviewed inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-047"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/network_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{connectivity,firewall,operations,vpc}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h3 id="lab-b--policy-gate-and-negative-tests">Lab B — Policy gate and negative tests</h3>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits a firewall update and three no-ops. Change just the firewall source range to 0.0.0.0/0 in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Google Cloud compliance, effective access or recovery.</p>
+<h3 id="lab-c--optional-approved-gcp-sandbox-plan">Lab C — Optional approved GCP sandbox plan</h3>
+<p>The offline gate compares a declared HTTPS allow rule, project mapping, CIDR inventory and Public NAT path. It cannot evaluate live packet flows or arbitrary provider plans. The Google 6.50.0 example models a standalone IPv4 VPC, primary and secondary ranges, flow logging and two firewall rules. Supply an approved existing app_service_account email. The example uses the production-shaped fictional ranges. Replace them with approved sandbox allocations before any plan. It omits workload attachment, hybrid links, NAT, DNS and managed service connections.</p>
+<ol>
+<li>Verify GCP project ID/number, billing, API enablement, IAM, Shared VPC ownership and organization policy.</li>
+<li>Inspect <code>examples/google-vpc.tf.example</code> as a <strong>separate Terraform root</strong>; its review-only resources can be billable if applied.</li>
+<li>Confirm subnet/secondary ranges, route overlap, approved firewall targets, DNS, NAT capacity, Private Google Access and connectivity to downstream services.</li>
+<li>Run <code>terraform init</code>, <code>terraform validate</code>, <code>terraform plan</code> and peer-review all changes; never auto-apply.</li>
+<li>With change approval, validate isolated sandbox connectivity using non-sensitive workloads, record flow logs and route decisions, and clean up after acceptance.</li>
+</ol>
+<h2 id="11-production-sredbre-incident-scenarios">11. Production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Symptoms</th>
+<th>Investigation</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Subnet CIDR overlap</td>
+<td>peering/hybrid connection fails</td>
+<td>IP registry, routes, allocated ranges</td>
+<td>redesign before apply</td>
+</tr>
+<tr>
+<td>Firewall regression</td>
+<td>new TCP connections time out</td>
+<td>firewall logs, rule priority/targets</td>
+<td>restore narrow known-good policy</td>
+</tr>
+<tr>
+<td>Cloud SQL inaccessible</td>
+<td>DB connection timeout</td>
+<td>DNS, PSC/PSA, TLS, network path</td>
+<td>recover private service path</td>
+</tr>
+<tr>
+<td>GKE image pulls fail</td>
+<td>ImagePullBackOff</td>
+<td>Google API DNS, Private Google Access, registry IAM and any required public egress</td>
+<td>restore approved egress</td>
+</tr>
+<tr>
+<td>NAT exhaustion</td>
+<td>intermittent outbound failures</td>
+<td>NAT port metrics, VM/POD scaling</td>
+<td>increase ports/IP capacity</td>
+</tr>
+<tr>
+<td>DNS outage</td>
+<td>SERVFAIL / NXDOMAIN</td>
+<td>Cloud DNS zones, forwarders, resolvers</td>
+<td>rollback DNS and verify queries</td>
+</tr>
+<tr>
+<td>Hybrid BGP flap</td>
+<td>on-prem connectivity loss</td>
+<td>Cloud Router/BGP, tunnel status</td>
+<td>fail over and validate routes</td>
+</tr>
+<tr>
+<td>PSC endpoint unavailable</td>
+<td>private service errors</td>
+<td>endpoint status, producer acceptance</td>
+<td>restore service attachment/path</td>
+</tr>
+<tr>
+<td>Unexpected public egress</td>
+<td>cost/security alert</td>
+<td>routes, NAT, firewall, flow logs</td>
+<td>quarantine and remediate</td>
+</tr>
+<tr>
+<td>Terraform subnet replace</td>
+<td>destructive plan</td>
+<td>state drift, immutable arguments</td>
+<td>block, plan migration</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-troubleshooting-command-examples">12. Troubleshooting command examples</h2>
+<p>In a separate authorized session confirm the active principal and project numbers as in Chapter 046. Export the approved host project, DNS project, network, region and router names. Use only the commands relevant to the installed services. Protect output containing network inventory.</p>
+<pre><code class="language-bash">set -euo pipefail
+: "${HOST_PROJECT:?}" "${NETWORK:?}" "${REGION:?}" "${ROUTER:?}" "${DNS_PROJECT:?}"
+gcloud compute networks describe "$NETWORK" --project="$HOST_PROJECT"
+gcloud compute networks subnets list --project="$HOST_PROJECT"
+gcloud compute routes list --project="$HOST_PROJECT"
+gcloud compute networks get-effective-firewalls "$NETWORK" --project="$HOST_PROJECT"
+gcloud compute routers get-status "$ROUTER" --region="$REGION" --project="$HOST_PROJECT"
+gcloud compute routers nats list --router="$ROUTER" --region="$REGION" --project="$HOST_PROJECT"
+gcloud compute vpn-tunnels list --project="$HOST_PROJECT"
+gcloud dns managed-zones list --project="$DNS_PROJECT"
+</code></pre>
+<p>Filter results to the incident VPC. Route inventory alone cannot establish the selected path. Compare router status, workload interface rules and Connectivity Tests with fresh probes. For an HTTP 403 inspect the responding proxy or service and its authorization logs. A direct VPC packet drop cannot generate an HTTP response.</p>
+<p><strong>Sandbox exercise.</strong> Record an expected working HTTPS connection and an expected denial from a separate unapproved test source. Confirm the target identity and exact rule that matched. If DNS returns an unexpected IP, stop before connecting. Revert only the reviewed test change and verify service health.</p>
+<h2 id="13-runbooks">13. Runbooks</h2>
+<p><strong>Pre-change:</strong> record project, network owner, source/destination, subnet CIDRs, secondary ranges, firewall policy priority, DNS, routes, NAT, private service endpoints, ticket and rollback. Block overlap or delete/replace changes.</p>
+<p><strong>Database unreachable:</strong> coordinate DBRE; verify client DNS resolution, VPC/PSC/PSA routing, firewall and service health; test TLS and authenticated queries; do not open public DB access as a shortcut.</p>
+<p><strong>NAT port exhaustion:</strong> inspect metrics, connections per VM/pod and autoscaling; expand NAT capacity under approval and validate downstream API latency and error budgets.</p>
+<p><strong>Firewall incident:</strong> preserve change/audit evidence; identify effective policy and target; restore narrowly scoped prior rule and monitor traffic.</p>
+<p><strong>Hybrid outage:</strong> assess BGP sessions, tunnel status, advertisements and route priorities; fail over approved path, measure recovery and application connectivity.</p>
+<p><strong>DNS failure:</strong> verify authoritative zones, private zone attachment, forwarding, TTL and resolver logs; roll back offending record/zone link and confirm DB/GKE access.</p>
+<p><strong>Disaster recovery:</strong> validate network, identity, DNS, KMS and data dependencies together; record measured RPO/RTO. Recreating VPCs does not restore database contents.</p>
+<h2 id="14-acceptance-100-points">14. Acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VPC, subnet, IP and route architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Firewall, IAM and environment isolation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Private services, NAT, DNS and hybrid connectivity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terraform labs and automated negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE troubleshooting and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Observability, FinOps, approvals and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 with zero critical failures: overlapping production CIDRs, public database ingress, unreviewed destructive subnet changes, missing private connectivity validation or absent DBRE sign-off. Publication and authored tests <strong>do not</strong> constitute live network acceptance.</p>
+<h3 id="cleanup">Cleanup</h3>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<h2 id="15-review-questions">15. Review questions</h2>
+<p>Why is a GCP VPC global but a subnet regional? How do Cloud NAT and Private Google Access differ? Why can peering not be treated as transitive? Which controls prevent private Cloud SQL exposure? What metrics reveal NAT exhaustion? Why can a successful Terraform apply still leave an application disconnected?</p>
+<blockquote>
+<p><strong>Operational check.</strong> VPC Network Peering is non-transitive. Do not assume two peers of the same hub can reach each other. <a href="https://docs.cloud.google.com/vpc/docs/vpc-peering">Peering</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.cloud.google.com/vpc/docs/vpc">VPC networks</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/subnets">Subnet address rules</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/routes">Route selection</a></li>
+<li><a href="https://docs.cloud.google.com/firewall/docs/firewalls">VPC firewall rules</a></li>
+<li><a href="https://docs.cloud.google.com/firewall/docs/firewall-policies-overview">Firewall policies</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/shared-vpc">Shared VPC</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/vpc-peering">Peering</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/private-google-access">Private Google Access</a></li>
+<li><a href="https://docs.cloud.google.com/nat/docs/public-nat">Public NAT</a></li>
+<li><a href="https://docs.cloud.google.com/network-connectivity/docs/router/concepts/overview">Cloud Router</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/configure-private-services-access">Cloud SQL PSA</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/configure-private-service-connect">Cloud SQL PSC</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips">GKE alias IPs</a></li>
+<li><a href="https://docs.cloud.google.com/vpc/docs/flow-logs">Flow logs</a></li>
+<li><a href="https://docs.cloud.google.com/network-intelligence-center/docs/connectivity-tests/concepts/overview">Connectivity Tests</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/compute/networks/get-effective-firewalls">Effective firewalls</a></li>
+<li><a href="https://docs.cloud.google.com/sdk/gcloud/reference/compute/routers/get-status">Router status</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/compute_network.html.markdown">Terraform network</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/compute_subnetwork.html.markdown">Terraform subnet</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/compute_firewall.html.markdown">Terraform firewall</a></li>
+</ul>
+<p><a href="046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">← 046</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-047/index.html">Lab 047</a> · <a href="048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">048 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-network-architecture">2. Enterprise network architecture</a><a href="#3-vpc-modes-and-ip-address-design">3. VPC modes and IP address design</a><a href="#4-routing-and-egress">4. Routing and egress</a><a href="#5-firewall-rules-and-hierarchical-policy">5. Firewall rules and hierarchical policy</a><a href="#6-shared-vpc-and-environment-boundaries">6. Shared VPC and environment boundaries</a><a href="#7-private-connectivity-to-data-services">7. Private connectivity to data services</a><a href="#8-observability-reliability-and-costs">8. Observability, reliability and costs</a><a href="#9-terraform-architecture">9. Terraform architecture</a><a href="#10-executable-hands-on-labs">10. Executable hands-on labs</a><a href="#11-production-sredbre-incident-scenarios">11. Production SRE/DBRE incident scenarios</a><a href="#12-troubleshooting-command-examples">12. Troubleshooting command examples</a><a href="#13-runbooks">13. Runbooks</a><a href="#14-acceptance-100-points">14. Acceptance (100 points)</a><a href="#15-review-questions">15. Review questions</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">← Previous 046</a><a href="../index.html">IaC · 47 of 120</a><a href="048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">Next 048 →</a></nav></body></html>

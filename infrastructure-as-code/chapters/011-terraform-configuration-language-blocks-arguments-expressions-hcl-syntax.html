@@ -1,0 +1,271 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 011 — Terraform Configuration Language Fundamentals: Blocks, Arguments, Expressions and HCL Syntax</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 011</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">← Previous 010</a><a href="../index.html">IaC · 11 of 120</a><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">Next 012 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-011/index.html">Lab 011</a></header><div class="layout"><main><h1 id="chapter-011--terraform-configuration-language-fundamentals-blocks-arguments-expressions-and-hcl-syntax">Chapter 011 — Terraform Configuration Language Fundamentals: Blocks, Arguments, Expressions and HCL Syntax</h1>
+<p><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">← 010</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-011/index.html">Lab 011</a> · <a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">012 →</a></p>
+<p>Part 03 — Terraform Language and Workflow | SRE / DBRE / Platform Engineering | Local-only, no cloud cost</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Understand HCL blocks and labels, arguments, literal and computed expressions, variable types, locals, outputs, resource references, dependency inference, conditional expressions, comprehensions, formatting and validation. Practice failure injection and operational change reviews.</p>
+<h2 id="1-architecture">1. Architecture</h2>
+<p>Git root module → versions.tf (engine contract) + variables.tf (typed inputs) + main.tf (locals/resources) + outputs.tf (interfaces) → fmt → init → validate → plan → approved apply → verify → cleanup.</p>
+<p>HCL is declarative: desired state is expressed in blocks, and Terraform computes a dependency graph and plan. Filenames in the same root directory do not determine resource creation order. When one resource reads an attribute of another, Terraform infers a dependency. In this lab, <code>terraform_data.consumer</code> reads <code>terraform_data.metadata.output.service</code>. The metadata resource must be ready before the consumer can use its value. Reserve <code>depends_on</code> for hidden dependencies. A root output exposes a result to the caller and is a separate concept from the built-in resource’s <code>output</code> attribute.</p>
+<h2 id="2-blocks-arguments-and-labels">2. Blocks, arguments and labels</h2>
+<pre><code class="language-hcl">resource "terraform_data" "example" {
+  input = {
+    environment = "staging"
+    owner       = "platform-sre"
+  }
+}
+</code></pre>
+<p>The resource block has two labels (resource type and local name); input is an argument with an expression as its value. The <code>terraform</code> and <code>locals</code> blocks have no labels. An <code>output</code> block has one. The braces after <code>input =</code> construct an object, while the outer braces enclose the resource body. Nested blocks are not interchangeable with object-valued arguments. Comments can use <code>#</code>, <code>//</code> or <code>/* ... */</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>terraform</td>
+<td>Engine constraints, provider requirements, backend</td>
+</tr>
+<tr>
+<td>provider</td>
+<td>Provider instance configuration</td>
+</tr>
+<tr>
+<td>resource</td>
+<td>Managed resource lifecycle</td>
+</tr>
+<tr>
+<td>data</td>
+<td>Read-only provider data lookup</td>
+</tr>
+<tr>
+<td>variable</td>
+<td>Typed module input</td>
+</tr>
+<tr>
+<td>locals</td>
+<td>Reusable named expressions</td>
+</tr>
+<tr>
+<td>output</td>
+<td>Module output contract</td>
+</tr>
+<tr>
+<td>module</td>
+<td>Invoke reusable configuration</td>
+</tr>
+<tr>
+<td>moved/import/check</td>
+<td>Refactoring, adoption and assertions</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-expressions-and-types">3. Expressions and types</h2>
+<p>The bracketed <code>for</code> expression constructs a tuple. The braced expression constructs an object. A receiving type constraint can convert these values to a list or map when the element types permit it.
+HCL values include strings, numbers, booleans, null, lists/tuples, maps/objects and sets. Type constraints describe the value Terraform must produce. Terraform can convert compatible values, such as the string <code>"3"</code> to a number for a numeric input. Add validation for business rules such as whole replica counts and allowed environments. A variable declared with <code>nullable = false</code> and a default uses that default for a top-level null. A list may still contain null elements, which need their own checks.</p>
+<pre><code class="language-hcl">locals {
+  env        = "staging"
+  replicas   = 3
+  enabled    = true
+  zones      = ["A", "B"]
+  tags       = { owner = "dbre", service = "api" }
+  dns        = "${local.env}.internal"
+  tier       = local.env == "prod" ? "critical" : "standard"
+  zone_index = { for z in local.zones : lower(trimspace(z)) =&gt; "enabled" }
+}
+</code></pre>
+<p>The bracket expression produces a tuple and the brace expression for tags produces an object. A receiving type constraint can convert them to a list or map. The <code>for</code> expression produces an object with keys <code>a</code> and <code>b</code>. Keys must be unique here. For example, <code>["A", " a "]</code> yields the same key twice after trimming and lowercasing. The lab rejects that input before building the object.</p>
+<p>Conditional branches must have a common result type, possibly after automatic conversion. An unknown value is pending evaluation, often until apply. By contrast, <code>null</code> represents absence, and <code>"null"</code> is text. Resource references define graph edges; count indices and for_each keys affect resource addresses. Prefer stable for_each keys for long-lived infrastructure.</p>
+<h2 id="4-style-scope-and-safe-operations">4. Style, scope and safe operations</h2>
+<p>Run terraform fmt -check and terraform validate after init. These detect formatting and structural errors but do not prove safe infrastructure changes. Use short-lived CI credentials, remote encrypted state and environment-specific identities in production. Avoid sensitive values in outputs, Git and terminal transcripts; marking an output sensitive does not remove it from state.</p>
+<p>A failed variable validation or resource precondition can block an operation. A failed assertion in a Terraform <code>check</code> block reports a warning and allows the operation to continue. Choose a blocking condition for mandatory deployment requirements.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Terraform derives dependencies from references, so ordering files by name cannot enforce execution order. <a href="https://developer.hashicorp.com/terraform/language/expressions/references">References and dependencies</a>.</p>
+</blockquote>
+<h2 id="5-lab-a--typed-configuration-and-resource-references">5. Lab A — Typed configuration and resource references</h2>
+<p>Prerequisites: Terraform &gt;=1.5 or approved compatible OpenTofu, Python 3.9+, Git. Start at the repository root in a fresh disposable checkout with no existing state or input overrides. Keep the introductory snippets separate from the supplied lab. Run each command individually and stop on unexpected results. If using OpenTofu, substitute <code>tofu</code> for the executable throughout. The terraform_data resource is built into Terraform/OpenTofu; no cloud credentials or external provider downloads required.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-011
+terraform fmt -check
+terraform init
+terraform validate
+terraform plan -out=chapter011.tfplan
+terraform show -no-color chapter011.tfplan
+</code></pre>
+<p>Expect two creates, <code>terraform_data.metadata</code> and <code>terraform_data.consumer</code>, with no changes or destroys. A saved plan executes without further confirmation. Review it before proceeding. Use JSON output only for the synthetic data in this exercise.</p>
+<pre><code class="language-bash">terraform apply chapter011.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Immediately inspect <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0 for no changes. With the detailed flag, 2 indicates proposed changes and 1 indicates an error.</p>
+<table>
+<thead>
+<tr>
+<th>JSON output path</th>
+<th>Expected default result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metadata.value.dns_name</code></td>
+<td><code>patient-api.staging.internal</code></td>
+</tr>
+<tr>
+<td><code>metadata.value.replicas</code></td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td><code>consumer.value.source_service</code></td>
+<td><code>patient-api</code></td>
+</tr>
+<tr>
+<td><code>consumer.value.source_tier</code></td>
+<td><code>standard</code></td>
+</tr>
+<tr>
+<td><code>zone_index.value</code></td>
+<td><code>{"a":"enabled","b":"enabled"}</code></td>
+</tr>
+</tbody>
+</table>
+<p>The replica count is metadata only. No compute instances are provisioned. The range 0–20 is a teaching example. A production service needs its own availability rules.</p>
+<h2 id="6-lab-b--interactive-expressions">6. Lab B — Interactive expressions</h2>
+<p>Run <code>terraform console</code> in the initialized root. Enter each expression separately.</p>
+<pre><code class="language-hcl">upper("staging")
+length(["a", "b"])
+join("-", ["platform", "dev"])
+{ for z in ["a", "b"] : z =&gt; upper(z) }
+"prod" == "prod" ? "critical" : "standard"
+</code></pre>
+<p>Expected values include STAGING, 2, platform-dev, a/b mapped to A/B, and critical. Exit the console using exit.</p>
+<h2 id="7-lab-c--negative-testing-and-recovery">7. Lab C — Negative testing and recovery</h2>
+<p>Use only the disposable root from Lab A. Preserve the original source files outside that root. Restore the baseline after each edit. Do not copy state to another working directory or apply any of the fault plans.</p>
+<p><strong>Configuration checks.</strong> Remove the equals sign from an argument, reference <code>local.unknown</code>, or duplicate the <code>environment</code> declaration, one edit at a time. Expect <code>terraform validate</code> to reject each configuration. Restore the original files and confirm validation passes before testing inputs.</p>
+<p><strong>Input checks.</strong> Run these Bash commands independently. Each should return a validation error for the specified variable. A missing executable or initialization failure does not count.</p>
+<pre><code class="language-bash">terraform plan -var='environment=production'
+terraform plan -var='replicas=-1'
+terraform plan -var='replicas=1.5'
+terraform plan -var='zones=["A"," a "]'
+terraform plan -var='zones=[null]'
+terraform plan -var='service=api-'
+</code></pre>
+<p><strong>Address change.</strong> With the two Lab A resources still in local state, rename the resource label <code>consumer</code> to <code>downstream</code> in <code>main.tf</code>. Update the reference in <code>outputs.tf</code> to <code>terraform_data.downstream.output</code>. Leave the output label unchanged. Run <code>terraform plan</code> and inspect the proposed removal of the old address and creation at the new address. Do not apply. Add this block temporarily to <code>main.tf</code> and plan again.</p>
+<pre><code class="language-hcl">moved {
+  from = terraform_data.consumer
+  to   = terraform_data.downstream
+}
+</code></pre>
+<p>Expect a move with no resource creation or destruction if nothing else changed. Restore both source files, including removal of the temporary move. Run <code>terraform fmt -check</code>, <code>terraform validate</code> and <code>terraform plan -detailed-exitcode</code>. Confirm exit 0 before continuing.</p>
+<h2 id="8-lab-d--automated-hcl-source-policy">8. Lab D — Automated HCL source policy</h2>
+<pre><code class="language-bash">python3 hcl_policy.py .
+python3 -m unittest -v test_hcl_policy.py
+</code></pre>
+<p>The Python script checks the four required filenames, a quoted <code>required_version</code> assignment in the Terraform block, and a direct type declaration for each recognized variable across root <code>.tf</code> files. This lab rejects bare <code>type = any</code> as a style rule. It also flags a small set of credential-like quoted assignments. It can miss secrets and produce false alarms. It does not evaluate constraints, parse heredocs or complex templates reliably, inspect JSON configuration or recurse into modules. Use native validation and a dedicated secret scanner independently.</p>
+<h2 id="9-lab-e--cleanup">9. Lab E — Cleanup</h2>
+<p>Confirm the original root and workspace. Approve only the two expected Lab A resources for destruction.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Expect an empty resource list. Remove the saved lab plan and protect any remaining state backups. Never commit state, plan files, .terraform, credentials or secret tfvars.</p>
+<h2 id="10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> Conditional expression selects a storage class; an incorrect environment default could cause a performance regression or replacement. Require DBRE plan review, backups and PITR.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Locals compute disk throughput and IOPS; manual incident hotfixes cause drift. Preserve mitigation and reconcile after SLO stabilization.</p>
+<p><strong>EKS:</strong> for_each key changes can replace node group resources. Use supported moved blocks and staged migrations, verify PDBs and cluster health.</p>
+<p><strong>AKS:</strong> An HCL environment label does not change Azure subscription or identity. Verify subscription, backend and role separately.</p>
+<p><strong>PostgreSQL:</strong> Untyped parameter inputs can hide incorrect values; use validation, database checks and a rollback plan.</p>
+<p><strong>Redis:</strong> A conditional replica count could disable HA. Validate production minimums and failover behavior.</p>
+<p><strong>Snowflake:</strong> A <code>for</code> expression builds a map consumed by a grant resource’s <code>for_each</code>; key changes can cause revocation/recreation. Inspect plan and require security owner approval.</p>
+<p><strong>Kafka/MSK:</strong> count index churn after list reordering can replace broker resources. Prefer stable keys and controlled migration.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid block definition</td>
+<td>Braces or labels wrong</td>
+<td>fmt/validate</td>
+</tr>
+<tr>
+<td>Unsupported argument</td>
+<td>Wrong schema or provider version</td>
+<td>Check provider documentation</td>
+</tr>
+<tr>
+<td>Undeclared local/variable</td>
+<td>Incorrect reference</td>
+<td>Fix name and scope</td>
+</tr>
+<tr>
+<td>Invalid variable value</td>
+<td>Type or validation mismatch</td>
+<td>Correct input</td>
+</tr>
+<tr>
+<td>Inconsistent conditional types</td>
+<td>Branch type mismatch</td>
+<td>Normalize types</td>
+</tr>
+<tr>
+<td>Duplicate declaration</td>
+<td>Repeated block labels</td>
+<td>Remove duplicate</td>
+</tr>
+<tr>
+<td>Invalid for expression</td>
+<td>Bad syntax or duplicate keys</td>
+<td>Stabilize keys</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Changed address or immutable property</td>
+<td>Stop and review</td>
+</tr>
+<tr>
+<td>Sensitive data in state</td>
+<td>Unsafe output/attribute</td>
+<td>Contain and rotate if exposed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-operational-runbooks">12. Operational runbooks</h2>
+<p><strong>HCL review:</strong> identify environment and owner → fmt → init → validate → policy/tests → scoped plan → assess delete/replace → DBRE approval where needed → apply → verify SLO and cost.</p>
+<p><strong>Unexpected destructive plan:</strong> halt pipeline → verify commit, backend, identity and versions → inspect resource address changes and drift → involve owner → validate restore path → replan.</p>
+<p><strong>CI syntax failure:</strong> reproduce under pinned CLI → inspect error → minimal correction → fmt/validate/tests → attach PR evidence.</p>
+<p><strong>Incident drift:</strong> document manual hotfix → stabilize service → compare declared and actual state → reconcile in Git → close RCA/COA.</p>
+<h2 id="13-security-and-finops">13. Security and FinOps</h2>
+<p>Type and validate inputs; pin providers and CI tools; use separate prod identities, encrypted state, owner/cost tags, peer-reviewed plans, cost estimates and recovery checks. Do not interpret a passing validate as production readiness.</p>
+<h2 id="14-acceptance-checklist">14. Acceptance checklist</h2>
+<ul>
+<li>[ ] Typed variables and validation constraints verified</li>
+<li>[ ] fmt, init, validate, plan and apply succeed</li>
+<li>[ ] Second plan exits 0</li>
+<li>[ ] Console expressions evaluated</li>
+<li>[ ] Policy tests pass and negative cases fail</li>
+<li>[ ] No state, plans or credentials committed</li>
+<li>[ ] Destroy leaves no local resources</li>
+<li>[ ] Production scenarios include owner and rollback assessment</li>
+</ul>
+<h2 id="15-knowledge-check">15. Knowledge check</h2>
+<p>Explain block vs argument; reference-driven dependency; variable type validation; null vs string "null"; stable for_each keys; unknown plan values; why validate is not approval; how to handle destructive plans; sensitive state exposure; how Git revert differs from database recovery.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/type-constraints">Type constraints and conversion</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/for">For expressions and key uniqueness</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Input variables</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/references">References and dependencies</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/syntax/configuration">Configuration syntax</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Validation scope</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Applying a saved plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in resource</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Address refactoring</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/validate">Blocking validations and checks</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/fmt">Formatting</a></li>
+</ul>
+<p><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">← 010</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-011/index.html">Lab 011</a> · <a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">012 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-architecture">1. Architecture</a><a href="#2-blocks-arguments-and-labels">2. Blocks, arguments and labels</a><a href="#3-expressions-and-types">3. Expressions and types</a><a href="#4-style-scope-and-safe-operations">4. Style, scope and safe operations</a><a href="#5-lab-a--typed-configuration-and-resource-references">5. Lab A — Typed configuration and resource references</a><a href="#6-lab-b--interactive-expressions">6. Lab B — Interactive expressions</a><a href="#7-lab-c--negative-testing-and-recovery">7. Lab C — Negative testing and recovery</a><a href="#8-lab-d--automated-hcl-source-policy">8. Lab D — Automated HCL source policy</a><a href="#9-lab-e--cleanup">9. Lab E — Cleanup</a><a href="#10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-security-and-finops">13. Security and FinOps</a><a href="#14-acceptance-checklist">14. Acceptance checklist</a><a href="#15-knowledge-check">15. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">← Previous 010</a><a href="../index.html">IaC · 11 of 120</a><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">Next 012 →</a></nav></body></html>

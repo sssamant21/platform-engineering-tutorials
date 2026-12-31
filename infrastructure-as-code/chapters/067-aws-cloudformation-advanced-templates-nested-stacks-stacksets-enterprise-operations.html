@@ -1,0 +1,367 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — AWS CloudFormation Advanced Templates, Nested Stacks, StackSets and Enterprise Operations</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 067</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">← Previous 066</a><a href="../index.html">IaC · 67 of 120</a><a href="068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">Next 068 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-067/index.html">Lab 067</a></header><div class="layout"><main><h1 id="chapter-067--aws-cloudformation-advanced-templates-nested-stacks-stacksets-and-enterprise-operations">Chapter 067 — AWS CloudFormation Advanced Templates, Nested Stacks, StackSets and Enterprise Operations</h1>
+<p><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">← 066</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-067/index.html">Lab 067</a> · <a href="068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">068 →</a></p>
+<p><strong>Part 14 — CloudFormation and Bicep · Chapter 067/120 · SRE/DBRE</strong></p>
+<h2 id="objectives-and-prerequisites">Objectives and prerequisites</h2>
+<p>You own a shared configuration used by several teams. One team needs to update a component through its parent stack. Another must distribute a standard configuration to two AWS accounts in two Regions. Learn how to review each change, trace a failure to the affected stack and decide whether the rollout can continue.</p>
+<p>Start with Chapter 066. The local lab uses Python 3.12, Bash, Botocore and cfn-lint. Package installation requires network access or a prepared cache. The exercises run without AWS credentials, resource creation or live AWS requests.</p>
+<h2 id="1-architecture-and-ownership">1. Architecture and ownership</h2>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Choose it when</th>
+<th>Operational boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nested stack</td>
+<td>Components share a release and lifecycle</td>
+<td>The root stack coordinates child updates and rollback</td>
+</tr>
+<tr>
+<td>Export and <code>Fn::ImportValue</code></td>
+<td>Independently deployed stacks share a named value in the same account and Region</td>
+<td>Consumers constrain changes to the export</td>
+</tr>
+<tr>
+<td>StackSet</td>
+<td>Many target accounts or Regions need a common baseline</td>
+<td>Each account and Region pair has its own stack instance and outcome</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Keep the two lab exercises separate.</strong> The parent template illustrates a nested deployment. The StackSet exercise distributes the flat child template directly. Service-managed StackSets do not support nested stacks or templates containing macros or transforms. Do not submit the parent to that permission model.</p>
+<p>A stack instance represents a StackSet target. A failed creation can leave an instance record without a working stack. Keep the StackSet administration Region, target Region, StackSet ID, operation ID and physical stack ARN distinct in the incident record.</p>
+<h2 id="2-advanced-template-design">2. Advanced template design</h2>
+<h3 id="trace-an-input-across-the-nested-boundary">Trace an input across the nested boundary</h3>
+<p>Read <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/parent-template.json">parent-template.json</a> beside <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/child-template.json">child-template.json</a>.</p>
+<ol>
+<li>Both templates define a string parameter named <code>Environment</code>. Each accepts <code>lab</code> and <code>dev</code>. The default is <code>lab</code>.</li>
+<li>The parent's <code>NestedDemo</code> resource has type <code>AWS::CloudFormation::Stack</code>. Its <code>Parameters</code> property explicitly forwards the parent value with <code>Ref</code>. Matching names alone do not pass a value.</li>
+<li>The child uses that value in a public Systems Manager parameter. Its <code>Environment</code> output returns the input. Its <code>ProfileName</code> output returns the generated parameter name.</li>
+<li>The parent reads <code>Outputs.Environment</code> and <code>Outputs.ProfileName</code> with <code>Fn::GetAtt</code>. These are child outputs scoped to the hierarchy. They require no cross-stack export.</li>
+</ol>
+<p><strong>Prediction exercise.</strong> With input <code>dev</code>, the parent reports <code>ChildEnvironment=dev</code>. The physical parameter name is unknown until provisioning. Renaming only the child's <code>ProfileName</code> breaks the parent's lookup. The automated contract checks both sides of that interface.</p>
+<p>The example URL uses the reserved <code>example.invalid</code> domain deliberately. It cannot deploy. A live nested stack needs an accessible HTTPS S3 template URL. Publish a reviewed artifact under an immutable release key, verify the digest and permissions, and update the parent's URL when releasing a new child. Preserve the last known good artifact. Linting both files independently cannot establish that a remote object exists or matches the reviewed bytes.</p>
+<h3 id="review-a-hierarchy-before-an-update">Review a hierarchy before an update</h3>
+<p>Create the review at the root with nested change sets included. In the AWS CLI this option is <code>--include-nested-stacks</code>. Follow each nested resource's child change-set ID and verify parent and root relationships. Inspect resource actions, potential replacements, permission changes and parameter propagation at every level. Start approved execution from the root.</p>
+<p>For example, a parent can show <code>Modify</code> on a nested stack while the child proposes replacement of a database. Hold the release until the DBRE owner verifies backup retrieval, point-in-time recovery, data synchronization, cutover and rollback. A successful infrastructure rollback cannot establish that application writes were recovered.</p>
+<h3 id="choose-stable-interfaces">Choose stable interfaces</h3>
+<ul>
+<li>Use mappings for static lookups and conditions for deliberate variants. <code>Fn::If</code> with <code>AWS::NoValue</code> can omit a property. Review the effect of removing a property or turning a resource condition false.</li>
+<li>Use <code>Ref</code>, <code>Fn::GetAtt</code> and <code>Fn::Sub</code> to express dependencies. Add <code>DependsOn</code> for ordering that references do not capture. Avoid cycles.</li>
+<li>Keep secret values out of outputs, metadata and identifiers. Parameter masking with <code>NoEcho</code> does not protect those surfaces. Review registered modules, extensions and macro code as trusted dependencies.</li>
+<li>For a shared export, introduce a second version, migrate consumers and confirm the old import list is empty before removing the original. CloudFormation blocks modification or deletion of an imported export.</li>
+<li>Review <code>DeletionPolicy</code> for removal or stack deletion and <code>UpdateReplacePolicy</code> for the old physical resource during replacement. Assign owners for retained assets and snapshot costs. The exercise deletes only disposable parameter resources if the template is ever used outside the lab.</li>
+</ul>
+<h2 id="3-stacksets-enterprise-controls">3. StackSets enterprise controls</h2>
+<p>The offline checker expects a fixed subset of fields for four account and Region pairs. It holds unreviewed operation targets, extra result fields and unrecognized instance overrides. For real responses, collect all pages and investigate additional fields before mapping them to the review record. Never discard a failed account gate to make a record fit.</p>
+<h3 id="permissions-and-scope">Permissions and scope</h3>
+<p>With <strong>self-managed permissions</strong>, configure the administration role, target execution roles and trust relationships. With <strong>service-managed permissions</strong>, enable trusted access for AWS Organizations and review management or delegated administrator access. The management account is excluded from service-managed deployments even when the selected OU contains it.</p>
+<p>Resolve organizational unit (OU) membership and account filters to explicit account IDs before approval. Check child OUs and newly enrolled accounts. A filter such as <code>INTERSECTION</code> narrows the target to specified accounts in the selected OUs. Automatic deployment is a separate ongoing decision. Review whether resources should be retained or deleted when an account leaves the targeted OU. Recheck scope before a retry.</p>
+<h3 id="concurrency-and-failure-tolerance">Concurrency and failure tolerance</h3>
+<p>The lab models a two-account, two-Region rollout. Its administration Region is <code>us-east-1</code>. Target Regions are processed sequentially in the order <code>us-east-1</code>, then <code>us-west-2</code>. The exercise allows one concurrent account and zero tolerated failures per Region. This limits concurrent work. It does not insert a human approval between targets. Use a separately scoped canary operation when sign-off is required.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strict failure tolerance</td>
+<td>Initial concurrency is at most the smaller of the configured maximum and failure tolerance plus one. Failures reduce concurrency</td>
+</tr>
+<tr>
+<td>Soft failure tolerance</td>
+<td>Concurrency is decoupled from the failure threshold. In-flight operations can result in additional failures</td>
+</tr>
+<tr>
+<td>Sequential Regions</td>
+<td>A threshold breach can prevent later Regions from starting</td>
+</tr>
+<tr>
+<td>Parallel Regions</td>
+<td>Multiple Regions can already have work in progress when one fails</td>
+</tr>
+</tbody>
+</table>
+<p>For ten accounts in a Region, a 15% failure tolerance rounds down to one account. A 20% concurrency maximum gives two accounts. Strict mode can start with two. One failure consumes the allowance and reduces concurrency. A second exceeds the threshold. Percentage-based concurrency has a minimum of one when rounding would otherwise yield zero. Specify either a count or a percentage for each setting.</p>
+<h3 id="read-three-layers-of-evidence">Read three layers of evidence</h3>
+<ol>
+<li><strong>Operation.</strong> Match the StackSet ID and operation ID, action, preferences, status and failure count. A successful overall operation can include failures within tolerance.</li>
+<li><strong>Operation results.</strong> Retrieve all pages. Compare each account and Region against the approved set. Investigate failed, cancelled, pending and missing targets separately.</li>
+<li><strong>Stack instances.</strong> Reconcile physical stack IDs, last operation IDs, OU, status and detailed status. <code>OUTDATED</code> indicates the instance is behind the StackSet. Investigate <code>INOPERABLE</code> separately because ordinary updates exclude it.</li>
+</ol>
+<p>A current instance can still have resource drift. <code>NOT_CHECKED</code> means there is no drift verification. Review supported resource properties and inspect nested stacks individually because root stack drift detection does not recurse. Check application health and service objectives independently.</p>
+<h2 id="4-executable-offline-labs">4. Executable offline labs</h2>
+<p>From the repository root, run the following commands in a fresh environment.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-067
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+bash run-preflight.sh
+</code></pre>
+<p>The preflight requires positive and negative examples to behave as expected. The two Python gates use exit code 0 for a passing exercise, 1 for a policy hold and 2 for invalid input or usage. An unexpected success or a parser error fails the suite. The final lint step checks both template files against local schemas for both target Regions.</p>
+<h3 id="lab-a--contract-inspection">Lab A — Contract inspection</h3>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/stackset_gate.py">stackset_gate.py</a> checks both template structures, the reviewed policy and the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/fixtures/safe.json">synthetic declarations</a>. The <code>stackset_name</code> field identifies the set. The <code>stackset</code> object contains controls. The <code>deployment</code> object lists the accounts, target Regions, simulated OU, model, template and preferences. The offline account alias and approval flags cannot authenticate an operator or verify live membership.</p>
+<p>Try changing the child output key in a temporary copy. Predict which parent lookup breaks. The strict gate rejects any unreviewed template change, including legitimate extensions. Update the baseline only after independent review.</p>
+<h3 id="lab-b--reconcile-the-rollout">Lab B — Reconcile the rollout</h3>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/review_operation.py">review_operation.py</a> compares three synthetic AWS response objects inside a local bundle. Botocore checks their response shapes in the unit suite. The wrapper is an exercise format. It does not ingest arbitrary CLI responses or fetch additional pages. A continuation token blocks the decision.</p>
+<table>
+<thead>
+<tr>
+<th>Synthetic account</th>
+<th>Region</th>
+<th>Complete example</th>
+<th>Partial example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>111122223333</td>
+<td>us-east-1</td>
+<td>Succeeded</td>
+<td>Succeeded</td>
+</tr>
+<tr>
+<td>444455556666</td>
+<td>us-east-1</td>
+<td>Succeeded</td>
+<td>Succeeded</td>
+</tr>
+<tr>
+<td>111122223333</td>
+<td>us-west-2</td>
+<td>Succeeded</td>
+<td>Succeeded</td>
+</tr>
+<tr>
+<td>444455556666</td>
+<td>us-west-2</td>
+<td>Succeeded</td>
+<td>Failed, outdated</td>
+</tr>
+</tbody>
+</table>
+<p>Compare <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/fixtures/complete.json">complete.json</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/fixtures/partial.json">partial.json</a>. The complete example passes the four-target check. Drift remains unchecked. The partial example must return a hold naming <code>444455556666/us-west-2</code>. Reordering rows does not change the decision. Duplicating a success cannot replace a missing target.</p>
+<h3 id="lab-c--recovery-tabletop">Lab C — Recovery tabletop</h3>
+<p>Freeze promotion. Preserve the operation ID, per-target results and stack events before another operation replaces the last-operation reference. Confirm the three successes and diagnose the fourth target's first causal failure. Check quota, trust, permissions, parameter overrides and regional dependencies. Do not assume a fleet-wide rollback.</p>
+<p>Obtain approval for a narrowly targeted retry after fixing the cause. Record its new operation ID. Reconcile the unaffected three against their previous successful operation and the repaired target against the retry. The supplied verifier deliberately expects one full synthetic operation. A multi-operation recovery needs a separate per-target evidence record. Check drift, health and recovery evidence before closing the incident.</p>
+<h3 id="optional-read-only-diagnostics">Optional read-only diagnostics</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-067/examples/readonly-stackset-diagnostics.sh.example">AWS CLI v2 example</a> runs separately from the lab. It requires an approved read-only profile, exact caller ARN, administration Region, full StackSet ID, operation ID and caller mode. Use <code>SELF</code> for the relevant administrator context or <code>DELEGATED_ADMIN</code> for an authorized Organizations delegated administrator. The example compares identity and StackSet ID before listing results. Keep pagination enabled and protect account identifiers and operational logs. The tests substitute a recording command for the AWS CLI.</p>
+<h2 id="5-sredbre-production-incident-scenarios">5. SRE/DBRE production incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong AWS account</td>
+<td>unexpected caller</td>
+<td>abort, revoke session</td>
+</tr>
+<tr>
+<td>Wrong StackSet OU</td>
+<td>unexpected instances</td>
+<td>freeze promotion and reconcile targets</td>
+</tr>
+<tr>
+<td>Wrong region</td>
+<td>deployment in unapproved region</td>
+<td>freeze and audit</td>
+</tr>
+<tr>
+<td>Nested child unavailable</td>
+<td>TemplateURL fetch failure</td>
+<td>restore immutable artifact</td>
+</tr>
+<tr>
+<td>Child parameter mismatch</td>
+<td>validation failure</td>
+<td>restore versioned contract</td>
+</tr>
+<tr>
+<td>Cross-stack export in use</td>
+<td>update blocked</td>
+<td>coordinate consumers</td>
+</tr>
+<tr>
+<td>StackSet partial failure</td>
+<td>failed instance count</td>
+<td>isolate region/account</td>
+</tr>
+<tr>
+<td>Excessive concurrency</td>
+<td>SLO degradation</td>
+<td>reduce operation preference</td>
+</tr>
+<tr>
+<td>Failure tolerance exceeded</td>
+<td>halted operation</td>
+<td>inspect per-instance events</td>
+</tr>
+<tr>
+<td>IAM execution role denied</td>
+<td>AccessDenied</td>
+<td>review trust and scope</td>
+</tr>
+<tr>
+<td>IAM privilege escalation</td>
+<td>unexpected capabilities</td>
+<td>block and security review</td>
+</tr>
+<tr>
+<td>Drift in child stack</td>
+<td>DRIFTED</td>
+<td>reconcile ownership</td>
+</tr>
+<tr>
+<td>Stack policy conflict</td>
+<td>update denied</td>
+<td>identify the protected update and review intent</td>
+</tr>
+<tr>
+<td>RDS replacement</td>
+<td>Replacement=True or Conditional</td>
+<td>hold for DBRE review and recovery evidence</td>
+</tr>
+<tr>
+<td>Aurora cluster change</td>
+<td>failover risk</td>
+<td>connection and replication gate</td>
+</tr>
+<tr>
+<td>ElastiCache topology change</td>
+<td>p99 spike</td>
+<td>check replica health</td>
+</tr>
+<tr>
+<td>OpenSearch data-node change</td>
+<td>disk pressure</td>
+<td>capacity and shard review</td>
+</tr>
+<tr>
+<td>MSK broker replacement</td>
+<td>ISR shrink</td>
+<td>halt rollout</td>
+</tr>
+<tr>
+<td>EKS node group update</td>
+<td>PDB violations</td>
+<td>stage and capacity gate</td>
+</tr>
+<tr>
+<td>Retained orphaned resource</td>
+<td>cost drift</td>
+<td>tag, reconcile ownership</td>
+</tr>
+<tr>
+<td>StackSet account removed</td>
+<td>orphaned instance</td>
+<td>assess retention/removal</td>
+</tr>
+<tr>
+<td>Secret in output</td>
+<td>audit alert</td>
+<td>revoke/rotate and redact</td>
+</tr>
+<tr>
+<td>Drift detection unsupported</td>
+<td>unknown drift</td>
+<td>document limitations</td>
+</tr>
+<tr>
+<td>Template artifact compromised</td>
+<td>digest mismatch</td>
+<td>quarantine and rebuild</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-operational-runbooks">6. Operational runbooks</h2>
+<p><strong>R1 Preflight</strong> — verify account, region, Organizations scope, target matrix, template digest, IAM execution role, quotas, change ticket and DBRE approvals.</p>
+<p><strong>R2 Nested stack failure</strong> — inspect parent and child events. Restore reviewed child artifact and reconcile resources without force deletion.</p>
+<p><strong>R3 StackSet partial deployment</strong> — enumerate instances, record failures by account/region, stop further rollout, verify IAM and quotas, then re-plan.</p>
+<p><strong>R4 Export dependency</strong> — identify consumers, coordinate interface migration and avoid destructive export rename.</p>
+<p><strong>R5 Stateful database change</strong> — validate backup/PITR, replication/quorum, connection budget, SLO and restore drill before replacement.</p>
+<p><strong>R6 Security incident</strong> — revoke compromised role, inspect CloudTrail, quarantine template/transform and rotate exposed secrets.</p>
+<p><strong>R7 Drift</strong> — compare stack and resource drift, establish owner, create reviewed reconciliation change set.</p>
+<p><strong>R8 Rollback</strong> — inspect status and failed resources, preserve evidence, restore approved template and verify data health.</p>
+<p><strong>R9 FinOps and cleanup</strong> — inventory retained/orphaned resources, ownership tags and cost before disposal.</p>
+<p><strong>R10 Post-change</strong> — verify every account/region instance, CloudWatch SLO, backups, drift and handover.</p>
+<h2 id="7-100-point-acceptance">7. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Advanced template and nested-stack architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>StackSet accounts, regions and permissions</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Change sets, drift and recovery controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security, IAM, secrets and supply chain</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative fixtures</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and no critical findings. Wrong targets, unintended data replacement, unapproved privilege expansion, secret disclosure or missing recovery evidence block acceptance. Attach the offline results, signed target matrix, live operation evidence, recovery drill and reviewer decision to the <a href="../labs/chapter-067/acceptance.html">assessment</a>.</p>
+<blockquote>
+<p><strong>Operational check.</strong> An exported value cannot be modified or deleted while another stack imports it. Migrate consumers first. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Cross-stack exports</a>.</p>
+</blockquote>
+<h2 id="official-aws-references">Official AWS references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html">Nested stack hierarchy</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-stack.html">AWS::CloudFormation::Stack</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/change-sets-for-nested-stacks.html">Nested change sets</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-exports.html">Cross-stack exports</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html">StackSets concepts</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs.html">Permission prerequisites</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html">Service-managed restrictions</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html">Automatic deployments</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DeploymentTargets.html">Deployment target filters</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperationPreferences.html">Operation preferences</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperation.html">Operation status</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperationResultSummary.html">Per-target operation results</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackInstanceSummary.html">Stack instance status</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ListStackSetOperationResults.html">Result pagination</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-drift.html">StackSet drift</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-troubleshooting.html">Troubleshooting StackSets</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Stack drift coverage</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Rollback continuation</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/cloudformation/describe-stack-set-operation.html">Describe operation CLI</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/cloudformation/list-stack-set-operation-results.html">List results CLI</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/cloudformation/list-stack-instances.html">List instances CLI</a></li>
+</ul>
+<p><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">← 066</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-067/index.html">Lab 067</a> · <a href="068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">068 →</a></p>
+</main><aside><a href="#objectives-and-prerequisites">Objectives and prerequisites</a><a href="#1-architecture-and-ownership">1. Architecture and ownership</a><a href="#2-advanced-template-design">2. Advanced template design</a><a href="#3-stacksets-enterprise-controls">3. StackSets enterprise controls</a><a href="#4-executable-offline-labs">4. Executable offline labs</a><a href="#5-sredbre-production-incident-scenarios">5. SRE/DBRE production incident scenarios</a><a href="#6-operational-runbooks">6. Operational runbooks</a><a href="#7-100-point-acceptance">7. 100-point acceptance</a><a href="#official-aws-references">Official AWS references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">← Previous 066</a><a href="../index.html">IaC · 67 of 120</a><a href="068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">Next 068 →</a></nav></body></html>

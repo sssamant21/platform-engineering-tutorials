@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 006 — IaC Workstation Setup, CLI Installation and Toolchain Validation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 006</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="005-enterprise-iac-architecture-operating-models-governance.html">← Previous 005</a><a href="../index.html">IaC · 6 of 120</a><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">Next 007 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-006/index.html">Lab 006</a></header><div class="layout"><main><h1 id="chapter-006--iac-workstation-setup-cli-installation-and-toolchain-validation">Chapter 006 — IaC Workstation Setup, CLI Installation and Toolchain Validation</h1>
+<p><a href="005-enterprise-iac-architecture-operating-models-governance.html">← 005</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-006/index.html">Lab 006</a> · <a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">007 →</a></p>
+<p><strong>Part 02 — Development Environment and Tooling (006–010)</strong> · <strong>Audience:</strong> SRE, DBRE, DevOps, Platform Engineering · <strong>Cost:</strong> $0 local lab · <strong>Platforms:</strong> Windows 11/WSL2, Ubuntu/Debian Linux</p>
+<h2 id="outcomes-and-prerequisites">Outcomes and prerequisites</h2>
+<p>Build a reproducible workstation for Git, VS Code, Terraform, OpenTofu, Python and optional Ansible. Diagnose PATH, architecture, shell, WSL integration, plugin/network and provider problems. Run a local no-cloud Terraform/OpenTofu exercise, execute an automated workstation audit, and document production SRE controls. Required: a non-production machine, permission to install approved tools, internet for initial package downloads, 4 GB free disk space recommended. Versions and installation commands change: use the vendors' current official documentation and your organization's pinned approved versions.</p>
+<h2 id="1-why-workstation-consistency-matters">1. Why workstation consistency matters</h2>
+<p>Infrastructure changes pass through a chain: developer shell -&gt; Git commit -&gt; CI lint/tests -&gt; plan -&gt; approval -&gt; deployment identity -&gt; cloud API -&gt; state backend. A different CLI version, platform architecture, provider lockfile or environment variable can change plan behavior. <strong>Workstation setup is not production authorization</strong>: use isolated credentials and a CI runner for approved production applies.</p>
+<h3 id="reference-architecture">Reference architecture</h3>
+<pre><code class="language-text">Windows 11 Host
+  ├── PowerShell / Windows Terminal
+  ├── VS Code + Remote WSL extension
+  └── WSL2 Ubuntu (recommended consistent Linux toolchain)
+        ├── git, python3, pip/venv, curl, unzip
+        ├── terraform OR tofu (separate state directories)
+        ├── ansible (optional)
+        └── ~/src/platform-engineering-tutorials/
+              └── infrastructure-as-code/labs/chapter-006/
+                    main.tf
+                    validate_toolchain.py
+                    test_validate_toolchain.py
+                    workstation-manifest.json
+                    .gitignore
+</code></pre>
+<p>Linux users can use the same commands directly without WSL. Prefer files under WSL's Linux filesystem (e.g. <code>~/src</code>) for Linux tooling instead of <code>/mnt/c</code> when permissions/performance matter. Keep shell environments and executable paths explicit.</p>
+<h2 id="2-tool-responsibility-matrix">2. Tool responsibility matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Purpose</th>
+<th>Check</th>
+<th>Required for which lab?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Git</td>
+<td>Version control</td>
+<td><code>git --version</code></td>
+<td>Lab B and Git workflow</td>
+</tr>
+<tr>
+<td>Terraform</td>
+<td>Declarative provisioning</td>
+<td><code>terraform version</code></td>
+<td>Lab A, choose one engine</td>
+</tr>
+<tr>
+<td>OpenTofu</td>
+<td>Open-source provisioning engine</td>
+<td><code>tofu version</code></td>
+<td>Lab A alternative</td>
+</tr>
+<tr>
+<td>Python 3.9+</td>
+<td>Local test harness</td>
+<td><code>python3 --version</code></td>
+<td>Lab B</td>
+</tr>
+<tr>
+<td>VS Code</td>
+<td>Editing and integrated terminal</td>
+<td><code>code --version</code></td>
+<td>Optional editor</td>
+</tr>
+<tr>
+<td>WSL2</td>
+<td>Linux environment on Windows</td>
+<td><code>wsl --status</code></td>
+<td>Windows recommended</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>Configuration automation</td>
+<td><code>ansible --version</code></td>
+<td>Optional</td>
+</tr>
+<tr>
+<td>Docker</td>
+<td>Reproducible local runtimes</td>
+<td><code>docker version</code></td>
+<td>Optional future labs</td>
+</tr>
+</tbody>
+</table>
+<p>Terraform and OpenTofu share many concepts, but are separate products. Confirm licensing, supported syntax, provider compatibility and organizational approval. Never switch binaries against the same state without an explicit migration plan.</p>
+<h2 id="3-windows-11-and-wsl2-installation">3. Windows 11 and WSL2 installation</h2>
+<p>In Windows PowerShell, inspect existing distributions first. If your approved Linux distribution is already on WSL 2, skip installation.</p>
+<pre><code class="language-powershell">wsl --status
+wsl --list --verbose
+</code></pre>
+<p>Only if Ubuntu is needed, open an elevated PowerShell session for installation.</p>
+<pre><code class="language-powershell">wsl --install -d Ubuntu
+</code></pre>
+<p>Restart Windows if prompted; start Ubuntu and create your Linux username. If an existing distribution uses WSL 1, back it up and follow the Microsoft conversion instructions before proceeding. Verify <code>wsl --list --verbose</code> shows version 2. On managed laptops, virtualization, Windows features and installation permissions may require IT approval.</p>
+<p>After installation, rerun <code>wsl --list --verbose</code> in PowerShell and confirm the intended distribution shows version 2. Then open that distribution. Run the remaining Linux commands in its shell.</p>
+<p>Inside Ubuntu, check the architecture with <code>uname -m</code>. Linux x86_64 generally needs the Linux AMD64 package and aarch64 needs Linux ARM64. Install the Linux executable inside WSL. A Windows installation alone does not verify the WSL toolchain. Run these steps from a regular Linux account, stopping on errors.</p>
+<pre><code class="language-bash">sudo apt-get update
+sudo apt-get install -y git curl unzip ca-certificates python3 python3-venv python3-pip
+git --version
+python3 --version
+mkdir -p ~/src
+cd ~/src
+</code></pre>
+<p>For a new checkout only, run the following.</p>
+<pre><code class="language-bash">git clone https://github.com/sssamant21/platform-engineering-tutorials.git
+cd platform-engineering-tutorials/infrastructure-as-code/labs/chapter-006
+</code></pre>
+<p>If cloned already, use the existing directory and <code>git pull --ff-only</code> only when your working tree is clean. On native Linux, use the distro's package manager and equivalent steps.</p>
+<h2 id="4-install-terraform-or-opentofu-safely">4. Install Terraform or OpenTofu safely</h2>
+<p>Use official installation guides:</p>
+<ul>
+<li>Terraform: https://developer.hashicorp.com/terraform/install</li>
+<li>OpenTofu: https://opentofu.org/docs/intro/install/</li>
+<li>Git: https://git-scm.com/install/</li>
+<li>VS Code: https://code.visualstudio.com/docs/remote/wsl</li>
+<li>WSL: https://learn.microsoft.com/en-us/windows/wsl/install</li>
+<li>Ansible: https://docs.ansible.com/projects/ansible/latest/installation_guide/intro_installation.html</li>
+</ul>
+<p>Prefer a vendor-signed package or a verified official repository with pinned approved versions. Avoid downloading arbitrary binaries or piping unknown internet scripts into a privileged shell. For Terraform, choose the official Linux package instructions for your distribution or verify the release archive against the vendor’s signed checksums before installing. For OpenTofu, follow the Linux package instructions from its installation guide. Choose an approved stable release compatible with the lab’s <code>&gt;= 1.5.0</code> constraint. Inspect the selected path before invoking it. Set <code>engine=tofu</code> instead for OpenTofu.</p>
+<pre><code class="language-bash">engine=terraform
+type -a "$engine"
+uname -m
+"$engine" version
+</code></pre>
+<p>On Windows PowerShell use <code>Get-Command terraform,tofu -ErrorAction SilentlyContinue</code> and <code>where.exe terraform</code> or <code>where.exe tofu</code>. Do not install both merely for this lab; one engine suffices.</p>
+<h2 id="5-vs-code-and-extensions">5. VS Code and extensions</h2>
+<p>Install VS Code and the WSL extension on Windows. From Ubuntu, run <code>code .</code> to open the project in the WSL context; verify the bottom-left remote indicator. Add your organization's approved HCL/Terraform/OpenTofu, Python and YAML extensions. Use format-on-save only when its formatter is configured consistently with CI; do not let extensions auto-apply infrastructure.</p>
+<p>Suggested workspace settings (<code>.vscode/settings.json</code>, optional):</p>
+<pre><code class="language-json">{
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "editor.formatOnSave": false
+}
+</code></pre>
+<p>Disable automatic credential collection and avoid pasting sensitive Terraform state or plans into editor assistants.</p>
+<h2 id="6-environment-credentials-and-security">6. Environment, credentials and security</h2>
+<p>Use <code>git config --global user.name</code> and <code>git config --global user.email</code> for commit attribution, not authentication. GitHub SSH keys/tokens and cloud credentials are separate. Prefer SSO/OIDC and short-lived sessions; keep production roles off the developer machine when possible. List only relevant variable names in Bash with <code>compgen -e | grep -E '^(AWS_|ARM_|GOOGLE_|TF_)'</code>. In PowerShell use <code>Get-ChildItem Env: | Where-Object Name -Match '^(AWS_|ARM_|GOOGLE_|TF_)' | Select-Object -ExpandProperty Name</code>. Avoid printing credential values. Review unexpected CLI argument and workspace overrides before running the lab. Store secrets in approved credential stores, not shell profiles or <code>.tfvars</code> committed to Git.</p>
+<p>Production guardrails: least privilege, isolated cloud profiles, no <code>sudo terraform apply</code>, pinned provider versions, protected state backend, policy gates, review of destructive plans, secure proxy/CA configuration, and an incident runbook for credential exposure.</p>
+<h2 id="7-lab-a--no-cloud-iac-smoke-test">7. Lab A — No-cloud IaC smoke test</h2>
+<p>Use <code>main.tf</code> in this lab directory; it uses built-in <code>terraform_data</code> and no cloud provider. Start from a fresh copy of <code>infrastructure-as-code/labs/chapter-006</code> without existing state. Run commands individually. If using OpenTofu, substitute <code>tofu</code> for every Terraform CLI invocation.</p>
+<pre><code class="language-bash">terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=lab.tfplan
+terraform show -no-color lab.tfplan
+</code></pre>
+<p>Expect only one create for <code>terraform_data.workstation</code> and no destroys. Stop on any discrepancy. A saved plan runs without another confirmation. After reviewing it, run the following commands. JSON output may reveal sensitive values, so use only the synthetic data.</p>
+<pre><code class="language-bash">terraform apply lab.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Immediately inspect <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0. A status of 2 means proposed changes with this flag, and 1 indicates an error. Confirm <code>workstation_check.value</code> contains <code>toolchain=ready</code> and <code>environment=lab</code>. These are literal values from the configuration. Lab B checks the installed tools.</p>
+<p>For cleanup, approve removal of the single lab resource only.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Expect an empty list. Remove the saved plan after verification. Keep state and plans out of Git.</p>
+<h2 id="8-lab-b--automated-workstation-audit">8. Lab B — Automated workstation audit</h2>
+<p>Use a trusted checkout and PATH. The manifest selects predefined version probes. The script checks its own Python interpreter, Git and at least one IaC engine. The manifest name <code>python3</code> maps to <a href="https://docs.python.org/3/library/sys.html#sys.executable"><code>sys.executable</code></a>. A different interpreter earlier on PATH does not change the interpreter already running the audit. It permits only the expected command, name, group and version argument. Invalid manifests fail before any probe runs. Each version subprocess has an eight-second timeout. This is a per-command limit, so the audit can take longer than eight seconds.</p>
+<p>The audit recognizes common version banners and checks major and minor versions for Python (3.9+) and the engines (1.5+). It does not verify binary authenticity, exact release pins, prerelease eligibility, provider compatibility or production authorization. Review those separately. Missing optional tools or an unavailable alternate engine produce WARN. A failed requirement produces FAIL and exit 1. Check the audit status before running unit tests.</p>
+<p>On native Windows with the Python launcher, use <code>py -3</code> in place of <code>python3</code> for both commands. Run the audit inside WSL separately if that is where you will work.</p>
+<pre><code class="language-bash">python3 validate_toolchain.py workstation-manifest.json
+python3 -m unittest -v test_validate_toolchain.py
+</code></pre>
+<p>Use <code>python3 -m venv .venv</code> and <code>source .venv/bin/activate</code> for optional Python dependencies; do not install packages globally on managed Python environments. No third-party Python packages are required for this lab.</p>
+<h2 id="9-lab-c--failure-injection-and-recovery">9. Lab C — Failure injection and recovery</h2>
+<ol>
+<li><strong>Missing optional tool.</strong> Run <code>python3 -m unittest -v test_validate_toolchain.AuditTests.test_availability</code>. It simulates all 64 availability combinations, including missing VS Code with healthy required tools. Expect a warning in that case and a passing unit test.</li>
+<li><strong>Missing engine.</strong> The same test verifies that neither engine being available fails the audit. For a separate manifest error, set <code>iac_engines</code> to an empty list in a disposable copy and audit that copy. Expect exit 1 before execution. Leave the original intact.</li>
+<li><strong>Wrong PATH:</strong> inspect <code>command -v terraform</code> and <code>echo "$PATH"</code> (PowerShell: <code>$env:PATH</code>); repair your shell profile or install location, not a system-wide unsafe symlink.</li>
+<li><strong>Provider download failure:</strong> test proxy, DNS, TLS certificates and vendor registry access; do not disable TLS verification.</li>
+<li><strong>WSL2 unavailable:</strong> inspect Windows feature status and virtualization settings; involve IT for managed hardware.</li>
+<li><strong>Second plan differs:</strong> check variable inputs, state directory, CLI version and files; do not apply blindly.</li>
+</ol>
+<h2 id="10-production-sre--dbre-cases">10. Production SRE / DBRE cases</h2>
+<p><strong>Case 1 — AWS EKS provisioning fails on one laptop:</strong> Compare Terraform version, provider lockfile, AWS profile and OIDC role. Reproduce on a clean CI runner; do not patch production IAM to satisfy a local setup issue.</p>
+<p><strong>Case 2 — Azure AKS CI succeeds but Windows shell fails:</strong> Check WSL path, Azure CLI login context, subscription, proxy and CA certificates. Never embed a service principal secret in a <code>.tfvars</code> file.</p>
+<p><strong>Case 3 — RDS plan unexpectedly replaces DB:</strong> Stop. Confirm engine/provider versions, workspace and backend; inspect immutable fields and resource addresses. DBRE must approve migration and tested PITR/restore before any destructive action.</p>
+<p><strong>Case 4 — Elasticsearch storage configuration drift:</strong> A console hotfix changes IOPS. Capture metrics and incident decision, reconcile desired code through review; prevent automated reversal during incident mitigation.</p>
+<p><strong>Case 5 — Git credentials leaked in logs:</strong> Revoke token, rotate credentials, inspect audit events and scrub retained logs per incident policy. An author email identifies a contributor and may be private. An access token is a credential.</p>
+<p><strong>Case 6 — Provider registry outage:</strong> Preserve dependency lockfile, use an approved provider mirror and retry. A plugin cache alone may still require registry access; never bypass checksum verification.</p>
+<h2 id="11-troubleshooting-quick-reference">11. Troubleshooting quick reference</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+<th>Safe remediation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform: command not found</code></td>
+<td><code>command -v terraform</code></td>
+<td>Install approved binary, fix PATH</td>
+</tr>
+<tr>
+<td><code>tofu: command not found</code></td>
+<td><code>command -v tofu</code></td>
+<td>Install OpenTofu or use Terraform</td>
+</tr>
+<tr>
+<td><code>code .</code> fails in WSL</td>
+<td>VS Code WSL integration</td>
+<td>Open VS Code, install Remote WSL</td>
+</tr>
+<tr>
+<td><code>wsl --install</code> blocked</td>
+<td>Windows features/IT policy</td>
+<td>Request admin/virtualization enablement</td>
+</tr>
+<tr>
+<td><code>terraform init</code> TLS failure</td>
+<td>CA, proxy, DNS</td>
+<td>Install trusted CA / approved proxy</td>
+</tr>
+<tr>
+<td><code>terraform validate</code> fails</td>
+<td>Syntax, CLI version</td>
+<td><code>fmt</code>, inspect error, fix config</td>
+</tr>
+<tr>
+<td><code>terraform plan</code> exits 2</td>
+<td>Changes detected</td>
+<td>Review plan; not a failure</td>
+</tr>
+<tr>
+<td>Python audit fails</td>
+<td>PATH or missing required engine</td>
+<td>Inspect FAIL output, reinstall safely</td>
+</tr>
+<tr>
+<td>Git unsafe repository warning</td>
+<td>File ownership</td>
+<td>Fix ownership; don't blanket trust directories</td>
+</tr>
+<tr>
+<td>State lock</td>
+<td>Another active run</td>
+<td>Coordinate before any unlock</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-operational-runbooks">12. Operational runbooks</h2>
+<p><strong>New workstation:</strong> verify OS/architecture → install WSL2 if needed → install approved tools → validate PATH and versions → clone repo → run audit/tests → run no-cloud smoke test → destroy → record versions.</p>
+<p><strong>Broken toolchain:</strong> capture <code>--version</code> and OS details without secrets → compare approved manifest and CI image → inspect PATH/proxy/CA → reinstall verified tool → rerun tests → document change.</p>
+<p><strong>Credential exposure:</strong> revoke and rotate → audit activity → update secret store → validate least privilege → document RCA/COA.</p>
+<p><strong>Unsafe infrastructure plan:</strong> stop pipeline → confirm correct account/workspace/state → compare plan to intended ticket → involve resource owner/DBRE → regenerate approved plan.</p>
+<h2 id="13-acceptance-and-evidence">13. Acceptance and evidence</h2>
+<ul>
+<li>[ ] Windows WSL2 or native Linux environment verified</li>
+<li>[ ] Git and Python installed and versions recorded</li>
+<li>[ ] Terraform or OpenTofu installed and version recorded</li>
+<li>[ ] VS Code/Remote WSL tested if used</li>
+<li>[ ] Workstation audit passes; optional WARNs documented</li>
+<li>[ ] Unit tests pass</li>
+<li>[ ] Terraform/OpenTofu init, validate, apply, no-change plan and destroy complete</li>
+<li>[ ] No credentials, state or plan artifacts committed</li>
+<li>[ ] Screenshot/log of versions and sanitized test outputs retained locally</li>
+</ul>
+<p>Publication of this chapter does <strong>not</strong> imply its labs have been executed on the learner's workstation.</p>
+<h2 id="14-knowledge-check">14. Knowledge check</h2>
+<p>Why prefer short-lived credentials? What is the difference between CLI, provider and module versions? Why protect the dependency lockfile? Why must production plans run under approved CI identity? What does plan exit 2 mean? Why is WSL2 useful for Ansible? Why are saved plans sensitive? What evidence is needed before an SRE change?</p>
+<h3 id="further-official-references">Further official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan exit codes</a></li>
+<li><a href="https://docs.python.org/3/library/subprocess.html">Python subprocess timeouts</a></li>
+<li><a href="https://learn.microsoft.com/en-us/windows/wsl/filesystems">WSL file placement</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider dependency lock file</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> With detailed exit codes, Terraform plan returns 2 for a successful plan with changes. Treat 1 as failure. <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan exit codes</a>.</p>
+</blockquote>
+<p><a href="005-enterprise-iac-architecture-operating-models-governance.html">← 005</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-006/index.html">Lab 006</a> · <a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">007 →</a></p>
+</main><aside><a href="#outcomes-and-prerequisites">Outcomes and prerequisites</a><a href="#1-why-workstation-consistency-matters">1. Why workstation consistency matters</a><a href="#2-tool-responsibility-matrix">2. Tool responsibility matrix</a><a href="#3-windows-11-and-wsl2-installation">3. Windows 11 and WSL2 installation</a><a href="#4-install-terraform-or-opentofu-safely">4. Install Terraform or OpenTofu safely</a><a href="#5-vs-code-and-extensions">5. VS Code and extensions</a><a href="#6-environment-credentials-and-security">6. Environment, credentials and security</a><a href="#7-lab-a--no-cloud-iac-smoke-test">7. Lab A — No-cloud IaC smoke test</a><a href="#8-lab-b--automated-workstation-audit">8. Lab B — Automated workstation audit</a><a href="#9-lab-c--failure-injection-and-recovery">9. Lab C — Failure injection and recovery</a><a href="#10-production-sre--dbre-cases">10. Production SRE / DBRE cases</a><a href="#11-troubleshooting-quick-reference">11. Troubleshooting quick reference</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-acceptance-and-evidence">13. Acceptance and evidence</a><a href="#14-knowledge-check">14. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="005-enterprise-iac-architecture-operating-models-governance.html">← Previous 005</a><a href="../index.html">IaC · 6 of 120</a><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">Next 007 →</a></nav></body></html>

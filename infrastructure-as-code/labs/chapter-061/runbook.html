@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 061 — Ansible Foundations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-061--ansible-foundations-runbooks">Chapter 061 — Ansible Foundations Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Pin ansible-core/collections, inventory and --list-hosts; review --syntax-check, --check, --diff, change approval and backups.</p>
+<h2 id="r2-authentication">R2 Authentication</h2>
+<p>Stop rollout, inspect SSH/WinRM/identity and become permissions; restore least privilege.</p>
+<h2 id="r3-idempotence">R3 Idempotence</h2>
+<p>Run twice in sandbox; inspect changed counts and replace non-idempotent shell tasks with modules.</p>
+<h2 id="r4-drift">R4 Drift</h2>
+<p>Review Git desired config and host file, simulate change, check diff and reconcile.</p>
+<h2 id="r5-dbre-rolling-change">R5 DBRE rolling change</h2>
+<p>Verify replication, quorum, PITR/backup, connection budget and SLO; canary then serial rollout.</p>
+<h2 id="r6-secret-exposure">R6 Secret exposure</h2>
+<p>Revoke leaked identity, rotate secret, restrict CI logs and vault access.</p>
+<h2 id="r7-rollback">R7 Rollback</h2>
+<p>Stop further hosts, restore last-known-good config, verify health and record partial completion.</p>
+<h2 id="r8-post-change">R8 Post-change</h2>
+<p>Verify service, checksums, SLO, backup, owner and incident notes.</p>
+<h2 id="stop-and-resume-decisions">Stop and resume decisions</h2>
+<ul>
+<li>Abort when the selected host count is zero or differs from the approved list. Verify effective connection variables and escalation settings before retrying.</li>
+<li>If the second unchanged run reports a change, inspect file content and mode separately. Remove timestamps and other changing template values. Never hide a real mutation with a false change report.</li>
+<li>During a failed rollout, preserve restricted incident records and identify hosts whose files changed before a handler or readiness check failed. Restore the previous compatible configuration and verify the service actually loaded it.</li>
+<li>Confirm client health, role, replication and capacity before approving the next batch. A successful Ansible recap cannot establish application readiness.</li>
+</ul>
+<h2 id="one-host-selected-wrong-host-identified">One host selected, wrong host identified</h2>
+<p>Stop before making changes. Compare the complete selected host list with the independently approved identity, resolved endpoint and current database role. Review variable overrides and privilege escalation. A single-host batch can be part of a larger rollout. Repeat inventory and scope checks after correcting the selection. Require a recap for the expected host and independent service checks before continuing.</p>
+</main></html>

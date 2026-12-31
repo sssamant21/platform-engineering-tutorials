@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-094--iac-slo-engineering-error-budgets-alerting-incident-response-and-automated-reliability-controls">Chapter 094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls</h1>
+<p>Requires Python 3.10+ and Bash. Run <code>bash run-preflight.sh</code>.</p>
+<p><strong>138 Python tests passed locally. Run <code>bash run-rules.sh</code> separately for 16 Prometheus scenarios and five routing checks. Tested with promtool 2.53.3 and amtool 0.28.1. The receivers are empty and must never be deployed for paging.</strong></p>
+<ul>
+<li><code>reliability_gate.py</code>: exact synthetic target, 34 claimed controls, freshness, error budget, alert delivery, RPO/RTO</li>
+<li><code>slo_math.py</code>: numeric request-based SLO, error budget and burn-rate calculations</li>
+<li><code>alert_policy.py</code>: paired-window PAGE/TICKET/OK/UNKNOWN classification, no real notifications</li>
+<li><code>change_gate.py</code>: safe synthetic PROCEED/HOLD/QUARANTINE decision; never mutates resources</li>
+<li><code>fixtures/</code>: safe/unsafe synthetic assurance, burn-rate windows and change controls</li>
+</ul>
+<p>Live Terraform/OpenTofu, Prometheus/Alertmanager, OTel, cloud, Kubernetes/GitOps and DBRE recovery <strong>not executed</strong>. Passing fixtures is not evidence of real alert delivery or production SLO attainment.</p>
+</main></html>

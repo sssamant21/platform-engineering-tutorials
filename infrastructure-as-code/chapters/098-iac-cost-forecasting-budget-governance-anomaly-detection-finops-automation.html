@@ -1,0 +1,638 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 098 — IaC Cost Forecasting, Budget Governance, Anomaly Detection and FinOps Automation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 098</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">← Previous 097</a><a href="../index.html">IaC · 98 of 120</a><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">Next 099 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-098/index.html">Lab 098</a></header><div class="layout"><main><h1 id="chapter-098--iac-cost-forecasting-budget-governance-anomaly-detection-and-finops-automation">Chapter 098 — IaC Cost Forecasting, Budget Governance, Anomaly Detection and FinOps Automation</h1>
+<p><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">← 097</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-098/index.html">Lab 098</a> · <a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">099 →</a></p>
+<p><strong>Part 20 — FinOps · Chapter 098/120 · Enterprise SRE/DBRE</strong></p>
+<h2 id="1-the-decision">1. The decision</h2>
+<p>Seven days into October, a staging team has spent $910 of its $4,000 monthly budget. Should the team approve more capacity? By the end of this <a href="../labs/chapter-098/index.html">offline lab</a>, you will distinguish a projected overrun from a sudden change in usage, test the forecast against held-out data and explain which evidence the reviewer needs.</p>
+<p>Use Bash and Python 3.10+ with the standard library. Terraform and OpenTofu are optional for the final exercise. All examples use synthetic records and a simulated receipt. No command contacts a budget owner or changes infrastructure.</p>
+<h2 id="2-establish-what-the-numbers-mean">2. Establish what the numbers mean</h2>
+<p>Keep the original export and manifest immutable. Record account, allocation owner, currency, cost basis, usage interval, export time and revision. Reconcile line totals with the same provider scope before allocating shared costs using Chapter 097. Keep refunds and credits in a separate signed reconciliation ledger if the model accepts only nonnegative spend. Avoid counting both shared pools and their allocations.</p>
+<p>The exercise freezes time at 04:00 UTC on October 8, 2026. The 02:00 export contains October 1–7 for offline-098, owned by platform-sre, in amortized USD. October 8 is still open. A recent export can still omit a closed day. Reject gaps, duplicated identifiers, incomplete rows and owner mismatches. Never substitute zero for missing data.</p>
+<p>The fixture requires a same-day export with an exact whole-hour age, stricter than the 48-hour outer limit. Its daily IDs are synthetic. A real adapter must handle many lines per day, revisions, provider-specific delays and local billing boundaries. Keep the original as-of snapshot when recalculating revised totals.</p>
+<h2 id="3-forecast-the-right-horizon">3. Forecast the right horizon</h2>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Calculation</th>
+<th style="text-align:right">Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Observed spend</td>
+<td>$100 through $160 in $10 steps</td>
+<td style="text-align:right">$910</td>
+</tr>
+<tr>
+<td>Mean daily cost</td>
+<td>$910 ÷ 7</td>
+<td style="text-align:right">$130</td>
+</tr>
+<tr>
+<td>Remaining cost</td>
+<td>(31 − 7) × $130</td>
+<td style="text-align:right">$3,120</td>
+</tr>
+<tr>
+<td>Projected total</td>
+<td>$910 + $3,120</td>
+<td style="text-align:right">$4,030</td>
+</tr>
+<tr>
+<td>Projected variance</td>
+<td>$4,030 − $4,000</td>
+<td style="text-align:right">+$30</td>
+</tr>
+</tbody>
+</table>
+<p>Compare the full-period projection with the budget. Adding observed spend to a full 31-day estimate would count the first week twice. Compute on unrounded amounts and round only for display. A shortened horizon is useful for a planning window but cannot stand in for month-end.</p>
+<p>The mean assumes a stable daily rate. If a new storage tier adds $5 per day for the final 10 days, the revised scenario is $4,080. Check whether the change was already included in observed usage. For Elasticsearch, separate retained GB-days from node hours and snapshot storage. A larger index may raise storage costs well before another node is needed.</p>
+<h2 id="4-budget-and-anomaly-decisions">4. Budget and anomaly decisions</h2>
+<table>
+<thead>
+<tr>
+<th>Share of budget</th>
+<th>State</th>
+<th>Owner response in this exercise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Below 50%</td>
+<td>OK</td>
+<td>Monitor</td>
+</tr>
+<tr>
+<td>50% to below 80%</td>
+<td>NOTICE</td>
+<td>Send an informational update</td>
+</tr>
+<tr>
+<td>80% to below 100%</td>
+<td>WATCH</td>
+<td>Confirm delivery and inspect drivers</td>
+</tr>
+<tr>
+<td>100% or more</td>
+<td>BREACH</td>
+<td>Confirm delivery and review the variance with Finance</td>
+</tr>
+<tr>
+<td>Invalid amount or limit</td>
+<td>UNKNOWN</td>
+<td>Investigate the inputs</td>
+</tr>
+</tbody>
+</table>
+<p>Actual spend is 22.75% and projected spend is 100.75%. A projected BREACH warrants review even though actual spend is OK. The latest day costs $160 versus a prior six-day mean of $125. The increase is $35 but the ratio is only 1.28. This detector requires both a $20 increase and at least 1.5 times the baseline. The anomaly result is OK. A zero baseline needs separate new-service review.</p>
+<p>For WATCH or BREACH, the lab checks the higher severity, favoring actual on a tie. Match the receipt to the account, month, plan version, owner, signal, severity and export digest. Use fixed-width UTC timestamps (YYYY-MM-DDTHH:MM:SSZ). A correction to the export needs a new receipt even if the alert level stays the same. The digest links the simulation to one snapshot. Authenticate real delivery evidence independently. Delivery must follow export and arrive within five minutes of sending, by the review time. A missing receipt gives QUARANTINE. A valid receipt still leaves this forecast on HOLD. Only eligible low-risk changes can reach PROPOSAL_ONLY. None of these states grants permission to deploy.</p>
+<h2 id="5-test-the-forecast-before-relying-on-it">5. Test the forecast before relying on it</h2>
+<p>At each cutoff use only observations available then. Predict the next day, advance the cutoff and repeat. Compare the month-to-date mean with yesterday and the same weekday last week. The synthetic July–September series includes weekday effects, growth and a burst. The first seven days of each month supply history.</p>
+<table>
+<thead>
+<tr>
+<th>Model and horizon</th>
+<th style="text-align:right">Predictions</th>
+<th style="text-align:right">MAE in USD</th>
+<th style="text-align:right">WAPE</th>
+<th style="text-align:right">Bias in USD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Month-to-date mean, next day</td>
+<td style="text-align:right">71</td>
+<td style="text-align:right">14.89</td>
+<td style="text-align:right">11.03%</td>
+<td style="text-align:right">−3.55</td>
+</tr>
+<tr>
+<td>Previous day, next day</td>
+<td style="text-align:right">71</td>
+<td style="text-align:right">11.32</td>
+<td style="text-align:right">8.39%</td>
+<td style="text-align:right">−0.34</td>
+</tr>
+<tr>
+<td>Prior weekday match, next day</td>
+<td style="text-align:right">71</td>
+<td style="text-align:right">4.62</td>
+<td style="text-align:right">3.42%</td>
+<td style="text-align:right">−2.08</td>
+</tr>
+<tr>
+<td>Month-to-date mean after day seven, month-end</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">134.19</td>
+<td style="text-align:right">3.27%</td>
+<td style="text-align:right">−134.19</td>
+</tr>
+</tbody>
+</table>
+<p>Error equals forecast minus actual. Bias averages signed errors and MAE averages their magnitudes. WAPE divides total absolute error by total absolute actuals, expressed as a percentage. A zero denominator returns None. Negative bias indicates underprediction. The weekday model wins on daily MAE here. Three monthly outcomes provide little evidence about future monthly accuracy. Before adoption, replay real as-of snapshots through peak seasons, score each required horizon and measure missed breaches and false alarms.</p>
+<h2 id="6-connect-iac-policy-to-operations">6. Connect IaC policy to operations</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Integration check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS</td>
+<td>Match the Cost Explorer forecast metric and scope. Cost Anomaly Detection uses net unblended cost, which can differ from this amortized example. Review AWS Budgets actions separately for automatic or manual approval.</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Check the Cost Management budget scope, actual or forecast conditions and recipients. Where supported, test the action group and verify downstream delivery.</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td>Check billing account and project filters. Test the Pub/Sub consumer with duplicate notifications. Distinguish alerts-only budgets from <a href="https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps">spend cap budgets</a>. For an eligible service, a project spend cap can pause new usage based on estimated gross cost. Do not assume a fixed ceiling on the final invoice.</td>
+</tr>
+</tbody>
+</table>
+<p>Separate read-only ingestion from notification and deployment identities. Deduplicate events by scope, period, budget revision, signal and threshold. Record delivery attempts and an independently verified receipt. Escalate missing delivery through a second channel. Keep human acknowledgement separate from transport delivery.</p>
+<p>Require the service owner and Finance to review planned spend. DBRE should verify spare capacity, service-level objectives (SLOs), acceptable data loss (RPO) and recovery time (RTO). Stop a proposed reduction if recovery evidence is missing. Never automatically disable backups or shrink a database on a budget alert.</p>
+<h2 id="7-hands-on-lab">7. Hands-on lab</h2>
+<p>Run these blocks in one shell, starting at the repository root. The preflight expects an explicit rejection of the unsafe fixture. A parsing error must fail the exercise.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-098
+bash run-preflight.sh
+</code></pre>
+<p>Reproduce the HOLD and the four rows above. Inspect fixtures/budget.json and fixtures/receipt.json to trace the owner and signal.</p>
+<pre><code class="language-bash">python3 review.py
+python3 backtest.py
+</code></pre>
+<p>Check exact boundaries and the failure path without editing the saved fixtures.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from anomaly import classify
+from budget_gate import evaluate
+from billing_gate import ROOT, POLICY, read
+from review import review
+assert classify(150, 100) == "REVIEW"
+assert classify(149, 100) == "OK"
+assert classify(150, 0) == "UNKNOWN"
+assert evaluate(2000, 3200, 4000)["actual"] == "NOTICE"
+assert evaluate(2000, 3200, 4000)["projected"] == "WATCH"
+doc, plan, change = [read(ROOT / (name + ".json"))
+                     for name in ("safe", "budget", "change-safe")]
+assert review(doc, POLICY, plan, change)["decision"] == "QUARANTINE"
+LAB
+</code></pre>
+<p>With both CLIs installed, run the separate input validation plans. Each engine should accept one proposal and reject seven invalid inputs. These checks cover metadata, positive whole cents and ordered thresholds. They create no provider budget.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Submit the cutoff, observed and projected totals, detector result, receipt evidence and decision. Explain why the $30 projected excess alone cannot justify removing a replica. Use the <a href="../labs/chapter-098/acceptance.html">acceptance rubric</a> to record outstanding live checks.</p>
+<h2 id="8-sixty-production-sredbre-incident-scenarios">8. Sixty production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>First safe investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS CUR/Data Exports: missing daily export</td>
+<td>Compare manifest and latest partition with the export schedule. Hold the forecast until backfill.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>AWS CUR/Data Exports: budget threshold crossed</td>
+<td>Identify the budget period and whether the trigger used actual or forecast spend.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Azure Cost Management: late adjustment changes baseline</td>
+<td>Compare usage dates and posting dates across the two export revisions.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Azure Cost Management: critical budget page undelivered</td>
+<td>Trace the action group delivery and contact the backup responder.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>GCP Billing BigQuery: duplicate usage lines</td>
+<td>Check whether the query joins repeated labels or overlapping export tables before deduplication.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>GCP Billing BigQuery: anomaly detector false positive</td>
+<td>Compare the flagged SKU with approved backfill traffic and the prior weekday.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Terraform: amortized versus actual mismatch</td>
+<td>Align the plan estimate and export on the same commitment amortization rule.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Terraform: anomaly detector false negative</td>
+<td>Replay the missed interval against the detector filters and minimum dollar increase.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>OpenTofu: credit counted twice</td>
+<td>Trace credit IDs across the raw ledger and allocated totals.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>OpenTofu: forecast underestimates storage growth</td>
+<td>Compare retained GB-days with the volume growth assumed in the plan.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Pulumi: wrong billing account</td>
+<td>Compare stack provider identity with the approved payer and linked accounts.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Pulumi: forecast overestimates savings</td>
+<td>Reprice the preview including minimum commitments and resources that remain active.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>CloudFormation: unknown cost center</td>
+<td>Resolve the stack owner through the account registry and isolate unmapped spend.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>CloudFormation: unsafe optimization proposed</td>
+<td>Inspect the change set for replacements and lost redundancy before approval.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Bicep: ownership tag drift</td>
+<td>Compare deployed tags with module inputs and policy assignments.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Bicep: unapproved automation action</td>
+<td>Pause the deployment job and verify the approval record and identity.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Ansible: stale forecast window</td>
+<td>Check scheduler timestamps and the latest complete usage date.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Ansible: missing evidence for finance review</td>
+<td>Recover the job revision, input manifest and redacted calculation output.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>EKS: seasonality ignored</td>
+<td>Compare node hours across matching weekdays and scheduled batch workloads.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>EKS: currency basis mismatch</td>
+<td>Check the billing currency and effective FX date for node and pod rates.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>AKS: holiday peak overlooked</td>
+<td>Replay the prior holiday load and check autoscaler headroom.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>AKS: refund treated as spend</td>
+<td>Inspect signed adjustment records before recomputing cluster spend.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>GKE: budget threshold crossed</td>
+<td>Separate node pool growth from persistent disks and network charges.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>GKE: usage units changed</td>
+<td>Compare SKU unit metadata before converting seconds to hours.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>PostgreSQL: critical budget page undelivered</td>
+<td>Use the alternate on-call route and check the database ownership mapping.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>PostgreSQL: zero baseline causes division error</td>
+<td>Inspect newly enabled storage or I/O meters before setting an absolute alert.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Aurora: anomaly detector false positive</td>
+<td>Compare reader scaling and I/O with the scheduled reporting window.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Aurora: partial billing day mistaken for savings</td>
+<td>Check the last complete writer and reader usage intervals.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>RDS: anomaly detector false negative</td>
+<td>Replay provisioned IOPS and backup charges against excluded dimensions.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>RDS: network egress spike</td>
+<td>Correlate transfer charges with replica placement and client regions.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>MongoDB: forecast underestimates storage growth</td>
+<td>Compare data, index and oplog growth with disk expansion events.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>MongoDB: capacity reservation idle</td>
+<td>Check eligible instance families and regions against reserved capacity.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Redis: forecast overestimates savings</td>
+<td>Include minimum shard counts, replicas and failover capacity in the estimate.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Redis: backup cost growth</td>
+<td>Compare snapshot frequency, retained bytes and destination region.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Kafka: unsafe optimization proposed</td>
+<td>Check broker failure tolerance, replica placement and in-sync replicas before resizing.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kafka: tenant allocation skew</td>
+<td>Compare tenant ingress and replicated bytes with the allocation weights.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>MSK: unapproved automation action</td>
+<td>Suspend the change job and preserve the broker configuration and audit trail.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>MSK: SLO degraded after cost change</td>
+<td>Check consumer lag and under-replicated partitions. Invoke the approved recovery plan.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Elasticsearch: missing evidence for finance review</td>
+<td>Rebuild the estimate from node hours, storage and snapshot invoices.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Elasticsearch: missing daily export</td>
+<td>Compare domain inventory with the missing payer partition before inferring savings.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>OpenSearch: currency basis mismatch</td>
+<td>Normalize service and invoice currency using the approved rate for that period.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>OpenSearch: late adjustment changes baseline</td>
+<td>Trace revised instance hours to the usage date and keep both snapshots.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Snowflake: refund treated as spend</td>
+<td>Check the sign of the adjustment against the contracted credit price.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Snowflake: duplicate usage lines</td>
+<td>Check warehouse metering grain before joining query history.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Kubernetes PVC: usage units changed</td>
+<td>Verify GiB versus GB and the duration used for volume billing.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Kubernetes PVC: amortized versus actual mismatch</td>
+<td>Reconcile allocated disk charges with the effective rate and invoice schedule.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Cloud NAT: zero baseline causes division error</td>
+<td>Check newly routed subnets and processed bytes using an absolute limit.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Cloud NAT: credit counted twice</td>
+<td>Trace the adjustment through the gateway and tenant ledgers.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Cross-region egress: partial billing day mistaken for savings</td>
+<td>Wait for both regions to finish reporting before comparing full days.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Cross-region egress: wrong billing account</td>
+<td>Check the payer mapping for source and destination network accounts.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>OpenTelemetry: network egress spike</td>
+<td>Compare exporter destinations, retries and payload volume across regions.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>OpenTelemetry: unknown cost center</td>
+<td>Resolve service ownership from the catalog and isolate unattributed telemetry.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Prometheus: capacity reservation idle</td>
+<td>Compare reserved capacity with scrape volume and required failover headroom.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Prometheus: ownership tag drift</td>
+<td>Trace service discovery labels to the responsible namespace owner.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>GPU platform: backup cost growth</td>
+<td>Inspect checkpoint frequency, retained versions and storage tier.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>GPU platform: stale forecast window</td>
+<td>Check the last completed training job and the GPU-hour export cutoff.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Reserved Instances: tenant allocation skew</td>
+<td>Reconcile covered hours and unused commitment against the sharing policy.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Reserved Instances: seasonality ignored</td>
+<td>Compare coverage across peaks and troughs before recommending renewal.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Savings Plans: SLO degraded after cost change</td>
+<td>Check concurrent capacity changes and restore service under the incident plan.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Savings Plans: holiday peak overlooked</td>
+<td>Model peak eligible hourly spend separately from the sustained commitment floor.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-twelve-production-runbooks">9. Twelve production runbooks</h2>
+<p><strong>R1 — Missing usage</strong></p>
+<p>Data Engineering checks the export manifest, backfills missing partitions and reruns validation. Resume after daily totals reconcile.</p>
+<p><strong>R2 — Duplicate charges</strong></p>
+<p>FinOps isolates the affected revision and compares source keys before and after joins. Release only when allocations conserve total cost.</p>
+<p><strong>R3 — Revised invoice</strong></p>
+<p>Finance preserves the original forecast, posts an auditable correction and reconciles the revised balance.</p>
+<p><strong>R4 — Wrong scope</strong></p>
+<p>The platform owner quarantines the report, verifies account and currency against the registry and reruns for the approved scope.</p>
+<p><strong>R5 — Forecast breach</strong></p>
+<p>The service owner quantifies the remaining daily allowance, checks scheduled demand and records Finance’s decision. In this example $3,090 over 24 days allows $128.75 per day.</p>
+<p><strong>R6 — Actual breach</strong></p>
+<p>Finance confirms the posted amount and contacts the cost owner. Record the approved exception or revised spending plan and its expiry.</p>
+<p><strong>R7 — New service</strong></p>
+<p>The on-call engineer checks first usage against deployment records and an absolute spending limit. Establish a baseline after sufficient complete days.</p>
+<p><strong>R8 — Usage spike</strong></p>
+<p>SRE splits price and quantity effects by SKU, checks traffic and recent releases, then documents the confirmed driver or opens an incident.</p>
+<p><strong>R9 — Missed alert</strong></p>
+<p>The responder uses the alternate channel, traces the failed delivery and tests a new event. Close after confirming receipt with the intended owner.</p>
+<p><strong>R10 — Repeated alert</strong></p>
+<p>The notification owner inspects the deduplication key and retries. Replay a duplicate and a higher severity to verify only the duplicate is suppressed.</p>
+<p><strong>R11 — Unsafe savings proposal</strong></p>
+<p>DBRE blocks the change and models failover and restore capacity. Reopen after capacity tests and owner approval.</p>
+<p><strong>R12 — Reliability regression</strong></p>
+<p>The incident commander stops rollout and invokes the approved rollback. Confirm latency, replication health and recovery objectives before resuming optimization.</p>
+<h2 id="10-troubleshooting-guide">10. Troubleshooting guide</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forecast drops to zero</td>
+<td>missing export treated as zero</td>
+<td>UNKNOWN, restore source</td>
+</tr>
+<tr>
+<td>Forecast doubles</td>
+<td>duplicate days or mixed cost basis</td>
+<td>deduplicate and reconcile</td>
+</tr>
+<tr>
+<td>Budget alarm missing</td>
+<td>wrong route or stale feed</td>
+<td>test receipt end-to-end</td>
+</tr>
+<tr>
+<td>Frequent tiny anomalies</td>
+<td>missing dollar floor</td>
+<td>tune absolute and relative thresholds</td>
+</tr>
+<tr>
+<td>Unexpected savings</td>
+<td>credit/refund or late adjustment</td>
+<td>separate financial adjustments</td>
+</tr>
+<tr>
+<td>Database latency worsens</td>
+<td>unsafe rightsizing</td>
+<td>stop automation and restore capacity</td>
+</tr>
+<tr>
+<td>Cloud total differs from forecast</td>
+<td>tax, amortization or seasonality</td>
+<td>compare like-for-like and document variance</td>
+</tr>
+<tr>
+<td>Alert fatigue</td>
+<td>poor owner routing and no dedupe</td>
+<td>group by scope and incident</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-final-assessment">11. 100-point final assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, provenance, IAM and billing semantics</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Forecasting, completeness and backtesting</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Budget thresholds, ownership and alert delivery</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, tests and anomaly logic</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automation safety and SRE/DBRE reliability</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident runbooks, reconciliation and independent review</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with no critical failure. Critical: wrong account, invented zero-spend, unsupported currency/basis, false budget receipt, destructive automated cost change, degraded SLO, or DBRE RPO/RTO breach. Native provider, alert and database acceptance remain pending.</p>
+<blockquote>
+<p><strong>Operational check.</strong> AWS budget notifications can lag usage. Do not depend on a budget alert as an instantaneous spending limit. <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">AWS Budgets</a>.</p>
+</blockquote>
+<h2 id="12-official-references-and-next-chapter">12. Official references and next chapter</h2>
+<ul>
+<li><a href="https://www.finops.org/framework/capabilities/forecasting/">FinOps forecasting</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/budgeting/">FinOps budgeting</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/anomaly-management/">FinOps anomaly management</a></li>
+<li><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">AWS Budgets</a></li>
+<li><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html">AWS budget actions</a></li>
+<li><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html">AWS anomaly detection</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostForecast.html">AWS Cost Explorer forecast</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets">Azure budgets</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/understand/analyze-unexpected-charges">Azure cost analysis</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/budgets">Google Cloud budgets</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications">Google programmatic notifications</a></li>
+<li><a href="https://otexts.com/fpp3/toolbox.html">Time series cross-validation (Chapter 5)</a></li>
+<li><a href="https://otexts.com/fpp3/toolbox.html">Forecast accuracy (Chapter 5)</a></li>
+</ul>
+<p><strong>Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering.</strong></p>
+<p><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">← 097</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-098/index.html">Lab 098</a> · <a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">099 →</a></p>
+</main><aside><a href="#1-the-decision">1. The decision</a><a href="#2-establish-what-the-numbers-mean">2. Establish what the numbers mean</a><a href="#3-forecast-the-right-horizon">3. Forecast the right horizon</a><a href="#4-budget-and-anomaly-decisions">4. Budget and anomaly decisions</a><a href="#5-test-the-forecast-before-relying-on-it">5. Test the forecast before relying on it</a><a href="#6-connect-iac-policy-to-operations">6. Connect IaC policy to operations</a><a href="#7-hands-on-lab">7. Hands-on lab</a><a href="#8-sixty-production-sredbre-incident-scenarios">8. Sixty production SRE/DBRE incident scenarios</a><a href="#9-twelve-production-runbooks">9. Twelve production runbooks</a><a href="#10-troubleshooting-guide">10. Troubleshooting guide</a><a href="#11-100-point-final-assessment">11. 100-point final assessment</a><a href="#12-official-references-and-next-chapter">12. Official references and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">← Previous 097</a><a href="../index.html">IaC · 98 of 120</a><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">Next 099 →</a></nav></body></html>

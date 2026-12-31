@@ -1,0 +1,306 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 059 — Terragrunt Dependency Graphs, Remote State, CI/CD and Enterprise Orchestration</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 059</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">← Previous 058</a><a href="../index.html">IaC · 59 of 120</a><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">Next 060 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-059/index.html">Lab 059</a></header><div class="layout"><main><h1 id="chapter-059--terragrunt-dependency-graphs-remote-state-cicd-and-enterprise-orchestration">Chapter 059 — Terragrunt Dependency Graphs, Remote State, CI/CD and Enterprise Orchestration</h1>
+<p><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">← 058</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-059/index.html">Lab 059</a> · <a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">060 →</a></p>
+<p><strong>Part 12 — OpenTofu and Terragrunt | Chapter 059 of 120</strong><br/>
+<strong>Audience:</strong> Platform SRE, DBRE, DevOps, cloud security and change owners.<br/>
+<strong>Prerequisites</strong> — Chapters 056–058, Terragrunt 0.93.8, OpenTofu 1.11.5, Python 3.9+ and Bash 4+ on Linux or WSL2 with a Linux filesystem. The pins reproduce this lab.</p>
+<blockquote>
+<p><strong>Scope.</strong> The exercises use built-in resources in disposable local directories. The S3 examples are rendered offline. Approval records are simulated. Do not supply cloud credentials or point this runner at existing infrastructure.</p>
+</blockquote>
+<h2 id="1-outcomes-and-architecture">1. Outcomes and architecture</h2>
+<p>By the end of this exercise, you should be able to explain why a downstream plan can become stale without any change to its own state. You will detect that condition, block the plan and recover from a partial deployment.</p>
+<p>A Terragrunt <strong>unit</strong> has its own configuration and state. A directed acyclic graph (DAG) expresses which units need other units. Terragrunt orders execution while OpenTofu plans and applies changes within each unit. A failure in one unit does not undo previous writes.</p>
+<table>
+<thead>
+<tr>
+<th>Unit</th>
+<th>Inputs and dependencies</th>
+<th>Independent readiness evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Network</td>
+<td>Account, region, address allocation</td>
+<td>Subnet identity and route checks</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Approved workload permissions</td>
+<td>Expected caller and permitted operations</td>
+</tr>
+<tr>
+<td>Cluster</td>
+<td>Network and identity outputs</td>
+<td>Healthy nodes and API access</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Network outputs and service identity</td>
+<td>Connectivity, encryption and tested restore</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>Cluster and database contracts</td>
+<td>Successful client transaction and SLOs</td>
+</tr>
+</tbody>
+</table>
+<p>This is a design example. Only network and database are exercised locally. A managed database need not depend on a cluster just because it appears later in a deployment checklist.</p>
+<h2 id="2-dependency-graph-design">2. Dependency graph design</h2>
+<p>Use <code>dependency</code> when a consumer reads upstream outputs. Use <code>dependencies</code> for ordering alone. Review the full set of affected units, including readers of shared configuration and dependencies outside the selected directory. The DOT graph points from the consumer to its prerequisite. For creation, plan the prerequisite first.</p>
+<p>In this example the database reads a network identifier, the producer’s environment and a versioned output.</p>
+<pre><code class="language-hcl">dependency "network" {
+  config_path = "../network"
+}
+inputs = {
+  network_id          = dependency.network.outputs.network_id
+  network_environment = dependency.network.outputs.network_environment
+  contract_version    = dependency.network.outputs.contract_version
+}
+</code></pre>
+<p><strong>Why downstream plans expire.</strong> Suppose the network state contains v1. A network plan proposes v2. Planning the database in the same queue can still read v1 because the network plan has not yet written v2. After the approved network apply, re-read its outputs, verify their types and target identity, and regenerate affected consumer plans. A database state lock cannot establish the freshness of a separate network state. Never substitute mock IDs during promotion.</p>
+<p>For the pinned release, <code>terragrunt run --all --parallelism 1 -- plan</code> limits the queue to one unit at a time. The engine has separate parallelism within each unit. Neither setting serializes other CI pipelines. Keep dependency ordering enabled. Multi-unit applies can add automatic approval flags, so this exercise applies only explicitly inspected single-unit plans.</p>
+<h2 id="3-remote-state-and-security">3. Remote state and security</h2>
+<p>Terragrunt 0.93.8 can append -auto-approve to apply and destroy under run --all. Its --no-auto-approve flag disables that behavior. Put approval before execution and verify each unit’s plan and upstream state again. A queue parallelism limit of one cannot exclude a second pipeline.</p>
+<p>The examples derive each key from <code>path_relative_to_include()</code> under a shared root. For the default workspace, compare the effective backend endpoint, bucket and object key. For nondefault workspaces also resolve the workspace prefix. Check the bucket owner and runner identity against approved inventory.</p>
+<table>
+<thead>
+<tr>
+<th>Unit directory below root</th>
+<th>Expected S3 object key</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev/acct-dev/us-east-1/network</td>
+<td>iac/dev/acct-dev/us-east-1/network/terraform.tfstate</td>
+</tr>
+<tr>
+<td>dev/acct-dev/us-east-1/database</td>
+<td>iac/dev/acct-dev/us-east-1/database/terraform.tfstate</td>
+</tr>
+<tr>
+<td>prod/acct-prod/us-east-1/network</td>
+<td>iac/prod/acct-prod/us-east-1/network/terraform.tfstate</td>
+</tr>
+<tr>
+<td>prod/acct-prod/us-east-1/database</td>
+<td>iac/prod/acct-prod/us-east-1/database/terraform.tfstate</td>
+</tr>
+</tbody>
+</table>
+<p>A directory rename can change the key and make a managed system look empty. Stop on unexpected creates. Freeze writers and reconcile backend versions, lineage, serial, audit history and real resource IDs before approving any migration. Never force-unlock an active writer.</p>
+<p>Check encryption, key recovery, versioning, access logging and lock object permissions. Test contention using an approved disposable backend. A command lock can end between plan and apply. Keep cross-job writer exclusion through review, execution and verification. Protect plans, JSON, caches and state like secrets. Test recovery in isolation and verify database recovery separately.</p>
+<h2 id="4-enterprise-cicd">4. Enterprise CI/CD</h2>
+<h3 id="separate-validation-from-deployment">Separate validation from deployment</h3>
+<ol>
+<li>Run untrusted pull requests on isolated, disposable runners with no production role, secrets, write token or privileged caches. Terragrunt evaluation can run commands. Do not execute untrusted checkout contents in a privileged workflow.</li>
+<li>For a protected revision, verify pinned tools, actions, module commits and provider lock files. Resolve the affected graph, reject duplicate backend targets and validate identities before planning.</li>
+<li>Grant short-lived, least-privilege roles only to authorized jobs. For GitHub Actions on AWS, restrict the OIDC audience and subject to the intended repository and environment or ref. Protect allowed deployment branches. Separate plan and apply roles.</li>
+<li>Produce a distinct saved plan for each target. Inspect native JSON for instance addresses, provider identity, moves, replacements in either order, deletes, imports, drift, unknowns, output changes and failing checks. Block unresolved data-critical changes. Never infer database safety from the action name alone.</li>
+<li>Bind approval to the protected commit, toolchain, inputs, target, upstream versions, state identity and exact plan digest. Store the approval independently of the artifact. A digest alone does not identify the approver. In GitHub environments one listed reviewer can release a job. Enforce independent DBRE and security decisions separately when both are required.</li>
+<li>Before applying, recheck the approved evidence under writer exclusion. Invalidate the plan if anything changed or the review expired. Use the same pinned engine and the exact reviewed artifact. Passing a saved plan to apply bypasses the interactive review prompt.</li>
+<li>Verify resource IDs, service health, database connections, backup status and the follow-up plan. On failure, halt affected consumers and inspect the failed unit for partial writes. Reconcile before resuming.</li>
+</ol>
+<h3 id="what-the-local-policy-demonstrates">What the local policy demonstrates</h3>
+<p><code>examples/ci-policy.yaml.example</code> is a JSON-form YAML policy read by <code>approval.py</code>. It is not a hosted CI workflow. The exercise permits a first database create in dev or staging only. It models a 900-second approval window and compares plan bytes, selected source files, executor versions, backend path, absence of existing database state and the upstream snapshot. The in-process review simulates a decision. Real CI must authenticate reviewers, protect the record and prevent races between verification and execution.</p>
+<h3 id="why-matching-records-are-insufficient">Why matching records are insufficient</h3>
+<p>Suppose the review and the current job both label the request as dev but point to a production state file. A comparison returns equality. The target is still wrong. The local runner supplies a separate state root and derives the expected path from that root, the environment and the database unit. In real CI, obtain the account, workspace and backend mapping from protected deployment inventory.</p>
+<p>The simulation requires eight source files, including both generated backend files. It checks the format of each SHA-256 digest and rejects unexpected configuration files such as an added <code>database/unexpected.auto.tfvars</code>. A malformed or incomplete inventory fails even if both records match. These checks cover a fixed two-unit directory layout. They cannot authenticate a commit or reviewer.</p>
+<h2 id="5-executable-lab-a--opentofu-contracts">5. Executable Lab A — OpenTofu contracts</h2>
+<p>Use a clean shell with trusted binaries on an absolute PATH and no TF_, TG_ or TOFU_ overrides. Review the supplied files before running from the repository root.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-059
+bash run-preflight.sh
+</code></pre>
+<p>The full runner includes Labs B and C. It checks formatting, versions, a simulated production plan and 33 individual input failures. It applies four local dev contracts for graph, state, CI/CD and operations, then requires a clean plan. Contract keys are metadata. The production tfvars file is never applied. Temporary files are removed on normal exit.</p>
+<h2 id="6-executable-lab-b--policy-and-automated-tests">6. Executable Lab B — Policy and automated tests</h2>
+<p>From the lab directory, run the Python checks without the CLIs.</p>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>The fixture gate requires four unique no-op contracts, the exact policy and the correct environment identity. A bad manifest with a good plan and a replacement plan with a good manifest must each exit 1. Malformed JSON or invalid invocation returns 2. The tests also change the approval age, event, source, backend and plan independently. The fixture gate is limited to synthetic evidence. Native checks in the drill cover only the known local resources.</p>
+<h2 id="7-lab-c--terragrunt-sandbox-graph-and-partial-failure">7. Lab C — Terragrunt sandbox graph and partial failure</h2>
+<p>The runner renders four S3 keys with synthetic subnet outputs in temporary copies. It never initializes those S3 examples. The two executable environments use local state and real outputs from built-in resources.</p>
+<ol>
+<li>Create the network unit, verify its output and test local lock contention. Release the test lock. Check the database dependency edge and rendered inputs.</li>
+<li>Reject a database plan with readiness disabled. Confirm the completed network state is unchanged. Request a missing output and verify that planning fails.</li>
+<li>Enable database readiness but fail the upstream network precondition. Require the queue to stop without creating a database plan. Repair the prerequisite.</li>
+<li>Plan and simulate approval of the database create with v1. Add an unexpected variable file and verify that both old and freshly matched records fail. Remove the file. Change the network output definition to v2 and verify that the source change invalidates the old review.</li>
+<li>Capture a comparison record immediately before applying the network plan. The record is for testing only. After the network write, require the same network ID and lineage, a higher serial and the v2 output. Compare every evidence field. Only the upstream snapshot digest should differ. Reject the comparison record even though the saved database plan has identical bytes.</li>
+<li>Discard the stale plan. Inspect the regenerated v2 plan, issue a fresh simulated approval and apply the database unit. Reject approval reuse after the state appears. Require no changes in both follow-up plans.</li>
+<li>Restore the local database contract snapshot in a separate directory. Compare checksums, values and the follow-up plan. Add a reverse dependency in the temporary tree and verify cycle rejection. Repeat in staging and verify four distinct state histories.</li>
+<li>Point staging at the dev network, then test incorrect staging metadata separately. Require each plan to fail for the expected environment mismatch. Restore the configuration, require clean plans and compare all four state files byte for byte.</li>
+</ol>
+<p>A successful contract restore says nothing about recovering database transactions. Production acceptance still requires an encrypted backend recovery drill, verified PITR, measured data loss and elapsed service recovery time.</p>
+<h2 id="8-sredbre-incident-scenarios">8. SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Triage</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Graph cycle</td>
+<td>dependency evaluation error</td>
+<td>graph edges</td>
+<td>redesign boundary</td>
+</tr>
+<tr>
+<td>Missing output</td>
+<td>downstream evaluation fails</td>
+<td>upstream state/output</td>
+<td>repair contract</td>
+</tr>
+<tr>
+<td>Backend key collision</td>
+<td>unexpected creates</td>
+<td>root/key/account</td>
+<td>freeze writers</td>
+</tr>
+<tr>
+<td>Concurrent applies</td>
+<td>lock timeout</td>
+<td>CI jobs, lock owner</td>
+<td>serialize</td>
+</tr>
+<tr>
+<td>Backend outage</td>
+<td>init/state errors</td>
+<td>object store/KMS</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Partial apply</td>
+<td>only some units changed</td>
+<td>per-unit state/real IDs</td>
+<td>reconcile and resume</td>
+</tr>
+<tr>
+<td>Provider throttling</td>
+<td>429, retries</td>
+<td>concurrency/quotas</td>
+<td>reduce parallelism</td>
+</tr>
+<tr>
+<td>PostgreSQL/RDS replacement</td>
+<td>delete/create plan</td>
+<td>provider schema, DB lifecycle</td>
+<td>deny, DBRE approval</td>
+</tr>
+<tr>
+<td>MongoDB replication lag</td>
+<td>stale secondaries</td>
+<td>oplog, disk, network</td>
+<td>pause rollout</td>
+</tr>
+<tr>
+<td>DB connection storm</td>
+<td>pool exhaustion</td>
+<td>peak pods × processes × pool size, including surge and draining pods</td>
+<td>throttle/backpressure</td>
+</tr>
+<tr>
+<td>Kubernetes rollout stall</td>
+<td>pods not ready</td>
+<td>events, probes, PDB</td>
+<td>halt downstream</td>
+</tr>
+<tr>
+<td>KMS denied</td>
+<td>state access failure</td>
+<td>OIDC/key policy</td>
+<td>restore least privilege</td>
+</tr>
+<tr>
+<td>Secret exposure</td>
+<td>CI artifact alert</td>
+<td>logs, state ACL</td>
+<td>revoke/rotate</td>
+</tr>
+<tr>
+<td>Stale approved plan</td>
+<td>apply mismatch</td>
+<td>commit, drift, serial</td>
+<td>replan</td>
+</tr>
+<tr>
+<td>State divergence</td>
+<td>wrong lineage</td>
+<td>backup and real IDs</td>
+<td>isolated restore/forward repair</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<p>From the lab directory, isolate version, formatting and policy issues.</p>
+<pre><code class="language-bash">bash examples/readonly-diagnostics.sh.example
+python3 -m unittest -v test_orchestration_gate.py test_approval.py
+</code></pre>
+<p>In a trusted disposable environment directory, inspect <code>terragrunt dag graph</code>. In a unit, examine <code>terragrunt render --disable-dependent-modules --json</code> privately and verify the required outputs with a plan. Rendering alone may miss a planning failure. Initialization can write files and download dependencies even if backend initialization is disabled. Keep sensitive logs and artifacts out of tickets.</p>
+<h2 id="10-operational-runbooks">10. Operational runbooks</h2>
+<p><strong>R1 Preflight:</strong> record pinned versions, unit/account/region, unique key, exclusive lock, encrypted backup, restore proof, ticket and DBRE/security approval.</p>
+<p><strong>R2 DAG failure:</strong> freeze downstream, identify missing output/cycle, repair upstream, replan.</p>
+<p><strong>R3 Backend collision:</strong> stop writers, preserve lineage/serial and audit, identify authoritative state before migration.</p>
+<p><strong>R4 Partial graph apply:</strong> inventory successful units, compare actual resources, isolate failed unit, approve safe continuation.</p>
+<p><strong>R5 Database incident:</strong> block unapproved replacement; validate PITR, backup, connections, replication and maintenance approval.</p>
+<p><strong>R6 CI security:</strong> revoke compromised identity, restrict artifacts, rotate secrets, audit OIDC trust.</p>
+<p><strong>R7 Disaster recovery:</strong> restore encrypted state in isolated backend, validate checksum/lineage/IDs and RPO/RTO, approve cutover.</p>
+<p><strong>R8 Post-apply:</strong> validate SLO, DB connectivity, drift, backups, FinOps and signed handover.</p>
+<h2 id="11-100-point-acceptance">11. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dependency DAG and output contracts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>State isolation, encryption and locking</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Secure CI/CD, reviewed plans and approvals</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Policy automation and negative testing</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, partial failure and DR</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Governance, FinOps and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass <strong>&gt;=85/100</strong> with zero critical findings. Critical: state collision, concurrent writers, unapproved database deletion, leaked production secrets, missing tested restore or untrusted PR cloud access.</p>
+<h2 id="12-exit-criteria">12. Exit criteria</h2>
+<p>Submit graph/effective-config evidence, state-key inventory, isolated restore results, reviewed native plans, CI policy logs, incident timeline, DB health/SLO proof and sign-offs. Publication is not live acceptance.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://docs.terragrunt.com/features/stacks/run-queue/">Terragrunt run queue</a> and <a href="https://docs.terragrunt.com/reference/cli/commands/run/">run options</a></li>
+<li><a href="https://docs.terragrunt.com/reference/hcl/blocks/dependency/">Output dependencies</a> and <a href="https://docs.terragrunt.com/reference/hcl/blocks/dependencies/">ordering-only dependencies</a></li>
+<li><a href="https://docs.terragrunt.com/reference/hcl/blocks/remote_state/">Remote state</a>, <a href="https://opentofu.org/docs/v1.11/language/settings/backends/s3/">OpenTofu S3 settings</a> and <a href="https://opentofu.org/docs/v1.11/language/state/locking/">state locking</a></li>
+<li><a href="https://opentofu.org/docs/v1.11/cli/commands/plan/">Saved plans</a> and <a href="https://opentofu.org/docs/v1.11/cli/commands/apply/">apply behavior</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a>, <a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws">AWS OIDC trust</a> and <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments">environment approvals</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Terragrunt reverses dependency order for destruction. Verify the entire selected queue before approving a destructive operation. <a href="https://docs.terragrunt.com/features/stacks/run-queue/">Terragrunt run queue</a>.</p>
+</blockquote>
+<p><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">← 058</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-059/index.html">Lab 059</a> · <a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">060 →</a></p>
+</main><aside><a href="#1-outcomes-and-architecture">1. Outcomes and architecture</a><a href="#2-dependency-graph-design">2. Dependency graph design</a><a href="#3-remote-state-and-security">3. Remote state and security</a><a href="#4-enterprise-cicd">4. Enterprise CI/CD</a><a href="#5-executable-lab-a--opentofu-contracts">5. Executable Lab A — OpenTofu contracts</a><a href="#6-executable-lab-b--policy-and-automated-tests">6. Executable Lab B — Policy and automated tests</a><a href="#7-lab-c--terragrunt-sandbox-graph-and-partial-failure">7. Lab C — Terragrunt sandbox graph and partial failure</a><a href="#8-sredbre-incident-scenarios">8. SRE/DBRE incident scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-operational-runbooks">10. Operational runbooks</a><a href="#11-100-point-acceptance">11. 100-point acceptance</a><a href="#12-exit-criteria">12. Exit criteria</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">← Previous 058</a><a href="../index.html">IaC · 59 of 120</a><a href="060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">Next 060 →</a></nav></body></html>

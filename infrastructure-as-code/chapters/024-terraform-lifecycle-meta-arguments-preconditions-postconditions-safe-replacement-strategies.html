@@ -1,0 +1,359 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 024 — Terraform Lifecycle Meta-Arguments, Preconditions, Postconditions and Safe Replacement Strategies</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 024</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">← Previous 023</a><a href="../index.html">IaC · 24 of 120</a><a href="025-terraform-providers-dependencies-lifecycle-production-capstone.html">Next 025 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-024/index.html">Lab 024</a></header><div class="layout"><main><h1 id="chapter-024--terraform-lifecycle-meta-arguments-preconditions-postconditions-and-safe-replacement-strategies">Chapter 024 — Terraform Lifecycle Meta-Arguments, Preconditions, Postconditions and Safe Replacement Strategies</h1>
+<p><a href="023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">← 023</a> · <a href="../index.html#part-05">Part 05</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-024/index.html">Lab 024</a> · <a href="025-terraform-providers-dependencies-lifecycle-production-capstone.html">025 →</a></p>
+<p><strong>Part 05 — Providers and Dependencies</strong> · <strong>Audience:</strong> SRE, DBRE, Platform Engineering · <strong>Core lab:</strong> no cloud provider or billable infrastructure · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="objectives">Objectives</h2>
+<p>Explain <code>create_before_destroy</code>, <code>prevent_destroy</code>, <code>ignore_changes</code>, <code>replace_triggered_by</code>, preconditions, postconditions, and their limitations; inspect plan JSON for delete/replace actions; design fail-closed policy gates; perform safe local replacement simulations; and develop production change and rollback runbooks for stateful systems.</p>
+<h2 id="1-production-change-architecture">1. Production change architecture</h2>
+<pre><code class="language-text">Git commit / approved identity / reviewed input
+                    |
+  HCL lifecycle and pre/postconditions
+                    |
+  terraform validate -&gt; saved plan -&gt; JSON
+                    |
+       policy and negative tests
+                    |
+       DBRE/SRE change approval
+                    |
+  apply exact reviewed plan / observe
+                    |
+   health, data and SLO verification
+                    |
+       audit / rollback decision
+</code></pre>
+<p>Lifecycle rules influence Terraform's resource graph and planned operations, but they cannot guarantee data integrity, health, capacity, or zero downtime. Always review cloud account/backend identity, backup/PITR evidence and restore readiness separately. A plan is not a backup.</p>
+<h2 id="2-lifecycle-meta-arguments">2. Lifecycle meta-arguments</h2>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Purpose</th>
+<th>Production limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>create_before_destroy</code></td>
+<td>Request new object before old object is removed during replacement</td>
+<td>Requires capacity and naming compatibility; propagation to dependencies may matter</td>
+</tr>
+<tr>
+<td><code>prevent_destroy</code></td>
+<td>Reject plans that destroy a protected resource while its configuration retains the rule</td>
+<td>Removing the resource block removes the rule; not immutable protection</td>
+</tr>
+<tr>
+<td><code>ignore_changes</code></td>
+<td>Ignore selected remote differences during update planning</td>
+<td>Can conceal configuration/security drift</td>
+</tr>
+<tr>
+<td><code>replace_triggered_by</code></td>
+<td>Trigger replacement when a referenced managed resource/attribute changes</td>
+<td>May cascade disruptive replacements</td>
+</tr>
+<tr>
+<td><code>precondition</code></td>
+<td>Require an assumption before a resource operation</td>
+<td>Must validate the actual safety property</td>
+</tr>
+<tr>
+<td><code>postcondition</code></td>
+<td>Require a condition after resource evaluation</td>
+<td>Does not replace independent runtime verification</td>
+</tr>
+</tbody>
+</table>
+<p>Graph-shaping flags such as <code>create_before_destroy</code> and <code>prevent_destroy</code> use literal booleans. Terraform propagates create-before-destroy behavior to dependencies. This can increase peak capacity needs. When enabled, it also prevents destroy-time provisioners on that resource from running. <code>ignore_changes</code> still considers the specified values during creation. <code>replace_triggered_by</code> takes managed resource references. To trigger a replacement from a variable, use a managed <code>terraform_data</code> record to represent the change. Do not use <code>ignore_changes = all</code> to suppress unexplained drift. Terraform <code>check</code> assertions can emit warnings rather than block, so critical production invariants need hard gates.</p>
+<h2 id="3-safe-replacement-reasoning">3. Safe replacement reasoning</h2>
+<p>Inspect the sequence of actions in the saved plan. The release drill should show <code>["create", "delete"]</code> for the service and an update for the audit record. Both replacement orders require review. The lab rejects a claimed creation that also supplies a prior object, and rejects generated import configuration.</p>
+<pre><code class="language-hcl">resource "terraform_data" "service" {
+  input            = { version = var.release }
+  triggers_replace = var.release
+  lifecycle {
+    create_before_destroy = true
+    precondition {
+      condition     = var.replicas &gt;= 2
+      error_message = "at least two replicas are required"
+    }
+    postcondition {
+      condition     = try(trimspace(self.output.version) != "", false)
+      error_message = "release version must be nonempty"
+    }
+  }
+}
+</code></pre>
+<p>This standalone snippet assumes a non-null release string and a numeric replica count. A change to <code>input</code> alone normally updates the record in place. A changed <code>triggers_replace</code> value requests replacement. The executable lab uses a different replica threshold for production. In the executable lab, <code>terraform_data</code> replacement is induced through <code>triggers_replace</code>. Terraform plan JSON exposes replacement as actions containing both <code>delete</code> and <code>create</code>, in an order affected by lifecycle rules. A replacement policy must not infer approval from ordering alone.</p>
+<h2 id="4-preconditions-postconditions-and-unknowns">4. Preconditions, postconditions and unknowns</h2>
+<p>Preconditions can reference known input contracts and stop invalid plans early; if a value is unknown at plan time, evaluation may be deferred. Postconditions can validate resource results but do not prove application-level readiness, replication catch-up or recovery point objectives. A failed postcondition can block downstream work after the underlying change has occurred. Terraform does not automatically roll that change back. Inspect actual objects and state before retrying. A failed precondition can also occur after earlier graph operations. Use explicit types, guard nulls and make messages actionable. Avoid placing credentials or secrets in error messages.</p>
+<h2 id="5-replacement-drift-and-downtime">5. Replacement, drift and downtime</h2>
+<p>Before replacement, answer: Is this stateful? Is the name unique? Is there capacity to coexist? Is the change destructive or only a pointer migration? Is the backup recent and restorable? Is rollback technically possible? What are RPO/RTO and application connection semantics? Does a migration require dual-write, replica sync, DNS TTL, traffic drain or client retry? A zero-downtime claim requires demonstrated cutover and rollback testing, not just <code>create_before_destroy</code>.</p>
+<h2 id="6-lab-files">6. Lab files</h2>
+<pre><code class="language-text">labs/chapter-024/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars
+  environments/prod.tfvars
+  lifecycle-policy.json
+  sample-safe-plan.json
+  sample-replace-plan.json
+  lifecycle_policy.py
+  test_lifecycle_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>Prerequisites: Terraform &gt;=1.5 or compatible OpenTofu, Python &gt;=3.9, Bash/WSL2. No external providers or cloud credentials.</p>
+<h2 id="7-lab-a--establish-a-protected-local-baseline">7. Lab A — Establish a protected local baseline</h2>
+<p>Use a clean Bash session with no injected CLI arguments, workspace overrides, shared TF_DATA_DIR or variable overrides. The following commands copy only reviewed source and example inputs into fresh directories. Do not copy state. Keep the same session through cleanup. For a compatible OpenTofu build, export IAC_CLI=tofu and substitute tofu consistently. Verify plan JSON and provider identifiers before proceeding.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+cd infrastructure-as-code/labs/chapter-024
+bash run-preflight.sh
+lab=$(mktemp -d)
+for env in dev prod; do
+  mkdir "$lab/$env"
+  cp versions.tf variables.tf main.tf outputs.tf lifecycle_policy.py lifecycle-policy.json "$lab/$env/"
+  cp "environments/$env.tfvars" "$lab/$env/input.tfvars"
+done
+cd "$lab/dev"
+terraform init -input=false
+terraform validate
+terraform plan -input=false -var-file=input.tfvars -out=chapter024.tfplan
+terraform show -no-color chapter024.tfplan
+terraform show -json chapter024.tfplan | python3 lifecycle_policy.py - lifecycle-policy.json --initial
+</code></pre>
+<p>From empty state require exactly two creates, <code>terraform_data.service</code> and <code>terraform_data.audit</code>. Check the dev owner, ticket, release v1 and two replicas against input.tfvars. The audit service ID is normally unknown before creation. Stop if the scope differs or any check fails. Applying a saved plan skips interactive confirmation. Only continue after reviewing that exact plan.</p>
+<pre><code class="language-bash">terraform apply chapter024.tfplan
+terraform state list
+terraform output -json
+rc=0
+terraform plan -input=false -var-file=input.tfvars -detailed-exitcode || rc=$?
+echo "plan exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Expect both addresses and exit 0. Exit 1 means failure and 2 means changes remain. The postcondition compares the recorded release with the service input. The controls are simulated metadata. There is no backup service, encryption operation or cloud deletion protection in this lab.</p>
+<h2 id="8-lab-b--replacement-simulation">8. Lab B — Replacement simulation</h2>
+<p>Continue in the same temporary dev directory. A second empty directory would plan creation instead of replacement. Keep the v1 state and override the release only for this preview.</p>
+<pre><code class="language-bash">terraform plan -input=false -var-file=input.tfvars -var='release=v2' -out=replace.tfplan
+terraform show -no-color replace.tfplan
+status=(0 0)
+terraform show -json replace.tfplan | python3 lifecycle_policy.py - lifecycle-policy.json || status=("${PIPESTATUS[@]}")
+[[ "${status[0]}" == 0 &amp;&amp; "${status[1]}" == 3 ]] || exit 1
+rm -f replace.tfplan
+terraform plan -input=false -var-file=input.tfvars -detailed-exitcode
+</code></pre>
+<p>Expect <code>["create","delete"]</code> for the service and <code>["update"]</code> for the audit because it references the new service ID. The audit guard permits this update. The policy must deny the replacement. Never apply this preview. With the override gone, the original plan should again exit 0. A reverse replacement is also denied but does not demonstrate the requested ordering.</p>
+<h2 id="9-lab-c--hard-safety-conditions">9. Lab C — Hard safety conditions</h2>
+<p>Use the isolated production directory for previews only. First verify that the fictional production baseline plans successfully. Each subsequent override must fail specifically at the service precondition. A missing CLI or an unrelated provider error does not count.</p>
+<pre><code class="language-bash">(
+  cd "$lab/prod"
+  terraform init -input=false
+  terraform plan -input=false -var-file=input.tfvars
+  for bad in replicas=1 backup_enabled=false encryption_enabled=false deletion_protection=false; do
+    if terraform plan -input=false -var-file=input.tfvars -var="$bad"; then
+      echo "Unexpected success for $bad" &gt;&amp;2
+      exit 1
+    fi
+  done
+)
+</code></pre>
+<p>The subshell returns you to dev. With the audit guard still present, preview destruction without invoking destroy.</p>
+<pre><code class="language-bash">if terraform plan -destroy -input=false -var-file=input.tfvars; then
+  echo "Audit protection did not block destruction" &gt;&amp;2
+  exit 1
+fi
+</code></pre>
+<p>Confirm the diagnostic names the audit resource and prevent_destroy. Stop on any other failure. The production precondition and audit guard protect different operations.</p>
+<h2 id="10-lab-d--policy-and-tests">10. Lab D — Policy and tests</h2>
+<p>Run the following in a separate shell at the repository root. Keep the disposable lab session open for cleanup.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-024
+python3 lifecycle_policy.py sample-safe-plan.json lifecycle-policy.json --initial
+python3 -m unittest -v test_lifecycle_policy.py
+bash run-preflight.sh --policy-only
+</code></pre>
+<p>These fixtures are reduced synthetic plans. Full preflight requires an installed CLI. The policy-only option runs offline fixture tests. The checker expects the two exact lab identities. It accepts only creates in initial mode. Ordinary mode also permits no-ops and policy-enabled updates. Both modes reject both replacement orders, deletions, unexpected addresses, drift, malformed action sequences and explicitly incomplete plans. It inspects selected resource metadata and actions only. It cannot prove input safety, backup availability, identity, approval or readiness.</p>
+<table>
+<thead>
+<tr>
+<th>Checker exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Action policy passed</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Policy denied the plan</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Usage or JSON input error</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Denied the specific Lab B service replacement and audit update</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-lab-e--cleanup">11. Lab E — Cleanup</h2>
+<p>Return to the original disposable dev shell. Removing the audit block would leave an invalid reference in outputs.tf. Keep that block intact. Only after confirming the local backend, both addresses and the expected guard failure, change the single literal in the temporary dev copy. Never make this change in a shared checkout or against real infrastructure.</p>
+<pre><code class="language-bash">[[ "$PWD" == "$lab/dev" ]] || exit 1
+terraform state list
+python3 - &lt;&lt;'PYLAB'
+from pathlib import Path
+p = Path("main.tf")
+text = p.read_text()
+guard = "prevent_destroy = true"
+if text.count(guard) != 1:
+    raise SystemExit("Unexpected guard configuration")
+p.write_text(text.replace(guard, "prevent_destroy = false"))
+PYLAB
+terraform validate
+terraform plan -destroy -input=false -var-file=input.tfvars -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Cleanup is a separate, intentionally destructive lab operation outside the normal policy. Proceed only after reviewing exactly two deletions of the disposable records. If cleanup fails, preserve the directory and state until reconciled.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+remaining=$(terraform state list)
+[[ -z "$remaining" ]] || exit 1
+rm -f chapter024.tfplan cleanup.tfplan
+printf 'Empty lab state verified. Temporary directory: %s\n' "$lab"
+</code></pre>
+<p>Retain sanitized evidence only. After confirming no managed objects remain, discard the private temporary lab directory according to local policy. Keep state, plans and raw JSON out of Git.</p>
+<h2 id="12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> A forced replacement can destroy storage or sever clients. Require snapshots/PITR, replica sync, KMS compatibility, dual-running capacity, endpoint cutover and restore drill evidence.</p>
+<p><strong>PostgreSQL:</strong> Validate WAL, replication slots, failover topology, storage growth and connection pools before any parameter or instance replacement.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Data-node replacement requires shard relocation, disk headroom, replica health and query SLO checks; <code>create_before_destroy</code> is insufficient.</p>
+<p><strong>EKS:</strong> Node group replacement must account for PDBs, draining, IP/instance quotas and rolling upgrade surge capacity.</p>
+<p><strong>AKS:</strong> Protect production node pools, identity and network resources; review subscription and node drain behavior.</p>
+<p><strong>Redis:</strong> Replacement/failover requires replication convergence, persistence policy, client retry and cache warming.</p>
+<p><strong>Snowflake:</strong> Warehouse and grant changes may affect availability, cost and privilege boundaries; inspect lifecycle drift rather than ignoring changes.</p>
+<p><strong>Kafka/MSK:</strong> Broker replacements require ISR/quorum checks, partition rebalance, consumer lag monitoring and rollback capacity.</p>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plan shows delete/create</td>
+<td>Immutable field or trigger</td>
+<td>Stop and review replacement</td>
+</tr>
+<tr>
+<td>prevent_destroy error</td>
+<td>Protected resource being removed</td>
+<td>Confirm intended change; do not bypass casually</td>
+</tr>
+<tr>
+<td>create_before_destroy failure</td>
+<td>Name/region/quota conflict</td>
+<td>Stage migration and capacity</td>
+</tr>
+<tr>
+<td>precondition failure</td>
+<td>Invalid production control</td>
+<td>Correct reviewed input</td>
+</tr>
+<tr>
+<td>postcondition failure</td>
+<td>Resource output contract violated</td>
+<td>Inspect actual state and provider result</td>
+</tr>
+<tr>
+<td>Unexpected drift</td>
+<td>External change or ignored attribute</td>
+<td>Investigate source of truth</td>
+</tr>
+<tr>
+<td>Plan succeeds but app unhealthy</td>
+<td>Terraform != readiness</td>
+<td>Restore service, verify SLO</td>
+</tr>
+<tr>
+<td>Stale saved plan</td>
+<td>State changed since planning</td>
+<td>Replan and reapprove</td>
+</tr>
+<tr>
+<td>Partial apply</td>
+<td>API or process interruption</td>
+<td>Reconcile state and remote objects</td>
+</tr>
+<tr>
+<td>Policy denies replacement</td>
+<td>Safety gate working</td>
+<td>Submit reviewed migration or redesign</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-runbooks">14. Runbooks</h2>
+<p><strong>Normal change:</strong> verify commit/account/backend -&gt; check backups -&gt; fmt/init/validate -&gt; plan and policy -&gt; review actions and downtime -&gt; DBRE approval -&gt; apply reviewed plan -&gt; validate data, SLOs and cost.</p>
+<p><strong>Replacement request:</strong> freeze unrelated changes -&gt; identify forced-replacement attributes -&gt; calculate coexistence and migration capacity -&gt; verify restore drill -&gt; design cutover and rollback -&gt; approve -&gt; execute in window.</p>
+<p><strong>Unexpected destruction:</strong> stop pipeline -&gt; preserve state/logs -&gt; recover service and data -&gt; verify backup integrity -&gt; reconcile Terraform -&gt; RCA/COA.</p>
+<p><strong>Lifecycle guard bypass request:</strong> reject ad-hoc removal -&gt; require explicit owner/DBRE authorization and recovery plan -&gt; stage test -&gt; audit configuration diff and plan.</p>
+<p><strong>Drift incident:</strong> compare remote object, HCL, state and ignored fields -&gt; classify authorized vs unauthorized -&gt; remediate via reviewed plan.</p>
+<h2 id="15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lifecycle semantics and constraints</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Preconditions/postconditions</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Replacement and downtime analysis</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable no-cloud lab</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Policy and negative tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Runbooks and evidence hygiene</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass 85+ and no critical failure. Capture sanitized CLI versions, plan action evidence, denied replacement, policy test results, state cleanup and owner approval. <strong>Authored tests are not execution evidence.</strong></p>
+<h2 id="16-knowledge-check">16. Knowledge check</h2>
+<p>Why is prevent_destroy not permanent? When can create_before_destroy fail? Why is ignore_changes dangerous? What triggers replacement? What does a precondition block? What does a postcondition prove? Why are plan JSON actions more useful than console color? How do you restore a stateful DB after partial apply? Why is a check warning insufficient as a hard gate? What evidence supports a zero-downtime claim?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Removing a resource block also removes its prevent_destroy rule. Use a separate deletion control for critical data. <a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle">Lifecycle rules</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle">Lifecycle rules</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/validate">Conditions and failure timing</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">terraform_data and triggers_replace</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Planning and exit codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">Inspecting plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Applying saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Input variables</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/version-constraints">Version constraints</a></li>
+</ul>
+<p><a href="023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">← 023</a> · <a href="../index.html#part-05">Part 05</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-024/index.html">Lab 024</a> · <a href="025-terraform-providers-dependencies-lifecycle-production-capstone.html">025 →</a></p>
+</main><aside><a href="#objectives">Objectives</a><a href="#1-production-change-architecture">1. Production change architecture</a><a href="#2-lifecycle-meta-arguments">2. Lifecycle meta-arguments</a><a href="#3-safe-replacement-reasoning">3. Safe replacement reasoning</a><a href="#4-preconditions-postconditions-and-unknowns">4. Preconditions, postconditions and unknowns</a><a href="#5-replacement-drift-and-downtime">5. Replacement, drift and downtime</a><a href="#6-lab-files">6. Lab files</a><a href="#7-lab-a--establish-a-protected-local-baseline">7. Lab A — Establish a protected local baseline</a><a href="#8-lab-b--replacement-simulation">8. Lab B — Replacement simulation</a><a href="#9-lab-c--hard-safety-conditions">9. Lab C — Hard safety conditions</a><a href="#10-lab-d--policy-and-tests">10. Lab D — Policy and tests</a><a href="#11-lab-e--cleanup">11. Lab E — Cleanup</a><a href="#12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-runbooks">14. Runbooks</a><a href="#15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">← Previous 023</a><a href="../index.html">IaC · 24 of 120</a><a href="025-terraform-providers-dependencies-lifecycle-production-capstone.html">Next 025 →</a></nav></body></html>

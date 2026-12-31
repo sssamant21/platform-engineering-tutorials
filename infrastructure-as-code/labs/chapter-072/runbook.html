@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 072 — Pulumi Resource Models Operations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-072--pulumi-resource-models-operations-runbooks">Chapter 072 — Pulumi Resource Models Operations Runbooks</h1>
+<h2 id="r1-provider-identity">R1 Provider identity</h2>
+<p>Verify stack, account, region, subscription, project, provider version and workload identity.</p>
+<h2 id="r2-component-refactor">R2 Component refactor</h2>
+<p>Compare old/new URNs, aliases, parents, providers and resource options.</p>
+<h2 id="r3-dependency-failure">R3 Dependency failure</h2>
+<p>Inspect inferred and explicit edges, cycles and eventual consistency.</p>
+<h2 id="r4-replacement">R4 Replacement</h2>
+<p>Block unexpected stateful replacement and check protect/retain/aliases and DBRE approval.</p>
+<h2 id="r5-secret-incident">R5 Secret incident</h2>
+<p>Revoke/rotate credentials and inspect output handling and provider configuration.</p>
+<h2 id="r6-dbre-recovery">R6 DBRE recovery</h2>
+<p>Verify backup, PITR, replica quorum, RPO/RTO and restore evidence.</p>
+<h2 id="r7-state-recovery">R7 State recovery</h2>
+<p>Preserve checkpoints and active operations and use approved state backup.</p>
+<h2 id="r8-provider-upgrade">R8 Provider upgrade</h2>
+<p>Pin versions, test compatibility and canary rollout.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Review retained resources, orphaned identities, tags and owners.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Validate SLO, backup, state encryption, outputs, drift and handover.</p>
+<h2 id="local-lab-troubleshooting">Local lab troubleshooting</h2>
+<p>A provider mismatch requires comparing each child's provider reference with the expected URN and ID. For a missing edge, compare the environment property dependencies with the full dependency list. A protected primary should block the destroy preview. Any other failure requires investigation before cleanup. Keep checkpoint exports private and never reuse the teardown setting for a real stack.</p>
+</main></html>

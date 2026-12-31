@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 091 — On-call runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-091--on-call-runbooks">Chapter 091 — On-call runbooks</h1>
+<p><strong>R1 — Deployment failure</strong></p>
+<p>Freeze expansion. Match the failed run to the approved digest and actual target. Resume after a reviewed diff and healthy probes.</p>
+<p><strong>R2 — State contention</strong></p>
+<p>Identify the lock owner and active writer. Serialize competing jobs. Verify the next plan against current state.</p>
+<p><strong>R3 — Cloud audit</strong></p>
+<p>Compare native events with archive arrivals. Restore delivery and reconcile the gap by event ID.</p>
+<p><strong>R4 — OpenTelemetry</strong></p>
+<p>Inspect refused records, queue depth and downstream availability. Send a sanitized canary and verify arrival without sensitive fields.</p>
+<p><strong>R5 — Prometheus</strong></p>
+<p>Check target discovery, scrape timestamps and rule health. Confirm both terminal counters and the ledger heartbeat before using the ratio.</p>
+<p><strong>R6 — SLO alerts</strong></p>
+<p>Recompute both windows and volume. Check routing and silences. Verify delivery and resolution with the on-call owner.</p>
+<p><strong>R7 — Kubernetes and GitOps</strong></p>
+<p>Compare desired revision, controller conditions and admission events. Verify workload readiness and a service request after reconciliation.</p>
+<p><strong>R8 — PostgreSQL and Aurora</strong></p>
+<p>Restore to an isolated target. Compare recovered transaction time with outage time, then time successful application recovery. Escalate either missed objective.</p>
+<p><strong>R9 — MongoDB, Redis and Kafka</strong></p>
+<p>Check voting majority, client reconnects and in-sync replicas respectively. Verify acknowledged writes and downstream reads before closure.</p>
+<p><strong>R10 — Search and Snowflake</strong></p>
+<p>Isolate shard pressure or warehouse queuing. Compare representative query latency and result completeness with the baseline.</p>
+<p><strong>R11 — Drift</strong></p>
+<p>Confirm a fresh complete scan and authorized target. Obtain review for any corrective change. Re-scan and verify service health.</p>
+<p><strong>R12 — Handoff</strong></p>
+<p>Record the UTC timeline, impact, evidence gaps, remaining budget and responsible owners. Require independent review before closing recovery claims.</p>
+</main></html>

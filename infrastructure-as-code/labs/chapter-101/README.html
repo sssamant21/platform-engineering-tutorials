@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 101 — Recovery rehearsal</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-101--recovery-rehearsal">Chapter 101 — Recovery rehearsal</h1>
+<p>Use Bash and Python 3.10+ with sqlite3. From this folder run <code>bash run-preflight.sh</code>. The exercise creates temporary local databases and removes them on exit. No credentials are needed.</p>
+<ul>
+<li><code>python3 restore.py</code> exercises a SQLite backup, independent restore and write check.</li>
+<li><code>python3 rehearsal.py fixtures/safe.json</code> expects REVIEW_READY.</li>
+<li><code>python3 rehearsal.py fixtures/unsafe.json</code> expects NO_GO and exit 1.</li>
+<li><code>bash run-plan.sh terraform</code> and <code>bash run-plan.sh tofu</code> check a provider-free design in separate temporary directories.</li>
+</ul>
+<p>The simulation accepts UTC timestamps ending in Z or +00:00, with up to six fractional digits. Generic targets are nonnegative integer minutes capped at 5,256,000 for this lab. The integrated contract fixes the two objectives at 15 and 60 minutes. Its simulated review clock is October 19, 2026 at 13:30 UTC.</p>
+<p>The supplied score and identities are fictional inputs. The script checks the threshold and expected names. Independent reviewers must calculate the rubric and authenticate approvals for real drills. The <a href="../../chapters/101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">chapter</a> explains the calculation and <a href="acceptance.html">evidence checklist</a>.</p>
+</main></html>

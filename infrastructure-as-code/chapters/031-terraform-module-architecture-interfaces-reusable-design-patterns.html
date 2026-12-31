@@ -1,0 +1,348 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 031 — Terraform Module Architecture, Interfaces and Reusable Design Patterns</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 031</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="030-terraform-state-remote-backend-production-operations-capstone.html">← Previous 030</a><a href="../index.html">IaC · 31 of 120</a><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">Next 032 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-031/index.html">Lab 031</a></header><div class="layout"><main><h1 id="chapter-031--terraform-module-architecture-interfaces-and-reusable-design-patterns">Chapter 031 — Terraform Module Architecture, Interfaces and Reusable Design Patterns</h1>
+<p><a href="030-terraform-state-remote-backend-production-operations-capstone.html">← 030</a> · <a href="../index.html#part-07">Part 07</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-031/index.html">Lab 031</a> · <a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">032 →</a></p>
+<p><strong>Part 07 — Reusable Modules · Chapter 031/120</strong><br/>
+<strong>Audience:</strong> Platform Engineers, SREs, DBREs · <strong>Prerequisites:</strong> Chapters 001–030<br/>
+<strong>Lab:</strong> local <code>terraform_data</code> resources only; no cloud account or cost.</p>
+<p><strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="1-outcomes-and-architectural-principles">1. Outcomes and architectural principles</h2>
+<p>Build, consume, test and maintain reusable Terraform modules with explicit interfaces, typed contracts, version constraints, secure provider boundaries, deterministic composition, environment isolation and operational ownership. Understand module sources, <code>required_providers</code>, root versus child configuration, output sensitivity, dependency edges, lifecycle implications and versioning strategy.</p>
+<p>A <strong>root module</strong> is the directory where Terraform runs. A <strong>child module</strong> is called through a <code>module</code> block. Every directory with Terraform configuration is a module. Modules organize and reuse resource definitions; they do <strong>not</strong> independently create state files, deployment boundaries, provider credentials or access controls. All child modules called from one root normally share that root's state and execution lifecycle.</p>
+<h3 id="reference-architecture">Reference architecture</h3>
+<p>The root passes <code>module.network.contract</code> to the database child and <code>module.database.contract</code> to the application child. The root resource <code>terraform_data.audit</code> consumes the application ID. These references establish the dependency chain. There is no audit child module.</p>
+<p>Design modules around <strong>cohesive operational ownership</strong>, not one module per resource. A network module can own a network contract; a database module can own storage, encryption and backup configuration; an application module consumes database connectivity as a contract. Do not force all changes into a monolithic module or create circular dependencies.</p>
+<h2 id="2-interface-design-and-contracts">2. Interface design and contracts</h2>
+<p>A child module should expose the smallest useful interface:</p>
+<ul>
+<li><strong>Inputs:</strong> documented variables with type, validation, nullability, safe defaults and clear units.</li>
+<li><strong>Outputs:</strong> stable names and meaningful types; mark confidential outputs <code>sensitive = true</code> but remember state still contains sensitive values.</li>
+<li><strong>Providers:</strong> declare <code>required_providers</code> in every module that uses provider resources. Configure credentials and provider aliases at the root, pass aliases explicitly through <code>providers = { ... }</code> when needed.</li>
+<li><strong>Dependencies:</strong> use references to outputs for implicit ordering; reserve <code>depends_on</code> for hidden dependencies not represented by values.</li>
+<li><strong>Lifecycle:</strong> avoid accidental replacement and propagate contract changes deliberately; version breaking interfaces.</li>
+<li><strong>State:</strong> choose root/state boundaries based on ownership, blast radius, security and deployment cadence, not only folder structure.</li>
+</ul>
+<p>In this lab the output value determines its type. Object conversion can discard extra attributes. A non-null object can still contain null fields, so validate individual IDs and controls. Values such as generated IDs can remain unknown during planning and defer checks until apply. Passing the environment directly from the validated variable lets callers compare environments earlier.</p>
+<p>The lab demonstrates typed <code>object</code> contracts passed between network, database and application. It uses <code>terraform_data</code> so that the complete composition can be exercised offline. <strong>Terraform variable type constraints do not constitute a complete runtime security or compliance policy.</strong></p>
+<h2 id="3-reusable-module-layout">3. Reusable module layout</h2>
+<p>Trace the contract through the root. The database consumes the network output, the application consumes the database output, and the root audit record reads the application ID. All four addresses share one state in this exercise. Moving a child into a separate root changes the state and release boundary, so plan an ownership transfer before removing its old binding.</p>
+<pre><code class="language-text">labs/chapter-031/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars
+  environments/prod.tfvars
+  modules/network/{versions.tf,variables.tf,main.tf,outputs.tf}
+  modules/database/{versions.tf,variables.tf,main.tf,outputs.tf}
+  modules/application/{versions.tf,variables.tf,main.tf,outputs.tf}
+  module-policy.json
+  sample-modules-safe.json
+  sample-modules-unsafe.json
+  sample-plan-safe.json
+  sample-plan-destructive.json
+  module_policy.py
+  test_module_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<h2 id="4-root-module-versus-child-module">4. Root module versus child module</h2>
+<pre><code class="language-hcl">module "network" {
+  source      = "./modules/network"
+  environment = var.environment
+  cidr        = var.network_cidr
+  owner       = var.owner
+}
+
+module "database" {
+  source             = "./modules/database"
+  environment        = var.environment
+  network            = module.network.contract
+  replicas           = var.database_replicas
+  backup_enabled     = var.backup_enabled
+  encryption_enabled = var.encryption_enabled
+}
+
+module "application" {
+  source      = "./modules/application"
+  environment = var.environment
+  database    = module.database.contract
+  owner       = var.owner
+}
+
+resource "terraform_data" "audit" {
+  input = {
+    change_ticket  = var.change_ticket
+    environment    = var.environment
+    application_id = module.application.contract.id
+  }
+}
+</code></pre>
+<p>Local paths use the checked-out revision. For registry modules select an exact reviewed <code>version</code> in the root. For Git sources use a full reviewed commit in <code>?ref=</code> and omit the registry version argument. Branches and tags can move. Verify publisher and source independently. Rerun init after a source change and review the resulting plan.</p>
+<h2 id="5-lab-a--initialize-validate-and-inspect-composition">5. Lab A — Initialize, validate and inspect composition</h2>
+<p>Run the following Bash blocks in order from the repository root in one fresh session without Terraform environment overrides. Use encrypted local storage. Keep each root separate from the outset. The lab uses only the built-in terraform_data resource.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-031"
+work=$(mktemp -d)
+terraform version
+for stage in dev prod; do
+  mkdir "$work/$stage"
+  cd "$work/$stage"
+  cp "$lab"/{versions,variables,main,outputs}.tf .
+  cp "$lab/environments/$stage.tfvars" inputs.tfvars
+  mkdir modules
+  for child in network database application; do
+    mkdir "modules/$child"
+    cp "$lab/modules/$child"/{versions,variables,main,outputs}.tf "modules/$child/"
+  done
+  terraform fmt -check -recursive
+  terraform init -input=false
+  terraform validate
+  [[ $(terraform workspace show) == default ]]
+done
+cd "$work/dev"
+terraform plan -input=false -var-file=inputs.tfvars -out=chapter031.tfplan
+terraform show chapter031.tfplan
+</code></pre>
+<p>Review the dev plan. Continue only for exactly four local creations matching the addresses below. Keep plan files and state private.</p>
+<pre><code class="language-bash">printf '%s\n' module.application.terraform_data.application module.database.terraform_data.database \
+  module.network.terraform_data.network terraform_data.audit &gt; "$work/expected"
+terraform apply chapter031.tfplan
+terraform state list | LC_ALL=C sort | diff - "$work/expected"
+terraform output
+terraform plan -input=false -var-file=inputs.tfvars -detailed-exitcode
+</code></pre>
+<p>The second plan must exit 0. Exit 1 indicates an error and 2 indicates changes. Both stop the shell. Compare the network ID with the database network_id and the database ID with the application database_id.</p>
+<h2 id="6-lab-b--production-guardrails-and-negative-scenarios">6. Lab B — Production guardrails and negative scenarios</h2>
+<p>The isolated prod directory uses simulated values. Plan only. Confirm failures by diagnostic so a missing module cannot count as a successful guardrail test.</p>
+<pre><code class="language-bash">expect_rejection() {
+  local expected=$1 override=$2
+  if terraform plan -input=false -no-color -var-file=inputs.tfvars -var="$override" &gt; rejection.log 2&gt;&amp;1; then
+    echo "Unexpected plan success" &gt;&amp;2
+    return 1
+  else
+    [[ $? == 1 ]] || return 1
+  fi
+  grep -Fq "$expected" rejection.log
+}
+expect_rejection 'database_replicas must be positive integer' database_replicas=0
+(
+  cd "$work/prod"
+  terraform plan -input=false -var-file=inputs.tfvars
+  for override in database_replicas=2 backup_enabled=false encryption_enabled=false; do
+    expect_rejection 'production requires at least 3 replicas' "$override"
+  done
+)
+</code></pre>
+<p>In separate disposable copies, rename an output without updating its caller, introduce a dependency cycle and pass a different environment to the database. Expect interface or cycle errors during initialization or validation, and an environment precondition failure when values become known. Record the failing stage and owner, restore the compatible code and require a fresh clean plan.</p>
+<h2 id="7-lab-c--automated-module-and-plan-policy">7. Lab C — Automated module and plan policy</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh" --policy-only
+</code></pre>
+<p>The wrapper tests safe fixtures, then demands separate denials for the unsafe manifest and destructive plan. The Python gate returns 0 for pass, 1 for denial and 2 for usage or unreadable or malformed JSON. Run full preflight without the flag in a clean checkout for additional CLI checks. A missing CLI fails full preflight.</p>
+<p>The manifest lists child variable names and fields of each single contract output. Its depends_on lists describe data flow inferred from references in this lab. The checker accepts only the expected local paths, a limited HTTPS Git commit syntax or a three-part public registry address with an exact numeric release. This checks syntax only.</p>
+<p>The synthetic update fixture intentionally differs from the initial creation plan. It allows only a database update and three no-ops. It rejects full Terraform JSON and extra fields. The tests compare source declarations with fixture names using simple text patterns. They cannot establish HCL semantics, actual plan values, module provenance or runtime health. Never authorize a live apply from this result.</p>
+<h2 id="8-module-design-patterns">8. Module design patterns</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Use</th>
+<th>Tradeoff</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Composition root</td>
+<td>central orchestration, separate child ownership</td>
+<td>shared state blast radius</td>
+</tr>
+<tr>
+<td>Thin wrapper</td>
+<td>consistent enterprise defaults around upstream module</td>
+<td>version coupling</td>
+</tr>
+<tr>
+<td>Contract module</td>
+<td>stable typed outputs consumed downstream</td>
+<td>breaking schema changes</td>
+</tr>
+<tr>
+<td>Environment root</td>
+<td>separate prod/dev state and identity</td>
+<td>repeated orchestration</td>
+</tr>
+<tr>
+<td>Platform building block</td>
+<td>standardized DB/network/app provisioning</td>
+<td>requires release governance</td>
+</tr>
+<tr>
+<td>Nested modules</td>
+<td>coherent internal composition</td>
+<td>complex debugging if excessive</td>
+</tr>
+<tr>
+<td>Feature flag</td>
+<td>optional capabilities via <code>count</code>/<code>for_each</code></td>
+<td>address migrations and compatibility</td>
+</tr>
+</tbody>
+</table>
+<p>Do not use modules as a substitute for account isolation. Avoid excessive <code>depends_on</code> at module level, which can unnecessarily defer reads and obscure plan reasoning. Avoid leaking credentials or raw database passwords through outputs.</p>
+<h2 id="9-provider-configuration-and-supply-chain-controls">9. Provider configuration and supply-chain controls</h2>
+<p>The root selects compatible provider versions and commits the generated provider lock file. The lock file does not pin remote modules. The built-in resources here need no external provider installation. Reusable modules declare their provider source and minimum compatible version. Default configurations can be inherited. Aliases require explicit mapping. To supply a root alias as a child default, map <code>providers = { aws = aws.west }</code>. If the child itself references <code>aws.replica</code>, declare that alias in its required_providers configuration_aliases and map it explicitly. Include all configurations the child needs when overriding inheritance. Review module source code and third-party dependencies, pin releases, verify provenance, and use workload identity rather than static credentials.</p>
+<h2 id="10-testing-strategy">10. Testing strategy</h2>
+<ol>
+<li><strong>Static:</strong> <code>terraform fmt -check</code>, <code>terraform init -backend=false</code>, <code>terraform validate</code>.</li>
+<li><strong>Contract:</strong> variable and output types, module interface compatibility, version upgrade tests.</li>
+<li><strong>Policy:</strong> architecture manifest and plan actions; negative cases required.</li>
+<li><strong>Integration:</strong> apply in isolated disposable state and verify outputs/state addresses.</li>
+<li><strong>Production acceptance:</strong> provider IAM, backup, encryption, service health, SLO, cost and ownership checks.</li>
+<li><strong>Upgrade:</strong> compare old/new module versions, <code>moved</code> blocks and planned replacements before promotion.</li>
+</ol>
+<h2 id="11-sredbre-production-scenarios">11. SRE/DBRE production scenarios</h2>
+<p><strong>RDS/Aurora/PostgreSQL:</strong> network and DB modules must agree on subnet/identity/backup/encryption contracts; test failover, PITR, connection health and deletion protection separately from Terraform.<br/>
+<strong>Elasticsearch/OpenSearch:</strong> expose domain endpoints and capacity contracts, but verify shard health, snapshots and query SLO before accepting module upgrades.<br/>
+<strong>EKS/AKS:</strong> isolate cluster lifecycle from application release cadence; module outputs should expose only necessary cluster IDs and endpoints, not secrets.<br/>
+<strong>Redis:</strong> validate failover, persistence and client reconnection on topology changes.<br/>
+<strong>Kafka/MSK:</strong> preserve broker/partition and networking dependencies, monitor ISR and lag.<br/>
+<strong>Snowflake:</strong> use scoped roles for warehouse/grant modules; validate privilege drift and spend.<br/>
+<strong>MongoDB:</strong> test replica set health and backup/restore independently of infrastructure module output success.</p>
+<h2 id="12-troubleshooting-matrix">12. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unsupported argument</td>
+<td>changed child input contract</td>
+<td>compare module version/interface</td>
+</tr>
+<tr>
+<td>Unsupported attribute</td>
+<td>missing/renamed output</td>
+<td>restore contract or migrate consumer</td>
+</tr>
+<tr>
+<td>Module not installed</td>
+<td>source changed</td>
+<td>run init, verify source/ref</td>
+</tr>
+<tr>
+<td>Provider alias missing</td>
+<td>incomplete providers map</td>
+<td>configure alias at root and pass explicitly</td>
+</tr>
+<tr>
+<td>Cycle detected</td>
+<td>circular dependencies</td>
+<td>redesign contract edges</td>
+</tr>
+<tr>
+<td>Unknown values in plan</td>
+<td>deferred provider/resource values</td>
+<td>review plan-time assumptions</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>address or immutable argument change</td>
+<td>stop, use moved blocks when appropriate</td>
+</tr>
+<tr>
+<td>Cross-environment drift</td>
+<td>shared backend or identity</td>
+<td>freeze and verify state isolation</td>
+</tr>
+<tr>
+<td>Sensitive output leak</td>
+<td>output/logging policy failure</td>
+<td>contain, rotate, audit</td>
+</tr>
+<tr>
+<td>Tests pass but service fails</td>
+<td>infrastructure != workload health</td>
+<td>run SRE/DBRE health checks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>Publish a module:</strong> designate owner → document interface → review provider and module dependencies → test safe and negative cases → tag immutable release → publish changelog → promote through isolated environments → monitor.</p>
+<p><strong>Upgrade a consumer:</strong> pin target version → read migration notes → run init/validate/plan → inspect state address moves and replacements → get DBRE approval for stateful resources → apply under lock → verify real objects, data and SLO → record evidence.</p>
+<p><strong>Breaking contract incident:</strong> freeze pipeline → identify old/new module versions and affected roots → preserve state snapshot → restore compatible module version or use reviewed migration → fresh plan → validate workloads.</p>
+<p><strong>Provider authentication failure:</strong> verify caller, alias mapping and least-privilege roles; never inject credentials into module source or output.</p>
+<p><strong>Rollback:</strong> revert Git to last approved module version, reinitialize, plan and review; reverting code does not automatically reverse state mutations or restore deleted data.</p>
+<h2 id="14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture and module boundaries</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Typed inputs, outputs and validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Composition and dependency graph</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Security, provider and version governance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SRE/DBRE runbooks and acceptance evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical failures. Critical: production destructive plan without approval, credential leakage, cross-environment state sharing, unsafe DB replacement, duplicate resource ownership or unverified recovery claim.</p>
+<h2 id="15-cleanup-and-knowledge-check">15. Cleanup and knowledge check</h2>
+<p>Confirm the original dev workspace and inventory before cleanup.</p>
+<pre><code class="language-bash">cd "$work/dev"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - "$work/expected"
+terraform plan -destroy -input=false -var-file=inputs.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Only after confirming exactly four expected local deletions, run the following.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of both temporary roots, plans and logs under your storage policy. The prod exercise never applies resources.</p>
+<p>Questions: How do modules differ from states? Why use typed object contracts? What makes an output stable? When does a provider alias need explicit passing? How does a module upgrade affect resource addresses? Why are module version tags and a lockfile different? How do you detect breaking interface changes? What is a safe DBRE module upgrade? What must be verified beyond Terraform apply? Why is a Git revert not a database restore?</p>
+<blockquote>
+<p><strong>Operational check.</strong> The provider lock file does not lock remote module releases. Control module versions separately. <a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lock file</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/composition">Composition</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/providers">Provider inheritance</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/configuration">Module sources</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lock file</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/type-constraints">Type conversion</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Input variables</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in resource</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Refactoring</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan options</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive values</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+</ul>
+<p><a href="030-terraform-state-remote-backend-production-operations-capstone.html">← 030</a> · <a href="../index.html#part-07">Part 07</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-031/index.html">Lab 031</a> · <a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">032 →</a></p>
+</main><aside><a href="#1-outcomes-and-architectural-principles">1. Outcomes and architectural principles</a><a href="#2-interface-design-and-contracts">2. Interface design and contracts</a><a href="#3-reusable-module-layout">3. Reusable module layout</a><a href="#4-root-module-versus-child-module">4. Root module versus child module</a><a href="#5-lab-a--initialize-validate-and-inspect-composition">5. Lab A — Initialize, validate and inspect composition</a><a href="#6-lab-b--production-guardrails-and-negative-scenarios">6. Lab B — Production guardrails and negative scenarios</a><a href="#7-lab-c--automated-module-and-plan-policy">7. Lab C — Automated module and plan policy</a><a href="#8-module-design-patterns">8. Module design patterns</a><a href="#9-provider-configuration-and-supply-chain-controls">9. Provider configuration and supply-chain controls</a><a href="#10-testing-strategy">10. Testing strategy</a><a href="#11-sredbre-production-scenarios">11. SRE/DBRE production scenarios</a><a href="#12-troubleshooting-matrix">12. Troubleshooting matrix</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</a><a href="#15-cleanup-and-knowledge-check">15. Cleanup and knowledge check</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="030-terraform-state-remote-backend-production-operations-capstone.html">← Previous 030</a><a href="../index.html">IaC · 31 of 120</a><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">Next 032 →</a></nav></body></html>

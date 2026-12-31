@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 069 — Azure Bicep Advanced Operations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-069--azure-bicep-advanced-operations-runbooks">Chapter 069 — Azure Bicep Advanced Operations Runbooks</h1>
+<h2 id="r1-target-identity">R1 Target identity</h2>
+<p>Verify tenant, subscription, resource group, workload identity and RBAC.</p>
+<h2 id="r2-module-supply-chain">R2 Module supply chain</h2>
+<p>Check module registry, version, digest, CI provenance and approval.</p>
+<h2 id="r3-deployment-stack-lifecycle">R3 Deployment-stack lifecycle</h2>
+<p>Review managed resources, deny settings, detach/delete policy and stateful ownership.</p>
+<h2 id="r4-what-if">R4 What-if</h2>
+<p>Inspect additions, modifications, removals, unresolved expressions and scope.</p>
+<h2 id="r5-partial-multi-subscription-rollout">R5 Partial multi-subscription rollout</h2>
+<p>Freeze further targets, capture successes/failures, reconcile and reapprove.</p>
+<h2 id="r6-dbre-recovery">R6 DBRE recovery</h2>
+<p>Verify PITR, backups, replication, SLO, RPO/RTO and restore evidence.</p>
+<h2 id="r7-security-incident">R7 Security incident</h2>
+<p>Revoke identity, rotate secrets, audit Activity Log and quarantine artifacts.</p>
+<h2 id="r8-drift">R8 Drift</h2>
+<p>Review manual changes and reconcile through approved source of truth.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Review retained resources, tags, budgets, quotas and owner.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Verify Azure Monitor, deployments, backup, policy and handover.</p>
+<h2 id="failure-decision-record">Failure decision record</h2>
+<p>Preserve the release revision, stack ID, managed resource IDs, reviewed lifecycle settings, preview result ID, caller, tenant, target subscription, group, deployment names and operation IDs. Track approval and recovery evidence per target.</p>
+<ul>
+<li>For a successful canary deployment with failed health, freeze promotion. Check private DNS, routing, data permissions and client authentication before changing access controls.</li>
+<li>For a failed second target, preserve the healthy first target. Identify partially created resources in both root and module operations. Reconcile live state and outstanding writes before authorizing repair.</li>
+<li>For a detach, assign ownership, backup, monitoring and cost responsibility. For a proposed deletion, stop the lab workflow and require service-specific recovery evidence and a new review.</li>
+<li>After repair, capture fresh preview and health evidence. Reconcile each target with its own operation ID before closure.</li>
+</ul>
+</main></html>

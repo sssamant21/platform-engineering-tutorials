@@ -1,0 +1,393 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 065 — Ansible Enterprise Automation, Security, Operations and Disaster Recovery Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 065</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">← Previous 064</a><a href="../index.html">IaC · 65 of 120</a><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">Next 066 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-065/index.html">Lab 065</a></header><div class="layout"><main><h1 id="chapter-065--ansible-enterprise-automation-security-operations-and-disaster-recovery-capstone">Chapter 065 — Ansible Enterprise Automation, Security, Operations and Disaster Recovery Capstone</h1>
+<p><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">← 064</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-065/index.html">Lab 065</a> · <a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">066 →</a></p>
+<p><strong>Part 13 — Ansible · Chapter 065/120 · Enterprise SRE/DBRE capstone</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>You are the on-call engineer for a configuration rollout. The first canary accepts a new file but fails its health check. Can you prove whether the second host changed? Can you recover the first host and demonstrate that a backup is usable?</p>
+<p>Apply Chapters 061–064 to answer those questions. Run this exercise as a regular user in a private Linux or WSL2 checkout with Python 3.12 and Bash. The lab pins ansible-core 2.20.12. Both aliases use the same local computer. No service is started, no database is contacted and no real credential is required.</p>
+<h2 id="1-enterprise-reference-architecture">1. Enterprise reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Responsible party</th>
+<th>Evidence needed before proceeding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authorize change</td>
+<td>Reviewer and service owner</td>
+<td>Ticket, revision, approved inventory and rollback owner</td>
+</tr>
+<tr>
+<td>Trust the runner</td>
+<td>Platform and security teams</td>
+<td>Verified image digest, pinned dependencies and restricted identity</td>
+</tr>
+<tr>
+<td>Start canary</td>
+<td>SRE and DBRE</td>
+<td>Backup retrieval and restore evidence, replication health and spare capacity</td>
+</tr>
+<tr>
+<td>Expand rollout</td>
+<td>Release owner</td>
+<td>Canary meets agreed latency, error and availability thresholds for the observation window</td>
+</tr>
+<tr>
+<td>Recover or halt</td>
+<td>Incident commander and DBRE</td>
+<td>Affected hosts, trusted recovery point, data validation and cutover decision</td>
+</tr>
+</tbody>
+</table>
+<p>Assign one writer per resource. Terraform or OpenTofu provisions infrastructure, Ansible manages designated host files and GitOps reconciles the Kubernetes objects assigned to it. Freeze competing automation while investigating drift.</p>
+<p>Protect deployment credentials from untrusted pull requests. Verify collection provenance and restrict inventory sources, plugins, extra variables and privilege escalation. Use short-lived identities where possible. Vault protects data at rest. Suppress sensitive task output and diffs, restrict artifacts and avoid logging raw inventory variables. The lab uses public values only.</p>
+<h2 id="2-how-the-lab-works">2. How the lab works</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/inventory/hosts.ini">Inventory</a></td>
+<td>Exactly two local aliases in the sandbox group</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/inventory/group_vars/all.yml">Inventory variables</a></td>
+<td>The active profile selects chapter065-demo on port 18065</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/playbooks/capstone.yml">Playbook</a></td>
+<td>Sorted order, linear strategy, one host per batch and fatal error propagation</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/roles/capstone_config/tasks/main.yml">Role</a></td>
+<td>Input checks, file placement, readback, failure marker and explicit stop</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/verify_local.py">Verifier</a></td>
+<td>Independent file expectations, event order, negative cases and recovery checks</td>
+</tr>
+</tbody>
+</table>
+<p>The inventory variables override the role defaults of chapter065-default and 18060. This makes a missing variables file observable. The role verifies both connection identities before the first write. It assumes exclusive control of a trusted workspace. Assertions cannot secure a compromised controller.</p>
+<p>The delegated read works because the aliases share the controller filesystem. On remote systems, read the file on the managed host or check a real endpoint. The handler reports a changed file. It never restarts a process. File correctness and service readiness require separate checks.</p>
+<h2 id="3-lab-a--preflight-and-convergence">3. Lab A — Preflight and convergence</h2>
+<p>The approval example uses local alias a. The failure drill uses canary_a and canary_b. Preserve the failure marker until the first file and service state have been reconciled. The restore test compares two configuration files in an isolated destination. Establish database recovery separately with a consistent backup and application checks.</p>
+<p>From the repository root, prepare the controller. Stop if the active configuration is unexpected or if the selected hosts differ from <code>canary_a</code> and <code>canary_b</code>.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-065
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+ansible --version
+ansible-inventory -i inventory/hosts.ini --graph
+ansible-playbook playbooks/capstone.yml --limit sandbox --list-hosts
+ansible-playbook playbooks/capstone.yml --limit sandbox --syntax-check
+</code></pre>
+<p>Run the full exercise in a temporary copy. Keep the exit status and redacted output. The deliberate failure is expected inside the verifier. The wrapper succeeds only when the expected behavior is observed.</p>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th style="text-align:right">A changes</th>
+<th style="text-align:right">B changes</th>
+<th>Expected observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fresh check</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td>Each alias predicts a missing directory and file. Neither writes</td>
+</tr>
+<tr>
+<td>First apply</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+<td>B reuses the directory A created</td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>No change handlers</td>
+</tr>
+<tr>
+<td>Drift preview</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1</td>
+<td>The altered B file remains unchanged</td>
+</tr>
+<tr>
+<td>Drift repair</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1</td>
+<td>Only B reports an applied change</td>
+</tr>
+<tr>
+<td>Canary recovery</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+<td>Only A returns to the approved port</td>
+</tr>
+<tr>
+<td>Final repeat</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>Both configurations are stable</td>
+</tr>
+</tbody>
+</table>
+<p>Check mode predicts supported actions. The real apply verifies the complete rendered bytes and file modes. The local directory uses <code>0750</code> and each configuration uses <code>0640</code>.</p>
+<h2 id="4-lab-b--diagnose-a-partial-rollout">4. Lab B — Diagnose a partial rollout</h2>
+<p>The verifier supplies a JSON Boolean for failure injection and changes the port to 18066. Using a different port exposes the partial update. Trace these events in the role and verifier.</p>
+<ol>
+<li>A writes its new file. A bounded delegated read checks the rendered bytes.</li>
+<li>The simulated health assertion reports <code>INJECTED_CANARY_FAILURE</code>. Rescue records <code>canary_a.failed</code> and explicitly fails with <code>ROLLOUT_HALTED=canary_a</code>. The always section reports the attempt.</li>
+<li>The verifier requires the failure signals and rejects a second batch start. It checks that A retained 18066 while B retained 18065 with unchanged bytes, inode and modification time.</li>
+<li>A retry with the unresolved marker must fail. In the temporary copy, the verifier archives the marker after checking the evidence. It reapplies the approved source and verifies convergence.</li>
+</ol>
+<p>A successful rescue can allow a play to continue. Invalid task definitions and unreachable hosts can bypass rescue and always. Treat missing evidence as an unresolved incident. A queued handler can be suppressed after failure. Check what a running process actually loaded before planning recovery.</p>
+<p>The full lab expects both aliases. For production, use a separate approved canary job and a second decision before expansion. A batch size of one still advances automatically after success. The review-only example checks a single selected alias and strict Boolean declarations. It does not authenticate an approver.</p>
+<h2 id="5-lab-c--challenge-the-governance-policy">5. Lab C — Challenge the governance policy</h2>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>This runs the positive and negative declarations plus the governance and restore unit tests. The safe fixture must pass and the unsafe one must be denied. A rejected declaration returns 1 from the gate. Invalid input or usage returns 2.</p>
+<p>One regression test removes the recovery section from both the policy and the evidence. The gate compares the policy with a separate reviewed baseline so deleting both sections still fails. Protect the gate and baseline with independent code review. A Boolean cannot establish that a backup exists, a credential is scoped correctly or an SLO was met.</p>
+<h2 id="6-lab-d--restore-configuration-and-evaluate-recovery-objectives">6. Lab D — Restore configuration and evaluate recovery objectives</h2>
+<p>The full suite runs the drill automatically. To inspect the source files yourself, run this optional block from the lab directory in the same shell. It requires an unused sandbox path and leaves the two baseline files available for inspection.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  [[ ! -e sandbox &amp;&amp; ! -L sandbox ]] || exit 1
+  play=(ansible-playbook playbooks/capstone.yml --limit sandbox)
+  "${play[@]}" --check --diff
+  "${play[@]}"
+  "${play[@]}"
+  before=$(sha256sum sandbox/canary_{a,b}.conf)
+  bash backup-restore-drill.sh
+  printf '%s\n' "$before" | sha256sum --check -
+)
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-065/restore.py">restore drill</a> checks both original files against known content, records SHA-256 digests and verifies a temporary backup. It damages one working copy and removes the other. It validates the complete backup before creating a fresh recovery directory, restores both files and checks their digests. The original files stay in place. The test suite also exercises corruption of the backup itself.</p>
+<p>A local digest detects a mismatch against the in-memory baseline. It cannot authenticate a backup controlled by an untrusted writer. This temporary copy shares the computer's failure domain. Production recovery needs a protected independent copy, access to keys during an outage, an isolated restore environment and validation through the application.</p>
+<h3 id="worked-recovery-decision">Worked recovery decision</h3>
+<p>Assume a recovery point objective (RPO) of five minutes of acceptable data loss and a recovery time objective (RTO) of 30 minutes of acceptable outage. These are illustrative business limits. Use the same clock and time zone throughout.</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>Time in UTC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latest consistent transaction recovered</td>
+<td>13:56</td>
+</tr>
+<tr>
+<td>Service interruption and last acknowledged write</td>
+<td>14:00</td>
+</tr>
+<tr>
+<td>Database starts</td>
+<td>14:18</td>
+</tr>
+<tr>
+<td>Application checks pass and service is ready</td>
+<td>14:34</td>
+</tr>
+</tbody>
+</table>
+<p>The recovered point trails the last acknowledged write by four minutes, within the five-minute limit. The outage lasted 34 minutes, exceeding the target by four minutes. <strong>The exercise misses its recovery-time objective.</strong> Record the delay between database startup and service readiness, assign a remediation owner and retest. Reconcile transaction IDs and business totals to establish which writes were lost. A file checksum alone cannot supply either service metric.</p>
+<h2 id="7-production-sredbre-incident-simulations">7. Production SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Trigger / signal</th>
+<th>Containment and recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong inventory</td>
+<td>unexpected target count</td>
+<td>abort, preserve inventory snapshot</td>
+</tr>
+<tr>
+<td>Cross-tenant host</td>
+<td>ownership mismatch</td>
+<td>quarantine and review CMDB</td>
+</tr>
+<tr>
+<td>Secret leak</td>
+<td>token in CI output</td>
+<td>revoke, rotate and restrict artifacts</td>
+</tr>
+<tr>
+<td>Malicious collection</td>
+<td>untrusted provenance</td>
+<td>block runner, pin and audit</td>
+</tr>
+<tr>
+<td>Stale inventory cache</td>
+<td>missing/extra host</td>
+<td>invalidate, re-review</td>
+</tr>
+<tr>
+<td>Canary fails</td>
+<td>health assertion</td>
+<td>stop rollout, restore config</td>
+</tr>
+<tr>
+<td>Handler storm</td>
+<td>simultaneous restarts</td>
+<td>serialize and verify SLO</td>
+</tr>
+<tr>
+<td>Partial rollout</td>
+<td>mixed host versions</td>
+<td>reconcile inventory and plan</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>elevated API calls</td>
+<td>bound attempts, circuit-break</td>
+</tr>
+<tr>
+<td>Backup failure</td>
+<td>missing restore artifact</td>
+<td>block change, repair backup</td>
+</tr>
+<tr>
+<td>PostgreSQL connection exhaustion</td>
+<td>saturation</td>
+<td>freeze rollout, DBRE</td>
+</tr>
+<tr>
+<td>PostgreSQL replica lag</td>
+<td>rising lag</td>
+<td>halt reload/restart</td>
+</tr>
+<tr>
+<td>MongoDB election storm</td>
+<td>primary churn</td>
+<td>preserve majority</td>
+</tr>
+<tr>
+<td>Redis replication break</td>
+<td>stale replica</td>
+<td>stop and repair</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>under-replicated partitions</td>
+<td>freeze broker changes</td>
+</tr>
+<tr>
+<td>Elasticsearch high disk watermark</td>
+<td>IO pressure</td>
+<td>defer restart</td>
+</tr>
+<tr>
+<td>Kubernetes PDB blocks drain</td>
+<td>eviction pending</td>
+<td>review disruption budget</td>
+</tr>
+<tr>
+<td>Vault credential compromise</td>
+<td>audit alert</td>
+<td>rotate exposed credentials and rekey</td>
+</tr>
+<tr>
+<td>CI identity compromise</td>
+<td>anomalous runner</td>
+<td>revoke OIDC trust</td>
+</tr>
+<tr>
+<td>DR restore checksum mismatch</td>
+<td>integrity failure</td>
+<td>isolate backup and investigate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-enterprise-troubleshooting-and-runbooks">8. Enterprise troubleshooting and runbooks</h2>
+<p><strong>R1 Preflight</strong> — verify toolchain pins, inventory, owner, --list-hosts, change ticket, backup and SLO.</p>
+<p><strong>R2 Security incident</strong> — revoke compromised identities, rotate vault keys/secrets, quarantine CI artifacts, audit runner and collection provenance.</p>
+<p><strong>R3 Canary failure</strong> — stop later batches, record changed hosts, inspect failed assertion and obtain DBRE-approved recovery.</p>
+<p><strong>R4 Partial rollout</strong> — reconcile desired/current config, preserve audit evidence, re-plan with bounded serial batches.</p>
+<p><strong>R5 Database recovery</strong> — validate quorum, replication, backup/PITR, connection pools, RPO/RTO and service health before restart.</p>
+<p><strong>R6 Drift</strong> — detect unauthorized config change, review diff, apply reviewed source of truth, verify idempotence.</p>
+<p><strong>R7 Backup/restore</strong> — isolate recovery target, validate checksum, restore, compare actual loss and outage with RPO and RTO, and record approval.</p>
+<p><strong>R8 Secrets</strong> — use approved vault identities, restrict logs and artifacts, rotate and verify no residual disclosure.</p>
+<p><strong>R9 Post-change</strong> — verify service SLO, backups, cost, drift, monitoring and ownership handover.</p>
+<p><strong>R10 Game-day escalation</strong> — declare incident, establish incident commander, freeze automation, communicate blast radius and record corrective actions and root cause.</p>
+<h2 id="9-final-100-point-assessment">9. Final 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, roles, inventory and ownership</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security, Vault, supply chain and least privilege</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Rolling orchestration, error handling and idempotence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Policy automation, tests and negative fixtures</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Backup/restore, DR and RPO/RTO evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, runbooks and handover</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points, zero critical findings and signed SRE, DBRE and security review. Wrong targets, credential exposure, uncontrolled restart, lost quorum, masked failure, unverified restore or missing approval block acceptance.</p>
+<h2 id="10-part-13-completion">10. Part 13 completion</h2>
+<p>Chapters 061–065 cover inventory, roles, rolling operations, security and recovery. Keep local verification separate from remote deployment, database recovery and operational sign-off. Use the <a href="../labs/chapter-065/acceptance.html">assessment</a> to record independent evidence.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Rescue handles a failed task. Invalid task definitions and unreachable hosts require separate recovery handling. <a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html">Blocks and rescue</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_strategies.html">Execution strategies</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html">Blocks and rescue</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html">Error handling</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html">Handlers</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Check and diff modes</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html">Inventory variable discovery</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html">Reusable roles</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html">Ansible Vault</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html">Template module</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+</ul>
+<p><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">← 064</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-065/index.html">Lab 065</a> · <a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">066 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-enterprise-reference-architecture">1. Enterprise reference architecture</a><a href="#2-how-the-lab-works">2. How the lab works</a><a href="#3-lab-a--preflight-and-convergence">3. Lab A — Preflight and convergence</a><a href="#4-lab-b--diagnose-a-partial-rollout">4. Lab B — Diagnose a partial rollout</a><a href="#5-lab-c--challenge-the-governance-policy">5. Lab C — Challenge the governance policy</a><a href="#6-lab-d--restore-configuration-and-evaluate-recovery-objectives">6. Lab D — Restore configuration and evaluate recovery objectives</a><a href="#7-production-sredbre-incident-simulations">7. Production SRE/DBRE incident simulations</a><a href="#8-enterprise-troubleshooting-and-runbooks">8. Enterprise troubleshooting and runbooks</a><a href="#9-final-100-point-assessment">9. Final 100-point assessment</a><a href="#10-part-13-completion">10. Part 13 completion</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">← Previous 064</a><a href="../index.html">IaC · 65 of 120</a><a href="066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">Next 066 →</a></nav></body></html>

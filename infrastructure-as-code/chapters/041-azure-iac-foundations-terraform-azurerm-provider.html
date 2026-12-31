@@ -1,0 +1,335 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 041 — Azure Infrastructure as Code Foundations and Terraform AzureRM Provider</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 041</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="040-aws-stateful-data-storage-resilience-production-operations-capstone.html">← Previous 040</a><a href="../index.html">IaC · 41 of 120</a><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">Next 042 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-041/index.html">Lab 041</a></header><div class="layout"><main><h1 id="chapter-041--azure-infrastructure-as-code-foundations-and-terraform-azurerm-provider">Chapter 041 — Azure Infrastructure as Code Foundations and Terraform AzureRM Provider</h1>
+<p><a href="040-aws-stateful-data-storage-resilience-production-operations-capstone.html">← 040</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-041/index.html">Lab 041</a> · <a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">042 →</a></p>
+<p><strong>Part 09 — Azure Infrastructure as Code · Chapter 041/120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, Platform Engineers, DevSecOps, Cloud Security<br/>
+<strong>Prerequisites:</strong> Chapters 001–040 · <strong>Tools:</strong> Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9, Bash; Azure CLI only for optional integration<br/>
+<strong>Lab boundary:</strong> The runnable lab uses Terraform's built-in <code>terraform_data</code> resource and does not contact Azure. AzureRM examples are <strong>review-only</strong> and must not be applied without account, cost, security and change approval.</p>
+<h2 id="1-mission-and-outcomes">1. Mission and outcomes</h2>
+<p>Establish a safe, reproducible Azure Terraform foundation for subscriptions, tenants, management groups, resource groups, provider configuration, identity, state, tags, policy, networking and operational evidence. By completion, distinguish Azure control-plane hierarchy and RBAC scopes, configure the AzureRM provider correctly, choose managed identity or workload identity federation, protect state, test environment boundaries and implement fail-closed preflight gates.</p>
+<p>The critical rule: <strong>a successful Terraform plan is not proof of authorized identity, correct subscription, compliance or production readiness</strong>.</p>
+<h2 id="2-azure-hierarchy-and-architecture">2. Azure hierarchy and architecture</h2>
+<pre><code class="language-text">Microsoft Entra tenant
+   |
+Management group hierarchy / Azure Policy / RBAC guardrails
+   |
+Azure subscription (billing, quotas, provider registrations)
+   |
+Resource groups (lifecycle, RBAC, policy scope)
+   |
+Azure resources (VNet, AKS, VMSS, Storage, Azure SQL, PostgreSQL)
+   |
+Monitoring: Azure Monitor, Activity Log, Log Analytics, Defender
+   |
+SRE/DBRE acceptance: identity, backups, restore, SLO, cost, audit
+</code></pre>
+<p>An Entra tenant is the identity boundary, while a subscription is an Azure resource and billing boundary. Resource groups organize resources but are <strong>not</strong> isolation equivalent to separate subscriptions. Management groups allow hierarchical policy/RBAC governance. Azure Resource Manager (ARM) evaluates requests through identities, RBAC and policy; AzureRM is Terraform's provider for ARM resource management.</p>
+<h2 id="3-provider-configuration-and-versioning">3. Provider configuration and versioning</h2>
+<p>Record the tenant, subscription and principal for each AzureRM alias. Separately record the storage account, container, blob key and identity used by the backend during initialization. A successful interactive account check cannot establish either workload identity.</p>
+<p>The review root pins AzureRM 4.50.0 for reproducibility. A constraint of <code>~&gt; 4.0</code> permits any compatible 4.x release. Commit the dependency lock file and review upgrades separately. Supply the subscription ID for plan and apply even when the CLI has a default. Validation alone does not prove the selected subscription. Child modules using named aliases declare configuration_aliases and receive the matching provider mapping.</p>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.7.0"
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "= 4.50.0"
+    }
+  }
+}
+variable "tenant_id" { type = string }
+variable "subscription_id" { type = string }
+variable "location" { type = string }
+variable "owner" { type = string }
+provider "azurerm" {
+  features {}
+  resource_provider_registrations = "none"
+  use_oidc                        = true
+  use_cli                         = false
+  tenant_id                       = var.tenant_id
+  subscription_id                 = var.subscription_id
+}
+</code></pre>
+<p>The example uses CI federation and assumes pre-registration. Provider initialization can attempt subscription changes even during planning. Setting resource_provider_registrations to none disables automatic registration here. Keep explicit registration lists empty and have the platform team verify required namespaces first.</p>
+<h2 id="4-authentication-humans-ci-and-workloads">4. Authentication: humans, CI and workloads</h2>
+<p>Prefer Microsoft Entra Workload ID federation/OIDC for CI and managed identities for Azure-hosted workloads. Use Azure CLI or a tightly scoped service principal for interactive/sandbox work. Avoid long-lived client secrets and certificates in Git, Terraform state or CI logs. A service principal must be assigned only necessary Azure RBAC roles at the narrowest feasible scope. For CI, constrain federated credential issuer, audience and subject to a specific repository, branch/environment and workflow context as appropriate.</p>
+<p>For an interactive public-cloud sandbox, set EXPECTED_AZURE_TENANT_ID, EXPECTED_AZURE_SUBSCRIPTION_ID and EXPECTED_AZURE_USER_OBJECT_ID from independent approval records. Use a separate shell and a dedicated Azure CLI profile. Run from the repository root.</p>
+<pre><code class="language-bash">set -euo pipefail
+: "${EXPECTED_AZURE_TENANT_ID:?}" "${EXPECTED_AZURE_SUBSCRIPTION_ID:?}" "${EXPECTED_AZURE_USER_OBJECT_ID:?}"
+export EXPECTED_AZURE_TENANT_ID EXPECTED_AZURE_SUBSCRIPTION_ID EXPECTED_AZURE_USER_OBJECT_ID
+az login --tenant "$EXPECTED_AZURE_TENANT_ID" --output none
+az account set --subscription "$EXPECTED_AZURE_SUBSCRIPTION_ID"
+bash infrastructure-as-code/labs/chapter-041/examples/azure-identity-preflight.sh.example
+</code></pre>
+<p>The helper checks an enabled subscription, tenant, public cloud and signed-in user via Microsoft Graph. A failed Graph lookup stops the check. A CLI session cannot attest a federated runner. For CI verify the Entra application client ID, enterprise application object ID, tenant, subscription and effective roles separately. Grant id-token write permission only to the trusted job. Protect the environment with branch restrictions and reviewer controls.</p>
+<p>The synthetic subject uses the name-based GitHub environment format. GitHub.com repositories created after July 15, 2026 default to a format with immutable owner and repository IDs. Check the actual issuer, audience and exact subject in the approved workflow without logging the token. Match the Entra federated credential exactly. A subject scoped to an environment alone does not identify a specific workflow file.</p>
+<h2 id="5-azure-rbac-policy-and-resource-providers">5. Azure RBAC, Policy and resource providers</h2>
+<p>Azure RBAC role assignments have a principal, role definition and scope. Built-in Contributor is often too broad for individual module responsibilities. Design custom roles carefully, especially <code>Microsoft.Authorization/roleAssignments/write</code>, Key Vault permissions and managed identity assignment. Azure Policy can audit, deny, modify or deployIfNotExists according to definition and assignment; evaluate exemptions and remediation effects separately.</p>
+<p>Resource provider registration is a subscription-level prerequisite for many services. Registration can require privileges not held by workload deployment roles. Coordinate pre-registration with platform governance instead of granting broad permissions to every CI identity. AzureRM's provider registration behavior varies by version and configuration; review the installed version's <code>resource_provider_registrations</code> options.</p>
+<p>A Policy deny effect and an Azure RBAC deny assignment are separate mechanisms. Inspect the policy assignment and definition IDs on a policy rejection. For an authorization failure, check the principal object ID, inherited roles, active privileged access and deny assignments. Activity Log records control-plane operations. Enable resource diagnostics for data-plane evidence such as blob access.</p>
+<h2 id="6-terraform-state-on-azure">6. Terraform state on Azure</h2>
+<p>Use an Azure Storage account/container backend with secure transport, encryption, restricted network access, blob versioning/soft delete as appropriate, and RBAC-based data-plane authentication. The <code>azurerm</code> backend and <code>azurerm</code> provider have separate authentication/configuration surfaces; validate both. Prefer OIDC/Entra auth over account keys or SAS in CI. Azure Blob leases support Terraform state locking. Avoid manually breaking a lease or force-unlocking without incident investigation.</p>
+<pre><code class="language-hcl"># Example only. Backend is provisioned separately with approved RBAC.
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "rg-terraform-state"
+    storage_account_name = "replacewithapprovedacct"
+    container_name       = "tfstate"
+    key                  = "sandbox/ch041.tfstate"
+    use_azuread_auth     = true
+    use_oidc             = true
+    use_cli              = false
+  }
+}
+</code></pre>
+<p>Replace the sample names with a pre-provisioned sandbox account and dedicated container. Grant Storage Blob Data Contributor at container scope for state access. If using management-plane endpoint lookup, check the additional Reader requirement on the storage account. Verify private DNS and runner connectivity. An ARM Contributor grant alone does not provide direct Entra blob data access.</p>
+<p>Use a separate container or account and identity for production. A different blob key alone cannot isolate a principal with access to the whole container. Use a versioning-compatible account without hierarchical namespace for this design. Test recovery of a prior version in isolation and compare lineage, serial and inventory before any authorized restoration. Keep credentials out of backend arguments, saved plans and logs.</p>
+<h2 id="7-naming-tags-and-environment-isolation">7. Naming, tags and environment isolation</h2>
+<p>Use a consistent resource naming strategy that respects per-service length and character constraints. Tags such as <code>Environment</code>, <code>Owner</code>, <code>ManagedBy</code>, <code>CostCenter</code>, <code>DataClassification</code> and <code>ChangeTicket</code> help operations but do not enforce security by themselves. Apply policy to required tags and allowed regions.</p>
+<p>Isolate prod from non-prod by subscription and state when possible; separate managed identities, RBAC, Key Vault access and CI environments. Do not switch <code>terraform.tfvars</code> from dev to prod against the same state.</p>
+<p>Resources do not automatically inherit resource group or subscription tags. Review supported tag scopes, policy remediation permissions and existing resource compliance. The lab requires three tags. The other names above are optional examples.</p>
+<h2 id="8-executable-lab-layout">8. Executable lab layout</h2>
+<pre><code class="language-text">labs/chapter-041/
+  versions.tf, variables.tf, main.tf, outputs.tf
+  environments/dev.tfvars, environments/prod.tfvars
+  examples/azurerm-resource-group.tf.example
+  examples/azurerm-backend.tf.example
+  examples/azure-identity-preflight.sh.example
+  azure-policy.json
+  fixtures/azure-safe.json, azure-unsafe.json
+  fixtures/plan-safe.json, plan-destructive.json
+  azure_gate.py, test_azure_gate.py, run-preflight.sh
+  runbook.md, acceptance.md, .gitignore
+</code></pre>
+<h2 id="9-lab-a--offline-azure-foundation-contract">9. Lab A — Offline Azure foundation contract</h2>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The offline root requires Terraform 1.8.0 or later within the configured version range. Use 1.12.2 to reproduce the reference run. Terraform 1.7.5 omits <code>complete</code> and <code>applyable</code> from this plan. The gate requires both flags and compares planned contract values with the reviewed inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-041"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/azure_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{audit,governance,state,subscription}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h2 id="10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits a governance update and three no-ops. Change just the repository in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Azure compliance, effective access or recovery.</p>
+<h2 id="11-lab-c--optional-azure-plan-only-exercise">11. Lab C — Optional Azure plan-only exercise</h2>
+<p>Use the OIDC example only on a trusted runner. Copy both examples into a new sandbox root with .tf extensions. Supply ARM_CLIENT_ID and ARM_TENANT_ID and the approved runner OIDC token source. Supply tenant_id, subscription_id, location and owner separately as Terraform inputs. Check the tenant matches and verify the backend target independently. Remove competing authentication settings. The interactive CLI login above is independent of this flow.</p>
+<ol>
+<li>Obtain an approved sandbox subscription and cost budget.</li>
+<li>Verify <code>az account show</code>, tenant, subscription and deployment principal.</li>
+<li>Inspect <code>examples/azurerm-resource-group.tf.example</code> and provider constraints.</li>
+<li>In a <strong>separate</strong> root, configure reviewed OIDC and state backend.</li>
+<li>Run <code>terraform init</code>, <code>terraform validate</code>, <code>terraform plan</code>; do not apply automatically.</li>
+<li>Review policy compliance, RBAC, storage backend permissions, resource provider registration and region quotas.</li>
+<li>Record plan digest, approval, audit and expected cost before any deployment.</li>
+</ol>
+<h2 id="12-sredbre-production-scenarios">12. SRE/DBRE production scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Azure dependency</th>
+<th>Failure scenario</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure Database for PostgreSQL</td>
+<td>private DNS, delegated subnet, identity</td>
+<td>endpoint/DNS failure</td>
+<td>connect, query, restore</td>
+</tr>
+<tr>
+<td>Azure SQL</td>
+<td>firewall/private endpoint, Entra auth</td>
+<td>RBAC or network deny</td>
+<td>auth, failover, PITR</td>
+</tr>
+<tr>
+<td>AKS</td>
+<td>cluster identity, CNI, RBAC</td>
+<td>workload federation fails</td>
+<td>issuer, service account subject and pod health</td>
+</tr>
+<tr>
+<td>VMSS</td>
+<td>image, subnet, managed identity</td>
+<td>wrong image or quota</td>
+<td>instance health, scale</td>
+</tr>
+<tr>
+<td>Storage / Blob</td>
+<td>network rules, RBAC, leases</td>
+<td>state inaccessible or locked</td>
+<td>lease and version recovery</td>
+</tr>
+<tr>
+<td>Key Vault</td>
+<td>RBAC, private endpoint, soft delete</td>
+<td>secret/key access outage</td>
+<td>approved decrypt/retrieve</td>
+</tr>
+<tr>
+<td>Event Hubs</td>
+<td>namespace identity, network</td>
+<td>producer 401/timeout</td>
+<td>throughput, lag, retry</td>
+</tr>
+<tr>
+<td>Azure Monitor</td>
+<td>diagnostics settings</td>
+<td>missing logs</td>
+<td>alerts and audit evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Safe diagnostic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AuthorizationFailed</code></td>
+<td>missing RBAC at scope</td>
+<td>inspect principal, role and scope</td>
+</tr>
+<tr>
+<td><code>SubscriptionNotFound</code></td>
+<td>wrong tenant/subscription</td>
+<td>check Azure CLI and provider IDs</td>
+</tr>
+<tr>
+<td><code>MissingSubscriptionRegistration</code></td>
+<td>provider not registered</td>
+<td>governance-approved registration</td>
+</tr>
+<tr>
+<td>AzureRM backend 403</td>
+<td>data-plane role, firewall, OIDC</td>
+<td>verify blob permissions and network</td>
+</tr>
+<tr>
+<td>State lease conflict</td>
+<td>concurrent Terraform run</td>
+<td>identify holder; do not blindly unlock</td>
+</tr>
+<tr>
+<td>Policy <code>RequestDisallowedByPolicy</code></td>
+<td>policy deny effect</td>
+<td>inspect assignment, definition and exemption</td>
+</tr>
+<tr>
+<td>Key Vault 403</td>
+<td>RBAC/access model or network</td>
+<td>inspect vault role and private endpoint</td>
+</tr>
+<tr>
+<td>PostgreSQL cannot connect</td>
+<td>private DNS/subnet/NSG</td>
+<td>resolve FQDN and test approved path</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-production-runbooks">14. Production runbooks</h2>
+<p><strong>Preflight:</strong> verify tenant/subscription/identity → check remote backend and lease → validate Azure Policy/RBAC → run Terraform tests and plan gate → approve change → apply under lock → validate logs, health and budget.</p>
+<p><strong>Wrong subscription:</strong> immediately stop pipeline, preserve plan/identity evidence, assess any created resources, revoke unintended access, obtain incident approval before remediation.</p>
+<p><strong>State lock/backend outage:</strong> stop concurrent writers, inspect Azure Storage logs, RBAC and network, recover from versioned state only under change control.</p>
+<p><strong>Identity federation failure:</strong> inspect issuer/audience/subject and federated credential, ensure correct role assignment, avoid granting Contributor broadly as a shortcut.</p>
+<p><strong>DBRE recovery:</strong> independently restore PostgreSQL/SQL data and validate Key Vault key access; Terraform state recovery alone cannot restore databases.</p>
+<h2 id="15-100-point-acceptance-rubric">15. 100-point acceptance rubric</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant/subscription/resource group architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>AzureRM provider, versioning and identity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>RBAC, Azure Policy and security</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Remote state, locking and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated policy and negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE monitoring and incident evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with no critical failures: wrong subscription, static CI credentials, public state, unrestricted role assignment, destructive plan without approval, missing audit or untested recovery. Evidence must be independently observed.</p>
+<h2 id="16-cleanup-and-review">16. Cleanup and review</h2>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<p>Review: Why is tenant different from subscription? How does Azure RBAC scope differ from Terraform state scope? Why does AzureRM 4.x require careful subscription configuration? How do provider and backend authentication differ? What protects blob state locking? Why are Azure Policy exemptions an audit concern?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Azure RBAC assignments inherit down the scope hierarchy. Inspect parent assignments as well as the target resource. <a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">RBAC scopes</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://registry.terraform.io/providers/hashicorp/azurerm/4.50.0/docs">AzureRM 4.50.0</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/azurerm">Azure backend</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/providers">Provider aliases</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform JSON</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc">GitHub OIDC subjects</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">RBAC scopes</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effect-deny">Policy deny</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview">Blob versions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits">Service limits</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources">Azure tags</a></li>
+<li><a href="https://learn.microsoft.com/en-us/cli/azure/account">Account commands</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-providers-and-types">Provider registration</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/activity-log">Activity Log</a></li>
+</ul>
+<p><a href="040-aws-stateful-data-storage-resilience-production-operations-capstone.html">← 040</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-041/index.html">Lab 041</a> · <a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">042 →</a></p>
+</main><aside><a href="#1-mission-and-outcomes">1. Mission and outcomes</a><a href="#2-azure-hierarchy-and-architecture">2. Azure hierarchy and architecture</a><a href="#3-provider-configuration-and-versioning">3. Provider configuration and versioning</a><a href="#4-authentication-humans-ci-and-workloads">4. Authentication: humans, CI and workloads</a><a href="#5-azure-rbac-policy-and-resource-providers">5. Azure RBAC, Policy and resource providers</a><a href="#6-terraform-state-on-azure">6. Terraform state on Azure</a><a href="#7-naming-tags-and-environment-isolation">7. Naming, tags and environment isolation</a><a href="#8-executable-lab-layout">8. Executable lab layout</a><a href="#9-lab-a--offline-azure-foundation-contract">9. Lab A — Offline Azure foundation contract</a><a href="#10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</a><a href="#11-lab-c--optional-azure-plan-only-exercise">11. Lab C — Optional Azure plan-only exercise</a><a href="#12-sredbre-production-scenarios">12. SRE/DBRE production scenarios</a><a href="#13-troubleshooting">13. Troubleshooting</a><a href="#14-production-runbooks">14. Production runbooks</a><a href="#15-100-point-acceptance-rubric">15. 100-point acceptance rubric</a><a href="#16-cleanup-and-review">16. Cleanup and review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="040-aws-stateful-data-storage-resilience-production-operations-capstone.html">← Previous 040</a><a href="../index.html">IaC · 41 of 120</a><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">Next 042 →</a></nav></body></html>

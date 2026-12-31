@@ -1,0 +1,387 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 062 — Ansible Playbooks, Roles, Variables, Templates and Reusable Automation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 062</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">← Previous 061</a><a href="../index.html">IaC · 62 of 120</a><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">Next 063 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-062/index.html">Lab 062</a></header><div class="layout"><main><h1 id="chapter-062--ansible-playbooks-roles-variables-templates-and-reusable-automation">Chapter 062 — Ansible Playbooks, Roles, Variables, Templates and Reusable Automation</h1>
+<p><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">← 061</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-062/index.html">Lab 062</a> · <a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">063 →</a></p>
+<p><strong>Part 13 — Ansible · Chapter 062/120 · Enterprise SRE/DBRE track</strong></p>
+<h2 id="outcomes-and-prerequisites">Outcomes and prerequisites</h2>
+<p>Use two playbooks to manage one local configuration file. Predict which value reaches the template, prove that a second run leaves the file alone, then repair drift and test a failed update. The lab never starts a service or connects to a database.</p>
+<p>Use Bash and Python 3.12 on Linux or WSL2 in a private, disposable Linux directory. Use a regular account and a trusted checkout. The lab pins <code>ansible-core</code> 2.20.12 and uses built-in modules. The pin covers the engine only. Production builds should also lock dependencies and any additional collections.</p>
+<h2 id="architecture-and-ownership">Architecture and ownership</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform or OpenTofu</td>
+<td>Provision hosts and supply reviewed inventory data</td>
+</tr>
+<tr>
+<td>Control node</td>
+<td>Load configuration, resolve variables and render Jinja templates</td>
+</tr>
+<tr>
+<td>Play</td>
+<td>Select the inventory group and sequence work</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Define reusable settings, tasks, checks and change notifications</td>
+</tr>
+<tr>
+<td>Managed host</td>
+<td>Store the resulting file. Here the controller also acts as the host</td>
+</tr>
+<tr>
+<td>GitOps controller</td>
+<td>Reconcile the Kubernetes objects assigned to it</td>
+</tr>
+</tbody>
+</table>
+<p>Assign one writer to each resource. For example, if GitOps owns a ConfigMap, keep it outside this role.</p>
+<h2 id="playbooks-roles-and-precedence">Playbooks, roles and precedence</h2>
+<p>Compare the two role invocations. The reuse play supplies service_port 18064. The JSON extra variable sets it to 18065 for that invocation. Run the site play again and compare the rendered file with the original checksum. Check a second run for zero changes before treating the repair as complete.</p>
+<p>A playbook contains a list of plays. In <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-062/playbooks/site.yml">site.yml</a>, the play targets the group <code>sandbox</code> and loads <code>service_config</code> statically under <code>roles</code>. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-062/playbooks/reuse.yml">second play</a> loads it at execution time with <code>ansible.builtin.include_role</code>. A syntax check alone cannot exercise the dynamic path.</p>
+<p>Follow one setting through the role. Each row below adds a source to the rows above it. These are the four sources exercised here, in increasing precedence.</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th style="text-align:right">Effective port</th>
+<th>How to observe it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role defaults in <code>defaults/main.yml</code></td>
+<td style="text-align:right">18060</td>
+<td>Runner omits inventory service settings</td>
+</tr>
+<tr>
+<td>Inventory in <code>group_vars/all.yml</code></td>
+<td style="text-align:right">18062</td>
+<td>Run the static play</td>
+</tr>
+<tr>
+<td>Play variable in <code>reuse.yml</code></td>
+<td style="text-align:right">18064</td>
+<td>Run the dynamic play</td>
+</tr>
+<tr>
+<td>JSON extra variable</td>
+<td style="text-align:right">18065</td>
+<td>Pass the override to the dynamic play</td>
+</tr>
+</tbody>
+</table>
+<p>Keep settings intended for callers in defaults. Role variables in <code>vars/main.yml</code> have higher precedence than inventory and play variables. Avoid putting tunable defaults there. Extra variables have the highest variable precedence. Restrict who can supply them. The JSON form preserves the integer type while <code>-e service_port=18065</code> supplies a string.</p>
+<h3 id="from-a-variable-to-a-verified-file">From a variable to a verified file</h3>
+<ol>
+<li><code>ansible.cfg</code> adds the project roles directory to the search path. The role metadata declares dependencies. The lab role needs no other role.</li>
+<li><code>tasks/main.yml</code> checks local scope, a lowercase service identifier, the expected owner label and an integer port from 1024 through 65535. A loop checks the two text inputs with a named loop variable to avoid collisions with a caller's <code>item</code>.</li>
+<li>The role rejects linked destinations, then uses <code>ansible.builtin.file</code> to maintain directory mode <code>0750</code>. These checks assume exclusive use of the workspace. They cannot prevent concurrent path replacement.</li>
+<li><code>ansible.builtin.template</code> finds <code>service.conf.j2</code> under the role's templates directory. For a content update, <code>validate</code> passes a temporary candidate at <code>%s</code> to the Python validator in <code>files/</code>. The validator checks the demo format and compares the service name and port with the effective role inputs before replacing the file. The owner must match the fixed lab value. This local example uses the controller’s Python and role paths. On remote hosts, provide a trusted validator and interpreter available on the target. The destination mode is <code>0640</code>. The owner label inside the file has no effect on Unix ownership.</li>
+<li>On apply, the role reads back the nonsecret file and compares every line. The template task notifies a handler when it reports a change. Repeated notifications to the same handler coalesce before a flush. The handler prints <code>LAB_CONFIGURATION_UPDATED</code> on apply and performs no restart. Repairing only the directory does not notify it.</li>
+</ol>
+<p>The dynamic play wraps the role in a block. An ordinary failed task enters <code>rescue</code>, which explicitly fails again so automation sees the error. The <code>always</code> section reports the attempt. Invalid task definitions and unreachable hosts can bypass both sections. The validator protects the previous file when a new candidate fails validation. A later readback failure requires a separate recovery decision. Earlier successful tasks can still persist.</p>
+<h2 id="lab-a--inspect-the-controller-and-targets">Lab A — Inspect the controller and targets</h2>
+<p>Start at the repository root. Keep this shell open for Lab B.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-062
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+bash examples/readonly-diagnostics.sh.example
+bash run-preflight.sh
+</code></pre>
+<p>Check the configuration path, inventory graph and host list. Stop unless the only target is <code>localhost</code> in <code>sandbox</code> with a local connection. The runner uses its own temporary copy. The manual steps below use the current checkout. A local connection executes as the controller user. Setting <code>become: false</code> cannot remove privileges the account already has.</p>
+<p>Use diff only for these public sample values. Ansible Vault protects encrypted data at rest. Protect decrypted values in memory, files and logs separately. Use restricted secret sources, <code>no_log: true</code> and <code>diff: false</code> for sensitive tasks and avoid debugging registered secrets.</p>
+<h2 id="lab-b--predict-apply-and-repair">Lab B — Predict, apply and repair</h2>
+<p>Use a fresh checkout without a sandbox directory. The subshell stops if the path is already present. It leaves the final demo file for inspection.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  [[ ! -e sandbox &amp;&amp; ! -L sandbox ]] || exit 1
+  site=(ansible-playbook -i inventory.ini playbooks/site.yml --limit localhost)
+  reuse=(ansible-playbook -i inventory.ini playbooks/reuse.yml --limit localhost)
+  "${site[@]}" --check --diff
+  [[ ! -e sandbox ]]
+  "${site[@]}"
+  cat sandbox/service.conf
+  baseline=$(sha256sum sandbox/service.conf)
+  "${site[@]}"
+  printf '%s\n' '# simulated drift' &gt;&gt; sandbox/service.conf
+  "${site[@]}" --check --diff
+  grep -Fx '# simulated drift' sandbox/service.conf
+  "${site[@]}"
+  printf '%s\n' "$baseline" | sha256sum --check -
+  "${reuse[@]}"
+  grep -Fx 'service_port=18064' sandbox/service.conf
+  "${reuse[@]}" -e '{"service_port":18065}'
+  grep -Fx 'service_port=18065' sandbox/service.conf
+  "${site[@]}"
+  printf '%s\n' "$baseline" | sha256sum --check -
+  "${site[@]}"
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th style="text-align:right">Expected changes</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First check</td>
+<td style="text-align:right">2 predicted</td>
+<td>No directory created</td>
+</tr>
+<tr>
+<td>First apply</td>
+<td style="text-align:right">2</td>
+<td>Directory and file created, one handler message</td>
+</tr>
+<tr>
+<td>Immediate repeat</td>
+<td style="text-align:right">0</td>
+<td>No handler message</td>
+</tr>
+<tr>
+<td>Drift check</td>
+<td style="text-align:right">1 predicted</td>
+<td>Added comment still exists</td>
+</tr>
+<tr>
+<td>Repair</td>
+<td style="text-align:right">1</td>
+<td>Original checksum restored</td>
+</tr>
+<tr>
+<td>Dynamic play, override, then static play</td>
+<td style="text-align:right">1 per run</td>
+<td>Port moves through 18064, 18065 and 18062</td>
+</tr>
+<tr>
+<td>Final repeat</td>
+<td style="text-align:right">0</td>
+<td>Stable configuration</td>
+</tr>
+</tbody>
+</table>
+<p>Check mode depends on module support. It skips the applied-file readback here. An actual sandbox apply tests candidate validation and the resulting bytes. If the repeat changes, inspect the task name, effective variables, permissions and any changing template fields such as timestamps.</p>
+<h2 id="lab-c--distinguish-declarations-from-execution">Lab C — Distinguish declarations from execution</h2>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>This runs the JSON gate and unit tests without launching a playbook. Expect the safe fixture to pass and the unsafe fixture to be denied. The gate uses <code>inventory_file</code> for the filename and <code>inventory</code> for the control declarations. It cannot inspect actual host health or authenticate approval.</p>
+<h3 id="a-valid-port-can-still-be-wrong">A valid port can still be wrong</h3>
+<p>The dynamic play requests port 18064. Suppose someone accidentally hardcodes 18066 in the template. Both are valid ports. A range check alone would let the incorrect file replace the previous configuration. A readback assertion could then detect the mismatch only after installation.</p>
+<p>The preflight starts with the static play’s known-good file on port 18062. In a temporary copy, it runs the dynamic play against each of these template changes.</p>
+<table>
+<thead>
+<tr>
+<th>Candidate change</th>
+<th>Reason to reject</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Append <code>unknown_key=bad</code></td>
+<td>The file contains an unexpected setting</td>
+</tr>
+<tr>
+<td>Hardcode port 18066</td>
+<td>The port differs from the effective play variable</td>
+</tr>
+<tr>
+<td>Hardcode <code>other-service</code></td>
+<td>The service name differs from the inventory value</td>
+</tr>
+</tbody>
+</table>
+<p>For each case, look for <code>INVALID_DEMO_CONFIGURATION</code>, the rescue marker <code>ROLE_FAILED_REVIEW_DESTINATION</code> and the final marker <code>ROLE_ATTEMPT_FINISHED</code>. The command must fail with zero changes, no update handler and the original checksum and permissions intact. The runner restores the template and requires another zero-change run. The unchanged file demonstrates prevention of an invalid write. No automatic rollback took place.</p>
+<p>The full runner also rejects invalid input types, linked paths and incorrect inventories. Use reviewed automation in an isolated environment. Protect production approvals independently of these local checks.</p>
+<h2 id="lab-d--design-a-database-canary">Lab D — Design a database canary</h2>
+<p>Review <code>examples/rolling-db.yml.example</code>. The runner simulates two inventory aliases locally. The play requires the complete selected host list to equal <code>[canary]</code>. A limit selecting only <code>peer</code> must fail even if all four declarations are true. The runner also rejects both aliases together, a redirected host and a privilege override. The setting <code>serial: 1</code> controls batch size and cannot establish host identity. Boolean flags simulate declarations only.</p>
+<p>For a PostgreSQL exercise, identify a replica, confirm the setting supports reload, record a recovery point and verify restore evidence. Record baseline replication lag, connection headroom, error rate and latency against agreed thresholds. Require independent DBRE approval for one canary. After the hypothetical reload, verify the effective setting, pending restart status and health over the agreed observation window. Stop on a failed check or missing telemetry. Restore the reviewed previous value, reload if appropriate and recheck. Record a separate decision before expanding scope.</p>
+<h2 id="failure-injection-and-troubleshooting">Failure injection and troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>Diagnosis</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong inventory</td>
+<td>unexpected targets</td>
+<td>list-hosts</td>
+<td>stop and limit</td>
+</tr>
+<tr>
+<td>Role not found</td>
+<td>missing role</td>
+<td>roles_path</td>
+<td>pin location</td>
+</tr>
+<tr>
+<td>Undefined variable</td>
+<td>templating failure</td>
+<td>defaults/inventory</td>
+<td>fix contract</td>
+</tr>
+<tr>
+<td>Variable precedence surprise</td>
+<td>wrong rendered config</td>
+<td>inventory/extra vars</td>
+<td>remove unsafe override</td>
+</tr>
+<tr>
+<td>Jinja escaping bug</td>
+<td>invalid config</td>
+<td>rendered output</td>
+<td>template test</td>
+</tr>
+<tr>
+<td>Handler restart storm</td>
+<td>availability drop</td>
+<td>notifications</td>
+<td>change-only handler</td>
+</tr>
+<tr>
+<td>Non-idempotent task</td>
+<td>changed every run</td>
+<td>task semantics</td>
+<td>use module</td>
+</tr>
+<tr>
+<td>Check mode misleading</td>
+<td>differs from apply</td>
+<td>module support</td>
+<td>sandbox apply</td>
+</tr>
+<tr>
+<td>Secrets in diff</td>
+<td>CI leakage</td>
+<td>artifact/log ACL</td>
+<td>rotate/revoke</td>
+</tr>
+<tr>
+<td>Privilege escalation</td>
+<td>become denied</td>
+<td>RBAC/sudo</td>
+<td>least privilege</td>
+</tr>
+<tr>
+<td>PostgreSQL reload outage</td>
+<td>connection errors</td>
+<td>PG logs/replication</td>
+<td>stop and DBRE</td>
+</tr>
+<tr>
+<td>MongoDB election storm</td>
+<td>primary churn</td>
+<td>replica health</td>
+<td>one member at time</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>p99 spike</td>
+<td>replication/pool</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>URP rises</td>
+<td>broker status</td>
+<td>freeze rollout</td>
+</tr>
+<tr>
+<td>Elasticsearch IO pressure</td>
+<td>search latency</td>
+<td>shard/disk</td>
+<td>defer restart</td>
+</tr>
+<tr>
+<td>GitOps double ownership</td>
+<td>repeated drift</td>
+<td>controller audit</td>
+<td>assign owner</td>
+</tr>
+</tbody>
+</table>
+<h2 id="runbooks">Runbooks</h2>
+<p><strong>R1 Preflight</strong> — pin Ansible/collections, review inventory/targets, syntax, check mode, backups, ticket and owner.</p>
+<p><strong>R2 Variable incident</strong> — inspect precedence and rendered config without revealing secrets. restore reviewed values.</p>
+<p><strong>R3 Role failure</strong> — verify role path, FQCN, handlers and dependencies. test in sandbox.</p>
+<p><strong>R4 Idempotence/drift</strong> — compare first/second runs, inject drift, reconcile and verify checksum.</p>
+<p><strong>R5 DBRE change</strong> — ensure quorum, PITR, replica lag, SLO and serial canary approval.</p>
+<p><strong>R6 Secret incident</strong> — revoke credentials, restrict logs, rotate and audit.</p>
+<p><strong>R7 Partial rollout</strong> — stop further batches, restore last-good config, check service and record changed hosts.</p>
+<p><strong>R8 Post-change</strong> — validate service SLO, drift, checksums, backups and handover.</p>
+<h2 id="100-point-acceptance">100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Playbook/role architecture and contracts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Inventory, variables and precedence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Templates, handlers and idempotence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Security, secrets and scope</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points with no critical findings (wrong production target, leaked secret, unapproved DB restart, missing backup or uncontrolled privileged action). Retain inventory proof, syntax output, first and second playbook runs, drift correction, policy tests, DBRE game-day record. <strong>Authored files are not evidence of live execution.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Multiple notifications normally cause a handler to run once per flush. Explicit flushing can cause it to run again later. <a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html">Handlers</a>.</p>
+</blockquote>
+<h2 id="official-ansible-references">Official Ansible references</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html">Role layout and defaults</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_variables.html">Variable precedence</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html">Handlers</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html">Blocks and failure handling</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_loops.html">Loops</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Check mode and diff</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/template_module.html">Template validation</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/special_variables.html">Play host lists and batch variables</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_strategies.html">Execution strategies</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html">Ansible Vault</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html">Python version support</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/include_role_module.html">Dynamic role inclusion</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/general_precedence.html">Precedence rules</a></li>
+</ul>
+<p><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">← 061</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-062/index.html">Lab 062</a> · <a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">063 →</a></p>
+</main><aside><a href="#outcomes-and-prerequisites">Outcomes and prerequisites</a><a href="#architecture-and-ownership">Architecture and ownership</a><a href="#playbooks-roles-and-precedence">Playbooks, roles and precedence</a><a href="#lab-a--inspect-the-controller-and-targets">Lab A — Inspect the controller and targets</a><a href="#lab-b--predict-apply-and-repair">Lab B — Predict, apply and repair</a><a href="#lab-c--distinguish-declarations-from-execution">Lab C — Distinguish declarations from execution</a><a href="#lab-d--design-a-database-canary">Lab D — Design a database canary</a><a href="#failure-injection-and-troubleshooting">Failure injection and troubleshooting</a><a href="#runbooks">Runbooks</a><a href="#100-point-acceptance">100-point acceptance</a><a href="#official-ansible-references">Official Ansible references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">← Previous 061</a><a href="../index.html">IaC · 62 of 120</a><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">Next 063 →</a></nav></body></html>

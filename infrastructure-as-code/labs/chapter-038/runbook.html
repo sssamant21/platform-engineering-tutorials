@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 038 — AWS security SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-038--aws-security-sredbre-runbooks">Chapter 038 — AWS security SRE/DBRE runbooks</h1>
+<h2 id="pre-change-checklist">Pre-change checklist</h2>
+<ol>
+<li>Confirm STS principal, approved AWS account, region, deployment role and backend identity.</li>
+<li>Review exact OIDC issuer, audience, subject and role trust; verify IAM boundaries and PassRole scope.</li>
+<li>Review KMS key policy, grants, encryption context, deletion window and backup decrypt permissions.</li>
+<li>Verify no production secret plaintext in Terraform variables, plans, state or CI logs.</li>
+<li>Run tests and plan policy, inspect resource replacement, obtain security and DBRE approval.</li>
+<li>Apply under remote state lock and confirm CloudTrail, application auth, backup and recovery evidence.</li>
+</ol>
+<h2 id="iamoidc-failure">IAM/OIDC failure</h2>
+<p>Freeze promotion. Compare the expected issuer, audience and exact subject with sanitized claim metadata, role trust and CloudTrail. Never log the token. Correct scoped trust or permissions without granting wildcard admin. Re-run policy tests.</p>
+<h2 id="credential-compromise">Credential compromise</h2>
+<p>Contain the pipeline and affected role trust; revoke/expire credentials where feasible; rotate keys/secrets; preserve CloudTrail and CI artifacts securely; inventory affected accounts and workloads; notify security incident command.</p>
+<h2 id="kms-access-outage">KMS access outage</h2>
+<p>Identify affected key ARN and ciphertext, inspect key state/policy/grants and encryption context. Restore approved decrypt access under dual control; validate encrypted RDS snapshots, S3 backups and application reads. Do not schedule deletion during recovery. For an unauthorized pending deletion, escalate immediately. An authorized operator can cancel before the deadline. The key remains disabled after cancellation. Review the cause and authorize re-enablement separately. Test decryption through the intended service and recovery role before reopening writes.</p>
+<h2 id="secrets-rotation-failure">Secrets rotation failure</h2>
+<p>Coordinate a pause with the rotation owner. Compare AWSCURRENT, AWSPENDING and AWSPREVIOUS version IDs with the last successful rotation and backend authentication results. Moving a label cannot reset the database password. Reconcile the credential with the database, refresh caches and pools, validate replicas, then resume rotation under change control. Never print secret values during diagnostics.</p>
+<h2 id="disaster-recovery">Disaster recovery</h2>
+<p>Test state restoration, KMS decryptability, Secrets Manager retrieval and <strong>actual database restore</strong> independently. Record observed RPO/RTO and incident command approvals.</p>
+</main></html>

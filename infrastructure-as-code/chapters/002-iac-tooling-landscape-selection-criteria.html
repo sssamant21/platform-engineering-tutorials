@@ -1,0 +1,382 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 002 — IaC Tooling Landscape and Enterprise Selection Criteria</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 002</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="001-iac-fundamentals-architecture-enterprise-use-cases.html">← Previous 001</a><a href="../index.html">IaC · 2 of 120</a><a href="003-declarative-imperative-desired-state-drift-idempotence.html">Next 003 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-002/index.html">Lab 002</a></header><div class="layout"><main><h1 id="chapter-002--iac-tooling-landscape-and-enterprise-selection-criteria">Chapter 002 — IaC Tooling Landscape and Enterprise Selection Criteria</h1>
+<p><a href="001-iac-fundamentals-architecture-enterprise-use-cases.html">← 001</a> · <a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-002/index.html">Lab 002</a> · <a href="003-declarative-imperative-desired-state-drift-idempotence.html">003 →</a></p>
+<p><strong>Part 01:</strong> Fundamentals and Architecture | <strong>Audience:</strong> SRE, DBRE, DevOps, Cloud and Platform Engineers | <strong>Level:</strong> Beginner to Intermediate | <strong>Lab cost:</strong> $0</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>After this chapter you can distinguish infrastructure provisioning, configuration management, application deployment and orchestration; evaluate Terraform, OpenTofu, Terragrunt, Ansible, Pulumi, AWS CloudFormation, Azure Bicep, and Kubernetes GitOps; use a reproducible scorecard; run safe local Terraform/OpenTofu and Ansible exercises; test idempotence and validate an IaC tool choice for production.</p>
+<h2 id="1-the-problem-and-the-categories">1. The problem and the categories</h2>
+<p>Infrastructure as Code (IaC) describes infrastructure in files that can be reviewed, versioned, tested, and deployed. It does not guarantee safety by itself. Infrastructure provisioning creates networks, compute, storage, IAM and managed databases. Configuration management changes software and OS settings inside existing hosts. Application deployment manages application release artifacts and runtime resources. GitOps continuously reconciles desired configuration from Git with a running platform.</p>
+<p><strong>Declarative</strong> systems express desired end state; <strong>imperative</strong> automation expresses a sequence of actions. These are design tendencies, not absolute labels: Ansible modules can be idempotent and Pulumi programs declare desired resources even though written in general-purpose languages.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Main purpose</th>
+<th>Configuration model</th>
+<th>State / convergence</th>
+<th>Typical strengths</th>
+<th>Caveats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform</td>
+<td>Multi-cloud provisioning</td>
+<td>HCL, declarative</td>
+<td>Terraform state + plan/apply</td>
+<td>Provider ecosystem, mature workflows</td>
+<td>State security, provider quality, licensing review</td>
+</tr>
+<tr>
+<td>OpenTofu</td>
+<td>Multi-cloud provisioning</td>
+<td>HCL, declarative</td>
+<td>OpenTofu state + plan/apply</td>
+<td>Open-source governance and familiar workflows</td>
+<td>Verify compatibility before migration</td>
+</tr>
+<tr>
+<td>Terragrunt</td>
+<td>Orchestration / DRY layer</td>
+<td>HCL wrapping Terraform/OpenTofu</td>
+<td>Uses underlying engine states</td>
+<td>Multi-environment composition and dependency orchestration</td>
+<td>Added abstraction and version compatibility</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>Configuration and task automation</td>
+<td>YAML plays/tasks</td>
+<td>Agentless execution, idempotence per module</td>
+<td>OS configuration, patching, operational runbooks</td>
+<td>Imperative task order, inventory and secret hygiene</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td>Infrastructure provisioning</td>
+<td>TypeScript, Python, Go, C#, Java, YAML</td>
+<td>Pulumi Cloud or self-managed backend, preview/up</td>
+<td>Shared languages, testing and abstractions</td>
+<td>Runtime and dependency complexity</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>AWS-native provisioning</td>
+<td>JSON/YAML templates</td>
+<td>AWS stack engine</td>
+<td>AWS integration and change sets</td>
+<td>AWS-specific; stack recovery</td>
+</tr>
+<tr>
+<td>Bicep</td>
+<td>Azure-native provisioning</td>
+<td>Bicep templates compiled to ARM</td>
+<td>Azure deployments</td>
+<td>Azure-native modules, what-if</td>
+<td>Azure-specific; deployment scopes</td>
+</tr>
+<tr>
+<td>Kubernetes YAML/Helm</td>
+<td>Cluster resources and packaging</td>
+<td>YAML/templates</td>
+<td>Clients submit desired state through the API server. <a href="https://kubernetes.io/docs/concepts/architecture/controller/">Controllers</a> reconcile observed and desired state.</td>
+<td>Kubernetes native workloads</td>
+<td>Not a substitute for cloud bootstrap</td>
+</tr>
+<tr>
+<td>Argo CD / Flux</td>
+<td>GitOps reconciliation</td>
+<td>Git + K8s manifests</td>
+<td>Controller-specific sync and remediation settings</td>
+<td>Drift detection and app delivery</td>
+<td>Reconciliation and ownership boundaries</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Licensing and governance:</strong> Terraform's licensing terms changed from earlier open-source releases; verify the license for the version and intended commercial use. OpenTofu uses an open-source license. Terragrunt and other tools have their own licensing and support terms. Do not treat tooling as legally interchangeable without review.</p>
+<h2 id="2-reference-enterprise-architecture">2. Reference enterprise architecture</h2>
+<pre><code class="language-text">Git repository / PR
+   -&gt; lint + unit tests + secret scanning + policy checks
+   -&gt; isolated plan/preview/what-if
+   -&gt; peer review + change ticket + approval
+   -&gt; CI runner with short-lived identity
+        -&gt; Terraform/OpenTofu/Pulumi/CFN/Bicep -&gt; cloud resources
+        -&gt; Ansible -&gt; operating system configuration
+        -&gt; Helm + Argo CD/Flux -&gt; Kubernetes workloads
+   -&gt; state/backend/stack history (protected, versioned)
+   -&gt; observability, drift detection, audit and incident response
+</code></pre>
+<p><strong>Separation of responsibility:</strong> Terraform may provision an EKS cluster and IAM roles; Ansible may configure bastion hosts; Helm packages Kubernetes applications; Argo CD reconciles application manifests. Avoid having multiple controllers own the same resource.</p>
+<p><strong>Detection and repair differ.</strong> Argo CD can show an application as out of sync without changing it. For automatic reversal of live-only edits, check automated sync and self-healing settings. Flux Kustomizations periodically reconcile declared resources unless suspended. During an incident, identify which controller could reverse an emergency edit and agree when to resume reconciliation.</p>
+<h2 id="3-enterprise-evaluation-framework">3. Enterprise evaluation framework</h2>
+<p>Score each tool from 1 (poor fit) to 5 (excellent fit) for your <em>specific workload</em>. Weights must sum to 100. Do not copy example scores as objective product rankings.</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th style="text-align:right">Weight</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud / resource coverage</td>
+<td style="text-align:right">20</td>
+<td>Supported provider APIs, missing services</td>
+</tr>
+<tr>
+<td>Security and identity</td>
+<td style="text-align:right">15</td>
+<td>OIDC, least privilege, secret and state protection</td>
+</tr>
+<tr>
+<td>Operational recovery</td>
+<td style="text-align:right">15</td>
+<td>Locking, drift, backup, rollback, support</td>
+</tr>
+<tr>
+<td>Testability and policy</td>
+<td style="text-align:right">15</td>
+<td>Lint, tests, plan policies, approvals</td>
+</tr>
+<tr>
+<td>Team skill / maintainability</td>
+<td style="text-align:right">10</td>
+<td>Readability, onboarding, modules</td>
+</tr>
+<tr>
+<td>Ecosystem / support</td>
+<td style="text-align:right">10</td>
+<td>Documentation, integrations, lifecycle</td>
+</tr>
+<tr>
+<td>Cost / licensing</td>
+<td style="text-align:right">10</td>
+<td>Support, SaaS, runners, governance</td>
+</tr>
+<tr>
+<td>Portability</td>
+<td style="text-align:right">5</td>
+<td>Lock-in and migration complexity</td>
+</tr>
+</tbody>
+</table>
+<p>Weighted result = SUM(score × weight) / 100, yielding a value between 1 and 5. A high score does not override mandatory compliance or missing resource support.</p>
+<h3 id="selection-heuristics">Selection heuristics</h3>
+<ul>
+<li>Multi-cloud network, RDS, EKS, AKS and managed service provisioning: evaluate Terraform or OpenTofu first.</li>
+<li>AWS-only environments with strong AWS-native governance: compare CloudFormation with Terraform/OpenTofu.</li>
+<li>Azure-only organizations: evaluate Bicep alongside Terraform/OpenTofu.</li>
+<li>OS package updates and fleet remediation: use Ansible, often with a provisioning engine.</li>
+<li>TypeScript/Python-heavy developer platforms: evaluate Pulumi.</li>
+<li>Multiple Terraform/OpenTofu environments: consider Terragrunt if duplication and dependency orchestration justify it.</li>
+<li>Kubernetes app lifecycle: Helm/Kustomize with Argo CD or Flux, while keeping cluster bootstrap ownership clear.</li>
+</ul>
+<h2 id="4-prerequisites-and-safe-workspace">4. Prerequisites and safe workspace</h2>
+<p>From the repository root, run <code>cd infrastructure-as-code/labs/chapter-002</code>. Use a fresh disposable copy with no prior state, backend settings or variable overrides. No cloud credentials are needed.</p>
+<ul>
+<li>Lab A requires Terraform 1.5 or later, or a compatible OpenTofu release supporting <code>terraform_data</code> and the version constraint below. Check <code>terraform version</code> or <code>tofu version</code>.</li>
+<li>Lab B uses Bash on Linux or WSL2 and Ansible. Check <code>ansible-playbook --version</code>.</li>
+<li>Lab C uses Python 3. Check <code>python3 --version</code>.</li>
+</ul>
+<h2 id="5-lab-a--local-provisioning-with-terraform-or-opentofu">5. Lab A — Local provisioning with Terraform or OpenTofu</h2>
+<p>Create <code>main.tf</code> (also supplied in the repository):</p>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.5.0"
+}
+
+variable "environment" {
+  type    = string
+  default = "lab"
+  validation {
+    condition     = contains(["lab", "staging"], var.environment)
+    error_message = "Only lab or staging is allowed in this exercise."
+  }
+}
+
+resource "terraform_data" "tool_selection" {
+  input = {
+    environment = var.environment
+    tool_family = "declarative-provisioning"
+    owner       = "sre-platform"
+  }
+}
+
+output "selection" {
+  value = terraform_data.tool_selection.output
+}
+</code></pre>
+<p>Choose one engine per clean directory. For OpenTofu, substitute <code>tofu</code> for the command name throughout, leaving the HCL unchanged. Use a separate fresh copy to compare engines. Run each command individually and stop on unexpected errors.</p>
+<pre><code class="language-bash">terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=selection.tfplan
+terraform show selection.tfplan
+</code></pre>
+<p>Proceed only if the sole resource action creates <code>terraform_data.tool_selection</code>. Applying a saved plan executes immediately. Keep the plan private and use JSON output only with these synthetic values.</p>
+<pre><code class="language-bash">terraform apply selection.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Expect <code>selection.value.environment</code> to equal <code>lab</code> in the JSON. Check the last status immediately with <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0 for no changes. With this flag, 2 means changes and 1 means an error. Investigate either before continuing.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Approve destruction only for the one lab resource. Confirm the list is empty and remove <code>selection.tfplan</code> from this disposable directory.</p>
+<h2 id="6-lab-b--ansible-configuration-management-simulation">6. Lab B — Ansible configuration-management simulation</h2>
+<p>Use the supplied files below. Work as an unprivileged user in one Bash session. Create a private directory before preview so the copy task has an existing destination. Stop if directory creation fails.</p>
+<pre><code class="language-bash">IAC_LAB_DIR=$(mktemp -d /tmp/iac-chapter-002.XXXXXXXX) &amp;&amp; export IAC_LAB_DIR
+ansible-playbook -i inventory.ini playbook.yml --syntax-check
+ansible-playbook -i inventory.ini playbook.yml --check --diff
+</code></pre>
+<p>Confirm only localhost is targeted. The preview can report <code>changed=1</code> even though it writes no file. Check that <code>test ! -e "$IAC_LAB_DIR/owner.txt"</code> succeeds before running the real task. Diff output can disclose secrets. This exercise uses synthetic data.</p>
+<pre><code class="language-bash">ansible-playbook -i inventory.ini playbook.yml
+ansible-playbook -i inventory.ini playbook.yml
+</code></pre>
+<p><strong>inventory.ini</strong></p>
+<pre><code class="language-ini">[local]
+localhost ansible_connection=local
+</code></pre>
+<p><strong>playbook.yml</strong></p>
+<pre><code class="language-yaml">---
+- name: Configure local SRE training artifact
+  hosts: local
+  gather_facts: false
+  vars:
+    lab_dir: "{{ lookup('ansible.builtin.env', 'IAC_LAB_DIR') }}"
+  tasks:
+    - name: Require the temporary workspace created for this lab
+      ansible.builtin.assert:
+        that:
+          - lab_dir is match('^/tmp/iac-chapter-002[.][A-Za-z0-9]{8}$')
+    - name: Render ownership record
+      ansible.builtin.copy:
+        dest: "{{ lab_dir }}/owner.txt"
+        content: "managed_by=ansible\nteam=sre-platform\n"
+        mode: "0600"
+</code></pre>
+<p>Expect one changed task on the first real run and <code>changed=0</code> on the second, with no failures. Inspect the file before cleanup. Execute the cleanup only for the private directory you just created. The final directory removal fails if other files remain.</p>
+<pre><code class="language-bash">if [[ ${IAC_LAB_DIR:-} =~ ^/tmp/iac-chapter-002[.][A-Za-z0-9]{8}$ ]]; then
+  rm -- "$IAC_LAB_DIR/owner.txt" &amp;&amp; rmdir -- "$IAC_LAB_DIR" &amp;&amp; unset IAC_LAB_DIR
+fi
+</code></pre>
+<h2 id="7-lab-c--reproducible-decision-scorecard">7. Lab C — Reproducible decision scorecard</h2>
+<p>The included <code>scorecard.py</code> uses Python's standard library. Run <code>python3 scorecard.py</code>; it prints weighted illustrative scores for three <strong>hypothetical project profiles</strong>. Scores are teaching examples, not authoritative tool rankings. Modify criteria, weights and scores based on your organization's measured evidence.</p>
+<p>Expected scores are <strong>A 4.30</strong>, <strong>B 4.15</strong> and <strong>C 3.75</strong>. For A, the weighted numerator is 100 + 60 + 60 + 60 + 40 + 50 + 40 + 20 = 430. Compare candidates for the same job. Reject any that fail mandatory controls before ranking. The script computes scores only. Document eligibility separately. Use dictionaries with matching keys and nonnegative numeric weights totaling 100. The example rounds to two decimals. A one-point score increase on a criterion weighted 20 changes the weighted result by 0.20.</p>
+<p>Run tests using <code>python3 -m unittest -v test_scorecard.py</code>. Acceptance: total weights equal 100; every score is between 1 and 5; result is within [1,5]; invalid weights/scores raise <code>ValueError</code>.</p>
+<h2 id="8-production-sre--dbre-scenarios">8. Production SRE / DBRE scenarios</h2>
+<h3 id="case-1-aws-rds-provisioning">Case 1: AWS RDS provisioning</h3>
+<p>Use Terraform/OpenTofu or CloudFormation for instance class, subnet groups, parameter groups and monitoring. Use migration tooling for schema changes, not blind replacement of a database. Gate destructive plans and document backups, PITR, RPO/RTO and rollback. Any database replacement, including <code>-/+</code> or <code>+/-</code>, requires explicit data-loss analysis.</p>
+<h3 id="case-2-eksaks-cluster-bootstrap">Case 2: EKS/AKS cluster bootstrap</h3>
+<p>Provision cluster and IAM/identity with IaC; install cluster add-ons with clear ownership; deliver workloads with Helm and GitOps. Avoid Terraform and Argo CD independently managing the same Kubernetes objects. Validate cluster reachability and break-glass recovery.</p>
+<h3 id="case-3-os-fleet-hardening">Case 3: OS fleet hardening</h3>
+<p>Ansible configures SSH, packages and monitoring agents on already provisioned instances. Stage changes, use <code>--check --diff</code>, limit hosts, canary, and verify compliance. Some modules cannot predict all check-mode behavior; test on staging before production.</p>
+<h3 id="case-4-state-lock-during-incident">Case 4: State lock during incident</h3>
+<p>An apply fails and state remains locked. Verify active runs and backend leases, capture sanitized diagnostics, coordinate with on-call owner; consider force-unlock only for your own stale lock after automatic release fails, the original writer has stopped and the backend, workspace and lock ID are verified. Never delete state to fix a lock.</p>
+<h3 id="case-5-drift-after-emergency-hotfix">Case 5: Drift after emergency hotfix</h3>
+<p>Compare actual infrastructure and code; determine if emergency change should become desired state. Generate a fresh plan and review impact. Automated reconciliation can reverse emergency changes, so define incident ownership and freeze procedures.</p>
+<h3 id="case-6-cross-cloud-disaster-recovery">Case 6: Cross-cloud disaster recovery</h3>
+<p>Do not assume portability means identical semantics. Compare RDS/Aurora vs Azure Database services, network models, IAM, quotas, encryption and backup recovery. Test restore, failover, DNS cutover and application integrity, not only provisioning success.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe investigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform</code> / <code>tofu</code> not found</td>
+<td>CLI missing or PATH</td>
+<td>Verify install and shell PATH</td>
+</tr>
+<tr>
+<td>Provider init fails</td>
+<td>Proxy, registry, version constraints</td>
+<td>Inspect lockfile, DNS and version requirements</td>
+</tr>
+<tr>
+<td><code>ansible-playbook</code> missing</td>
+<td>Ansible not installed</td>
+<td>Install in Linux/WSL Python environment</td>
+</tr>
+<tr>
+<td>Ansible check reports changes</td>
+<td>Initial state differs</td>
+<td>Apply in lab then rerun; inspect diff</td>
+</tr>
+<tr>
+<td>Second Terraform plan has changes</td>
+<td>Changed vars or drift</td>
+<td>Check inputs and state; don't apply blindly</td>
+</tr>
+<tr>
+<td>Cloud API 403</td>
+<td>Wrong role/scope/tenant</td>
+<td>Inspect federation and least-privilege grants</td>
+</tr>
+<tr>
+<td>Stack rollback failed</td>
+<td>Resource dependency / policy</td>
+<td>Examine events; use service-specific recovery</td>
+</tr>
+<tr>
+<td>Pulumi preview differs from apply</td>
+<td>Concurrent or external change</td>
+<td>Refresh carefully and rerun reviewed preview</td>
+</tr>
+<tr>
+<td>Two controllers fight over resource</td>
+<td>Overlapping ownership</td>
+<td>Define single writer and migration plan</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-production-change-runbooks">10. Production change runbooks</h2>
+<p><strong>Standard change:</strong> ticket and ownership → PR → formatting and tests → static security scan → plan/preview/what-if → independent approval → short-lived identity → apply → health/SLO checks → evidence and audit.</p>
+<p><strong>Failed apply:</strong> stop concurrent jobs; inspect state and real infrastructure; identify partial resources; protect data; regenerate plan; obtain approval; reconcile; verify SLOs; write RCA/COA.</p>
+<p><strong>Rollback:</strong> reverting Git does not guarantee a safe rollback. Generate and review a new plan. Database deletion/replacement may require a tested backup restore and separate cutover procedure.</p>
+<h2 id="11-security-and-finops-acceptance">11. Security and FinOps acceptance</h2>
+<p>Protect state as sensitive, encrypt and version remote backends, require locking, segregate prod/staging identities, enforce policy-as-code, scan secrets, use workload identity federation, tag resources, set budget alerts, and validate teardown. Never commit <code>*.tfstate</code>, real secrets, plan artifacts or credentials.</p>
+<h2 id="12-knowledge-check">12. Knowledge check</h2>
+<ol>
+<li>Why is Ansible not always a replacement for Terraform?</li>
+<li>When is CloudFormation or Bicep preferable?</li>
+<li>What additional complexity can Terragrunt introduce?</li>
+<li>Why does an idempotent Ansible run matter?</li>
+<li>What is the risk of two controllers owning one resource?</li>
+<li>Why are example weighted scores not universal product rankings?</li>
+<li>Why is Git rollback insufficient for a deleted database?</li>
+<li>Which tests would you require before provisioning production RDS?</li>
+</ol>
+<h2 id="13-completion-criteria">13. Completion criteria</h2>
+<ul>
+<li>[ ] Terraform/OpenTofu <code>init</code>, <code>validate</code>, <code>plan</code>, <code>apply</code>, idempotence and <code>destroy</code> verified locally</li>
+<li>[ ] Ansible second run <code>changed=0</code></li>
+<li>[ ] Python scorecard tests pass</li>
+<li>[ ] Tool decision documented with actual workload evidence</li>
+<li>[ ] Lab artifacts removed and sensitive output excluded</li>
+</ul>
+<h3 id="official-documentation">Official documentation</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Terraform saved plans</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plans</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check and diff modes</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/copy_module.html">Ansible copy</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD sync and self-healing</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">Pulumi backends</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a></li>
+<li><a href="https://docs.terragrunt.com/getting-started/quick-start/">Terragrunt quick start</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform locking</a></li>
+<li><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Flux reconciliation</a></li>
+<li><a href="https://opentofu.org/docs/language/resources/tf-data/">OpenTofu built-in data resource</a></li>
+</ul>
+<h2 id="next">Next</h2>
+<p><a href="003-declarative-imperative-desired-state-drift-idempotence.html">Chapter 003 — Declarative vs Imperative IaC, Desired State, Drift and Idempotence</a></p>
+<blockquote>
+<p><strong>Operational check.</strong> Ansible check mode depends on module support. A skipped task gives no evidence of the change it would make. <a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check and diff modes</a>.</p>
+</blockquote>
+<p><a href="001-iac-fundamentals-architecture-enterprise-use-cases.html">← 001</a> · <a href="../index.html#part-01">Part 01</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-002/index.html">Lab 002</a> · <a href="003-declarative-imperative-desired-state-drift-idempotence.html">003 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-the-problem-and-the-categories">1. The problem and the categories</a><a href="#2-reference-enterprise-architecture">2. Reference enterprise architecture</a><a href="#3-enterprise-evaluation-framework">3. Enterprise evaluation framework</a><a href="#4-prerequisites-and-safe-workspace">4. Prerequisites and safe workspace</a><a href="#5-lab-a--local-provisioning-with-terraform-or-opentofu">5. Lab A — Local provisioning with Terraform or OpenTofu</a><a href="#6-lab-b--ansible-configuration-management-simulation">6. Lab B — Ansible configuration-management simulation</a><a href="#7-lab-c--reproducible-decision-scorecard">7. Lab C — Reproducible decision scorecard</a><a href="#8-production-sre--dbre-scenarios">8. Production SRE / DBRE scenarios</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-production-change-runbooks">10. Production change runbooks</a><a href="#11-security-and-finops-acceptance">11. Security and FinOps acceptance</a><a href="#12-knowledge-check">12. Knowledge check</a><a href="#13-completion-criteria">13. Completion criteria</a><a href="#next">Next</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="001-iac-fundamentals-architecture-enterprise-use-cases.html">← Previous 001</a><a href="../index.html">IaC · 2 of 120</a><a href="003-declarative-imperative-desired-state-drift-idempotence.html">Next 003 →</a></nav></body></html>

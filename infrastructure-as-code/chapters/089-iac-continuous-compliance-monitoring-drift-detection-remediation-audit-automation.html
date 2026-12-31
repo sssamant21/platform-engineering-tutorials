@@ -1,0 +1,667 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 089 — IaC Continuous Compliance Monitoring, Drift Detection, Remediation and Audit Automation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 089</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">← Previous 088</a><a href="../index.html">IaC · 89 of 120</a><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">Next 090 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-089/index.html">Lab 089</a></header><div class="layout"><main><h1 id="chapter-089--iac-continuous-compliance-monitoring-drift-detection-remediation-and-audit-automation">Chapter 089 — IaC Continuous Compliance Monitoring, Drift Detection, Remediation and Audit Automation</h1>
+<p><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">← 088</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-089/index.html">Lab 089</a> · <a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">090 →</a></p>
+<p><strong>Part 18 — Testing and Compliance · Chapter 089/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>A database is supposed to be private with 14 days of backups. The inventory now shows public access and seven days of backups. Identify the changed fields, verify the observation and decide who can authorize a repair. Then use Terraform and OpenTofu to explore why a changed plan does not necessarily indicate an external resource modification.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Required input</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Establish intent</td>
+<td>Reviewed source, resource ID, owner, target and policy revision</td>
+<td>Unknown or conflicting owner</td>
+</tr>
+<tr>
+<td>Observe</td>
+<td>Inventory, event time, collection time and collector scope</td>
+<td>Missing pages, failed reads or stale data</td>
+</tr>
+<tr>
+<td>Compare</td>
+<td>Normalized values from the same target</td>
+<td>Ambiguous identity or unsupported field</td>
+</tr>
+<tr>
+<td>Decide</td>
+<td>Risk, incident context and applicable exception</td>
+<td>Unapproved change or unresolved critical impact</td>
+</tr>
+<tr>
+<td>Repair</td>
+<td>Fresh plan, independent authorization and rollback conditions</td>
+<td>Changed plan, target or service health</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>New observation, service probes and recovery checks</td>
+<td>Persistent difference or failed SLO</td>
+</tr>
+<tr>
+<td>Close</td>
+<td>Protected receipts, owner and retest record</td>
+<td>Incomplete audit history</td>
+</tr>
+</tbody>
+</table>
+<p>Use event notifications for speed and periodic complete inventory for coverage. Separate read-only observation from remediation. A failed collection leaves the result unknown. Never equate an empty response caused by insufficient permissions with a clean inventory.</p>
+<p>Do not confuse <strong>configuration drift</strong> (live state differs from desired), <strong>policy drift</strong> (enforcement changes), <strong>security drift</strong> (identity/network exposure), <strong>data-plane drift</strong> (database health/capacity), and <strong>evidence drift</strong> (logs stale or unverifiable). Drift may also be intentional emergency repair. Classify and preserve evidence before reverting.</p>
+<h2 id="3-detection-strategies-and-limitations">3. Detection strategies and limitations</h2>
+<p>Classify the changed field before opening a remediation ticket. The marker exercise changes a local file that feeds an output. The refresh-only plan records an output difference with no provider drift. The normal plan proposes one managed update. Preserve both observations and identify the owner of the input before deciding what to change.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Native method</th>
+<th>Evidence and caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform/OpenTofu</td>
+<td>reviewed <code>plan -refresh-only</code> and normal plan</td>
+<td>refresh-only can report state and output differences. A normal plan proposes convergence. Keep apply out of discovery jobs</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td><code>pulumi refresh --preview-only</code> where supported, preview, stack history</td>
+<td>validate pinned CLI/provider and stack</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td><code>detect-stack-drift</code> / describe drift</td>
+<td>check supported types, explicitly configured properties and nested stacks separately</td>
+</tr>
+<tr>
+<td>Azure Bicep</td>
+<td>ARM what-if plus Azure Policy/resource graph</td>
+<td>verify effective properties and investigate unresolved values</td>
+</tr>
+<tr>
+<td>AWS</td>
+<td>Config, CloudTrail, IAM Access Analyzer, inventory</td>
+<td>recording scope and delivery lag matter</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Azure Policy, Activity Logs, Defender, Resource Graph</td>
+<td>exemptions and assignment scope matter</td>
+</tr>
+<tr>
+<td>GCP</td>
+<td>Org Policy, Cloud Asset Inventory, Audit Logs</td>
+<td>feed latency and permission gaps matter</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>server-side diff, audit, Gatekeeper/Kyverno, RBAC checks</td>
+<td>controllers can revert manual changes</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Argo CD sync and health, Flux reconciliation status</td>
+<td>Git source may itself be compromised</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>backup status, replication, PITR, ACL, KMS, SLO, snapshot/restore</td>
+<td>green backups do not prove restorable data</td>
+</tr>
+</tbody>
+</table>
+<p>Schedule discovery according to risk (e.g., identity/network changes more frequently than low-impact tags). Measure <strong>detection latency</strong>, <strong>mean time to acknowledge</strong>, <strong>time to remediate</strong>, <strong>false-positive rate</strong>, <strong>unmonitored scope</strong>, <strong>stale evidence</strong>, <strong>orphan resources</strong>, <strong>exception age</strong> and <strong>SLO impact</strong>.</p>
+<h2 id="4-drift-classification-priority-and-safety">4. Drift classification, priority and safety</h2>
+<p>Normalize every finding to resource ID, account/tenant/project, region/cluster, desired and observed values, change source, timestamp, owner, environment, policy version and evidence hash. Critical examples: wildcard cloud IAM, public database endpoint, disabled audit, expired exception, missing backup, destructive DB replacement or KMS recovery failure.</p>
+<p><strong>Never auto-remediate blindly</strong> — resource delete/replace, stateful storage, database schema, network isolation, identity revocation, KMS changes and GitOps pruning require an approved plan, rollback, impact analysis, restore validation and DBRE/SRE sign-off. A low-risk tag repair can be automated only under explicit allowlist, ownership verification, least-privilege identity, idempotence and canary/SLO gates.</p>
+<h2 id="5-reconciliation-state-machine-and-incident-ownership">5. Reconciliation state machine and incident ownership</h2>
+<p>Record detection and classification before seeking approval. Recheck authorization and the most recent observation before remediation. After the change, repeat the comparison and service checks. Close only after independent verification.</p>
+<p>The lab state machine checks order, explicit success and approval at both approval and remediation. A failed stage quarantines that case. It does not read provider APIs or invoke the risk engine. An operator must supply those decisions. Recollect evidence and start a new reviewed case after a failure.</p>
+<p>A refresh-only apply can update recorded state without repairing a resource. Avoid applying it just to silence an alert. Determine whether to restore the approved configuration, adopt an authorized emergency change into source or investigate further.</p>
+<h2 id="6-continuous-compliance-and-audit-evidence">6. Continuous compliance and audit evidence</h2>
+<p>Attach each decision to a control catalog (NIST/CIS/SOC 2 mappings are illustrative), rule bundle version, immutable source revision, deployment target, observed native telemetry, change ticket, exception ID, approver, timestamp, artifact digest and remediation outcome. Store encrypted, access-controlled, versioned/object-locked evidence with explicit retention. <strong>SHA-256 detects modifications only relative to an independently trusted expected digest. It does not authenticate a collector.</strong> Validate signing identity and timestamps in a real system.</p>
+<p>An exception must be resource-scoped, owner-assigned, independently approved, justified, compensated and time-limited. Expiry automatically reopens risk. It does not authorize destructive remediation.</p>
+<h2 id="7-sredbre-operating-playbook">7. SRE/DBRE operating playbook</h2>
+<ul>
+<li><strong>PostgreSQL/Aurora/RDS</strong> — compare encryption, backup retention, replication lag, PITR/WAL and actual restore RPO/RTO. Stop unsafe plan replacement.</li>
+<li><strong>MongoDB</strong> — inspect replica quorum, backup/restore, TLS and role drift. Validate consistent recovery.</li>
+<li><strong>Redis</strong> — verify ACL, persistence, failover and client reconnection.</li>
+<li><strong>Kafka/MSK</strong> — verify ACL, ISR, replication, lag and broker identity.</li>
+<li><strong>OpenSearch/Elasticsearch</strong> — verify snapshots, shard placement, storage IOPS, index lifecycle and latency SLO.</li>
+<li><strong>Snowflake</strong> — inspect grants, masking, retention, warehouse and CDC reconciliation.</li>
+<li><strong>EKS/AKS/GKE</strong> — check workload identity, RBAC, admission, network policies, CSI and audit sinks.</li>
+</ul>
+<p>Use read-only discovery first. Measure RPO/RTO with isolated recovery tests, not metadata claims. For regulated workloads, use approved synthetic or de-identified data.</p>
+<h2 id="8-executable-hands-on-labs">8. Executable hands-on labs</h2>
+<h3 id="lab-a--compare-a-synthetic-database">Lab A — Compare a synthetic database</h3>
+<p>From the repository root use Bash and Python 3.10+. Remain in the <a href="../labs/chapter-089/index.html">lab directory</a> for all exercises.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-089
+bash run-preflight.sh
+</code></pre>
+<p>The safe evidence passes, the wrong target fails and 111 Python tests run. Exit 1 is an explicit denial. Exit 2 for an invalid command or primary input parsing error fails preflight. The synthetic clock reads minute 1000 and the observation occurred at minute 998. Age must match the record and remain at most 15 minutes.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from drift_gate import ROOT, read
+from risk_engine import compare
+desired = read((ROOT / "desired.json").read_bytes())["database"]
+live = read((ROOT / "observed.json").read_bytes())["database"]
+assert not compare(desired, live)
+changed = dict(live, exposure="public", backup_days=7)
+assert compare(desired, changed) == ["backup_days", "exposure"]
+assert compare(desired, dict(live, owner="unknown")) == ["unknown scope"]
+LAB
+</code></pre>
+<p>For the opening incident, contain the exposure through the approved incident path and preserve the original observation. Have DBRE check the recoverable history before changing retention. A shorter retention window alone cannot establish the actual recovery point.</p>
+<h3 id="lab-b--risk-and-approval">Lab B — Risk and approval</h3>
+<p>The exercise adds points for environment (0, 10 or 25), exposure (0, 10 or 30), data impact (0, 10 or 25), destructive intent (30) and missing approval (20). It caps the result at 100. The integrated gate blocks scores at or above 70 and independently blocks destructive or unapproved actions. It also blocks every unresolved configuration difference regardless of score.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from risk_engine import assess
+from drift_gate import ROOT, read
+risk = read((ROOT / "risk-safe.json").read_bytes())
+assert assess(risk) == ([], 20)
+assert assess(dict(risk, exposure="public", approved=False)) == ([], 70)
+assert assess(dict(risk, exposure="unknown"))[1] is None
+LAB
+</code></pre>
+<h3 id="lab-c--approval-lost-before-remediation">Lab C — Approval lost before remediation</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from remediation import Case, STAGES
+case = Case()
+for stage in STAGES[:3]:
+    case.advance(stage, passed=True, independent_approval=True)
+try:
+    case.advance("remediating", passed=True, independent_approval=False)
+except PermissionError:
+    print("Authorization lost. Hold the change.")
+assert case.quarantined and case.stages[-1] == "approved"
+LAB
+</code></pre>
+<h3 id="lab-d--audit-checkpoint">Lab D — Audit checkpoint</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from audit_chain import assess
+from drift_gate import ROOT, HEAD, read
+events = read((ROOT / "audit.json").read_bytes())
+assert not assess(events, expected_head=HEAD, expected_count=2)
+assert assess(events[:1], expected_head=HEAD, expected_count=2)
+LAB
+</code></pre>
+<p>Each digest includes the prior digest and event payload. The gate binds the baseline, observation and risk record to a fixed local checkpoint. The 30 control declarations and reported exception and recovery metrics still require independent verification. A person who can replace the verifier can replace its checkpoint.</p>
+<h3 id="lab-e--native-local-plan-comparison">Lab E — Native local plan comparison</h3>
+<p>Use Terraform 1.11.4 or OpenTofu 1.9.1 on PATH. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-089/run-local.sh">runner</a> applies and destroys one built-in terraform_data resource per run in a temporary directory. No external providers or cloud credentials are required. Run the commands for the engines installed.</p>
+<pre><code class="language-bash">bash run-local.sh terraform
+bash run-local.sh tofu
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Apply the local baseline and plan again</td>
+<td>No difference, exit 0</td>
+</tr>
+<tr>
+<td>Change the input file and plan refresh-only</td>
+<td>Root output changes, exit 2, no remote resource drift</td>
+</tr>
+<tr>
+<td>Run a normal plan</td>
+<td>One proposed update to terraform_data.record, exit 2</td>
+</tr>
+<tr>
+<td>Restore the original input without applying either preview</td>
+<td>No difference, exit 0</td>
+</tr>
+<tr>
+<td>Destroy the local record</td>
+<td>State listing succeeds and is empty</td>
+</tr>
+</tbody>
+</table>
+<p>These exit codes require <code>-detailed-exitcode</code>. Exit 1 signals an error. The runner inspects plan JSON because exit 2 by itself cannot explain a change. A provider-backed test is still needed to observe an externally modified cloud resource.</p>
+<h3 id="lab-f--staging-plan">Lab F — Staging plan</h3>
+<p>Authorize a reversible test change on a dedicated nonproduction resource. Record identity, target and baseline before making it. Observe both the event feed and scheduled scan, measure detection delay and verify the exact delta. Restore through the owning workflow after review. Recheck inventory, service probes and audit receipts. Attach logs and any coverage gaps to the <a href="../labs/chapter-089/acceptance.html">acceptance record</a>.</p>
+<h2 id="9-production-incident-simulations">9. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS security group opens database port to internet</td>
+<td>Restrict ingress through incident controls and inspect database access logs.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Azure NSG rule permits unrestricted inbound traffic</td>
+<td>Check effective rules at both subnet and interface before correction.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>GCP firewall allows SSH from all sources</td>
+<td>Review affected instances and narrow administrative access.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Unexpected unencrypted RDS replacement</td>
+<td>Stop cutover and verify encryption of both old and new instances.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Aurora backup retention reduced</td>
+<td>Check earliest recoverable time before restoring retention.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>PostgreSQL PITR gap exceeds RPO</td>
+<td>Identify missing WAL segments and rehearse the latest valid restore.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>MongoDB backup policy removed</td>
+<td>Reinstate backup scheduling and verify the last usable copy.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Redis ACL widened to all commands</td>
+<td>Review effective command and key scopes before narrowing grants.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>MSK topic ACL allows anonymous read</td>
+<td>Inspect authentication and effective topic permissions.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Kafka min.insync.replicas lowered</td>
+<td>Check replication health and producer acknowledgements before correction.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>OpenSearch snapshot policy disabled</td>
+<td>Restore the schedule and verify repository access.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Elasticsearch shard allocation disabled</td>
+<td>Confirm maintenance intent before changing allocation settings.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Snowflake role granted ACCOUNTADMIN</td>
+<td>Revoke excessive grants through review and inspect recent queries.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>EKS audit logs disabled</td>
+<td>Restore required logging and quantify the missing interval.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>AKS workload identity binding widened</td>
+<td>Compare issuer, audience and subject with the intended workload.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>GKE node service account elevated</td>
+<td>Review inherited IAM permissions and affected node pools.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Kubernetes ClusterRoleBinding adds cluster-admin</td>
+<td>Identify binding subjects and replace unnecessary grants.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Kyverno enforcement changed to Audit</td>
+<td>Test a known denial after restoring intended enforcement.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Gatekeeper webhook failure policy Ignore</td>
+<td>Inspect admitted requests and restore webhook availability.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Argo CD Application source branch changed</td>
+<td>Pause affected sync and verify the intended revision.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Flux Kustomization pruning enabled unexpectedly</td>
+<td>Inventory deletion candidates and suspend affected reconciliation.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Terraform remote state lock lost</td>
+<td>Stop competing writers and compare state versions with live IDs.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>OpenTofu provider lockfile changed</td>
+<td>Invalidate prior previews and verify provider checksums.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Pulumi stack drift ignored</td>
+<td>Reconcile stack history with provider observations before update.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>CloudFormation stack drift reported</td>
+<td>Check supported properties and inspect each affected physical resource.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Bicep deployment overwritten outside Git</td>
+<td>Compare the effective deployment scope with reviewed parameters.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Ansible host inventory changed to production</td>
+<td>Stop execution and identify hosts already changed.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>GitHub OIDC trust subject wildcard</td>
+<td>Restrict federation and trace sessions issued under the previous policy.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>GitLab protected environment removed</td>
+<td>Restore protection and review deployments since removal.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>S3 audit evidence bucket public</td>
+<td>Restrict reads and inspect access to historical versions.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>CloudTrail delivery delayed</td>
+<td>Check delivery status and leave the missing interval open.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Azure Activity Log export fails</td>
+<td>Verify the export destination and restore delivery permissions.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>GCP log sink writer loses permission</td>
+<td>Repair writer access and verify arrival of a known event.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Scanner misses newly created resources</td>
+<td>Reconcile discovery scope with independent resource inventory.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>CSPM findings backlog exceeds SLA</td>
+<td>Prioritize exposed assets and assign owners to overdue findings.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Exception expires before remediation</td>
+<td>Reopen the finding and re-evaluate its compensating controls.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Emergency break-glass role persists</td>
+<td>End emergency access and review session activity.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Drift auto-remediation destroys persistent volume</td>
+<td>Halt automation and preserve snapshots and recovery metadata.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Controller reconciles against stale plan</td>
+<td>Invalidate the plan and obtain a fresh observation and approval.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Cloud API rate limit creates false-negative</td>
+<td>Mark coverage unknown and retry with bounded backoff.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>KMS key rotation blocks backup restore</td>
+<td>Identify the key version and test decryption under the restore role.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Certificate rotation causes admission failure</td>
+<td>Check the serving certificate and trusted CA bundle.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>FinOps tag removed from RDS</td>
+<td>Recover ownership from provider records and correct attribution.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Unexpected object retention change</td>
+<td>Verify retention mode, version and effective expiration.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Unapproved region introduced</td>
+<td>Identify regional resources and review residency constraints.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Immutable artifact digest mismatches deployment</td>
+<td>Quarantine the release and compare registry and deployment receipts.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>SLO breaches after automated rollback</td>
+<td>Freeze automation and compare service probes with the previous baseline.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>NetworkPolicy blocks monitoring agents</td>
+<td>Restore narrowly scoped telemetry paths and validate delivery.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Prometheus alert silence remains active</td>
+<td>Review silence scope and verify notification routing.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Cost budget exceeds limit after drift</td>
+<td>Identify changed cost drivers and stop unauthorized expansion.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Ephemeral resource TTL sweep targets prod</td>
+<td>Disable the sweep and reconcile account and run ownership.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>StatefulSet volume expansion pending</td>
+<td>Inspect PVC conditions, driver support and filesystem expansion.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>GitOps controller loses repository access</td>
+<td>Restore scoped access and confirm the observed revision.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Audit record timestamps out of order</td>
+<td>Reconcile clock offsets and preserve original event order.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Evidence manifest hash mismatch</td>
+<td>Quarantine the manifest and compare with a protected checkpoint.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Control owner no longer active</td>
+<td>Reassign ownership and review pending exceptions.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Policy exception lacks independent approver</td>
+<td>Suspend reliance on the exception until independent review.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>RPO metric based on stale backup</td>
+<td>Recalculate from a verified recovered commit.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>RTO excludes restore validation</td>
+<td>Include validation and application probes in downtime.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Cross-region replication lag unobserved</td>
+<td>Restore regional telemetry and treat lag as unknown until observed.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p>Use the <a href="../labs/chapter-089/runbook.html">incident checklist</a> to record the target, last valid observation, responsible operator, disposition and evidence of recovery.</p>
+<p><strong>R1 — Drift triage</strong> — verify resource, target, desired state, owner and freshness.</p>
+<p><strong>R2 — Unsafe automation</strong> — quarantine, preserve plan, require independent approval.</p>
+<p><strong>R3 — Cloud drift</strong> — AWS Config/CloudTrail, Azure Policy/Activity Logs, GCP Org Policy/Audit Logs.</p>
+<p><strong>R4 — IaC state</strong> — inspect lock, backend, provider, refresh-only and normal plan.</p>
+<p><strong>R5 — Kubernetes</strong> — verify RBAC, admission, CNI and audit scope.</p>
+<p><strong>R6 — GitOps</strong> — verify source revision, Argo CD/Flux ownership and reconciliation.</p>
+<p><strong>R7 — Identity</strong> — revoke wildcard OIDC, investigate IAM and rotate secrets.</p>
+<p><strong>R8 — PostgreSQL/Aurora</strong> — verify PITR, KMS, WAL, RPO/RTO and rollback.</p>
+<p><strong>R9 — MongoDB/Redis/Kafka/OpenSearch</strong> — verify quorum, ACL, ISR, snapshots and recovery.</p>
+<p><strong>R10 — Exception</strong> — independent approver, compensating control, expiry and remediation.</p>
+<p><strong>R11 — Audit</strong> — preserve native source, trusted signature, chain and retention.</p>
+<p><strong>R12 — Closure</strong> — verify SLO, no orphan, native control enforcement and signed handoff.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No drift findings despite cloud changes</td>
+<td>missing permissions, recorder disabled, wrong scope</td>
+<td>validate read-only identity, recorder coverage and timestamps</td>
+</tr>
+<tr>
+<td>Terraform plan unexpectedly replaces DB</td>
+<td>provider/schema drift, state mismatch</td>
+<td>halt. Inspect diff and backups. DBRE approval</td>
+</tr>
+<tr>
+<td>GitOps keeps reverting hotfix</td>
+<td>desired Git revision unchanged</td>
+<td>reconcile approved source. Preserve emergency record</td>
+</tr>
+<tr>
+<td>OPA/Sentinel passes but unsafe change deploys</td>
+<td>advisory mode, wrong policy set</td>
+<td>inspect deployed enforcement and negative test</td>
+</tr>
+<tr>
+<td>False-positive drift</td>
+<td>computed values, eventual consistency</td>
+<td>bounded retry, documented suppression and native verification</td>
+</tr>
+<tr>
+<td>Audit evidence hash fails</td>
+<td>changed payload or canonicalization</td>
+<td>quarantine. Recollect from trusted source</td>
+</tr>
+<tr>
+<td>Remediation causes SLO breach</td>
+<td>unintended network/identity impact</td>
+<td>halt and rollback with canary/SLO</td>
+</tr>
+<tr>
+<td>Exception never closes</td>
+<td>missing expiry/owner</td>
+<td>assign accountable owner, time-bound approval</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-100-point-acceptance">12. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detection architecture and trust boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Multi-cloud, Terraform/OpenTofu and GitOps drift coverage</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Classification, approval and safe remediation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and evidence chain</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>DBRE restore, RPO/RTO and SLO assurance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit retention, incident runbooks and sign-off</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85 and zero critical failures.</strong> Critical includes production target confusion, unapproved destructive automation, fail-open policy, tampered audit, missing DB restore, exceeded RPO/RTO or SLO regression. Publication and synthetic tests do not establish operational or regulatory acceptance.</p>
+<blockquote>
+<p><strong>Operational check.</strong> For <code>kubectl diff</code>, 0 means no difference, 1 means a difference and values above 1 signal errors. <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform</a> with <code>-detailed-exitcode</code> uses 2 for changes and 1 for errors. Decode the tool status before applying a shared policy. <a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff</a>.</p>
+</blockquote>
+<h2 id="13-official-references">13. Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_refresh/">Pulumi refresh</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">CloudFormation drift detection</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Flux reconciliation</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config.html">AWS Config evaluation</a></li>
+<li><a href="https://docs.cloud.google.com/asset-inventory/docs/monitor-asset-changes">Cloud Asset Inventory feeds</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+</ul>
+<p><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">← 088</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-089/index.html">Lab 089</a> · <a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">090 →</a></p>
+</main><aside><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-detection-strategies-and-limitations">3. Detection strategies and limitations</a><a href="#4-drift-classification-priority-and-safety">4. Drift classification, priority and safety</a><a href="#5-reconciliation-state-machine-and-incident-ownership">5. Reconciliation state machine and incident ownership</a><a href="#6-continuous-compliance-and-audit-evidence">6. Continuous compliance and audit evidence</a><a href="#7-sredbre-operating-playbook">7. SRE/DBRE operating playbook</a><a href="#8-executable-hands-on-labs">8. Executable hands-on labs</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-100-point-acceptance">12. 100-point acceptance</a><a href="#13-official-references">13. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">← Previous 088</a><a href="../index.html">IaC · 89 of 120</a><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">Next 090 →</a></nav></body></html>

@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 078 preview procedures</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-078-preview-procedures">Chapter 078 preview procedures</h1>
+<p>The local lab runs with <code>bash run-native.sh</code>. The following commands are separate reference patterns for authorized environments. Set the variables from a trusted deployment record and verify them independently. Protect raw output and avoid shell tracing.</p>
+<h2 id="pulumi">Pulumi</h2>
+<p>Use the intended project directory after verifying the backend and provider credentials. Preview runs the program. Review source and policy configuration before execution.</p>
+<pre><code class="language-bash">pulumi whoami --json
+pulumi stack ls
+pulumi preview --stack "${REVIEWED_STACK:?}" --diff --non-interactive
+</code></pre>
+<p>Compare the returned resource URNs, proposed operations and policy enforcement with the reviewed release. A later update requires its own checks.</p>
+<h2 id="aws-cloudformation">AWS CloudFormation</h2>
+<p>Inspect an existing change set by its reviewed ID. Creating one writes AWS metadata and is outside the local exercise.</p>
+<pre><code class="language-bash">aws sts get-caller-identity
+aws cloudformation describe-change-set --region "${AWS_REGION:?}" \
+  --stack-name "${STACK_ID:?}" --change-set-name "${CHANGE_SET_ID:?}" --output json
+</code></pre>
+<p>Verify account, region, stack, change set, status, execution status, capabilities, parameter values and all pages. Inspect nested stacks separately. Do not execute a stale, incomplete or unexpected change set.</p>
+<h2 id="azure-bicep">Azure Bicep</h2>
+<p>What-if uses Azure APIs and requires deployment permissions. This example assumes a reviewed resource-group deployment. Verify tenant and subscription before invoking what-if. Supply the exact approved parameters for the intended scope.</p>
+<pre><code class="language-bash">az account show --subscription "${SUBSCRIPTION_ID:?}"
+az deployment group what-if --subscription "${SUBSCRIPTION_ID:?}" \
+  --resource-group "${RESOURCE_GROUP:?}" --template-file "${TEMPLATE_FILE:?}" \
+  --parameters "@${PARAMETERS_JSON:?}" --mode Incremental
+</code></pre>
+<p>Investigate unresolved expressions and ignored resources. Do not use this group-scoped pattern for subscription or management-group deployments. No deployment command is included.</p>
+</main></html>

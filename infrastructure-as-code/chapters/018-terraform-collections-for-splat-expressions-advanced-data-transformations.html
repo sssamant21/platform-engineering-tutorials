@@ -1,0 +1,346 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 018 — Terraform Collections, for Expressions, Splat Expressions and Advanced Data Transformations</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 018</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="017-terraform-local-values-expressions-functions-dynamic-configuration.html">← Previous 017</a><a href="../index.html">IaC · 18 of 120</a><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">Next 019 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-018/index.html">Lab 018</a></header><div class="layout"><main><h1 id="chapter-018--terraform-collections-for-expressions-splat-expressions-and-advanced-data-transformations">Chapter 018 — Terraform Collections, for Expressions, Splat Expressions and Advanced Data Transformations</h1>
+<p><a href="017-terraform-local-values-expressions-functions-dynamic-configuration.html">← 017</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-018/index.html">Lab 018</a> · <a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">019 →</a></p>
+<p><strong>Part 04 — Variables and Expressions</strong> · <strong>Audience:</strong> SRE/DBRE, Platform Engineers · <strong>Prerequisite:</strong> Chapters 011–017 · <strong>Core lab:</strong> $0, no cloud credentials · <strong>Publication:</strong> authored; learner execution evidence pending.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ol>
+<li>Distinguish list, tuple, set, map and object semantics, including ordering, conversion and type unification.</li>
+<li>Construct list and object for expressions with filters, grouped results and stable keys.</li>
+<li>Apply splat expressions correctly and know why for_each maps require explicit for expressions.</li>
+<li>Normalize nested configuration using flatten, merge, distinct, sort, keys, values, zipmap, setproduct and lookup.</li>
+<li>Produce stable, reviewable for_each resource addresses without index churn.</li>
+<li>Detect invalid/duplicate identifiers, missing ownership, excessive workload counts and risky changes before apply.</li>
+<li>Execute no-cloud Terraform and Python automated tests; collect sanitized SRE/DBRE change evidence.</li>
+</ol>
+<h2 id="1-architecture">1. Architecture</h2>
+<pre><code class="language-text">environment .tfvars.json + typed nested object inputs
+                    |
+          input validation / types
+                    |
+      for expressions / flatten / merge
+                    |
+    canonical keyed service × zone matrix
+                    |
+       terraform_data[stable keys]
+                    |
+        plan JSON + preflight policy
+                    |
+      approved apply -&gt; state -&gt; audit
+</code></pre>
+<p>Transformation code is infrastructure logic. A wrong key can cause replacement; a wrong filter can silently omit a workload. The result must be deterministic, reviewed and independently validated.</p>
+<h2 id="2-collection-semantics-and-conversions">2. Collection semantics and conversions</h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Meaning</th>
+<th>Operational implication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>list(T)</td>
+<td>Ordered homogeneous values</td>
+<td>Index positions matter</td>
+</tr>
+<tr>
+<td>tuple([T...])</td>
+<td>Ordered, possibly heterogeneous</td>
+<td>Explicit shape</td>
+</tr>
+<tr>
+<td>set(T)</td>
+<td>Unordered unique elements</td>
+<td>No stable index; sorting needed for presentation</td>
+</tr>
+<tr>
+<td>map(T)</td>
+<td>String-keyed homogeneous values</td>
+<td>Stable keys for for_each</td>
+</tr>
+<tr>
+<td>object({...})</td>
+<td>Named attributes with declared types</td>
+<td>Best for nested input contracts</td>
+</tr>
+</tbody>
+</table>
+<p>Terraform automatically converts compatible types when a declared constraint requires it. Object conversion can discard extra attributes. Converting a set to a list loses the original insertion order. Terraform orders strings lexically during this conversion, but other element types can have arbitrary order. Use sort(tolist(...)) for deterministic strings. Avoid implicit type conversion in production-sensitive policy logic.</p>
+<pre><code class="language-hcl">locals {
+  zones       = sort(tolist(toset(var.zones)))
+  identifiers = distinct(["api", "worker", "api"])
+  owner_tags  = merge(var.tags, { owner = var.owner, environment = var.environment })
+}
+</code></pre>
+<h2 id="3-for-expressions">3. for expressions</h2>
+<p>Check each zone and tag value individually. A null zone must produce a variable diagnostic even when a function inside the condition cannot accept null. The lab uses <code>try</code> to turn that evaluation error into a failed condition.</p>
+<p>For this create-only lab, compare <code>change.after</code> with <a href="https://developer.hashicorp.com/terraform/internals/json-format">the JSON unknown-value mask</a>. A nested true under <code>after_unknown.input</code> leaves an input unresolved. Reject it, an unknown replacement trigger, or a non-null <code>triggers_replace</code>. Computed <code>id</code> and <code>output</code> can remain unknown. These restrictions belong to this lab policy.</p>
+<p>Square brackets produce a tuple and braces produce an object. Terraform can convert these results to compatible lists or maps. Iterating a map visits keys in lexical order.</p>
+<p>Tuple transformation</p>
+<pre><code class="language-hcl">[for name, service in var.services : upper(name) if service.enabled]
+</code></pre>
+<p>Object transformation</p>
+<pre><code class="language-hcl">{ for name, service in var.services : name =&gt; service.replicas if service.enabled }
+</code></pre>
+<p>Grouped object values use the ellipsis grouping operator, for example:</p>
+<pre><code class="language-hcl">{ for name, service in var.services : service.tier =&gt; name... }
+</code></pre>
+<p>Grouping is intentional: ordinary object for expressions fail on duplicate keys. Never silently overwrite duplicate resource keys during normalization.</p>
+<h2 id="4-splat-expressions-capabilities-and-limits">4. Splat expressions: capabilities and limits</h2>
+<p>Splat syntax such as <code>aws_instance.worker[*].id</code> is shorthand for projecting over a list, tuple or set-like sequence. It does <strong>not</strong> operate directly over a for_each resource map; instead write:</p>
+<pre><code class="language-hcl">[for key, item in terraform_data.workload : item.output.name]
+</code></pre>
+<p>A single non-null object can be treated as a one-element tuple by a splat, while null becomes an empty tuple; this is occasionally useful for optional dynamic nested blocks, but can obscure types. Prefer explicit conditional expressions for readability. For a keyed map, <code>values(terraform_data.workload)[*].output.name</code> projects the values in lexical key order. The projection loses the keys. Use a keyed object comprehension when identity matters.</p>
+<h2 id="5-nested-data-transformation">5. Nested data transformation</h2>
+<p>This shortened example omits tags and environment fields. The lab defines a map of services and a list of zones. Each enabled service is expanded across every zone, then flattened into a list and re-keyed into a map. A key such as api@a is stable even if another service is added.</p>
+<pre><code class="language-hcl">locals {
+  enabled_services = {
+    for name, svc in var.services : name =&gt; svc
+    if svc.enabled
+  }
+  workload_rows = flatten([
+    for name, svc in local.enabled_services : [
+      for zone in sort(distinct(var.zones)) : {
+        key      = format("%s@%s", name, zone)
+        name     = name
+        zone     = zone
+        tier     = svc.tier
+        replicas = svc.replicas
+      }
+    ]
+  ])
+  workloads = { for row in local.workload_rows : row.key =&gt; row }
+}
+</code></pre>
+<p>The plan shows proposed actions. The Python checker reads the same JSON variable file and reconstructs the expected records independently. With the initial plan option it also compares those records to the proposed resource inputs. Each record repeats the service replica count for one zone. The prod example contains six records of three replicas each, representing 18 replica placements if interpreted per zone. The lab creates only local records.</p>
+<h2 id="6-advanced-transformation-toolbox">6. Advanced transformation toolbox</h2>
+<ul>
+<li><strong>flatten:</strong> reduce nested lists by one or more levels; does not flatten values nested in maps.</li>
+<li><strong>merge:</strong> merge maps/objects, later arguments win; review precedence to avoid accidentally overriding mandatory owner/environment tags.</li>
+<li><strong>distinct / toset:</strong> distinct preserves first occurrence order. A set discards order. Sort strings for presentation.</li>
+<li><strong>zipmap:</strong> combine equal-length key and value sequences; the last value wins for a repeated key. Reject duplicates before building an identity map.</li>
+<li><strong>setproduct:</strong> Cartesian product of input collections; useful for environment × region or service × zone, but watch combinatorial growth.</li>
+<li><strong>transpose:</strong> invert a map of string lists to grouped keys.</li>
+<li><strong>lookup / try / can:</strong> handle optional attributes and dynamic errors without masking required values.</li>
+<li><strong>jsonencode / yamlencode:</strong> generate valid structured text; outputs and plans can still expose secrets.</li>
+</ul>
+<h2 id="7-lab-layout-and-prerequisites">7. Lab layout and prerequisites</h2>
+<pre><code class="language-text">labs/chapter-018/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars.json
+  environments/prod.tfvars.json
+  transformation-policy.json
+  validate_transformations.py
+  test_validate_transformations.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>Terraform &gt;=1.5 or an approved compatible OpenTofu, Python 3.9+, Bash (WSL2 supported). Core resources use built-in terraform_data; no external provider, account, or billable infrastructure.</p>
+<h2 id="8-lab-a--type-and-expression-exploration">8. Lab A — Type and expression exploration</h2>
+<p>Start from a fresh checkout and empty local state with no injected CLI arguments. Use the same disposable Bash session throughout. The two .tfvars.json files replace the old pairs of HCL and JSON fixtures. Each file supplies environment, owner, zones, services and tags. For OpenTofu set IAC_CLI=tofu in the environment and use tofu consistently. Check JSON output compatibility before applying.</p>
+<pre><code class="language-bash">set -euo pipefail
+cd infrastructure-as-code/labs/chapter-018
+bash run-preflight.sh
+terraform init -input=false
+terraform validate
+terraform console -var-file=environments/dev.tfvars.json
+</code></pre>
+<p>In console, evaluate:</p>
+<pre><code class="language-hcl">sort(distinct(var.zones))
+keys(var.services)
+values(var.services)[*].tier
+local.workload_rows[*].key
+lookup(var.services, "missing", null)
+[for name, svc in var.services : name if svc.enabled]
+{ for name, svc in var.services : svc.tier =&gt; name... }
+flatten([["api", "worker"], ["audit"]])
+setproduct(["api", "worker"], ["a", "b"])
+zipmap(["a", "b"], [1, 2])
+merge({ owner = "unknown" }, { owner = var.owner })
+</code></pre>
+<p>Exit with <code>exit</code>. Expect zones a and b, service keys api and worker, tiers frontend and backend, four keys in service then zone order, and null for the missing key. Grouping includes both services in the console example. The lab groups only enabled services. The product has four pairs and the later owner wins in merge.</p>
+<h2 id="9-lab-b--apply-deterministic-keyed-resources">9. Lab B — Apply deterministic keyed resources</h2>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/dev.tfvars.json -out=chapter018.tfplan
+terraform show -no-color chapter018.tfplan
+terraform show -json chapter018.tfplan | python3 validate_transformations.py environments/dev.tfvars.json transformation-policy.json --initial-plan
+</code></pre>
+<p>Review the five creations. Expect <code>terraform_data.workload</code> instances keyed by api@a, api@b, worker@a and worker@b, plus <code>terraform_data.audit</code>. The initial checker accepts only these expected creations from empty state. It compares record identities and planned input values. It does not authorize changes to existing state or inspect every possible plan field. Use fictional data because JSON can reveal sensitive values. Stop if the checker fails or the reviewed scope differs.</p>
+<pre><code class="language-bash">terraform apply chapter018.tfplan
+terraform state list
+terraform output -json
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode || rc=$?
+echo "plan_exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+terraform plan -input=false -var-file=environments/dev.tfvars.json -var='zones=["b","a"]' -detailed-exitcode
+</code></pre>
+<p>Both follow-up plans should exit 0. Exit 1 means an error and 2 means changes remain. Reordering the zones should leave keys and audit data unchanged.</p>
+<h2 id="10-lab-c--transformation-and-change-control-negative-cases">10. Lab C — Transformation and change-control negative cases</h2>
+<pre><code class="language-bash">python3 validate_transformations.py environments/dev.tfvars.json transformation-policy.json
+python3 validate_transformations.py environments/prod.tfvars.json transformation-policy.json
+python3 -m unittest -v test_validate_transformations.py
+terraform plan -input=false -var-file=environments/prod.tfvars.json
+for bad in 'zones=[]' 'zones=["a",null]' 'tags={team=null}' 'zones=["a","a"]' 'environment=production' \
+  'services={api={enabled=false,tier="frontend",replicas=3}}' \
+  'services={api={enabled=true,tier="frontend",replicas=2}}'; do
+  if terraform plan -input=false -var-file=environments/prod.tfvars.json -var="$bad"; then
+    echo "Unexpected success for $bad" &gt;&amp;2
+    exit 1
+  fi
+done
+</code></pre>
+<p>The prod preview uses dev state. Never apply it. Verify the first six failures identify the invalid variable and the last identifies the production precondition. Unrelated errors do not count. Each services override replaces the entire map. The input checker alone cannot see CLI overrides. Its filename must match the environment. For Python checks without an installed engine use <code>bash run-preflight.sh --policy-only</code>.</p>
+<p>The lab allows up to ten services and three unique zones, giving at most 30 workload records plus one audit record. At least one service must be enabled. Each enabled production record needs at least three replicas. A stricter policy cap or minimum applies to the Python checks only. These thresholds illustrate validation, and actual capacity needs separate review.</p>
+<p>Preview a rename without editing the original variables.</p>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/dev.tfvars.json \
+  -var='services={api-v2={enabled=true,tier="frontend",replicas=2},worker={enabled=true,tier="backend",replicas=2}}'
+</code></pre>
+<p>Expect two old api addresses removed, two api-v2 addresses created, and an audit update. Do not apply. Disabling a service also removes its addresses. For an intentional rename, review a moved block for each old and new address pair and inspect any remaining changes to inputs.</p>
+<h2 id="11-lab-d--state-and-cleanup">11. Lab D — State and cleanup</h2>
+<pre><code class="language-bash">terraform state list
+terraform plan -destroy -input=false -var-file=environments/dev.tfvars.json -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Confirm the only deletions are the five original dev records before continuing.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+rm -f chapter018.tfplan cleanup.tfplan
+git status --short
+</code></pre>
+<p>Expect no managed addresses. Keep state, saved plans, credentials and unredacted JSON out of Git. The local lab exercises data transformations only.</p>
+<h2 id="12-production-sredbre-cases">12. Production SRE/DBRE cases</h2>
+<p><strong>RDS/Aurora:</strong> Expand approved database instances across AZs with stable IDs; reject duplicate IDs and destructive storage changes. Verify snapshots, PITR, RPO/RTO and cost before apply.</p>
+<p><strong>PostgreSQL:</strong> Derive replication topology maps without accidental duplicate instance keys; validate sync/async design, failover and connection pool impacts.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Build index or data-node inventory from zone maps. Stable addresses reduce index churn. Provider changes can still force replacement, so validate storage IOPS, shard placement and heap sizing.</p>
+<p><strong>EKS:</strong> Build node-group × AZ maps and enforce max node counts, PDB and disruption constraints. Plan action review must catch replacement even if JSON policy passes.</p>
+<p><strong>AKS:</strong> Derive pool configurations by region/zone while verifying tenant, subscription, backend and cluster identity.</p>
+<p><strong>Redis:</strong> Expand shard/replica placements deterministically; validate failover and memory headroom, not only replica counts.</p>
+<p><strong>Snowflake:</strong> Group warehouses by cost center and owner; enforce size, suspend and grants through independent policy.</p>
+<p><strong>Kafka/MSK:</strong> Derive broker × AZ placement and inspect replication factor, quorum, partition leadership and maintenance sequencing.</p>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Duplicate object key</td>
+<td>Canonicalized keys collide</td>
+<td>Reject input or use intentional grouping</td>
+</tr>
+<tr>
+<td>Invalid for_each</td>
+<td>Unknown/sensitive or unsupported keys</td>
+<td>Use known, stable nonsensitive map</td>
+</tr>
+<tr>
+<td>Index out of range</td>
+<td>List length changed</td>
+<td>Use keyed maps or validate bounds</td>
+</tr>
+<tr>
+<td>Splat expression fails</td>
+<td>for_each map not a sequence</td>
+<td>Use explicit for expression</td>
+</tr>
+<tr>
+<td>Unexpected replace</td>
+<td>Key rename or index churn</td>
+<td>Halt, inspect addresses, plan migration</td>
+</tr>
+<tr>
+<td>Map merge loses owner</td>
+<td>Later map overwrites tag</td>
+<td>Set mandatory tags last</td>
+</tr>
+<tr>
+<td>Too many resources</td>
+<td>Cartesian product explosion</td>
+<td>Enforce count and cost caps</td>
+</tr>
+<tr>
+<td>Wrong ordering</td>
+<td>Set/list conversion</td>
+<td>sort deterministic strings</td>
+</tr>
+<tr>
+<td>Missing workload</td>
+<td>for expression filter excludes it</td>
+<td>Inspect enabled flags and test</td>
+</tr>
+<tr>
+<td>Plan differs after apply</td>
+<td>Unstable inputs or drift</td>
+<td>Inspect state, plan, backend and source</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-runbooks">14. Runbooks</h2>
+<p><strong>Transformation change review:</strong> pin CLI/provider versions → verify input types → console-test representative expressions → run unit tests and policy → fmt/validate → inspect plan JSON and for_each addresses → SRE/DBRE approval → apply → SLO/cost checks.</p>
+<p><strong>Unexpected replacement:</strong> stop automation → compare prior/current keys → inspect moved block eligibility and provider identity → obtain approval → replan → stage and verify.</p>
+<p><strong>Capacity incident:</strong> preserve mitigation → compare generated topology to actual inventory → validate replica, AZ and disk/IOPS limits → reconcile safely → RCA/COA.</p>
+<p><strong>Security exposure:</strong> freeze apply → inspect generated grants/network CIDRs/tags → contain access → rotate leaked credentials → audit and remediate.</p>
+<h2 id="15-acceptance-and-assessment">15. Acceptance and assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Type and collection semantics</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>for/splat and grouping exercises</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Stable key and idempotent plan</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Production runbooks and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cleanup and evidence hygiene</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Passing threshold 85/100, with zero critical failures (unreviewed production delete, secret leakage, missing data backup or unsafe lock bypass). Capture sanitized CLI versions, unit-test output, addresses, plan exit codes, owner approval and cleanup. <strong>Tests are authored, not asserted as executed.</strong></p>
+<h2 id="16-knowledge-check">16. Knowledge check</h2>
+<p>Why sort sets? How does grouping mode differ from normal object for? Why cannot splat project a for_each map directly? What does flatten do to maps? Why must keys be stable? What happens when merge arguments conflict? How do you limit setproduct explosion? Why does policy JSON not prove HCL correctness? How can an address rename cause replacement? What evidence does a DBRE need before apply?</p>
+<blockquote>
+<p><strong>Operational check.</strong> An object comprehension requires unique result keys unless grouping mode is enabled. <a href="https://developer.hashicorp.com/terraform/language/expressions/for">For expressions</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/type-constraints">Type constraints</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/for">For expressions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/splat">Splat expressions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/flatten">flatten</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/setproduct">setproduct</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/zipmap">zipmap</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/distinct">distinct</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">Resource iteration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON format</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">Inspecting a saved plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Address migrations</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/validate">Input checks and preconditions</a></li>
+</ul>
+<p><a href="017-terraform-local-values-expressions-functions-dynamic-configuration.html">← 017</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-018/index.html">Lab 018</a> · <a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">019 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture">1. Architecture</a><a href="#2-collection-semantics-and-conversions">2. Collection semantics and conversions</a><a href="#3-for-expressions">3. for expressions</a><a href="#4-splat-expressions-capabilities-and-limits">4. Splat expressions: capabilities and limits</a><a href="#5-nested-data-transformation">5. Nested data transformation</a><a href="#6-advanced-transformation-toolbox">6. Advanced transformation toolbox</a><a href="#7-lab-layout-and-prerequisites">7. Lab layout and prerequisites</a><a href="#8-lab-a--type-and-expression-exploration">8. Lab A — Type and expression exploration</a><a href="#9-lab-b--apply-deterministic-keyed-resources">9. Lab B — Apply deterministic keyed resources</a><a href="#10-lab-c--transformation-and-change-control-negative-cases">10. Lab C — Transformation and change-control negative cases</a><a href="#11-lab-d--state-and-cleanup">11. Lab D — State and cleanup</a><a href="#12-production-sredbre-cases">12. Production SRE/DBRE cases</a><a href="#13-troubleshooting">13. Troubleshooting</a><a href="#14-runbooks">14. Runbooks</a><a href="#15-acceptance-and-assessment">15. Acceptance and assessment</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="017-terraform-local-values-expressions-functions-dynamic-configuration.html">← Previous 017</a><a href="../index.html">IaC · 18 of 120</a><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">Next 019 →</a></nav></body></html>

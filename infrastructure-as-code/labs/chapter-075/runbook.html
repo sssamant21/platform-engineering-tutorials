@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 075 — Pulumi Enterprise Multi-Cloud Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-075--pulumi-enterprise-multi-cloud-runbooks">Chapter 075 — Pulumi Enterprise Multi-Cloud Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Verify project/stack/backend, AWS/Azure/GCP targets, approvals, pinned artifacts and policy.</p>
+<h2 id="r2-identity">R2 Identity</h2>
+<p>Verify federated token audience/subject, scopes, IAM/RBAC and expiry.</p>
+<h2 id="r3-supply-chain">R3 Supply chain</h2>
+<p>Check CLI/SDK/provider digests and component provenance.</p>
+<h2 id="r4-preview">R4 Preview</h2>
+<p>Review creates, replacements, deletes, aliases, protection and policy findings.</p>
+<h2 id="r5-canary">R5 Canary</h2>
+<p>Stop promotion on SLO regression, capture telemetry, decide recovery with owners.</p>
+<h2 id="r6-stateful-recovery">R6 Stateful recovery</h2>
+<p>Verify PITR, snapshots, replica lag/quorum, RPO/RTO and restore drills.</p>
+<h2 id="r7-state-outage">R7 State outage</h2>
+<p>Preserve checkpoints, confirm lock owner, restore only under change control.</p>
+<h2 id="r8-cross-cloud-incident">R8 Cross-cloud incident</h2>
+<p>Freeze rollouts, assess consistency, network/identity, coordinate DBRE.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Audit retained resources, orphaned storage, tags, budgets and owners.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Verify backups, SLO, state protection, drift, audit and handover.</p>
+<h2 id="partial-rollout-exercise">Partial rollout exercise</h2>
+<p>If Azure health fails after AWS promotion, block GCP and suspend further changes. Record the AWS revision, Azure canary scope, last healthy metrics and active operation ownership. Check the actual deployment before retrying. A failed post-promotion audit also requires reconciliation of the promoted target.</p>
+<p>For a writer outage, record the last verified recovery point, service interruption and verified return to service on one UTC timeline. Confirm writer fencing, transaction reconciliation, client routing and read/write probes before declaring recovery. Escalate any RPO or RTO miss.</p>
+</main></html>

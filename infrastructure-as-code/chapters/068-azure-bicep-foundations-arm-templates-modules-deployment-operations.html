@@ -1,0 +1,406 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 068 — Azure Bicep Foundations, ARM Templates, Modules and Deployment Operations</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 068</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">← Previous 067</a><a href="../index.html">IaC · 68 of 120</a><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">Next 069 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-068/index.html">Lab 068</a></header><div class="layout"><main><h1 id="chapter-068--azure-bicep-foundations-arm-templates-modules-and-deployment-operations">Chapter 068 — Azure Bicep Foundations, ARM Templates, Modules and Deployment Operations</h1>
+<p><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">← 067</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-068/index.html">Lab 068</a> · <a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">069 →</a></p>
+<p><strong>Part 14 — CloudFormation and Bicep · Chapter 068/120 · Enterprise SRE/DBRE</strong></p>
+<h2 id="outcomes-and-prerequisites">Outcomes and prerequisites</h2>
+<p>Follow a storage deployment from Bicep source to the Azure Resource Manager (ARM) JSON that Azure would receive. Read the resource dependencies, explain why a valid template can fail security review and decide when to stop an Azure rollout.</p>
+<p>Use Bash, Python 3.12 and standalone Bicep CLI 0.50.24 for the full lab. The Python checks use the standard library. No Azure subscription, Azure CLI or credentials are needed for compilation. Install the compiler in advance. The lab never deploys the example.</p>
+<h2 id="1-architecture-and-deployment-trust-boundaries">1. Architecture and deployment trust boundaries</h2>
+<p>Bicep is a declarative language. Its compiler translates source and local modules into an ARM template. A separate deployment request supplies a target scope, inputs and identity. ARM resolves expressions and coordinates resource providers. Azure holds the resource state and deployment history. There is no local Bicep state file.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What you can establish</th>
+<th>What still needs verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local lint and build</td>
+<td>Syntax, known types and generated deployment graph</td>
+<td>Cloud permissions, policy, names and quotas</td>
+</tr>
+<tr>
+<td>Compiled template review</td>
+<td>Intended settings, outputs, dependencies and literal scope overrides</td>
+<td>Actual resolved resources and network routes</td>
+</tr>
+<tr>
+<td>Azure what-if</td>
+<td>Predicted changes at the selected scope</td>
+<td>Unsupported or unresolved changes and service impact</td>
+</tr>
+<tr>
+<td>Deployment operations</td>
+<td>Which provider actions succeeded or failed</td>
+<td>Data access, application health and restore readiness</td>
+</tr>
+</tbody>
+</table>
+<p>Bicep supports resource group, subscription, management group and tenant scopes. This exercise targets a resource group. The target subscription and group come from the deployment request. A module can deliberately select a different scope, so review every nested deployment. The example inherits its parent's scope.</p>
+<p>Use Microsoft Entra workload identity federation or an appropriate managed identity to avoid long-lived deployment secrets. Azure role-based access control (RBAC) governs permitted operations. Control-plane rights to configure a storage account do not establish permission to read its blobs. Review data roles separately. Azure Policy can deny a request even when RBAC permits it. Resource locks affect control-plane operations and cannot protect against every data-plane deletion.</p>
+<h2 id="2-bicep-language-and-the-storage-module">2. Bicep language and the storage module</h2>
+<h3 id="trace-an-input">Trace an input</h3>
+<p>Open <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/main.bicep">main.bicep</a>, <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/parameters/lab.bicepparam">the parameter file</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/modules/storage.bicep">the storage module</a> together.</p>
+<ol>
+<li><code>targetScope</code> declares the deployment level. The parameter file uses <code>using '../main.bicep'</code> to bind its values to the entry point.</li>
+<li><code>@allowed</code> permits lab and dev. The submitted exercise uses lab. The environment is passed into the module and recorded as a tag.</li>
+<li>The storage location defaults to <code>resourceGroup().location</code>. Azure evaluates this expression at deployment. It can be overridden in a separately reviewed deployment.</li>
+<li>The account name must be globally unique and contain 3–24 lowercase letters or digits. The length decorators check length. The local review checks the exercise value and character set. No offline check reserves the name or confirms availability.</li>
+<li>The root module reads <code>storage.outputs.storageResourceId</code>. The module returns a resource ID. No key or signed URL is required.</li>
+</ol>
+<p>A Bicep symbolic name such as <code>storage</code> is local to its file. The actual resource name is supplied separately. The module compiles to a nested <code>Microsoft.Resources/deployments</code> resource. Its deployment name incorporates <code>uniqueString(deployment().name)</code>. Use distinct root deployment names for concurrent releases in a shared scope. Reusing the same input yields the same derived name. Distinct deployment names still cannot make competing writes to one storage account safe.</p>
+<h3 id="trace-the-graph">Trace the graph</h3>
+<table>
+<thead>
+<tr>
+<th>Symbol in the module</th>
+<th>Azure resource</th>
+<th>Ordering</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>storage</code></td>
+<td>StorageV2 account using Standard_LRS</td>
+<td>Receives the account name and location</td>
+</tr>
+<tr>
+<td><code>blobService</code></td>
+<td>Blob service named default</td>
+<td>Its parent is the storage account</td>
+</tr>
+<tr>
+<td><code>privateContainer</code></td>
+<td>Container named private</td>
+<td>Its parent is the blob service</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>parent</code> references create implicit dependencies. Inspect the generated <code>dependsOn</code> entries before adding explicit ones. An <code>existing</code> declaration references a resource without provisioning it. Conditions and loops can change which resources are deployed. Review the effective scope and count for every branch. Pin external module versions and review their origin before restoring them.</p>
+<p>Use <code>@secure()</code> for sensitive string or object parameters when necessary. Keep secrets out of names, tags, ordinary outputs and diagnostic logs. Use a reviewed Key Vault or managed identity integration for real workloads.</p>
+<h3 id="interpret-the-storage-settings">Interpret the storage settings</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning and limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>supportsHttpsTrafficOnly: true</code> and <code>TLS1_2</code></td>
+<td>Require secure transport and set the minimum TLS version</td>
+</tr>
+<tr>
+<td><code>allowBlobPublicAccess: false</code> and container access <code>None</code></td>
+<td>Disable anonymous blob access at both levels</td>
+</tr>
+<tr>
+<td><code>publicNetworkAccess: 'Disabled'</code></td>
+<td>Disable access through the public network endpoint. The module creates no private endpoint or private DNS configuration</td>
+</tr>
+<tr>
+<td><code>allowSharedKeyAccess: false</code></td>
+<td>Disallow Shared Key authorization. Check client compatibility and grant the required identity-based data permissions</td>
+</tr>
+<tr>
+<td>Blob delete retention of seven days</td>
+<td>Illustrates blob soft delete. Container recovery and storage account recovery require separate planning</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Connectivity exercise.</strong> An application has a blob data role but cannot read through the public endpoint. First verify an approved private endpoint for the Blob service, DNS resolution from the application network and routing. Then check the identity and data role. The container's name does not provide connectivity. This example deliberately omits a working client network.</p>
+<h2 id="3-what-if-deployment-modes-and-recovery">3. What-if, deployment modes and recovery</h2>
+<p>The comparison preserves parameter descriptions and resource metadata. It ignores only a recognized Bicep compiler stamp at the root and inside the single nested template. A compiler upgrade therefore requires a fresh baseline review. Verify the deployment identity and private endpoint DNS separately before testing storage access.</p>
+<p>Incremental mode normally leaves resources omitted from a resource-group template in place. A resource included in the template is reapplied as a whole. Omitting a previously configured property can reset it to its default. The compiled module uses incremental mode. The outer deployment request must also be reviewed independently.</p>
+<p>Complete mode can delete omitted resources at resource-group scope. Microsoft recommends deployment stacks for managed deletion scenarios. This exercise performs no deletion. A failed operation can leave partial state. Inspect both the root and module deployment histories before retrying. Redeploying a previous template cannot restore lost application data.</p>
+<p>The Azure what-if operation contacts Azure. It requires appropriate access to the target scope. Validation level affects what is checked. A template-only result cannot demonstrate deployment authorization. Treat unresolved expressions and expansion limits as review items. The local compiler never executes what-if.</p>
+<h2 id="4-lab-a--compile-and-inspect-arm">4. Lab A — Compile and inspect ARM</h2>
+<p>Install the <a href="https://github.com/Azure/bicep/releases/tag/v0.50.24">standalone Bicep CLI release</a> using a trusted distribution for your platform. Verify the release checksum. A Bicep executable managed privately by Azure CLI may be unavailable on your shell path. Start at the repository root.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-068
+python3 --version
+bicep --version
+bash run-preflight.sh
+</code></pre>
+<p>The full command requires the reviewed compiler version. It runs the governance tests, lints the entry point and module, builds the template and parameter JSON with <code>--no-restore</code>, and checks the results in a private temporary directory. It also builds a deliberately altered copy and requires its rejection. Temporary build files are removed on exit.</p>
+<p>For a manual inspection of the public demo, stay in the lab directory and run the following block.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  umask 077
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  bicep build main.bicep --no-restore --outfile "$work/main.json"
+  bicep build-params parameters/lab.bicepparam --no-restore --outfile "$work/params.json"
+  python3 arm_review.py "$work/main.json" "$work/params.json"
+  python3 - "$work/main.json" &lt;&lt;'PYTHON'
+import json
+import sys
+from pathlib import Path
+root = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
+module = root["resources"][0]
+print(module["type"], module["properties"]["mode"])
+for resource in module["properties"]["template"]["resources"]:
+    print(resource["type"], resource.get("dependsOn", []))
+PYTHON
+)
+</code></pre>
+<p>Expect a nested incremental deployment containing the account, service and container. Compare the expressions with the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/fixtures/reviewed-arm.json">reviewed ARM fixture</a>. This fixture combines a normalized template and parameter document for testing. It is not an Azure deployment payload.</p>
+<h2 id="5-lab-b--negative-governance-testing">5. Lab B — Negative governance testing</h2>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>This shorter path runs Python tests, including static ARM fixture checks and mocked diagnostics. Native compiler validation remains pending for this path.</p>
+<ul>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/bicep_gate.py">The source gate</a> checks three reviewed source digests, the exact local policy and typed declarations. Lab aliases are synthetic. Approval flags cannot authenticate a reviewer, validate RBAC or prove a backup exists.</li>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/arm_review.py">The ARM review</a> compares the compiled structure and inputs with a reviewed baseline, excluding recognized compiler stamps. It also checks key storage properties and dependency edges. It is specific to this compiler and example.</li>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/check_negative.py">The negative build</a> enables public network access while keeping the expected setting in a comment. The source remains compilable. The compiled resource contains the enabled value, which must fail review.</li>
+</ul>
+<p>A changed source digest or compiler output calls for a separate review of the diff. Do not regenerate the expected values automatically in the same approval step. Protect the test code and fixtures with independent review.</p>
+<h2 id="6-lab-c--decide-whether-a-deployment-can-proceed">6. Lab C — Decide whether a deployment can proceed</h2>
+<p>This is a tabletop exercise. Assume an existing application writes to the storage account using account keys from a public network. A hypothetical preview reports these changes.</p>
+<table>
+<thead>
+<tr>
+<th>Preview</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Modify publicNetworkAccess from Enabled to Disabled</td>
+<td>Hold until the application can use private connectivity</td>
+</tr>
+<tr>
+<td>Modify allowSharedKeyAccess from true to false</td>
+<td>Hold until every writer has migrated to a supported identity and passed a data-plane test</td>
+</tr>
+<tr>
+<td>Create the private container</td>
+<td>Check the exact resource ID, parent and expected permissions</td>
+</tr>
+<tr>
+<td>Ignore an expected nested resource</td>
+<td>Investigate whether the resource is outside scope or preview expansion was incomplete</td>
+</tr>
+<tr>
+<td>Delete an unrelated database</td>
+<td>Stop. Recheck scope, mode, inputs and the origin of the preview</td>
+</tr>
+</tbody>
+</table>
+<p>The security settings can be desirable and still interrupt writes. <strong>Hold this rollout.</strong> Verify the network and client migration first. Obtain a fresh preview for the revised release. Record the tenant, subscription, group, identity, artifact digests, change ticket, recovery point, owner and stop thresholds. Preserve deployment operation IDs and verify real reads and writes before declaring success.</p>
+<p>The optional <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-068/examples/readonly-azure-diagnostics.sh.example">Azure CLI diagnostics</a> require an approved existing account. Supply independently reviewed <code>REVIEW_TENANT</code>, <code>REVIEW_SUBSCRIPTION</code>, <code>REVIEW_PRINCIPAL</code> and <code>REVIEW_GROUP</code> values. The principal check compares the CLI's displayed user name. It cannot establish effective permissions. The script checks the account and exact group ID before listing deployment names and states. Its tests use a local stub. No real account query or what-if is part of the lab.</p>
+<h2 id="7-production-sredbre-incident-scenarios">7. Production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>Containment / recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong subscription</td>
+<td>account mismatch</td>
+<td>stop, verify <code>az account show</code></td>
+</tr>
+<tr>
+<td>Wrong resource group</td>
+<td>scope mismatch</td>
+<td>block, reconcile target</td>
+</tr>
+<tr>
+<td>Unapproved complete mode</td>
+<td>delete preview</td>
+<td>abort and re-plan</td>
+</tr>
+<tr>
+<td>Storage public access</td>
+<td>policy violation</td>
+<td>deny and correct</td>
+</tr>
+<tr>
+<td>TLS weakened</td>
+<td>security finding</td>
+<td>block deployment</td>
+</tr>
+<tr>
+<td>Key Vault secret exposed</td>
+<td>pipeline log</td>
+<td>revoke and rotate</td>
+</tr>
+<tr>
+<td>Entra identity expired</td>
+<td>token failure</td>
+<td>review federated credential</td>
+</tr>
+<tr>
+<td>RBAC denied</td>
+<td>AuthorizationFailed</td>
+<td>least-privilege role review</td>
+</tr>
+<tr>
+<td>Policy deny</td>
+<td>RequestDisallowedByPolicy</td>
+<td>remediate resource configuration</td>
+</tr>
+<tr>
+<td>Resource lock conflict</td>
+<td>ScopeLocked</td>
+<td>review owner and approval</td>
+</tr>
+<tr>
+<td>What-if unresolved</td>
+<td>uncertain preview</td>
+<td>isolate and test in sandbox</td>
+</tr>
+<tr>
+<td>Module version drift</td>
+<td>checksum mismatch</td>
+<td>pin trusted artifact</td>
+</tr>
+<tr>
+<td>Cross-scope module</td>
+<td>unexpected subscription</td>
+<td>reject and audit</td>
+</tr>
+<tr>
+<td>Storage account name collision</td>
+<td>conflict</td>
+<td>check global availability and review the new name</td>
+</tr>
+<tr>
+<td>Azure SQL replacement</td>
+<td>database outage risk</td>
+<td>DBRE backup/PITR gate</td>
+</tr>
+<tr>
+<td>PostgreSQL Flexible Server change</td>
+<td>failover risk</td>
+<td>replica and connection checks</td>
+</tr>
+<tr>
+<td>AKS upgrade conflict</td>
+<td>node drain failure</td>
+<td>PDB and capacity review</td>
+</tr>
+<tr>
+<td>Cosmos DB throughput change</td>
+<td>throttling</td>
+<td>capacity/SLO gate</td>
+</tr>
+<tr>
+<td>Azure Monitor missing</td>
+<td>blind deployment</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>Resource provider throttling</td>
+<td>429 responses</td>
+<td>bounded retry/backoff</td>
+</tr>
+<tr>
+<td>Regional quota exhausted</td>
+<td>allocation failure</td>
+<td>request quota or resize</td>
+</tr>
+<tr>
+<td>Deployment failed midway</td>
+<td>partial resources</td>
+<td>inspect operations and reconcile</td>
+</tr>
+<tr>
+<td>Backup restore failed</td>
+<td>RPO/RTO violation</td>
+<td>block stateful changes</td>
+</tr>
+<tr>
+<td>Orphaned resources</td>
+<td>cost drift</td>
+<td>tag, owner and cleanup review</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-runbooks">8. Runbooks</h2>
+<p><strong>R1 Preflight</strong> — verify tenant, subscription, resource group, caller, module pins, policy, locks, quota and approval.</p>
+<p><strong>R2 What-if review</strong> — inspect resource additions, updates and deletes, unresolved expressions and secure parameter handling.</p>
+<p><strong>R3 RBAC failure</strong> — inspect role assignment, scope, identity and token. Avoid broad Owner grants.</p>
+<p><strong>R4 Policy/lock</strong> — identify policy assignment or lock owner and obtain reviewed exception if justified.</p>
+<p><strong>R5 Partial deployment</strong> — inspect deployment operations, resource status and dependency graph. Preserve evidence before retry.</p>
+<p><strong>R6 DBRE stateful change</strong> — validate backup/PITR, replica health, connection budgets, SLO and restore drill.</p>
+<p><strong>R7 Secret incident</strong> — revoke/rotate credentials, restrict artifacts, inspect managed identity and Key Vault access.</p>
+<p><strong>R8 Drift</strong> — compare deployed configuration with Git/Bicep and reconcile via reviewed what-if.</p>
+<p><strong>R9 FinOps</strong> — inspect unused disks, storage lifecycle, tags and SKU capacity before cleanup.</p>
+<p><strong>R10 Post-change</strong> — verify Activity Log, Azure Monitor, backup, security posture and handover.</p>
+<h2 id="9-100-point-acceptance">9. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ARM/Bicep architecture and language contracts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Modules, scopes and dependencies</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>What-if, deployment lifecycle and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>RBAC, secrets, Azure Policy and security</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative fixtures</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, runbooks and handover</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and zero critical findings. Wrong scope, unauthorized deletion, exposed secrets, public data exposure, unapproved database changes and missing recovery evidence block acceptance. Attach local build results, Azure what-if evidence, RBAC review, restore evidence and reviewer signatures to the <a href="../labs/chapter-068/acceptance.html">assessment</a>.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Concurrent deployments using the same static module deployment name at the same scope can interfere with output retrieval. Use unique names. <a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules">Modules and concurrent deployments</a>.</p>
+</blockquote>
+<h2 id="official-microsoft-references">Official Microsoft references</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/overview">Bicep overview</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules">Modules and concurrent deployments</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/child-resource-name-type">Child resources</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/resource-dependencies">Dependencies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/parameter-files">Parameter files</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/bicep-cli">Bicep CLI commands</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/install">Bicep installation</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">What-if behavior and permissions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-modes">Deployment modes</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-history">Deployment history</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources">Resource locks</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules">Naming rules</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts">Storage account schema</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts/blobservices">Blob service schema</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts/blobservices/containers">Container schema</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints">Storage private endpoints</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent">Anonymous blob access</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent">Shared Key authorization</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview">Blob soft delete</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-container-overview">Container soft delete</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions">Azure role definitions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/scenarios-secrets">Secrets in Bicep</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/rollback-on-error">Rollback on error</a></li>
+</ul>
+<p><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">← 067</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-068/index.html">Lab 068</a> · <a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">069 →</a></p>
+</main><aside><a href="#outcomes-and-prerequisites">Outcomes and prerequisites</a><a href="#1-architecture-and-deployment-trust-boundaries">1. Architecture and deployment trust boundaries</a><a href="#2-bicep-language-and-the-storage-module">2. Bicep language and the storage module</a><a href="#3-what-if-deployment-modes-and-recovery">3. What-if, deployment modes and recovery</a><a href="#4-lab-a--compile-and-inspect-arm">4. Lab A — Compile and inspect ARM</a><a href="#5-lab-b--negative-governance-testing">5. Lab B — Negative governance testing</a><a href="#6-lab-c--decide-whether-a-deployment-can-proceed">6. Lab C — Decide whether a deployment can proceed</a><a href="#7-production-sredbre-incident-scenarios">7. Production SRE/DBRE incident scenarios</a><a href="#8-runbooks">8. Runbooks</a><a href="#9-100-point-acceptance">9. 100-point acceptance</a><a href="#official-microsoft-references">Official Microsoft references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">← Previous 067</a><a href="../index.html">IaC · 68 of 120</a><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">Next 069 →</a></nav></body></html>

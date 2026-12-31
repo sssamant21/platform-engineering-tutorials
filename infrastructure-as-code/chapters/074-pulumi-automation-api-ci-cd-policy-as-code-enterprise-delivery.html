@@ -1,0 +1,388 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 074 — Pulumi Automation API, CI/CD Pipelines, Policy as Code and Enterprise Delivery</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 074</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">← Previous 073</a><a href="../index.html">IaC · 74 of 120</a><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">Next 075 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-074/index.html">Lab 074</a></header><div class="layout"><main><h1 id="chapter-074--pulumi-automation-api-cicd-pipelines-policy-as-code-and-enterprise-delivery">Chapter 074 — Pulumi Automation API, CI/CD Pipelines, Policy as Code and Enterprise Delivery</h1>
+<p><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">← 073</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-074/index.html">Lab 074</a> · <a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">075 →</a></p>
+<p><strong>Part 15 — Pulumi · Chapter 074/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="outcomes-and-prerequisites">Outcomes and prerequisites</h2>
+<p>A reviewer approves revision A. Before the canary starts, a retry selects revision B. Should the pipeline continue? In this chapter you will reject a changed review, exercise a mandatory Pulumi policy and verify exactly which resources a preview proposes.</p>
+<p>Complete Chapters 071–073 first. Use Python 3.12 and Bash for the offline suite. The optional integration lab uses Linux x86-64, venv, curl, tar, sha256sum and internet access for installation. No cloud credentials are required.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<p>The Python Automation API drives the Pulumi CLI. A local workspace runs a project from a directory. An inline program instead supplies code to the Automation API. Both approaches need a compatible CLI, a backend and the runtimes and plugins required by the program. The caller must verify its own target and permissions.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Evidence to collect</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Validate</td>
+<td>Source revision, dependency pins, tests and trusted runner</td>
+<td>Changed or unverified input</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>Stack, backend, provider identity, policy results and proposed operations</td>
+<td>Unknown target, unexpected deletion or failed policy</td>
+</tr>
+<tr>
+<td>Approve</td>
+<td>Reviewer, expiry, change ticket and the exact reviewed artifacts</td>
+<td>Missing, expired or superseded approval</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Deployment ID, bounded scope and recovery owner</td>
+<td>Partial failure or a conflicting operation</td>
+</tr>
+<tr>
+<td>Health</td>
+<td>Observation window, request count, error rate, latency and DB health</td>
+<td>Missing measurements or breached threshold</td>
+</tr>
+<tr>
+<td>Promote</td>
+<td>Fresh target-specific preview and matching approval</td>
+<td>Any material difference from the reviewed change</td>
+</tr>
+</tbody>
+</table>
+<p>A production review should bind the source, configuration version, policy version, target and preview evidence to one immutable record. The simulator uses a string to represent that record. It cannot verify a signature or detect a changed artifact mislabeled with an old ID.</p>
+<h2 id="2-cicd-design-and-security">2. CI/CD design and security</h2>
+<p>Run untrusted change requests on isolated workers without deployment credentials. Preview executes code, including policy code. Keep credentials, runner caches and writable state separated from untrusted jobs. On a protected revision, acquire short-lived credentials with the intended audience and a restricted subject. Verify the effective account, region and role before each operation.</p>
+<p>This GitLab example assumes Bash and Python 3.12 on a clean runner. The manual job requires a protected default branch and a runner tagged <code>isolated-linux-x64</code> with the lab prerequisites. Configure runner protection in GitLab. The example has no deployment job.</p>
+<pre><code class="language-yaml">stages: [test, preview]
+policy_test:
+  stage: test
+  script:
+    - cd infrastructure-as-code/labs/chapter-074
+    - bash run-preflight.sh
+local_preview:
+  stage: preview
+  tags: [isolated-linux-x64]
+  needs: [policy_test]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH &amp;&amp; $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+      allow_failure: false
+  script:
+    - cd infrastructure-as-code/labs/chapter-074
+    - bash run-native.sh
+</code></pre>
+<p>The manual job blocks completion when included. It does not establish independent deployment approval. For real deployments, configure protected environments and required reviewers. Use a GitLab resource group or GitHub Actions concurrency group keyed to the target. Serialize other writers to that stack too. A stale queued release must recheck its revision after acquiring the slot. On GitHub, grant <code>id-token: write</code> only to jobs requiring federation and restrict cloud trust to the intended repository and environment.</p>
+<h2 id="3-policy-as-code-and-delivery-contracts">3. Policy as code and delivery contracts</h2>
+<p>Review both the mandatory policy decision and the actual preview URNs. For GitHub.com repositories created after July 15, 2026, the default OIDC subject includes immutable owner and repository IDs. Check the issued claim format before configuring trust. Keep raw tokens out of evidence.</p>
+<p>Three checks answer different questions.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it establishes</th>
+<th>Remaining risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-074/delivery_gate.py">Offline gate</a></td>
+<td>Exact synthetic fields, Boolean controls, reviewed policy and file hashes</td>
+<td>A contributor could alter the validator and evidence together</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-074/policy/__main__.py">Mandatory stack policy</a></td>
+<td>Exactly one component of type <code>iac:lab:Release</code> has the required name and no second release of that type exists</td>
+<td>A resource name cannot authenticate an approver</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-074/automation_preview.py">Automation runner</a></td>
+<td>Expected backend, operation counts, exact preview URNs and empty checkpoint</td>
+<td>Local preview cannot demonstrate cloud permissions or successful deployment</td>
+</tr>
+</tbody>
+</table>
+<p>A local policy pack can be left off an invocation. Require the approved pack on every relevant preview and update or enforce equivalent centrally managed controls. Treat missing enforcement as a failed check. Collect approval, workload identity, backup and telemetry evidence from trusted systems instead of accepting a manifest supplied by the change author.</p>
+<h2 id="4-automation-api-fundamentals">4. Automation API fundamentals</h2>
+<p>Use <code>create_stack</code> when an existing stack would be an error. Use <code>select_stack</code> when a missing production stack would be an error. Reserve <code>create_or_select_stack</code> for workflows where both outcomes are expected. Verify the backend before selecting a stack and recheck the effective identity afterward.</p>
+<pre><code class="language-python">events = []
+result = stack.preview(
+    policy_packs=pack, color="never", on_event=events.append
+)
+</code></pre>
+<p>The summary counts proposed operations. The event stream identifies affected URNs. The runner checks both because an unexpected resource could leave the total unchanged. Retain redacted evidence and avoid logging raw events or checkpoints.</p>
+<h3 id="lab-a--test-the-delivery-contract">Lab A — Test the delivery contract</h3>
+<p>From the repository root, run the standard-library checks.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-074
+bash run-preflight.sh
+</code></pre>
+<p>Expect the safe fixture to pass, the unsafe fixture to return 1 and 69 tests to pass. Invalid JSON returns 2. The gate rejects duplicate fields, weakened control groups and unreviewed source changes. Update the reviewed hashes only after an independent source review.</p>
+<h3 id="lab-b--run-a-mandatory-policy-with-automation-api">Lab B — Run a mandatory policy with Automation API</h3>
+<p>Stay in the lab directory. Review the scripts first. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-074/run-native.sh">setup script</a> installs the pinned direct dependencies and verifies the CLI archive in temporary storage. For production, also lock transitive packages and verify runner image provenance.</p>
+<pre><code class="language-bash">bash run-native.sh
+</code></pre>
+<ol>
+<li>The runner starts an isolated process with a fresh CLI home, private file backend and random passphrase. It creates dev and writes configuration in a copied project. These steps modify local files.</li>
+<li>A preview of <code>lab-denied</code> must fail with the specific policy violation. A missing pack or unrelated CLI failure fails the exercise.</li>
+<li>A preview of <code>lab-approved</code> must propose exactly two creates, the stack root and a synthetic component. No provider-managed infrastructure is involved.</li>
+<li>The runner exports the checkpoint and verifies that no resources were deployed. It calls neither update nor destroy. Temporary files are removed on normal exit.</li>
+</ol>
+<h3 id="lab-c--reject-a-stale-approval-and-a-failed-canary">Lab C — Reject a stale approval and a failed canary</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-074/pipeline_sim.py">simulator</a> requires explicit Boolean decisions and the same review ID at each stage. Run this example in the lab directory.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from pipeline_sim import Pipeline, ORDER, healthy
+
+for review, samples, errors, latency in [
+    ("B", 1500, 0.002, 180),
+    ("A", 1500, 0.012, 180),
+    ("A", 1500, 0.002, 180),
+]:
+    pipeline = Pipeline()
+    for stage in ORDER:
+        decision = healthy(samples, errors, latency) if stage == "health" else True
+        current = "A" if stage in ORDER[:3] else review
+        try:
+            pipeline.advance(stage, allowed=decision, review=current)
+        except PermissionError:
+            print("Stopped at", stage)
+            break
+    else:
+        print("Promoted")
+PY
+</code></pre>
+<p>Expect a stop at canary for the changed review, a stop at health for 1.2% errors, then a simulated promotion. The example assumes one five-minute window with at least 1,000 requests, an error fraction strictly below 1% and p99 latency at most 250 ms. Production checks must also verify observation freshness, baseline comparisons, error budget, replication lag and quorum. An earlier green result cannot substitute for fresh telemetry.</p>
+<h3 id="lab-d--partial-failure-tabletop">Lab D — Partial failure tabletop</h3>
+<p>An AWS canary succeeded but the Azure job timed out. Freeze promotion, preserve both operation IDs and check whether the Azure operation still owns a lock. A timeout does not establish that an update stopped or rolled back. Compare provider inventory with each checkpoint, inspect a refresh preview and decide whether to preserve or revert any manual changes.</p>
+<p>Keep separate target-specific approvals, credentials and recovery objectives. For a proposed database replacement, require point-in-time recovery coverage and a tested restore before proceeding. Obtain a new preview and approval for any changed recovery plan. A stack checkpoint cannot restore database records.</p>
+<h2 id="5-production-sredbre-incidents">5. Production SRE/DBRE incidents</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Detection</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong stack selected</td>
+<td>identity mismatch</td>
+<td>abort</td>
+</tr>
+<tr>
+<td>Wrong AWS account</td>
+<td>caller mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Wrong Azure subscription</td>
+<td>tenant/sub mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>OIDC subject spoofing</td>
+<td>claims mismatch</td>
+<td>revoke</td>
+</tr>
+<tr>
+<td>CI token leakage</td>
+<td>audit alert</td>
+<td>rotate</td>
+</tr>
+<tr>
+<td>Privileged runner compromised</td>
+<td>anomalous job</td>
+<td>isolate</td>
+</tr>
+<tr>
+<td>Pulumi CLI/SDK mismatch</td>
+<td>version error</td>
+<td>pin</td>
+</tr>
+<tr>
+<td>Provider plugin tampering</td>
+<td>digest mismatch</td>
+<td>quarantine</td>
+</tr>
+<tr>
+<td>Automation API lock</td>
+<td>concurrent operation</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Stale preview</td>
+<td>resource drift</td>
+<td>re-preview</td>
+</tr>
+<tr>
+<td>Approval bypass</td>
+<td>missing signature</td>
+<td>reject</td>
+</tr>
+<tr>
+<td>CrossGuard policy failure</td>
+<td>policy diagnostic</td>
+<td>remediate</td>
+</tr>
+<tr>
+<td>Policy pack unavailable</td>
+<td>missing enforcement</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Destructive replace</td>
+<td>preview replace</td>
+<td>DBRE review</td>
+</tr>
+<tr>
+<td>Failed update</td>
+<td>partial state</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>RDS/Aurora replacement</td>
+<td>data risk</td>
+<td>PITR gate</td>
+</tr>
+<tr>
+<td>PostgreSQL replica lag</td>
+<td>replication alarm</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>MongoDB primary election</td>
+<td>topology alert</td>
+<td>protect quorum</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>p99 regression</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>MSK ISR shrink</td>
+<td>under-replicated</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>OpenSearch shard pressure</td>
+<td>disk/latency</td>
+<td>capacity plan</td>
+</tr>
+<tr>
+<td>EKS rollout disruption</td>
+<td>PDB error</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>AKS node drain blocked</td>
+<td>eviction failure</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>Backup integrity failure</td>
+<td>checksum error</td>
+<td>block</td>
+</tr>
+<tr>
+<td>State checkpoint loss</td>
+<td>backend error</td>
+<td>restore plan</td>
+</tr>
+<tr>
+<td>Canary health regression</td>
+<td>SLO burn</td>
+<td>stop promotion</td>
+</tr>
+<tr>
+<td>Cloud API throttling</td>
+<td>429 errors</td>
+<td>bounded backoff</td>
+</tr>
+<tr>
+<td>Secret output leaked</td>
+<td>log scan</td>
+<td>revoke</td>
+</tr>
+<tr>
+<td>Audit evidence missing</td>
+<td>compliance gap</td>
+<td>reject</td>
+</tr>
+<tr>
+<td>FinOps cost spike</td>
+<td>budget alert</td>
+<td>owner review</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-production-runbooks">6. Production runbooks</h2>
+<p><strong>R1 Pipeline preflight</strong> — validate signed source, runner, project, stack, backend, account/subscription and provider pins.</p>
+<p><strong>R2 Identity</strong> — verify OIDC audience/subject, scoped role, token expiry and protected environment.</p>
+<p><strong>R3 Preview review</strong> — inspect creates, deletes, replacements, drift, policy findings and change approval.</p>
+<p><strong>R4 Lock conflict</strong> — identify active operation, preserve logs, never blindly clear locks.</p>
+<p><strong>R5 Partial update</strong> — freeze later stages, capture checkpoint and events, obtain SRE/DBRE recovery approval.</p>
+<p><strong>R6 Stateful recovery</strong> — verify PITR, backups, replicas, RPO/RTO and restore drill before database changes.</p>
+<p><strong>R7 Canary SLO failure</strong> — stop promotion, inspect telemetry, choose safe rollback/forward-fix with owners.</p>
+<p><strong>R8 Supply chain</strong> — quarantine tampered artifacts, revoke credentials and rebuild from pinned inputs.</p>
+<p><strong>R9 FinOps</strong> — review unexpected resource additions, retention, cost tags and budgets.</p>
+<p><strong>R10 Post-deployment</strong> — verify SLO, backup, state encryption, audit trail, drift and handover.</p>
+<h2 id="7-100-point-acceptance">7. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automation API and architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>CI/CD, identity and supply-chain controls</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Policy as code and approval gates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable offline pipeline and tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, recovery and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, observability and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with zero critical findings. Critical failures include a wrong target, unauthorized destroy/replacement, exposed credentials, missing restore evidence, bypassed policy, or unapproved production change. Require actual CI evidence, native preview, DBRE restore drill and signatures for production acceptance.</p>
+<p><strong>Validation scope</strong> — Offline tests and local Automation API policy previews passed. Hosted CI execution, federated cloud identity, deployment, canary telemetry and database recovery require separate evidence.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Local Automation API programs rely on the Pulumi CLI even when the caller never types a CLI command. Verify the SDK and CLI versions together. <a href="https://www.pulumi.com/docs/iac/concepts/automation-api/">Automation API</a>.</p>
+</blockquote>
+<h2 id="8-official-references">8. Official references</h2>
+<ul>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/automation-api/">Automation API</a></li>
+<li><a href="https://www.pulumi.com/docs/reference/pkg/python/pulumi/">Python SDK and Automation API</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_preview/">Preview</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">State and backends</a></li>
+<li><a href="https://www.pulumi.com/docs/discovery-governance/concepts/policy-as-code/">Pulumi policies</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/operations/continuous-delivery/">Continuous delivery</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/">GitLab CI syntax</a></li>
+<li><a href="https://docs.gitlab.com/ci/resource_groups/">GitLab resource groups</a></li>
+<li><a href="https://docs.gitlab.com/ci/cloud_services/">GitLab cloud federation</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab deployment approvals</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect">GitHub Actions OIDC</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments">GitHub environments</a></li>
+<li><a href="https://www.pulumi.com/docs/reference/pkg/python/pulumi_policy/">Pulumi Policy Python SDK</a></li>
+</ul>
+<p><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">← 073</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-074/index.html">Lab 074</a> · <a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">075 →</a></p>
+</main><aside><a href="#outcomes-and-prerequisites">Outcomes and prerequisites</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-cicd-design-and-security">2. CI/CD design and security</a><a href="#3-policy-as-code-and-delivery-contracts">3. Policy as code and delivery contracts</a><a href="#4-automation-api-fundamentals">4. Automation API fundamentals</a><a href="#5-production-sredbre-incidents">5. Production SRE/DBRE incidents</a><a href="#6-production-runbooks">6. Production runbooks</a><a href="#7-100-point-acceptance">7. 100-point acceptance</a><a href="#8-official-references">8. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">← Previous 073</a><a href="../index.html">IaC · 74 of 120</a><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">Next 075 →</a></nav></body></html>

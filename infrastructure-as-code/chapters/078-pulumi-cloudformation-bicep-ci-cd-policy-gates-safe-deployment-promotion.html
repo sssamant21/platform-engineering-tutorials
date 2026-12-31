@@ -1,0 +1,505 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 078 — Pulumi, CloudFormation and Bicep CI/CD Pipelines, Policy Gates and Safe Deployment Promotion</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 078</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">← Previous 077</a><a href="../index.html">IaC · 78 of 120</a><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">Next 079 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-078/index.html">Lab 078</a></header><div class="layout"><main><h1 id="chapter-078--pulumi-cloudformation-and-bicep-cicd-pipelines-policy-gates-and-safe-deployment-promotion">Chapter 078 — Pulumi, CloudFormation and Bicep CI/CD Pipelines, Policy Gates and Safe Deployment Promotion</h1>
+<p><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">← 077</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-078/index.html">Lab 078</a> · <a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">079 →</a></p>
+<p><strong>Part 16 — IaC CI/CD · Chapter 078/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="learning-outcomes-and-prerequisites">Learning outcomes and prerequisites</h2>
+<p>The Pulumi preview succeeds. CloudFormation reports a conditional replacement for a database. Azure what-if leaves a network dependency unresolved. Can this release advance? By the end of the chapter you will be able to explain which evidence is missing, test the decision and preserve the state of a partially completed rollout.</p>
+<p>Use Bash and Python 3.12 for the offline lab. The optional local tool exercise requires Linux x86-64, venv, curl, tar, sha256sum and network access for installation. No cloud account is required.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<p>A release can coordinate three independent operations. Each has its own target, credentials, review evidence and recovery procedure. A controller records progress for each operation. It cannot roll back three platforms as one transaction.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Who acts</th>
+<th>Evidence required to proceed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source validation</td>
+<td>Isolated CI worker</td>
+<td>Reviewed revision, dependencies and test results</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>Trusted job for each target</td>
+<td>Complete proposed operations, input versions, target and diagnostics</td>
+</tr>
+<tr>
+<td>Policy and approval</td>
+<td>Independent reviewers</td>
+<td>Decision tied to the exact evidence and an expiry</td>
+</tr>
+<tr>
+<td>Recovery check</td>
+<td>DBRE and service owner</td>
+<td>Tested restore, acceptable replication health and a cutover plan</td>
+</tr>
+<tr>
+<td>Revalidation</td>
+<td>Release controller</td>
+<td>Matching identity, inputs, scope, policy and current target state</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Authorized deployer</td>
+<td>Bounded change, observed health and a recovery owner</td>
+</tr>
+<tr>
+<td>Promotion and audit</td>
+<td>Release owner</td>
+<td>Fresh authorization, working audit capture and final per-target results</td>
+</tr>
+</tbody>
+</table>
+<p>Plan execution order from dependencies. If an application needs a new network path, validate routing, DNS and access from the workload before directing traffic to it. Do not infer connectivity from a successful template deployment.</p>
+<h2 id="2-tool-specific-review-boundaries">2. Tool-specific review boundaries</h2>
+<h3 id="pulumi">Pulumi</h3>
+<p>Confirm the backend URL, organization where applicable, project, stack, provider versions and effective cloud identity. The Automation API runs the Pulumi CLI. Preview executes the program, so use trusted code and a controlled runner. Review operations and resource URNs, replacements, aliases, unknown inputs and mandatory policy results. Inspect the current checkpoint and lock owner after an interrupted update.</p>
+<p>A preview JSON file records an observation. Passing review does not cause a later update to replay that file. Recheck the program and inputs immediately before update. Require policy enforcement during the update as well as the preview.</p>
+<h3 id="aws-cloudformation">AWS CloudFormation</h3>
+<p>Creating a change set writes AWS metadata. Creating one for a new stack can leave a stack in REVIEW_IN_PROGRESS. For an existing stack, record the account, region, stack ID, change set ID, parameters, capabilities and execution role. Wait for creation to finish, collect all result pages and inspect nested changes where relevant. Confirm CREATE_COMPLETE and AVAILABLE before considering execution. Reject an obsolete change set.</p>
+<p>Review each action and the replacement impact of modifications. The Replacement field can be True, False or Conditional. Inspect property details and RequiresRecreation when the impact is uncertain. A conditional database replacement requires an explicit recovery and migration decision. Termination protection guards stack deletion and cannot establish that an update will preserve every resource.</p>
+<p>Execute only the approved change set ID in the intended account and region. Recheck state and approvals if anything changes. For StackSets, also review accounts or organizational units, regions, concurrency and failure tolerance.</p>
+<h3 id="azure-bicep">Azure Bicep</h3>
+<p>Local compilation produces an ARM template. Azure what-if evaluates proposed changes at a specific deployment scope and requires deployment-level permissions. Bind review to the tenant, subscription, scope, deployment mode, compiled artifact and effective parameter versions. Inspect diagnostics and resource-level and property-level changes. An ignored or unresolved resource can leave a gap in the assessment.</p>
+<p>In incremental mode, resources omitted from the template normally remain, but properties omitted from a declared resource may reset to defaults. Review complete-mode deletion separately. For deployment stacks, inspect the configured action when resources become unmanaged. A what-if result is evidence for a subsequent deployment, not an executable change set.</p>
+<p><strong>Opening decision.</strong> Stop the release. Resolve the CloudFormation replacement risk and obtain complete Azure network evidence. A successful Pulumi preview cannot satisfy either requirement.</p>
+<h2 id="3-security-policy-and-authorization">3. Security, policy and authorization</h2>
+<p>An approved preview is specific to the tool and target. The local ARM check compares the workspace name, resource type, API version, location expression, SKU and retention against the reviewed example. Run a separate Azure what-if at the intended scope before any deployment decision.</p>
+<p>Separate pull-request validation from privileged delivery. Restrict federated trust by issuer, subject, audience and release context. Verify the actual principal and target after obtaining credentials. Serialize jobs that touch the same resources and recheck the approved revision after obtaining the release slot.</p>
+<p>Keep the reviewed source, tool and policy versions, parameters, target identities, artifact digests, timestamps and ticket together in a protected release record. Verify the approver independently. A digest detects a mismatch only if the expected value is trusted. Compromise of both the evidence and its reference permits substitution.</p>
+<p>Retain restricted native evidence alongside any summary. A common summary must preserve uncertainty, incomplete pages, policy failures and unknown operations. Avoid placing raw state, secret values or unrestricted preview logs in tickets.</p>
+<h2 id="4-stateful-sre-and-dbre-safety">4. Stateful SRE and DBRE safety</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Verify before release</th>
+<th>Stop signal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL, RDS or Aurora</td>
+<td>Point-in-time recovery (PITR), tested restore, endpoint cutover and connections</td>
+<td>Backup gap, unexpected replacement or replay lag</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Voting majority, oplog window and restore evidence</td>
+<td>Maintenance risks quorum</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Persistence, reconnect behavior and cache warming</td>
+<td>Failover errors or rising p99 latency</td>
+</tr>
+<tr>
+<td>Kafka or MSK</td>
+<td>In-sync replicas and reassignment capacity</td>
+<td>Under-replicated partitions</td>
+</tr>
+<tr>
+<td>OpenSearch or Elasticsearch</td>
+<td>Disk headroom, shard recovery and query latency</td>
+<td>Storage saturation or rejected searches</td>
+</tr>
+<tr>
+<td>EKS or AKS</td>
+<td>Eviction limits, spare nodes and volume topology</td>
+<td>Blocked drain or unavailable storage</td>
+</tr>
+</tbody>
+</table>
+<p>Infrastructure rollback does not recover lost transactions. Require a separate restore rehearsal and application consistency checks. For changes that affect every client at once, evaluate a parallel environment and controlled cutover before promising a canary.</p>
+<h2 id="5-hands-on-labs">5. Hands-on labs</h2>
+<h3 id="lab-a--inspect-a-three-tool-review">Lab A — Inspect a three-tool review</h3>
+<p>From the repository root, run the standard-library preflight.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-078
+bash run-preflight.sh
+</code></pre>
+<p>Expect 65 passing tests, a safe fixture pass and an intentional denial of the unsafe fixture. A denial returns 1. An evidence or policy parsing error returns 2. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/governance_gate.py">gate</a> compares a <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/fixtures/review.json">synthetic review bundle</a> with an exact allowlist. The bundle is a simplified exercise, separate from the local tool examples. It contains no native API responses or verified signatures.</p>
+<p>Stay in the lab directory. Recompute the digest after changing the CloudFormation replacement decision.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+import hashlib, json, tempfile
+from pathlib import Path
+from governance_gate import BUNDLE, validate
+record = json.loads(Path("fixtures/safe.json").read_bytes())
+policy = json.loads(Path("policy.json").read_bytes())
+data = json.loads(BUNDLE.read_bytes())
+data["previews"]["cloudformation"]["replacement"] = "Conditional"
+with tempfile.TemporaryDirectory() as tmp:
+    changed = Path(tmp) / "changed.json"
+    changed.write_text(json.dumps(data))
+    record["preview_digest"] = "sha256:" + hashlib.sha256(changed.read_bytes()).hexdigest()
+    result = validate(record, policy, changed)
+    if result != ["unreviewed cloudformation preview"]:
+        raise SystemExit("Unexpected policy result")
+    print(result)
+PY
+</code></pre>
+<p>The digest matches the modified bytes. The operation still fails review. The other tests exercise Pulumi deletes and unknowns, incomplete CloudFormation pagination, Azure scope changes and unresolved what-if results. This lab intentionally denies all deviations from one approved example. A production adapter must interpret the full native schema.</p>
+<h3 id="lab-b--expire-an-approval-during-a-canary">Lab B — Expire an approval during a canary</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/pipeline.py">simulator</a> requires a stable review ID, explicit Boolean decisions and nondecreasing timestamps. The example grants a 900-second review window beginning at preview. A real release would use a trusted clock and organization-specific expiry rules.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from pipeline import Promotion, STAGES
+p = Promotion()
+for stage in STAGES:
+    try:
+        p.advance(stage, True, review="release-A", now=910 if stage == "promote" else 10)
+    except PermissionError:
+        print("Stopped at", stage)
+        break
+if not p.stopped or "canary" not in p.completed or "promote" in p.completed:
+    raise SystemExit("Unexpected promotion result")
+PY
+</code></pre>
+<p>At exactly 900 seconds the review expires. The canary has already run. Preserve its status, refresh evidence and obtain new approval before expanding the release. Audit readiness is checked before promotion. A failed final audit leaves promotion recorded and requires reconciliation.</p>
+<h3 id="lab-c--run-local-tool-checks">Lab C — Run local tool checks</h3>
+<p>Review <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/run-native.sh">the setup script</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/native.py">the runner</a> before running them. Installation pins direct Python packages and verifies the Pulumi and Bicep binary downloads. For production also lock transitive dependencies and verify provenance.</p>
+<pre><code class="language-bash">bash run-native.sh
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Local success criteria</th>
+<th>Still requires a live environment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pulumi</td>
+<td>Two expected create operations for a stack root and synthetic component, empty checkpoint after preview</td>
+<td>Real provider identity, permissions, state and update</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>cfn-lint accepts the log group and rejects an invalid property</td>
+<td>Service validation, change set, IAM and rollback</td>
+</tr>
+<tr>
+<td>Bicep</td>
+<td>Compiler emits one workspace with 30-day retention and rejects a type mismatch</td>
+<td>What-if, Azure Policy, RBAC and deployment</td>
+</tr>
+</tbody>
+</table>
+<p>Pulumi creates a temporary local stack and uses a disposable passphrase. Neither update nor destroy runs. The AWS and Azure examples are never submitted for deployment. See <a href="../labs/chapter-078/preview-commands.html">preview procedures</a> for the different authorization requirements.</p>
+<h3 id="lab-d--ci-and-gitops-handoff">Lab D — CI and GitOps handoff</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/github-actions.yml.example">GitHub Actions</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-078/gitlab-ci.yml.example">GitLab CI</a> examples run only the offline preflight. Their example filenames keep them inactive. The GitHub checkout action is pinned and checkout credentials are not persisted. The runner label and Python image tag remain mutable. Verify the execution environment before granting deployment authority.</p>
+<p>A VPC change, a Pulumi-managed cluster add-on and a Bicep network change precede an Argo CD application release. Assign one writer for each managed field. If PITR verification fails during the canary, stop expansion and pause the application handoff. Record the last verified restore point, canary traffic, database health, stack status and owners. Determine which changes already took effect. Require a new recovery decision before resuming.</p>
+<h2 id="6-production-incident-simulations">6. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Pulumi stack mismatch</td>
+<td>Compare expected backend, project and stack before retrying</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Pulumi secret provider key unavailable</td>
+<td>Preserve ciphertext and verify authorized key recovery access</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Pulumi partial update</td>
+<td>Compare checkpoints with live provider inventory</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Pulumi concurrent operation</td>
+<td>Find the active operation owner before considering cancellation</td>
+</tr>
+<tr>
+<td>5</td>
+<td>CloudFormation change set stale</td>
+<td>Discard obsolete approval and review a fresh change set</td>
+</tr>
+<tr>
+<td>6</td>
+<td>CloudFormation rollback failed</td>
+<td>Preserve stack events and identify the first failed dependency</td>
+</tr>
+<tr>
+<td>7</td>
+<td>CloudFormation stack UPDATE_ROLLBACK_FAILED</td>
+<td>Resolve the blocking resource before an approved continue-rollback</td>
+</tr>
+<tr>
+<td>8</td>
+<td>CloudFormation termination protection blocks action</td>
+<td>Keep protection enabled and investigate the intended deletion</td>
+</tr>
+<tr>
+<td>9</td>
+<td>CloudFormation StackSet targets wrong OU</td>
+<td>Stop expansion and check account and region targeting</td>
+</tr>
+<tr>
+<td>10</td>
+<td>CloudFormation drift not reviewed</td>
+<td>Compare supported resource drift with the proposed changes</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Bicep wrong tenant</td>
+<td>Reauthenticate against the intended tenant</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Bicep wrong subscription</td>
+<td>Verify the effective subscription and principal</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Bicep wrong deployment scope</td>
+<td>Rebuild the review at the intended deployment scope</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Bicep what-if false assurance</td>
+<td>Resolve ignored resources and incomplete diagnostics</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Azure deployment stack deletion risk</td>
+<td>Inspect the action on unmanage and affected resource list</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Azure policy deny</td>
+<td>Identify the denying policy and correct the template</td>
+</tr>
+<tr>
+<td>17</td>
+<td>OIDC token audience mismatch</td>
+<td>Deny credential exchange and check issuer and audience</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Long-lived secret in CI logs</td>
+<td>Revoke the exposed credential and restrict logs</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Tampered Pulumi provider plugin</td>
+<td>Quarantine the plugin and verify its approved origin</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Unpinned GitHub Action</td>
+<td>Replace the mutable reference with a reviewed full commit</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Runner compromise</td>
+<td>Isolate the worker and revoke exposed credentials</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Plan artifact wrong commit</td>
+<td>Invalidate approval and regenerate from the reviewed source</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Approval bypass</td>
+<td>Block execution and inspect the protected environment</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Missing state checkpoint</td>
+<td>Verify backup integrity before recovering state</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Database replacement in change set</td>
+<td>Block execution and review data migration and recovery</td>
+</tr>
+<tr>
+<td>26</td>
+<td>RDS PITR restore gap</td>
+<td>Restore backup continuity and repeat a point-in-time restore</td>
+</tr>
+<tr>
+<td>27</td>
+<td>PostgreSQL replication lag</td>
+<td>Measure replay position and defer cutover</td>
+</tr>
+<tr>
+<td>28</td>
+<td>MongoDB election during promotion</td>
+<td>Preserve a voting majority and check replication</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Redis failover p99 regression</td>
+<td>Check client reconnection and backend load</td>
+</tr>
+<tr>
+<td>30</td>
+<td>MSK under-replicated partitions</td>
+<td>Stop broker changes and restore replication health</td>
+</tr>
+<tr>
+<td>31</td>
+<td>OpenSearch disk saturation</td>
+<td>Review queue depth and storage headroom</td>
+</tr>
+<tr>
+<td>32</td>
+<td>EKS PDB blocked rollout</td>
+<td>Check spare capacity and disruption budgets</td>
+</tr>
+<tr>
+<td>33</td>
+<td>AKS node drain disruption</td>
+<td>Pause drains and restore workload availability</td>
+</tr>
+<tr>
+<td>34</td>
+<td>GitOps dual ownership</td>
+<td>Stop the second writer and reconcile the approved revision</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Canary error-budget burn</td>
+<td>Halt traffic expansion and compare baseline metrics</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Missing audit evidence</td>
+<td>Preserve operation IDs and reconstruct actual changes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>R1 — Target preflight</strong> — Verify project, stack, backend, AWS account, Azure tenant/subscription and deployment scope before any privileged operation.</p>
+<p><strong>R2 — Identity and provenance</strong> — Validate OIDC audience/subject, scoped roles, protected runner, source signature and pinned artifacts.</p>
+<p><strong>R3 — Pulumi preview</strong> — Review resource replacements, secrets handling, policy findings and state locks and preserve operation logs.</p>
+<p><strong>R4 — CloudFormation change set</strong> — Confirm exact stack, change set, region, parameters, capabilities, deletes and rollback policy.</p>
+<p><strong>R5 — Bicep what-if</strong> — Validate subscription, resource group, deployment scope, policy findings and destructive changes.</p>
+<p><strong>R6 — Approval</strong> — Require independent SRE/security/DBRE approval bound to digest, target, source commit and ticket.</p>
+<p><strong>R7 — Stateful DBRE</strong> — Check PITR, backups, replica lag, quorum, RPO/RTO and actual restore drill before change.</p>
+<p><strong>R8 — Partial deployment</strong> — Stop subsequent promotions, capture checkpoints, inspect real resource state and never assume automatic rollback.</p>
+<p><strong>R9 — Canary SLO</strong> — Pause on p99, availability, lag or error-budget breach and coordinate forward fix or rollback.</p>
+<p><strong>R10 — Audit and handover</strong> — Archive immutable evidence, service health, ownership, state backup and post-change review.</p>
+<h2 id="8-troubleshooting-matrix">8. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnose</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pulumi update locked</td>
+<td>active operation and backend</td>
+<td>identify owner and do not blindly unlock</td>
+</tr>
+<tr>
+<td>CloudFormation rollback failed</td>
+<td>stack events, dependencies</td>
+<td>freeze, follow documented continue-rollback plan</td>
+</tr>
+<tr>
+<td>Bicep what-if noisy</td>
+<td>API default properties and scope</td>
+<td>inspect actual change and policy</td>
+</tr>
+<tr>
+<td>Wrong provider identity</td>
+<td>cloud account/subscription and OIDC claims</td>
+<td>abort and revoke session</td>
+</tr>
+<tr>
+<td>Partial cross-cloud promotion</td>
+<td>tool status, dependency and health</td>
+<td>freeze other environments, reconcile actual state</td>
+</tr>
+<tr>
+<td>Database latency spikes</td>
+<td>p99, replication, storage metrics</td>
+<td>stop promotion, assess data consistency</td>
+</tr>
+<tr>
+<td>GitOps drift loop</td>
+<td>resource owner and reconciliation</td>
+<td>eliminate dual writers</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-100-point-final-assessment">9. 100-point final assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-tool architecture and preview semantics</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>CI/CD identity, provenance and policy enforcement</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>State, change-set and Azure deployment safety</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable negative-path tests and evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, recovery and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SLO, GitOps handoff and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and zero critical findings. Wrong targets, unauthorized destructive changes, leaked secrets, approval bypass, untested database recovery and failed service objectives block acceptance. Local results cannot establish production readiness.</p>
+<blockquote>
+<p><strong>Operational check.</strong> CloudFormation validates some failure conditions when creating a change set. Runtime failures such as custom resource errors remain possible. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a>.</p>
+</blockquote>
+<h2 id="10-official-references">10. Official references</h2>
+<ul>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_preview/">Pulumi preview</a></li>
+<li><a href="https://www.pulumi.com/docs/reference/pkg/python/pulumi/">Pulumi Python SDK and Automation API</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">State and backends</a></li>
+<li><a href="https://www.pulumi.com/docs/discovery-governance/concepts/policy-as-code/">Pulumi policies</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ResourceChange.html">ResourceChange and replacement</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DescribeChangeSet.html">DescribeChangeSet</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Continuing an update rollback</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-modes">ARM deployment modes</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/bicep-cli">Bicep CLI</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks">Azure deployment stacks</a></li>
+<li><a href="https://github.com/aws-cloudformation/cfn-lint">CloudFormation lint</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab deployment approvals</a></li>
+</ul>
+<p><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">← 077</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-078/index.html">Lab 078</a> · <a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">079 →</a></p>
+</main><aside><a href="#learning-outcomes-and-prerequisites">Learning outcomes and prerequisites</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-tool-specific-review-boundaries">2. Tool-specific review boundaries</a><a href="#3-security-policy-and-authorization">3. Security, policy and authorization</a><a href="#4-stateful-sre-and-dbre-safety">4. Stateful SRE and DBRE safety</a><a href="#5-hands-on-labs">5. Hands-on labs</a><a href="#6-production-incident-simulations">6. Production incident simulations</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-troubleshooting-matrix">8. Troubleshooting matrix</a><a href="#9-100-point-final-assessment">9. 100-point final assessment</a><a href="#10-official-references">10. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">← Previous 077</a><a href="../index.html">IaC · 78 of 120</a><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">Next 079 →</a></nav></body></html>

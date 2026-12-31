@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 040 — Part 08 Capstone Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-040--part-08-capstone-acceptance">Chapter 040 — Part 08 Capstone Acceptance</h1>
+<p><strong>Status — Production acceptance pending.</strong> Terraform 1.12.2 on Linux passed offline preflight, local apply, an unchanged second plan and cleanup. 91 Python tests passed. The STS checks used a mock. Live AWS testing and sign-off remain pending.</p>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th style="text-align:right">Points</th>
+<th>Evidence / CI run</th>
+<th>Reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RDS/Aurora HA, backups, DBRE</td>
+<td style="text-align:right">25</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>S3/EBS/EFS lifecycle and encryption</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>IAM/KMS/secrets and state protection</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Positive/negative policy gates</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Observed DR RPO/RTO and integrity</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Incident command, monitoring and audit</td>
+<td style="text-align:right">10</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100, no critical failures. Attach sanitized plan and CI run, approved change, backup/restore logs, KMS decrypt verification, DB row-level integrity evidence, SLO metrics, observed RPO/RTO and DBRE/security sign-off. Fixture claims are not live evidence.</p>
+<h2 id="drill-evidence">Drill evidence</h2>
+<p>Record the approved objectives, UTC interruption time, last verified contiguous commit, service recovery time and observed gaps. Include destination recovery point, writer fencing proof, integrity checks, application SLO results and failback decision. Missing evidence, a breached objective or failed integrity check blocks acceptance regardless of score.</p>
+</main></html>

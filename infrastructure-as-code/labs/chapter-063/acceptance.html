@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 063 — Advanced Ansible Execution Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-063--advanced-ansible-execution-acceptance">Chapter 063 — Advanced Ansible Execution Acceptance</h1>
+<p><strong>Status: NOT ACCEPTED.</strong> Authored tests and playbooks require execution evidence.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Execution architecture, serial/forks/strategy</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Delegation, retries, async and handlers</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Error handling, rescue and failure containment</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security, inventory and change controls</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Automated tests and negative injection</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE game days, runbooks and recovery</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 with no critical findings. Submit real playbook logs, first/second-run changed counts, failure injection proof, test output and DBRE sign-off.</p>
+<h2 id="local-evidence-to-retain">Local evidence to retain</h2>
+<p>Record the engine version, exact inventory, both recaps, delegated read results and the event sequence for an injected failure. Run <code>bash run-preflight.sh</code> and retain the policy, recovery, async cleanup and simulated approval results. The intentionally failing play should leave the second alias untouched. A successful policy check alone earns no live operational sign-off.</p>
+<p>Track remote transport, real load balancing, service readiness, quorum and recovery drills separately.</p>
+</main></html>

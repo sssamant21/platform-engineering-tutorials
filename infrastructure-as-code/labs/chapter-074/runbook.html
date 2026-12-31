@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 074 — Pulumi Automation API and CI/CD Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-074--pulumi-automation-api-and-cicd-runbooks">Chapter 074 — Pulumi Automation API and CI/CD Runbooks</h1>
+<h2 id="r1-pipeline-preflight">R1 Pipeline preflight</h2>
+<p>Validate signed source, runner, project, stack, backend, target and provider pins.</p>
+<h2 id="r2-identity">R2 Identity</h2>
+<p>Verify OIDC audience/subject, scoped role, token expiry and protected environment.</p>
+<h2 id="r3-preview-review">R3 Preview review</h2>
+<p>Inspect creates, deletes, replacements, drift, policy findings and approval.</p>
+<h2 id="r4-lock-conflict">R4 Lock conflict</h2>
+<p>Identify active operation, preserve logs, never blindly clear locks.</p>
+<h2 id="r5-partial-update">R5 Partial update</h2>
+<p>Freeze later stages, capture checkpoint and events, obtain SRE/DBRE approval.</p>
+<h2 id="r6-stateful-recovery">R6 Stateful recovery</h2>
+<p>Verify PITR, backups, replicas, RPO/RTO and restore drill.</p>
+<h2 id="r7-canary-slo-failure">R7 Canary SLO failure</h2>
+<p>Stop promotion, inspect telemetry, choose owner-approved rollback/forward-fix.</p>
+<h2 id="r8-supply-chain">R8 Supply chain</h2>
+<p>Quarantine artifacts, revoke credentials, rebuild from pinned inputs.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Review unexpected additions, retained resources, tags and budgets.</p>
+<h2 id="r10-post-deployment">R10 Post-deployment</h2>
+<p>Verify SLO, backup, encryption, audit trail, drift and handover.</p>
+<h2 id="local-policy-preview-triage">Local policy preview triage</h2>
+<p>The denied case must identify CH074_EXPECTED_APPROVED_RELEASE. An installation failure is a failed test. For the approved case compare both expected URNs and the creation count. Stop if state contains resources. Preserve redacted diagnostics and retry in a fresh temporary directory. Never point the rehearsal at an existing stack.</p>
+</main></html>

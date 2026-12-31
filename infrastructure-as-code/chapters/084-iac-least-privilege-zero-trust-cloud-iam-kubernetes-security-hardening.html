@@ -1,0 +1,619 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 084 — IaC Least Privilege, Zero Trust, Cloud IAM and Kubernetes Security Hardening</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 084</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">← Previous 083</a><a href="../index.html">IaC · 84 of 120</a><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">Next 085 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-084/index.html">Lab 084</a></header><div class="layout"><main><h1 id="chapter-084--iac-least-privilege-zero-trust-cloud-iam-and-kubernetes-security-hardening">Chapter 084 — IaC Least Privilege, Zero Trust, Cloud IAM and Kubernetes Security Hardening</h1>
+<p><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">← 083</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-084/index.html">Lab 084</a> · <a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">085 →</a></p>
+<p><strong>Part 17 — Security and Policy · Chapter 084/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Design and test least-privilege and zero-trust controls for Terraform/OpenTofu, Pulumi, CloudFormation, Bicep, Ansible, EKS/AKS/GKE, Argo CD and Flux. Build threat-aware IAM policies, scoped workload identity, Kubernetes RBAC/admission/network boundaries, audit, secret rotation and stateful recovery safeguards. Distinguish <strong>offline evidence simulation</strong> from real IAM or Kubernetes enforcement.</p>
+<h2 id="1-zero-trust-and-privilege-architecture">1. Zero-trust and privilege architecture</h2>
+<p>A CI job needs to inspect one state object. A workload needs one configuration value. Giving the first identity write access to every environment or the second permission to list every ConfigMap grants more authority than either needs.</p>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Required decision</th>
+<th>Independent evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pull request</td>
+<td>Can this job run untrusted code without deployment credentials?</td>
+<td>Workflow permissions and runner isolation</td>
+</tr>
+<tr>
+<td>Federation</td>
+<td>May this workload obtain this session for this target?</td>
+<td>Issuer, audience, subject, expiry and effective principal</td>
+</tr>
+<tr>
+<td>State</td>
+<td>Can the preview read only its assigned object?</td>
+<td>Backend policy, key permissions and access logs</td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>Can an independently approved job mutate only the reviewed target?</td>
+<td>Target identity, approval, plan and audit receipt</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Can a specific workload perform a named operation?</td>
+<td>Effective authorization, admission and connectivity tests</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Can a separate operator restore data if deployment access fails?</td>
+<td>Isolated restore and verified service probes</td>
+</tr>
+</tbody>
+</table>
+<p>Zero trust means evaluating identity, context, target and requested operation even inside a trusted network. Keep policy administration, deployment and recovery under separate authority.</p>
+<h3 id="attack-paths-and-trust-boundaries">Attack paths and trust boundaries</h3>
+<ol>
+<li>Malicious PR modifies workflow to read production secrets: separate untrusted PR validation from protected CD and never expose prod tokens to forked PR code.</li>
+<li>Stolen OIDC token attempts role assumption for another repository: bind exact issuer, audience and subject plus environment protection and expiry.</li>
+<li>Overprivileged IAM role deletes backups: independent cloud-side deny/retention protection and tested restore.</li>
+<li>Compromised pod uses default ServiceAccount to list Secrets: dedicated service accounts, RBAC, token mount reduction and network boundaries.</li>
+<li>GitOps controller with cluster-admin applies dangerous CRDs: scoped Argo CD AppProjects/Flux controllers, admission, signed source and audit.</li>
+</ol>
+<h2 id="2-aws-iam-for-iac">2. AWS IAM for IaC</h2>
+<p>Separate the role trust policy, which governs who may assume the role, from permissions for the resulting session. Review applicable resource policies and explicit denies. Permissions boundaries and service control policies (SCPs) constrain permissions and do not grant them. An emergency role subject to an SCP deny cannot override it.</p>
+<p>For GitHub Actions with the standard AWS audience, verify <code>sts.amazonaws.com</code> and the exact issuer and subject. The fixture models a name-based main-branch subject. Jobs referencing a GitHub environment normally use an environment subject. Protect the allowed branches there and check whether immutable IDs or customized claims are configured. Avoid logging bearer tokens.</p>
+<p>The preview exercise permits only <code>s3:GetObject</code> on one synthetic key. This models a single operation. Real backends can require scoped bucket listing, object writes and encryption-key access. Terraform S3 native locking uses <code>use_lockfile</code> and requires get, put and delete permissions on the lock file. Keep state deletion separate. DynamoDB-based locking is deprecated for this backend.</p>
+<p>The exercise excludes <code>iam:PassRole</code>. When a deployment service needs it, restrict the role ARN and destination service where supported. Review the execution role’s privileges and the service API call that received the role. PassRole is a permission check rather than a standalone API event.</p>
+<h2 id="3-azure-and-gcp-identity-boundaries">3. Azure and GCP identity boundaries</h2>
+<p>Review the identity that actually reaches the resource. In Azure, record inherited assignments from parent scopes. In Google Cloud, trace whether the federated principal has direct access or impersonates a service account. For impersonation, review both the permission to assume that identity and its effective grants on the resource.</p>
+<p><strong>Azure</strong> — Entra workload identity federation, narrowly scoped service principals/managed identities, least-privilege Azure RBAC at resource group/resource level, Key Vault access policies or RBAC, Azure Policy and subscription/tenant verification. Avoid Owner on CI and uncontrolled role-assignment permissions. Protect AKS identity, Azure Disk/CSI permissions and restore keys.</p>
+<p><strong>GCP</strong> — Workload Identity Federation with constrained attribute mapping and principal selectors, service account impersonation with minimal roles, IAM Conditions, organization policies, Cloud Audit Logs, Secret Manager and Cloud KMS. Avoid persistent service-account JSON keys and project Owner for pipelines. Scope GKE workload identities to intended Kubernetes service accounts.</p>
+<h2 id="4-kubernetes-rbac-admission-and-workload-hardening">4. Kubernetes RBAC, admission and workload hardening</h2>
+<pre><code class="language-yaml">apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app-reader
+  namespace: demo-security
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: configmap-reader
+  namespace: demo-security
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["app-settings"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: configmap-reader-binding
+  namespace: demo-security
+subjects:
+  - kind: ServiceAccount
+    name: app-reader
+    namespace: demo-security
+roleRef:
+  kind: Role
+  name: configmap-reader
+  apiGroup: rbac.authorization.k8s.io
+</code></pre>
+<p>The namespace and ConfigMap must already exist for a successful read. The Role grants only a named GET in the core API group. It grants no list, watch, Secret access or cross-namespace reads. RBAC grants are additive. Inspect all other bindings and group memberships before claiming an effective denial. A RoleBinding referencing a ClusterRole grants namespaced permissions in the binding namespace, while a ClusterRoleBinding can grant cluster-wide access.</p>
+<p>The ServiceAccount setting disables automatic token mounting by default. A Pod setting can override it. RBAC grants authorization independently of token delivery. A workload that needs the API must have an approved authentication path, such as an explicit projected token with the appropriate audience. For configuration alone, consider a ConfigMap volume and remove unnecessary API access.</p>
+<p>Evaluate Pod Security Admission at the Restricted level where compatible. Check non-root execution, seccomp and capabilities. A read-only root filesystem is an additional control. Verify admission separately from authorization. A successful authorization check cannot prove that a Pod will be admitted.</p>
+<p>NetworkPolicy requires an enforcing network plugin. Test ingress and egress independently, including DNS and required service connections. Allow rules across selecting policies are additive. Verify health before expanding default-deny coverage.</p>
+<h2 id="5-gitops-and-iac-tool-privilege-boundaries">5. GitOps and IaC tool privilege boundaries</h2>
+<p><strong>Argo CD</strong> — AppProjects limit destinations, repositories and cluster-scoped resources. Restrict application-controller and repo-server identities. <strong>Flux</strong> — namespace-aware source and kustomization permissions, impersonation and controller isolation. <strong>Terraform/OpenTofu</strong> — distinct plan and apply roles, encrypted/versioned state and backend access separated from deployment rights. <strong>Pulumi</strong> — scoped organization/project/stack permissions and secret provider. <strong>CloudFormation/Bicep</strong> — narrowly scoped execution identity and independent cloud policy. <strong>Ansible</strong> — least-privilege SSH, constrained <code>become</code>, Vault and host inventories.</p>
+<h2 id="6-stateful-sredbre-considerations">6. Stateful SRE/DBRE considerations</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Least-privilege requirement</th>
+<th>Reliability gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>distinct migration/app/admin roles, scoped IAM DB auth</td>
+<td>PITR, backup isolation, replication lag</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>database-scoped roles, avoid root</td>
+<td>quorum, TLS, backup/restore</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>ACL command/key/channel scopes</td>
+<td>connection rotation, failover</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>topic/group ACL, IAM/SASL scopes</td>
+<td>ISR and consumer lag</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>index-scoped API keys, snapshot permissions</td>
+<td>shard health and snapshot restore</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>task-specific roles, avoid ACCOUNTADMIN</td>
+<td>audit and pipeline recovery</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>service-account identity and namespace RBAC</td>
+<td>PDB, CSI snapshot and SLO</td>
+</tr>
+</tbody>
+</table>
+<p>Privilege reductions can cause production outages. Simulate credential rotation, IAM deny and Kubernetes API denial. Monitor application SLO and verify backup access before deployment.</p>
+<h2 id="7-hands-on-labs">7. Hands-on labs</h2>
+<h3 id="lab-a--check-the-complete-evidence-package">Lab A — Check the complete evidence package</h3>
+<p>Start at the repository root with Python 3.10+ and Bash. Continue the offline examples in the <a href="../labs/chapter-084/index.html">lab directory</a>.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-084
+bash run-preflight.sh
+</code></pre>
+<p>Expect an initial pass, a deliberate rejection and 95 passing tests. Exit 1 means a policy denial. An invocation or primary JSON parsing failure exits 2 and fails preflight. The gate compares the IAM and RBAC fixtures and the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-084/fixtures/reader.json">Kubernetes manifest</a> with their reviewed constraints and digests. All 32 control flags remain declarations. A local digest cannot establish who produced the files.</p>
+<h3 id="lab-b--test-the-state-reader">Lab B — Test the state reader</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from identity_gate import ROOT, read
+import iam
+policy = read((ROOT / "iam-safe.json").read_bytes())
+assert not iam.assess(policy)
+assert iam.assess(dict(policy, resource="arn:aws:s3:::iac-lab-state/*"))
+assert iam.assess(dict(policy, actions=["s3:GetObject", "s3:PutObject"]))
+assert iam.assess(dict(policy, passrole=True))
+LAB
+</code></pre>
+<p>The helper returns an empty error list only for the exact preview contract. A broader grant fails even when the requested read would still work. The helper cannot evaluate AWS policy precedence.</p>
+<h3 id="lab-c--test-the-named-configmap">Lab C — Test the named ConfigMap</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from identity_gate import ROOT, read
+from rbac import permits
+binding = read((ROOT / "rbac-safe.json").read_bytes())
+request = dict(namespace="demo-security", subject="system:serviceaccount:demo-security:app-reader",
+               verb="get", resource="configmaps", name="app-settings", api_group="")
+assert permits(binding, **request)
+for change in [dict(name="other"), dict(resource="secrets"), dict(verb="list"), dict(namespace="default")]:
+    assert not permits(binding, **dict(request, **change))
+LAB
+</code></pre>
+<p>The model evaluates one grant. It neither authenticates the caller nor discovers other grants.</p>
+<h3 id="lab-d--expiration-and-emergency-access">Lab D — Expiration and emergency access</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from identity_gate import ROOT, read, validate
+e = read((ROOT / "safe.json").read_bytes())
+p = read((ROOT.parent / "policy.json").read_bytes())
+assert not validate(e, p, now=1899)
+assert validate(e, p, now=1900) == ["invalid exercise session"]
+LAB
+</code></pre>
+<p>The synthetic session lasts from second 1000 up to but excluding 1900. This 900-second limit is an exercise choice. For planned credential rotation, test fresh connections before retiring the old credential when overlap is safe. For compromised credentials prioritize containment. Verify emergency access, expiration and recovery independently of the failing pipeline.</p>
+<h3 id="lab-e--staging-verification-plan">Lab E — Staging verification plan</h3>
+<p>Use a separately reviewed staging target. Confirm the cluster endpoint and namespace and use an approved identity with ServiceAccount impersonation rights. These commands are for staging only. They assume the reviewed binding exists and <code>STAGING_CONTEXT</code> is set.</p>
+<pre><code class="language-sh">ctx=${STAGING_CONTEXT:?Set a verified staging context}
+sa=system:serviceaccount:demo-security:app-reader
+kubectl --context "$ctx" auth can-i get configmaps/app-settings -n demo-security --as="$sa"
+kubectl --context "$ctx" auth can-i get configmaps/other -n demo-security --as="$sa"
+kubectl --context "$ctx" auth can-i list configmaps -n demo-security --as="$sa"
+kubectl --context "$ctx" auth can-i get secrets -n demo-security --as="$sa"
+kubectl --context "$ctx" auth can-i get configmaps/app-settings -n default --as="$sa"
+</code></pre>
+<p>Expect yes only for the first request in an isolated setup. Record each separately because a negative answer can return a nonzero status. An impersonation error, timeout or unreachable API is inconclusive. Check actual workload group memberships and repeat under the workload identity. Test admission, DNS, egress, cloud federation, key access and restore independently. Stop on an unexpected grant or loss of required access.</p>
+<h2 id="8-production-sredbre-incident-scenarios">8. Production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Immediate containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS role trust accepts wildcard subject</td>
+<td>Restrict the subject and inventory sessions issued during exposure.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>AWS IAM PassRole unrestricted</td>
+<td>Review allowed role ARNs and destinations in service events.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>AWS AdministratorAccess on CI role</td>
+<td>Replace broad grants with reviewed task permissions and retest.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>AWS STS session lacks source identity</td>
+<td>Correlate the session with the workflow and enforce required attribution.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>AWS S3 state bucket publicly readable</td>
+<td>Block public access and audit state reads and versions.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>AWS KMS key policy too permissive</td>
+<td>Review key users, grants and decryption events.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>AWS IAM Access Analyzer flags cross-account access</td>
+<td>Identify external principals and confirm intended access.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>AWS SCP absent from prod OU</td>
+<td>Inspect inherited policies and effective permissions before changing attachments.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Overbroad Azure federation rule</td>
+<td>Disable overbroad trust and review sign-in records.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Azure Owner assigned to pipeline</td>
+<td>Review inherited assignments and remove unnecessary role administration.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Azure subscription target mismatch</td>
+<td>Verify tenant and subscription before regenerating the preview.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Azure Key Vault broad secret access</td>
+<td>Restrict secret reads and inspect affected versions.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Azure managed identity scope drift</td>
+<td>Check inherited role assignments and attached workloads.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Azure Policy exemption unbounded</td>
+<td>Review affected resources and require a documented expiry.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>GCP workload identity principal wildcard</td>
+<td>Constrain pool attributes and review impersonation bindings.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>GCP service account key downloaded</td>
+<td>Disable the affected key and inspect recent use.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>GCP project IAM owner overgrant</td>
+<td>Replace Owner with scoped roles after dependency review.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>GCP org policy bypass</td>
+<td>Inspect the effective constraint and inherited exceptions.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>GCP KMS decrypter too broad</td>
+<td>Restrict decryption grants while preserving tested restore access.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>GKE Workload Identity mismatch</td>
+<td>Verify the Kubernetes subject and cloud principal mapping.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Kubernetes default ServiceAccount token mounted</td>
+<td>Check Pod overrides and remove unnecessary token mounts.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Kubernetes cluster-admin binding in namespace</td>
+<td>Identify binding kind and namespace before replacing excessive grants.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Kubernetes wildcard verbs and resources</td>
+<td>Enumerate required operations and replace wildcard rules.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Kubernetes admission webhook fail-open</td>
+<td>Restore webhook readiness and inspect changes admitted during failure.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Kubernetes privileged container</td>
+<td>Isolate affected workloads and check namespace enforcement.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Kubernetes hostPath to host root</td>
+<td>Restrict host mounts and assess node integrity.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Kubernetes unrestricted egress</td>
+<td>Map service dependencies and introduce tested egress restrictions.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Kubernetes API server audit disabled</td>
+<td>Restore audit collection and identify the evidence gap.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Argo CD AppProject allows all clusters</td>
+<td>Restrict destination clusters and namespaces.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Argo CD repo credential shared globally</td>
+<td>Rotate credentials and narrow repository scope.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Flux controller cluster-admin</td>
+<td>Review controller identity and reconciliation impersonation.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Flux source points to mutable ref</td>
+<td>Review the resolved revision and protect the source reference.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Terraform provider uses admin access key</td>
+<td>Disable the exposed key and review provider activity.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Terraform state exposes RDS password</td>
+<td>Restrict state versions and rotate the database login.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>OpenTofu backend role can delete state</td>
+<td>Separate lock cleanup from state deletion rights.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Pulumi secrets provider key lost</td>
+<td>Preserve the checkpoint and invoke key recovery.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>CloudFormation execution role overly broad</td>
+<td>Limit role privileges and review stacks that reuse it.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Bicep deployment principal subscription Owner</td>
+<td>Review deployment scope and inherited role assignments.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Ansible become unrestricted sudo</td>
+<td>Restrict privileged tasks and inventory affected hosts.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Ansible Vault key leaked in runner</td>
+<td>Contain the runner and assess encrypted files for exposure.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>PostgreSQL admin role used by app</td>
+<td>Move clients to a scoped application role and test transactions.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>MongoDB root credentials in CI</td>
+<td>Rotate the credential and review administrative operations.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Redis ACL user allows all commands</td>
+<td>Restrict commands, keys and channels and test clients.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Kafka MSK SCRAM secret overexposed</td>
+<td>Rotate the affected principal and verify consumer lag.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>OpenSearch API key has all privileges</td>
+<td>Revoke the key and review access to indexes.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Snowflake ACCOUNTADMIN used by automation</td>
+<td>Replace the automation role and inspect query history.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>OIDC token replay from compromised runner</td>
+<td>Isolate the runner, block new exchanges and contain active sessions.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Break-glass role not time bounded</td>
+<td>Set an expiry and verify emergency access removal.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Network perimeter allows public database ingress</td>
+<td>Restrict ingress and audit database connections.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Pod service account cross-namespace escalation</td>
+<td>Inspect binding subjects in every affected namespace.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Secrets rotation breaks database connection pools</td>
+<td>Test new connections and refresh stale pools.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>PITR restore fails due to KMS denial</td>
+<td>Check restore identity, key policy and backup region.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>SRE on-call locked out during IAM rollback</td>
+<td>Invoke the independently tested recovery path and log access.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Privileged GitOps reconciliation undoes security fix</td>
+<td>Coordinate a scoped pause and commit the fix to the owning source.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Cloud audit logs disabled by deploy role</td>
+<td>Restore independent logging and remove deployment control of audit settings.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p>Assign an incident owner and preserve redacted evidence. Use the <a href="../labs/chapter-084/runbook.html">standalone checklist</a> and record the effective permissions before and after repair.</p>
+<p><strong>R1 — AWS overprivilege</strong> — isolate role, inspect trust, PassRole, boundaries, SCP, CloudTrail.</p>
+<p><strong>R2 — OIDC mismatch</strong> — compare exact issuer/audience/subject and protected branch/environment.</p>
+<p><strong>R3 — AWS SCP outage</strong> — identify the effective deny and escalate to authorized organization administrators. An affected role cannot bypass the deny.</p>
+<p><strong>R4 — Azure federation</strong> — inspect tenant, subject, scope, RBAC and Key Vault.</p>
+<p><strong>R5 — GCP WIF compromise</strong> — revoke bindings, inspect principal attributes and audit.</p>
+<p><strong>R6 — Kubernetes RBAC</strong> — test namespace scope, ServiceAccount and admission.</p>
+<p><strong>R7 — NetworkPolicy incident</strong> — verify CNI, DNS, service egress and health before rollback.</p>
+<p><strong>R8 — GitOps escalation</strong> — quarantine controller, inspect AppProjects/Flux impersonation.</p>
+<p><strong>R9 — State/KMS</strong> — preserve encrypted state, audit reads, rotate compromised credentials.</p>
+<p><strong>R10 — DBRE rotation</strong> — test fresh connections, verify revocation and monitor pools, PITR and restore.</p>
+<p><strong>R11 — Break-glass</strong> — two-person approval, time-box, scope, audit and expiry.</p>
+<p><strong>R12 — Postmortem</strong> — record affected identities, blast radius, SLO, restore and controls.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS AssumeRole denied</td>
+<td>audience/subject or trust mismatch</td>
+<td>verify exact OIDC claims, never wildcard</td>
+</tr>
+<tr>
+<td>Azure deployment unauthorized</td>
+<td>RBAC scope/tenant mismatch</td>
+<td>correct narrowly scoped assignment</td>
+</tr>
+<tr>
+<td>GCP service account impersonation denied</td>
+<td>WIF attribute or IAM binding</td>
+<td>inspect principal and condition</td>
+</tr>
+<tr>
+<td>Kubernetes 403</td>
+<td>RBAC, ServiceAccount token, admission</td>
+<td><code>kubectl auth can-i</code> in staging. Scope role</td>
+</tr>
+<tr>
+<td>NetworkPolicy breaks DNS</td>
+<td>missing DNS egress</td>
+<td>add narrowly scoped DNS rules</td>
+</tr>
+<tr>
+<td>Argo CD/Flux cannot reconcile</td>
+<td>controller scope, AppProject, RBAC</td>
+<td>inspect ownership. Do not grant cluster-admin</td>
+</tr>
+<tr>
+<td>DB connections fail after rotation</td>
+<td>stale pool/overlap</td>
+<td>restore service, complete staged rotation</td>
+</tr>
+<tr>
+<td>PITR restore denied</td>
+<td>KMS/backup IAM missing</td>
+<td>invoke tested break-glass and recovery</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Zero-trust architecture and threat modeling</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>AWS/Azure/GCP IAM and workload identity</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Kubernetes RBAC, admission and GitOps hardening</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable offline tests and negative cases</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incident response and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, break-glass and operational handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical findings with independent security/SRE/DBRE sign-off. Critical failures: wildcard production identity, CI administrator access, cluster-admin workload, leaked secret, unsafe state backend, missing DB restore or uncontrolled break-glass. <strong>Publication is not production security acceptance.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Review role binding and escalation privileges together. Permission to bind a powerful role can undermine an otherwise narrow grant. <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">RBAC good practices</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">RBAC good practices</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/">Service account configuration</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html">AWS PassRole</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3">Terraform S3 backend</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws">GitHub OIDC with AWS</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines">Google Cloud workload federation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">AWS policy evaluation</a></li>
+</ul>
+<p><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">← 083</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-084/index.html">Lab 084</a> · <a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">085 →</a></p>
+</main><aside><a href="#outcomes">Outcomes</a><a href="#1-zero-trust-and-privilege-architecture">1. Zero-trust and privilege architecture</a><a href="#2-aws-iam-for-iac">2. AWS IAM for IaC</a><a href="#3-azure-and-gcp-identity-boundaries">3. Azure and GCP identity boundaries</a><a href="#4-kubernetes-rbac-admission-and-workload-hardening">4. Kubernetes RBAC, admission and workload hardening</a><a href="#5-gitops-and-iac-tool-privilege-boundaries">5. GitOps and IaC tool privilege boundaries</a><a href="#6-stateful-sredbre-considerations">6. Stateful SRE/DBRE considerations</a><a href="#7-hands-on-labs">7. Hands-on labs</a><a href="#8-production-sredbre-incident-scenarios">8. Production SRE/DBRE incident scenarios</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">← Previous 083</a><a href="../index.html">IaC · 84 of 120</a><a href="085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">Next 085 →</a></nav></body></html>

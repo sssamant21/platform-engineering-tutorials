@@ -1,0 +1,425 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 111 — Enterprise IaC Advanced Automation, Intelligent Operations and Autonomous Remediation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 111</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">← Previous 110</a><a href="../index.html">IaC · 111 of 120</a><a href="112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">Next 112 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-111/index.html">Lab 111</a></header><div class="layout"><main><h1 id="chapter-111--enterprise-iac-advanced-automation-intelligent-operations-and-autonomous-remediation">Chapter 111 — Enterprise IaC Advanced Automation, Intelligent Operations and Autonomous Remediation</h1>
+<p><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">← 110</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-111/index.html">Lab 111</a> · <a href="112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">112 →</a></p>
+<p><strong>Part 23 — Advanced Automation · Chapter 111/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Safety boundary:</strong> This chapter's offline gate models eligibility only. It does not authenticate users, call an LLM, execute Terraform/OpenTofu, remediate Kubernetes, or modify databases. A <code>REVIEW_READY</code> decision is not deployment authorization.</p>
+</blockquote>
+<h2 id="1-objectives">1. Objectives</h2>
+<p>Build a bounded automation operating model for IaC drift, failed plans, GitOps reconciliation, CI runner recovery and SRE/DBRE incident response. Learn event correlation, deterministic policy, AI-assisted triage, human approvals, blast-radius limits, rollback, observability and evidence retention.</p>
+<p><strong>Prerequisites:</strong> Chapters 106–110, cloud IAM/OIDC, Terraform/OpenTofu state, Kubernetes/GitOps, policy-as-code, incident response, SLOs, DBRE backup and restore.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Decision</th>
+<th>Evidence or stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Intake</td>
+<td>Is this a genuine, current incident?</td>
+<td>Verify source identity, tenant, resource ID, observation time and event ID. Quarantine mismatches.</td>
+</tr>
+<tr>
+<td>Correlation</td>
+<td>Do independent signals agree?</td>
+<td>Compare job state, cloud audit and controller status. A shared timestamp alone cannot establish cause.</td>
+</tr>
+<tr>
+<td>Triage</td>
+<td>Is there a catalog action for this condition?</td>
+<td>An optional model may summarize redacted facts. Discard free-form commands and unsupported actions.</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Is the proposed scope still valid?</td>
+<td>Recheck inventory, immutable artifact, policy, dry run, approval validity, budget and target health.</td>
+</tr>
+<tr>
+<td>Reservation</td>
+<td>Is another worker handling the same intent?</td>
+<td>Atomically claim the incident and target, enforce limits and record a durable audit entry.</td>
+</tr>
+<tr>
+<td>Verification</td>
+<td>Did the intended service recover?</td>
+<td>Check application probes, queue progress, SLO and audit continuity. Stop on uncertainty.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Example.</strong> A queue alert and a runner heartbeat timeout arrive together. Check the runner manager and the state backend before blaming the worker. If a job may still own a state lock, route to the job owner. An idle disposable runner with no lease may qualify for a single reviewed replacement.</p>
+<p>AI-generated remediation is advisory and must never directly authorize execution. Treat model output and incident log content as untrusted inputs. Avoid feeding secrets, customer data or unrestricted credentials to an AI system.</p>
+<h2 id="3-automation-maturity-levels">3. Automation maturity levels</h2>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Capability</th>
+<th>Execution policy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L0</td>
+<td>Detect and alert</td>
+<td>No changes</td>
+</tr>
+<tr>
+<td>L1</td>
+<td>Correlate and recommend</td>
+<td>Human executes</td>
+</tr>
+<tr>
+<td>L2</td>
+<td>Dry-run and prepare approved plan</td>
+<td>No privileged apply</td>
+</tr>
+<tr>
+<td>L3</td>
+<td>Bounded low-risk self-healing</td>
+<td>Preapproved allowlist, audit, rollback</td>
+</tr>
+<tr>
+<td>L4</td>
+<td>High-impact production remediation</td>
+<td>Explicit human and domain-owner approval</td>
+</tr>
+</tbody>
+</table>
+<p>Do not treat maturity level as permission to skip cloud IAM, Kubernetes RBAC, provider-native policy or change controls.</p>
+<h2 id="4-safe-remediation-catalog">4. Safe remediation catalog</h2>
+<p><strong>Potentially automatable after validation:</strong> restart an isolated disposable CI runner; retry a verified idempotent failed plan without apply; reconcile nonproduction service catalog metadata from an authoritative source.</p>
+<p><strong>Human-controlled:</strong> Terraform/OpenTofu apply or destroy; state force-unlock; cloud IAM changes; Kubernetes cluster-wide changes; database failover; backup deletion; schema changes; secret rotation with production impact; network policy modifications.</p>
+<p>Every action must define owner, preconditions, timeout, idempotency key, scope, rate limit, blast-radius ceiling, evidence, success criteria and abort procedure.</p>
+<h2 id="5-cloud-and-platform-integration">5. Cloud and platform integration</h2>
+<ul>
+<li><strong>AWS:</strong> EventBridge/CloudWatch and CloudTrail for event evidence; assume scoped roles through STS/OIDC, never broad permanent credentials.</li>
+<li><strong>Azure:</strong> Azure Monitor and Activity Logs, managed identity, Azure Policy and scoped RBAC.</li>
+<li><strong>GCP:</strong> Cloud Monitoring and Audit Logs, workload identity federation and organization policies.</li>
+<li><strong>Terraform/OpenTofu:</strong> read-only drift assessment, protected state backends, plan hashes, locking and reviewed apply.</li>
+<li><strong>Kubernetes:</strong> namespace-scoped service accounts, admission policy, controller health, GitOps reconciliation and SLO gates.</li>
+<li><strong>DBRE:</strong> PostgreSQL, MongoDB, Redis, Kafka and Elasticsearch have different failover/consistency semantics; require domain runbooks and DBRE authorization before changing data-plane state.</li>
+</ul>
+<h3 id="operational-details">Operational details</h3>
+<p>EventBridge can retry failed deliveries. Keep a transport event ID for deduplication and a separate business key for the intended operation. Distinct alerts can refer to the same incident. Store the original parameter fingerprint and reject a changed payload under the same key. After an ambiguous timeout, query the existing operation before deciding whether a new attempt is safe.</p>
+<p>Inspect inherited Azure assignments and limit Google Cloud federation by trusted identity attributes. On Kubernetes, check effective permissions including cluster bindings. A namespace alone cannot establish least privilege. If Argo CD self-healing is enabled, a direct edit can be reconciled away. Coordinate with the controller owner and change the authoritative source.</p>
+<h2 id="6-reliability-and-security-invariants">6. Reliability and security invariants</h2>
+<ol>
+<li>Fail closed if policy, identity, audit, rollback evidence or state-lock status is unavailable.</li>
+<li>Never execute model-generated commands. Resolve an accepted action ID to a reviewed, versioned handler with typed parameters.</li>
+<li>Bind approval to the exact tenant, resource, action, environment and artifact hash.</li>
+<li>Enforce least-privilege short-lived executor credentials.</li>
+<li>Limit concurrency and action rate to avoid remediation loops.</li>
+<li>Prevent cross-tenant actions and privileged escalation.</li>
+<li>Require human authorization for production changes and DBRE/security-impacting operations.</li>
+<li>Capture pre/post metrics, logs, trace IDs, decision rationale and approver identity.</li>
+<li>Stop and escalate when validation fails, SLO worsens or state is ambiguous.</li>
+<li>Periodically test rollback and incident containment in isolated staging.</li>
+</ol>
+<h2 id="7-lab-a--offline-remediation-eligibility-engine">7. Lab A — Offline remediation eligibility engine</h2>
+<p>Run from the repository root with Python 3.10 or later. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-111/remediation_gate.py">component gate</a> checks typed assertions. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-111/simulation.py">incident simulation</a> adds an independent training inventory, scoped review records and per-resource history.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-111
+python3 simulation.py
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Drill minute</th>
+<th>Event</th>
+<th>Expected outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">10</td>
+<td>INC-1 on runner-7</td>
+<td>REVIEW_READY reserves one simulated slot</td>
+</tr>
+<tr>
+<td style="text-align:right">11</td>
+<td>Same request before completion</td>
+<td>Duplicate, busy and cooldown. The first reservation then verifies successfully.</td>
+</tr>
+<tr>
+<td style="text-align:right">12</td>
+<td>INC-2 on the same runner</td>
+<td>Cooldown even though the incident ID changed</td>
+</tr>
+<tr>
+<td style="text-align:right">20</td>
+<td>Retry INC-2 after ten minutes</td>
+<td>Review succeeds. An unknown post-check triggers ESCALATE.</td>
+</tr>
+<tr>
+<td style="text-align:right">90</td>
+<td>INC-5 on the same runner</td>
+<td>Target remains halted even after rate limits clear</td>
+</tr>
+<tr>
+<td style="text-align:right">91</td>
+<td>Different artifact for INC-1</td>
+<td>Scope or artifact mismatch</td>
+</tr>
+</tbody>
+</table>
+<p>The component allows one to three affected resources and a synthetic confidence score of at least 95 out of 100. These are exercise parameters. A high model score cannot establish safety. The simulation reviews one target at a time and assumes the basic preflight checks passed. A restart is only eligible when the handler can prevent duplicate disruption and has confirmed the runner is disposable, drained and free of active work.</p>
+<p>The drill permits at most two reservations per resource in the trailing 60 minutes, with ten minutes between them. It accepts observations at most five minutes old and rejects future observations. For the production plan exercise, separate human, DBRE and Security records must match the entire proposal and be within their validity interval. Expiry is exclusive. No approval can enable a production catalog reconciliation, apply, destroy or database failover.</p>
+<p>The in-memory ledger resets on process exit and cannot coordinate concurrent workers. Production needs durable atomic claims, a fenced executor, global and tenant quotas, deadline handling and an independently accessible stop control. Verify reviewer identities, revocation and the actual artifact digest outside the proposal. The demonstration uses fixed names and version labels. It cannot establish identity, verify an actual plan or perform a restart.</p>
+<h2 id="8-lab-b--negative-tests-and-plan-outcomes">8. Lab B — Negative tests and plan outcomes</h2>
+<p>Stay in the same directory. Run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-111/test_remediation_gate.py">component tests</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-111/test_simulation.py">simulation tests</a>.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+</code></pre>
+<p>Expect 22 tests. The matrix covers five actions, four environment values and 32 combinations of impact and approval flags. Inspect the tests for changed scope, revoked approval, replay, missing health, overlapping work and an unknown post-check. A malformed field raises ValueError. A calling service must stop on errors and record the rejection.</p>
+<p><strong>Optional CLI exercise.</strong> With Bash and the corresponding tools installed, run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-111/run-plan.sh">plan checks</a>. Each uses an empty temporary local directory, no provider and no apply. Tested with Terraform 1.11.4 and OpenTofu 1.9.1.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Plan with <code>-detailed-exitcode</code></th>
+<th>Exercise input</th>
+<th>Operator response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>Empty configuration</td>
+<td>No proposed change. Verify the actual incident signal separately.</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>New output only</td>
+<td>Successful plan with a difference. Route to review.</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>Missing required input</td>
+<td>Planning failed. Fix the input. Retrying unchanged cannot resolve it.</td>
+</tr>
+</tbody>
+</table>
+<p>A nonempty plan may reflect a configuration change, an output change or a change outside IaC. Inspect the diff and provenance before diagnosing drift. A plan can read remote data, invoke external programs and take a state lock. Run trusted configurations in isolated environments, protect sensitive plan files and never disable locking to clear a queue.</p>
+<h2 id="9-lab-c--staging-drift-and-incident-correlation-manual">9. Lab C — Staging drift and incident correlation (manual)</h2>
+<ol>
+<li>Provision a disposable staging IaC workspace with encrypted, locked state.</li>
+<li>Instrument runner, policy service, backend and GitOps controller with metrics, logs and trace IDs.</li>
+<li>Record a clean baseline. Change one approved, harmless staging tag outside IaC. Compare a refresh-only plan with a normal plan on the same pinned configuration. Review observed changes separately from proposed reconciliation. Do not apply either plan as part of detection.</li>
+<li>Correlate cloud audit events, Git commit, pipeline ID and observed resource diff.</li>
+<li>Feed sanitized event metadata to an optional AI assistant for explanation only.</li>
+<li>Compare the recommendation against deterministic policy and allowlisted actions.</li>
+<li>Test a rejected Terraform apply recommendation and verify no privileged execution.</li>
+<li>Use a separate disposable idle runner with no active lease. Confirm spare capacity, approval, deadline, stop control and a tested replacement path. Replay the event and verify exactly one intended effect. If ownership becomes uncertain, stop and escalate.</li>
+<li>Verify one synthetic job completes, queue age falls, the service probe passes and no additional runner is disrupted. Measure detection and recovery times. Stop on a missing audit receipt or worsening SLO and notify the incident commander.</li>
+<li>Have the owner revert the staging tag through the approved process, verify a clean plan and remove only approved disposable resources.</li>
+</ol>
+<h2 id="10-lab-d--dbre-incident-automation-boundaries-manual">10. Lab D — DBRE incident automation boundaries (manual)</h2>
+<ol>
+<li>Generate a synthetic staging database incident with replication lag or backup freshness warning.</li>
+<li>Verify the event correlation pipeline produces evidence and routes to the DBRE owner.</li>
+<li>Submit a simulated failover proposal to the policy checker with execution disabled. Verify denial and confirm that writer identity has not changed.</li>
+<li>Review RPO/RTO, quorum/fencing, PITR coverage and application transaction integrity.</li>
+<li>Obtain human DBRE/SRE approval before any separately controlled recovery exercise.</li>
+<li>Record data integrity, post-recovery health and audit evidence.</li>
+<li>Repeat threat modeling for MongoDB, Redis, Kafka and Elasticsearch-specific recovery behavior.</li>
+</ol>
+<h2 id="11-troubleshooting-scenarios">11. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Evidence</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Duplicate alert storm</td>
+<td>event rate</td>
+<td>deduplicate</td>
+</tr>
+<tr>
+<td>False incident correlation</td>
+<td>mismatched IDs</td>
+<td>verify sources</td>
+</tr>
+<tr>
+<td>Missing trace context</td>
+<td>broken span links</td>
+<td>repair instrumentation</td>
+</tr>
+<tr>
+<td>Stale drift snapshot</td>
+<td>old plan</td>
+<td>regenerate read-only plan</td>
+</tr>
+<tr>
+<td>Prompt injection in logs</td>
+<td>suspicious instructions</td>
+<td>ignore untrusted content</td>
+</tr>
+<tr>
+<td>Hallucinated remediation command</td>
+<td>unsupported action</td>
+<td>deny</td>
+</tr>
+<tr>
+<td>Wrong tenant</td>
+<td>tenant mismatch</td>
+<td>deny and investigate</td>
+</tr>
+<tr>
+<td>Overprivileged executor</td>
+<td>IAM audit</td>
+<td>revoke scope</td>
+</tr>
+<tr>
+<td>Policy service outage</td>
+<td>no decision</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Audit sink outage</td>
+<td>missing receipt</td>
+<td>halt automation</td>
+</tr>
+<tr>
+<td>State lock active</td>
+<td>backend lock</td>
+<td>investigate owner</td>
+</tr>
+<tr>
+<td>Plan hash changed</td>
+<td>artifact mismatch</td>
+<td>reapprove</td>
+</tr>
+<tr>
+<td>Retry not idempotent</td>
+<td>duplicate effect</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Remediation loop</td>
+<td>repeated action</td>
+<td>rate-limit and disable</td>
+</tr>
+<tr>
+<td>Blast radius too large</td>
+<td>resource count</td>
+<td>escalate</td>
+</tr>
+<tr>
+<td>SLO regression</td>
+<td>burn alert</td>
+<td>halt, verify state and review rollback safety</td>
+</tr>
+<tr>
+<td>GitOps fights automation</td>
+<td>reconciliation loop</td>
+<td>use source of truth</td>
+</tr>
+<tr>
+<td>Database failover suggested</td>
+<td>data-plane risk</td>
+<td>DBRE review</td>
+</tr>
+<tr>
+<td>Backup freshness unknown</td>
+<td>missing archive evidence</td>
+<td>block recovery</td>
+</tr>
+<tr>
+<td>Emergency action expired</td>
+<td>approval TTL</td>
+<td>revoke access</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>RB-01 Automation incident:</strong> disable executor, preserve decisions, identify affected tenants.</p>
+<p><strong>RB-02 Drift triage:</strong> capture read-only plan, compare desired/live state and route ownership.</p>
+<p><strong>RB-03 Policy outage:</strong> stop all privileged automation and restore policy decision service.</p>
+<p><strong>RB-04 Credential exposure:</strong> revoke workload identity, rotate affected secrets and audit actions.</p>
+<p><strong>RB-05 Remediation loop:</strong> disable trigger, preserve state and investigate idempotency.</p>
+<p><strong>RB-06 Terraform state incident:</strong> preserve locks/snapshots, restore isolated state and review plans.</p>
+<p><strong>RB-07 GitOps conflict:</strong> halt competing writes and reconcile authoritative Git state.</p>
+<p><strong>RB-08 DBRE event:</strong> preserve consistency, backup and fencing evidence; obtain DBRE approval.</p>
+<p><strong>RB-09 Failed rollback:</strong> freeze changes, invoke incident command and validate service transactions.</p>
+<p><strong>RB-10 Automation governance review:</strong> review false positives, policy exceptions, SLOs, audit and change approvals.</p>
+<h2 id="13-enterprise-acceptance-100-points">13. Enterprise acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Event ingestion and correlation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Deterministic policy and allowlist</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Tenant identity and least privilege</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Idempotency, rate and blast-radius controls</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Dry run, change approval and plan binding</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit, observability and SLO safeguards</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Rollback and failure containment</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE data integrity and human approval</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Negative tests and incident rehearsal</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Production acceptance:</strong> at least 90/100 and mandatory native evidence of tenant isolation, policy fail-closed, scoped credentials, audit, rollback, no unauthorized production apply and DBRE review for database-impacting actions. Any mandatory control failure is <strong>NO-GO</strong>.</p>
+<h2 id="14-cleanup-and-next-chapter">14. Cleanup and next chapter</h2>
+<p>Retain sanitized incidents, policy decisions, protected plan references, negative tests and approval evidence. Record the operator, target, request key, artifact digest, UTC timestamps, pre/post measurements and independent reviewer for each drill. Mark unexecuted checks pending. Do not use production data or credentials in AI prompts.</p>
+<blockquote>
+<p><strong>Operational check.</strong> When a caller retries with the same request ID, compare the original intent with the new parameters. Reject conflicting reuse and preserve the original operation record. <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">AWS Builders’ Library — Idempotent APIs</a>.</p>
+</blockquote>
+<h2 id="15-official-references">15. Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">AWS Builders’ Library — Idempotent APIs</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge retries</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation">Google Cloud workload identity federation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC good practices</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated synchronization</a></li>
+<li><a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">OWASP prompt injection guidance</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE alerting on SLOs</a></li>
+</ul>
+<p><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">← 110</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-111/index.html">Lab 111</a> · <a href="112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">112 →</a></p>
+</main><aside><a href="#1-objectives">1. Objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-automation-maturity-levels">3. Automation maturity levels</a><a href="#4-safe-remediation-catalog">4. Safe remediation catalog</a><a href="#5-cloud-and-platform-integration">5. Cloud and platform integration</a><a href="#6-reliability-and-security-invariants">6. Reliability and security invariants</a><a href="#7-lab-a--offline-remediation-eligibility-engine">7. Lab A — Offline remediation eligibility engine</a><a href="#8-lab-b--negative-tests-and-plan-outcomes">8. Lab B — Negative tests and plan outcomes</a><a href="#9-lab-c--staging-drift-and-incident-correlation-manual">9. Lab C — Staging drift and incident correlation (manual)</a><a href="#10-lab-d--dbre-incident-automation-boundaries-manual">10. Lab D — DBRE incident automation boundaries (manual)</a><a href="#11-troubleshooting-scenarios">11. Troubleshooting scenarios</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-enterprise-acceptance-100-points">13. Enterprise acceptance (100 points)</a><a href="#14-cleanup-and-next-chapter">14. Cleanup and next chapter</a><a href="#15-official-references">15. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">← Previous 110</a><a href="../index.html">IaC · 111 of 120</a><a href="112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">Next 112 →</a></nav></body></html>

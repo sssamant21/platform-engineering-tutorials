@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 106 — Operational acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-106--operational-acceptance">Chapter 106 — Operational acceptance</h1>
+<p><strong>Live acceptance pending.</strong> Record the service, team, environment, change ID, catalog revision, plan reference, reviewer, UTC time and observed result for each control.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Evidence required</th>
+<th>Live status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Platform</td>
+<td>Approved catalog, signed module release, version compatibility and upgrade tests</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Authenticated membership, scoped runner and workload identities, cross-team access denials</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Platform and SRE</td>
+<td>Independent state permissions, locking, restore drill and controlled reconciliation</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Application team</td>
+<td>Health probes, workload behavior, observability, SLO definition and rollback</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Cluster operator</td>
+<td>Network enforcement, quotas, admission, scaling, disruption and GitOps tests</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>PostgreSQL PITR, integrity, timed recovery and failback for Payments</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Data owner</td>
+<td>Retention, classification and approved disposal process</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>FinOps</td>
+<td>Verified estimate, cost allocation, exception route and billing comparison</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Change authority</td>
+<td>Target-specific reviewed plan, independent sign-offs and deployment evidence</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>The local module checks output values. It cannot validate cloud access or prove tenant isolation. Keep secrets, raw state and unredacted plans out of the evidence summary.</p>
+</main></html>

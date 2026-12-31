@@ -1,0 +1,537 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 103 — IaC Cross-Region Disaster Recovery Orchestration, Failover, Fencing and Split-Brain Prevention</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 103</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">← Previous 102</a><a href="../index.html">IaC · 103 of 120</a><a href="104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">Next 104 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-103/index.html">Lab 103</a></header><div class="layout"><main><h1 id="chapter-103--iac-cross-region-disaster-recovery-orchestration-failover-fencing-and-split-brain-prevention">Chapter 103 — IaC Cross-Region Disaster Recovery Orchestration, Failover, Fencing and Split-Brain Prevention</h1>
+<p><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">← 102</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-103/index.html">Lab 103</a> · <a href="104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">104 →</a></p>
+<p><strong>Part 21 — Disaster Recovery · Chapter 103/120 · Enterprise SRE/DBRE</strong></p>
+<p>The Orders API in East stops responding. West has a healthy replica. A monitoring probe cannot reach East, but a batch worker there may still have an open database connection. Should West accept writes?</p>
+<p><strong>Block promotion until the team can establish exclusive write authority.</strong> A network partition can isolate the observer while the old writer continues to accept orders. Changing DNS can leave existing connections and cached routes intact.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Explain how a planned switchover differs from an emergency failover. Identify the system that enforces write ownership, demonstrate rejection of stale writes and measure recovery against the service contract. Apply the backup and restore checks from Chapters 101 and 102 before rehearsing a return to the original site.</p>
+<p>This chapter covers a single-writer service. The <a href="../labs/chapter-103/index.html">offline exercise</a> runs concurrent SQLite clients on one machine. It uses fictional regions, timestamps, quorum evidence and approvals. It makes no cloud changes.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Decision</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detection</td>
+<td>Is there customer impact?</td>
+<td>Independent client probes, failed requests and the impact start time</td>
+</tr>
+<tr>
+<td>Authority</td>
+<td>Which system can grant writes?</td>
+<td>Current membership, writer generation and the supported fencing mechanism</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Is West ready?</td>
+<td>Replay position, verified records, backup, identity, keys and capacity</td>
+</tr>
+<tr>
+<td>Delivery</td>
+<td>Can another controller reverse the change?</td>
+<td>IaC ownership, GitOps reconciliation scope and approved plan</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td>Can clients use the new writer?</td>
+<td>New and existing sessions, business transaction, latency and errors</td>
+</tr>
+<tr>
+<td>Return</td>
+<td>Can East resume safely?</td>
+<td>Reconciled writes, synchronized replica and a new handoff decision</td>
+</tr>
+</tbody>
+</table>
+<p>The SQLite exercise uses signed 64-bit generations. Promotion can finish at the largest generation. The next fence must fail before incrementing beyond that limit. Stop handoffs before exhaustion and arrange a controlled migration without reusing an old generation.</p>
+<p>An <strong>epoch</strong> is a generation number for write authority. In this exercise the store verifies both the region and epoch on every write. A client checking a lease and then writing to a store that ignores the lease can resume after a pause and write with expired authority.</p>
+<h2 id="3-cross-region-design-patterns">3. Cross-region design patterns</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Recovery posture</th>
+<th>Main risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cold restore</td>
+<td>Rebuild and restore isolated backups</td>
+<td>Longer RTO</td>
+</tr>
+<tr>
+<td>Pilot light</td>
+<td>Data/services partly warm</td>
+<td>Bootstrap dependencies</td>
+</tr>
+<tr>
+<td>Warm standby</td>
+<td>Replicated data and ready compute</td>
+<td>Lag and cost</td>
+</tr>
+<tr>
+<td>Active/active</td>
+<td>Both regions serve traffic</td>
+<td>Conflict resolution and split brain</td>
+</tr>
+<tr>
+<td>Active/passive database</td>
+<td>One authoritative writer</td>
+<td>Promotion and fencing</td>
+</tr>
+<tr>
+<td>Multi-region object backup</td>
+<td>Protected copies under configured retention</td>
+<td>Key and access dependencies</td>
+</tr>
+</tbody>
+</table>
+<p>Document consistency semantics, replication mode, regional quotas, encryption keys, identity, certificates, container images, observability and third-party dependencies. The selected pattern does not guarantee RPO/RTO without observed drills.</p>
+<h2 id="4-fencing-and-split-brain-prevention">4. Fencing and split-brain prevention</h2>
+<p><strong>Fencing</strong> prevents a former writer from committing changes. <strong>Split brain</strong> occurs when conflicting authorities can accept changes independently. Choose a mechanism enforced by the actual platform, such as a managed role transition, storage write denial or verified isolation of the former host. Check every path including background workers, direct clients and scheduled jobs.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>East</th>
+<th>West</th>
+<th>Condition for advancing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Normal</td>
+<td>Writer, epoch 1</td>
+<td>Standby</td>
+<td>Approved decision and verified target</td>
+</tr>
+<tr>
+<td>Frozen</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>Independent confirmation of the old writer fence</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Denied</td>
+<td>Writer, epoch 2</td>
+<td>Transaction, integrity and service checks</td>
+</tr>
+<tr>
+<td>Failback freeze</td>
+<td>Denied</td>
+<td>Denied</td>
+<td>West fenced and all acknowledged changes reconciled</td>
+</tr>
+<tr>
+<td>Returned</td>
+<td>Writer, epoch 3</td>
+<td>Denied</td>
+<td>Old East epoch 1 and West epoch 2 requests both fail</td>
+</tr>
+</tbody>
+</table>
+<p>The table models the local exercise. Some managed platforms combine fencing and promotion in one supported operation. Follow that platform's documented authority protocol. Maintain the fence until the previous writer has been safely rebuilt or rejoined. A timeout or failed ping alone cannot establish the fence.</p>
+<h3 id="choose-the-correct-operation">Choose the correct operation</h3>
+<ul>
+<li><strong>Planned switchover.</strong> Coordinate a write drain, capture the last acknowledged commit and wait for the target to apply it. If the positions cannot be reconciled, postpone the switch. Use the documented synchronized handoff.</li>
+<li><strong>Emergency failover.</strong> Declare impact, protect evidence, establish authority and identify the last consistent recoverable point. If the source is unreachable, compare the replica with independently recorded acknowledgements. Escalate unknown or excessive loss. The lab blocks when evidence is missing.</li>
+<li><strong>Failback.</strong> Treat the recovery writer as authoritative after it accepts new transactions. Preserve both histories, resolve divergence and resynchronize the return site. Hand back ownership only after a new approval and fence. A DNS reversal by itself can strand new orders.</li>
+</ul>
+<h3 id="platform-specific-authority">Platform-specific authority</h3>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Check before directing writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>Verify the HA manager's decision, fence the former primary, compare WAL positions on the correct timeline and plan how the old node will rejoin. A lag interval alone cannot prove the last acknowledged transaction is present.</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Check the replica set's voting majority, elected primary and write concern. Preserve evidence of writes that may roll back. Avoid forcing a new membership during an ambiguous partition.</td>
+</tr>
+<tr>
+<td>Redis Sentinel</td>
+<td>Distinguish quorum for objective-down detection from majority authorization for failover. Asynchronous replication can lose acknowledged writes. Check client discovery and old-primary exposure.</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Check KRaft controller quorum separately from partition leadership, in-sync replicas and producer acknowledgement settings. Cross-cluster recovery also requires producer ownership and consumer offset reconciliation.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-cloud-iac-and-kubernetes-orchestration">5. Cloud, IaC and Kubernetes orchestration</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Design question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS Aurora Global Database</td>
+<td>Can a planned switchover synchronize the secondary, or does the outage require a failover with potential loss? Verify the new writer endpoint and client reconnection.</td>
+</tr>
+<tr>
+<td>Azure SQL failover groups</td>
+<td>Which databases and listener endpoints move together? Check replication state and the data-loss implications of forced failover.</td>
+</tr>
+<tr>
+<td>Google Cloud SQL for PostgreSQL</td>
+<td>Which cross-region replica operation does the deployment support? Confirm asynchronous replay, client routing and how protection will be re-established.</td>
+</tr>
+</tbody>
+</table>
+<p>Before changing infrastructure, verify recovery-region quotas, credentials, key access, certificates, registry access, network reachability and independent telemetry. Use one authorized IaC workflow per resource. Backends differ in locking support. A Terraform or OpenTofu state lock protects operations on that state. It cannot stop a database client or a second workflow using another state file.</p>
+<p>For Kubernetes, inspect storage topology, secret recovery, operators, network policy and ingress. A Lease in one cluster cannot by itself coordinate two independent control planes. Assign one controller to each singleton resource. If reconciliation could restore the old writer, scope or suspend the conflicting automation through its owning configuration. Check parent controllers such as ApplicationSets. Reconcile the approved Git revision before resuming automation.</p>
+<h2 id="6-lab-a--rehearse-the-writer-handoff">6. Lab A — Rehearse the writer handoff</h2>
+<p>Start at the repository root with Bash and Python 3.10+ including SQLite. Keep the same shell throughout.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-103
+python3 rehearsal.py fixtures/safe.json
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-103/rehearsal.py">evidence review</a> checks a completed synthetic drill. Its result is retrospective. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-103/authority.py">authority model</a> then replays the handoff in a temporary database. The condition on the current owner and epoch is part of the same SQL statement that records the write. Fencing clears the owner, advances the epoch and reserves the target. Promotion requires the pending target and exact new epoch. A unique request ID suppresses duplicate inserts in this one ledger.</p>
+<table>
+<thead>
+<tr>
+<th>UTC on October 19, 2026</th>
+<th>Milestone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11:59:50</td>
+<td>Last verified consistent application marker</td>
+</tr>
+<tr>
+<td>12:00:00</td>
+<td>Customer impact starts</td>
+</tr>
+<tr>
+<td>12:02:00</td>
+<td>Failure detected</td>
+</tr>
+<tr>
+<td>12:09:30</td>
+<td>Old writer fenced</td>
+</tr>
+<tr>
+<td>12:09:45</td>
+<td>Independent observer confirms the fence</td>
+</tr>
+<tr>
+<td>12:09:55</td>
+<td>Replica lag sampled at four seconds</td>
+</tr>
+<tr>
+<td>12:10:00</td>
+<td>West promoted</td>
+</tr>
+<tr>
+<td>12:15:00</td>
+<td>Staging route moves</td>
+</tr>
+<tr>
+<td>12:25:00</td>
+<td>Business transaction and service checks complete</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>recovery point gap is 10 seconds</strong>, measured from the application marker to impact. The <strong>recovery duration is 25 minutes</strong>, measured from impact through validation. The sample meets a 30-second RPO and 60-minute RTO. The four-second replication metric is a separate operational signal. It cannot replace the application marker.</p>
+<p>The exercise limits lag to 15 seconds and requires a sample taken after fence observation or at the same instant, no more than ten seconds before promotion. Fence confirmation must precede promotion by at most 30 seconds. These training rules do not guarantee that a real fence persists. Recheck live authority if conditions change.</p>
+<p>Expect REHEARSAL_READY and exactly three records, one each from East epoch 1, West epoch 2 and East epoch 3. The shared ledger stands in for completed data reconciliation. The simulated marker and timestamps are independent of SQLite execution time.</p>
+<h2 id="7-lab-b--challenge-the-decision">7. Lab B — Challenge the decision</h2>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The deliberately unsafe example scores 100 and reports the source as unreachable. It must return BLOCK for fencing and fence_receipt. The CLI uses status 0 for rehearsal readiness, 1 for a block and 2 for invalid invocation or unreadable input.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from rehearsal import read, review
+d = read("fixtures/safe.json")
+d["lag_sampled"] = "2026-10-19T12:09:49Z"
+assert "stale_lag" in review(d)["failed"]
+d = read("fixtures/safe.json")
+d["marker"] = "2026-10-19T11:59:29Z"
+assert "rpo" in review(d)["failed"]
+d = read("fixtures/safe.json")
+d["controls"]["gitops_scoped"] = False
+assert review(d)["decision"] == "BLOCK"
+LAB
+</code></pre>
+<p>The concurrency test starts eight separate clients at a barrier. Across four handoffs, exactly one competing fence and one promotion per round must succeed. It also races duplicate order submissions. SQLite serializes writes to a single store. This test cannot establish distributed consensus, network partition tolerance or real cross-region durability.</p>
+<p>With both CLIs installed, run the optional <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-103/native/main.tf">plan checks</a>.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine accepts three static configurations and rejects nine unsafe or invalid ones. The valid states are East only, no writer with no route, and West only. A valid end state says nothing about the order in which infrastructure would change. The plans create no resources and grant no write authority.</p>
+<h2 id="8-lab-c--isolated-planned-switchover">8. Lab C — Isolated planned switchover</h2>
+<ol>
+<li>Obtain approval for a disposable staging topology with synthetic records and isolated credentials. Verify account, cluster, backend, target capacity, backups and independent access.</li>
+<li>Establish a baseline of acknowledged request IDs, checksums, current writer, replication position, routes and service objectives. Review the exact recovery plan and prevent conflicting reconciliation.</li>
+<li>Drain all writers including batch processes. Record the final commit and confirm the replica has applied it. Stop if the platform cannot prove synchronization.</li>
+<li>Follow the supported handoff procedure. Verify the old role cannot commit, the target is the sole writer and all expected records are present. Stop if authority is ambiguous.</li>
+<li>Direct a limited set of staging clients to the target. Test an existing session, a fresh connection and a retried request. Check persistence, latency, errors and any missing or duplicate records.</li>
+<li>Before failback, resynchronize the original site and compare all writes accepted by the recovery site. Obtain approval, repeat the controlled handoff and verify restored redundancy. Remove temporary access and preserve evidence.</li>
+</ol>
+<h2 id="9-lab-d--failure-matrix">9. Lab D — Failure matrix</h2>
+<p>Use authorized disposable environments. For each case record impact, UTC timeline, decision, containment, measured recovery and independent reviewer.</p>
+<table>
+<thead>
+<tr>
+<th>Injected condition</th>
+<th>Expected decision and next check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Primary site unavailable</td>
+<td>Identify the authority service and confirm a supported fence</td>
+</tr>
+<tr>
+<td>Network partition</td>
+<td>Withhold promotion while ownership is ambiguous</td>
+</tr>
+<tr>
+<td>Stale DNS or pooled connection</td>
+<td>Confirm the former writer rejects requests and measure reconnect time</td>
+</tr>
+<tr>
+<td>Recovery key inaccessible</td>
+<td>Block restore and test the approved independent access path</td>
+</tr>
+<tr>
+<td>Lag spike or missing telemetry</td>
+<td>Hold promotion and compare durable application markers</td>
+</tr>
+<tr>
+<td>IaC backend unavailable</td>
+<td>Prevent parallel state writers and validate isolated bootstrap</td>
+</tr>
+<tr>
+<td>Competing GitOps reconciliation</td>
+<td>Stop the conflicting controller and verify desired state ownership</td>
+</tr>
+<tr>
+<td>Registry unavailable</td>
+<td>Verify a trusted mirrored image by digest</td>
+</tr>
+<tr>
+<td>Corrupt recovery point</td>
+<td>Quarantine it and reassess the gap using a verified alternate</td>
+</tr>
+<tr>
+<td>Target capacity exhausted</td>
+<td>Hold traffic expansion until the recovery site passes load checks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-troubleshooting-scenarios">10. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Evidence</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Old writer can still commit</td>
+<td>controlled staging write proof</td>
+<td>block promotion and verify fencing</td>
+</tr>
+<tr>
+<td>Lost quorum</td>
+<td>membership/lease logs</td>
+<td>withhold manual promotion and recover voting majority</td>
+</tr>
+<tr>
+<td>Replica lag exceeds policy</td>
+<td>replay position and sample age</td>
+<td>pause and reconcile committed writes</td>
+</tr>
+<tr>
+<td>DNS cutover delayed</td>
+<td>resolver traces</td>
+<td>verify TTL and routing</td>
+</tr>
+<tr>
+<td>Two GitOps controllers conflict</td>
+<td>reconciliation events</td>
+<td>suspend conflicting sync</td>
+</tr>
+<tr>
+<td>Terraform state lock held</td>
+<td>backend lock owner</td>
+<td>verify ownership before any unlock</td>
+</tr>
+<tr>
+<td>Recovery KMS denied</td>
+<td>key grants</td>
+<td>audited break-glass</td>
+</tr>
+<tr>
+<td>DR region quota exceeded</td>
+<td>capacity errors</td>
+<td>reserve approved capacity</td>
+</tr>
+<tr>
+<td>PostgreSQL split-brain risk</td>
+<td>leader epoch, writes</td>
+<td>fence old primary</td>
+</tr>
+<tr>
+<td>MongoDB minority partition</td>
+<td>replica majority</td>
+<td>restore quorum</td>
+</tr>
+<tr>
+<td>Redis stale replica</td>
+<td>offsets/AOF</td>
+<td>assess lost writes</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>broker lag, ISR</td>
+<td>restore replicas</td>
+</tr>
+<tr>
+<td>PVC in wrong zone</td>
+<td>CSI events</td>
+<td>validate a compatible restore target</td>
+</tr>
+<tr>
+<td>Ingress routes to old region</td>
+<td>edge logs</td>
+<td>correct staged routing</td>
+</tr>
+<tr>
+<td>Restore checksum mismatch</td>
+<td>data validation</td>
+<td>quarantine restore</td>
+</tr>
+<tr>
+<td>Secret version mismatch</td>
+<td>auth errors</td>
+<td>reconcile approved secret</td>
+</tr>
+<tr>
+<td>Certificate invalid in DR</td>
+<td>TLS checks</td>
+<td>renew/recover trust chain</td>
+</tr>
+<tr>
+<td>Backup copy inaccessible</td>
+<td>account permissions</td>
+<td>recover independent identity</td>
+</tr>
+<tr>
+<td>RTO breached</td>
+<td>timeline</td>
+<td>document breach and remediation</td>
+</tr>
+<tr>
+<td>Failback duplicates writes</td>
+<td>reconciliation ledger</td>
+<td>stop writes and repair</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>RB-01 Declare regional incident</strong> — incident commander, blast radius, communication, SLO and RPO/RTO decision.</p>
+<p><strong>RB-02 Establish authority</strong> — inspect quorum/lease and verify independent old-primary fencing.</p>
+<p><strong>RB-03 Prepare recovery region</strong> — validate IAM, KMS, network, DNS, IaC state, quotas and registry.</p>
+<p><strong>RB-04 Recover DBRE writer</strong> — verify replay point, backups and single-writer promotion.</p>
+<p><strong>RB-05 Restore Kubernetes</strong> — apply dependency ordering, protect singleton operators and validate PVs.</p>
+<p><strong>RB-06 Switch traffic</strong> — stage routing, monitor TTL, validate business transactions and error budget.</p>
+<p><strong>RB-07 Roll back unsafe cutover</strong> — stop new writes, preserve logs, choose consistent writer and recover.</p>
+<p><strong>RB-08 Controlled failback</strong> — reconcile divergent data, validate target, fence old writer and approve switch.</p>
+<p><strong>RB-09 RPO/RTO evidence</strong> — record UTC event times, last acknowledged write and verified service restoration.</p>
+<p><strong>RB-10 Post-incident acceptance</strong> — archive plans, approvals, audit logs, checksums, remediation owners and drill results.</p>
+<h2 id="12-enterprise-reliability-acceptance-100-points">12. Enterprise reliability acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BIA, service inventory and RPO/RTO</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Fencing, quorum and single-writer proof</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Replication and DBRE data integrity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>IaC state and recovery bootstrap</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Cloud/Kubernetes regional readiness</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Traffic cutover and SLO verification</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Rollback and failback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observed recovery objectives and evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Independent approvals and security</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../labs/chapter-103/acceptance.html">acceptance record</a> requires at least 90 points, verified fencing, quorum, DB consistency, observed RPO/RTO, rollback, security and SRE/DBRE approvals. Missing any mandatory control is <strong>NO-GO</strong> regardless of score.</p>
+<h2 id="13-cleanup-and-evidence">13. Cleanup and evidence</h2>
+<p>Preserve sanitized change records, leadership evidence, replication offsets, plan hashes, UTC recovery timeline, application transaction proof, approvals and failback logs. Clean up only disposable staging resources after explicit owner approval. Never perform destructive production fencing in a tutorial lab.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Fence the former PostgreSQL primary before allowing the promoted node to accept writes. Prevent an isolated former writer from rejoining as primary. <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://www.sqlite.org/datatype3.html">SQLite integer storage</a></li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover</a></li>
+<li><a href="https://www.postgresql.org/docs/current/monitoring-stats.html">PostgreSQL replication statistics</a></li>
+<li><a href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">MongoDB replica set elections</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/">Redis Sentinel</a></li>
+<li><a href="https://kafka.apache.org/41/operations/kraft/">Kafka KRaft</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html">Aurora Global Database switchover and failover</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-sql/database/failover-group-sql-db?view=azuresql">Azure SQL failover groups</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/replication/cross-region-replicas">Cloud SQL for PostgreSQL cross-region replicas</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/architecture/leases/">Kubernetes Leases</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://www.sqlite.org/lang_transaction.html">SQLite transaction semantics</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-basic.html">Amazon Route 53 record TTL</a></li>
+</ul>
+<p><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">← 102</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-103/index.html">Lab 103</a> · <a href="104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">104 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-cross-region-design-patterns">3. Cross-region design patterns</a><a href="#4-fencing-and-split-brain-prevention">4. Fencing and split-brain prevention</a><a href="#5-cloud-iac-and-kubernetes-orchestration">5. Cloud, IaC and Kubernetes orchestration</a><a href="#6-lab-a--rehearse-the-writer-handoff">6. Lab A — Rehearse the writer handoff</a><a href="#7-lab-b--challenge-the-decision">7. Lab B — Challenge the decision</a><a href="#8-lab-c--isolated-planned-switchover">8. Lab C — Isolated planned switchover</a><a href="#9-lab-d--failure-matrix">9. Lab D — Failure matrix</a><a href="#10-troubleshooting-scenarios">10. Troubleshooting scenarios</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-enterprise-reliability-acceptance-100-points">12. Enterprise reliability acceptance (100 points)</a><a href="#13-cleanup-and-evidence">13. Cleanup and evidence</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">← Previous 102</a><a href="../index.html">IaC · 103 of 120</a><a href="104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">Next 104 →</a></nav></body></html>

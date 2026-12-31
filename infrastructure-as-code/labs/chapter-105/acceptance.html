@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 105 — Operational acceptance record</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-105--operational-acceptance-record">Chapter 105 — Operational acceptance record</h1>
+<p><strong>Live acceptance pending.</strong> Use one record per actual run. Record the service, change revision, exercise ID, source and target, incident commander, approved objectives, UTC clock source and evidence location. Retain earlier failed records when retesting.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Evidence owner</th>
+<th>Required proof</th>
+<th>Live status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope and safety</td>
+<td>Change owner</td>
+<td>Exact targets, approvals, independent monitoring, stop and recovery actions</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Data protection</td>
+<td>Security</td>
+<td>Retention, key access, isolated copy and verified restore identity</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Platform</td>
+<td>Backend bootstrap, state lineage, plan review and reconciliation ownership</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Platform</td>
+<td>Controller, storage, networking, identity and application validation</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Payment recovery</td>
+<td>DBRE</td>
+<td>Point, WAL continuity, acknowledged IDs, amount reconciliation and outbox coverage</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Event delivery</td>
+<td>Service owner</td>
+<td>Partition offsets, replay ledger, external effect checks and exceptions</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>DBRE and SRE</td>
+<td>Independent fence, quorum and rejected stale writes</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Service objectives</td>
+<td>SRE</td>
+<td>UTC impact and restoration, latency, errors, data gap and recovery duration</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Return</td>
+<td>Incident commander</td>
+<td>Rollback proof, reconciliation, separate return approval and restored redundancy</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Closure</td>
+<td>Independent reviewers</td>
+<td>Signed record, cleanup verification, residual risks, remediation owner and deadline</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Any missing mandatory evidence blocks approval. A fixture digest cannot prove signer identity. Store signed originals in the restricted evidence system.</p>
+</main></html>

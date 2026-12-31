@@ -1,0 +1,373 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 071 — Pulumi Foundations, Architecture, Stacks and Infrastructure as Code with Programming Languages</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 071</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">← Previous 070</a><a href="../index.html">IaC · 71 of 120</a><a href="072-pulumi-resource-models-providers-components-dependency-management.html">Next 072 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-071/index.html">Lab 071</a></header><div class="layout"><main><h1 id="chapter-071--pulumi-foundations-architecture-stacks-and-infrastructure-as-code-with-programming-languages">Chapter 071 — Pulumi Foundations, Architecture, Stacks and Infrastructure as Code with Programming Languages</h1>
+<p><a href="070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">← 070</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-071/index.html">Lab 071</a> · <a href="072-pulumi-resource-models-providers-components-dependency-management.html">072 →</a></p>
+<p><strong>Part 15 — Pulumi · Chapter 071/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="learning-objectives-and-prerequisites">Learning objectives and prerequisites</h2>
+<p>By the end of this lab you can trace a Python resource declaration to its checkpoint, explain a no-op update and show why a successful preview can miss a missing file. Use a trusted Linux x86-64 sandbox with Python 3.12, venv, Bash, curl, tar and sha256sum. No cloud account or Docker daemon is needed.</p>
+<h2 id="1-architecture-and-operational-model">1. Architecture and operational model</h2>
+<p>Suppose a Python loop declares one queue per tenant. The language host runs the loop and the SDK registers each queue with the engine. The engine compares the resulting graph with the stack checkpoint and asks providers to calculate differences. During an update, providers perform the required operations and Pulumi records the results. A loop that calls a cloud API directly bypasses that resource lifecycle and can run even during preview.</p>
+<p>Use stable tenant keys in logical names. Index-based names can silently change which tenant a resource represents when the list is reordered. TypeScript, JavaScript, Go, .NET and Java can express the same model. Pulumi YAML offers a declarative alternative.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Example in this project</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project and runtime</td>
+<td><code>Pulumi.yaml</code> selects Python and .venv</td>
+<td>Working directory and interpreter</td>
+</tr>
+<tr>
+<td>SDK</td>
+<td><code>pulumi_command.local.Command</code></td>
+<td>Logical name, inputs and options</td>
+</tr>
+<tr>
+<td>Engine</td>
+<td>Preview, update and destroy</td>
+<td>Operations and dependency order</td>
+</tr>
+<tr>
+<td>Provider</td>
+<td>Command plugin 1.3.0</td>
+<td>Executes a process on the runner</td>
+</tr>
+<tr>
+<td>Backend</td>
+<td>Private file URL</td>
+<td>Stack checkpoint, history and access</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-stacks-configuration-and-backends">2. Stacks, configuration and backends</h2>
+<p>A project defines the program. A stack is one instance with separate configuration and state. Here the project is <code>iac-ch071-pulumi</code>, the stack is <code>dev</code>, and the configuration value for <code>environment</code> is <code>lab</code>. The program requires that exact combination. Two stacks can still target the same cloud account or external system. Verify the backend, organization where applicable, project, stack, provider identity and region independently.</p>
+<p>Pulumi Cloud and self-managed backends store state. A secrets provider protects values marked secret. A passphrase does <strong>not</strong> encrypt every field of a local checkpoint. Protect storage, backups and exports separately. Use secret configuration and <code>Config.require_secret</code> for sensitive inputs. Derived outputs propagate secret status, but application logging and shell commands can still disclose plaintext. Never print values inside a transformation.</p>
+<h2 id="3-inputs-outputs-and-dependencies">3. Inputs, outputs and dependencies</h2>
+<p>Compare the checkpoint with the file the command created. In this exercise the marker can disappear while the refresh preview shows no changes. Verify the filesystem separately before declaring convergence. Choose an explicit repair only after checking ownership and the affected path.</p>
+<p>An input can be a plain value or an output whose value will become available later. Passing one resource's output to another resource records a dependency. In <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-071/__main__.py">the program</a>, the provider returns stdout as an output. This expression removes whitespace before exporting the relative path.</p>
+<pre><code class="language-python">pulumi.export("marker", marker.stdout.apply(lambda path: path.strip()))
+</code></pre>
+<p>The callback may be skipped during preview when the value is unknown. Keep resource registration outside callbacks and use <code>depends_on</code> for dependencies that have no data flow. A Pulumi URN identifies a logical resource in a stack. A provider ID identifies the managed object. When renaming a resource, evaluate aliases and inspect the preview for replacement.</p>
+<p>Use <code>protect=True</code> in Python resource options to block Pulumi deletion, including a replacement that requires deletion. This cannot stop an external administrator. With <code>ignore_changes</code>, updates may reuse old state values for ignored inputs. Refresh and review external changes before updating to avoid overwriting them.</p>
+<p><strong>Design exercise.</strong> Sketch a database that consumes subnet IDs and a key ID. Connect monitoring to its endpoint. Identify which references establish ordering, which credentials must remain secret and how you would prove the replica is ready before redirecting clients. Dependency order alone cannot establish replication health.</p>
+<h2 id="4-lab-a--run-an-isolated-stack">4. Lab A — Run an isolated stack</h2>
+<p>From the repository root, run the offline suite first. It uses only the standard library.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-071
+bash run-preflight.sh
+</code></pre>
+<p>Expect a simulated approval, an intentional denial of the unsafe fixture and 55 passing tests. For the optional native run, stay in the lab directory. Review the scripts before executing them. Use a fresh Bash subshell with internet access for installation.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  tools=$(mktemp -d)
+  trap 'rm -rf -- "$tools"' EXIT
+  python3.12 -m venv "$tools/venv"
+  source "$tools/venv/bin/activate"
+  python -m pip install -r requirements.txt
+  python -m pip check
+  curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.283.0/pulumi-v3.283.0-linux-x64.tar.gz -o "$tools/cli.tgz"
+  echo "4b7eb35ecf9491ef3bb8f61a2c84f28ebdef07b8a04c53140f4550e364039125  $tools/cli.tgz" | sha256sum -c -
+  tar -xzf "$tools/cli.tgz" -C "$tools"
+  export PATH="$tools/pulumi:$PATH"
+  export CH071_PLUGIN_ARCHIVE="$tools/command.tgz"
+  curl -fsSL https://github.com/pulumi/pulumi-command/releases/download/v1.3.0/pulumi-resource-command-v1.3.0-linux-amd64.tar.gz -o "$CH071_PLUGIN_ARCHIVE"
+  bash run-preflight.sh --native
+)
+</code></pre>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-071/verify_local.py">The runner</a> verifies the plugin archive, creates a temporary project, CLI home, local backend and random passphrase, and omits inherited cloud credentials. The CLI and direct Python dependencies are pinned. For production, lock transitive dependencies and verify package provenance too. The temporary directory isolates state but provides no security boundary for untrusted code.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Expected observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Login and initialize dev</td>
+<td>Backend URL matches the fresh state directory</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>No marker exists</td>
+</tr>
+<tr>
+<td>Update and export</td>
+<td>Stack, command provider and command appear in state. Outputs identify lab and sandbox/marker.txt</td>
+</tr>
+<tr>
+<td>Repeat preview and update</td>
+<td>No planned changes. File contents and modification time remain unchanged</td>
+</tr>
+<tr>
+<td>Remove the file and preview refresh</td>
+<td>The provider reports no changes even though a filesystem check proves the file is absent</td>
+</tr>
+<tr>
+<td>Recreate the expected file and destroy</td>
+<td>The delete command removes the file and the command disappears from state</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why did refresh miss the deletion?</strong> This command runs a script. It has no read operation that validates the file's continued existence. The stored output is a path, not a health check. The runner explicitly restores the marker before testing deletion. A production system should use a provider with suitable read semantics and independent service probes.</p>
+<h2 id="5-lab-b--test-the-governance-boundary">5. Lab B — Test the governance boundary</h2>
+<p>Inspect <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-071/policy.json">the policy</a>. Change a copy of the safe fixture in memory and verify that a numerical truth value is rejected.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from test_pulumi_gate import SAFE, POLICY, validate
+SAFE["dbre"]["dbre_approved"] = 1
+issues = validate(SAFE, POLICY)
+if "invalid dbre.dbre_approved" not in issues:
+    raise SystemExit("expected DBRE denial")
+print(issues)
+PY
+</code></pre>
+<p>The gate compares the policy with a fixed baseline, checks source hashes and requires exact fields and Boolean values. The backend label and approvals are synthetic. A passing fixture cannot prove IAM access, encryption, backup quality or human approval. Anyone able to change both the gate and the hashes can bypass this check. Protect review and execution independently.</p>
+<h2 id="6-lab-c--recovery-tabletop">6. Lab C — Recovery tabletop</h2>
+<p>A primary database appears as a replacement after a failed update. Freeze writers to the stack, identify the last operation owner and preserve the checkpoint, event history and provider IDs. Compare live inventory with the expected URNs and review a refresh preview. An applied refresh changes state and can change the next update. It does not rewrite source code.</p>
+<p>Rehearse checkpoint recovery in isolation with restricted exports, compatible secrets access and verified target mappings. Stack import loads a deployment checkpoint. Resource import adopts an existing object. Neither restores database rows. Require a separate restore test, recovery point and elapsed recovery time before approving database work. If a secret leaked, revoke it and inspect logs and historical artifacts before resuming.</p>
+<h2 id="7-enterprise-delivery-workflow">7. Enterprise delivery workflow</h2>
+<ol>
+<li>Verify repository revision, dependency lock and provider plugin provenance.</li>
+<li>Select backend, organization/project/stack and cloud identity, then fail on mismatches.</li>
+<li>Resolve encrypted secrets through approved provider, then enforce least privilege.</li>
+<li>Run unit tests, policy gate, lint and <code>pulumi preview --diff</code>.</li>
+<li>Review creates, updates, replacements and deletes, then require SRE/DBRE approvals.</li>
+<li>Verify backups/PITR, restore tests, replica quorum, capacity and error budgets.</li>
+<li>Deploy canary with concurrency and blast-radius controls.</li>
+<li>Validate SLO, audit trail, stack outputs and drift, then hand over operational evidence.</li>
+</ol>
+<h2 id="8-production-sredbre-incident-scenarios">8. Production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Detection</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong Pulumi stack</td>
+<td>stack identity mismatch</td>
+<td>abort</td>
+</tr>
+<tr>
+<td>Wrong backend</td>
+<td>state URL mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Leaked config secret</td>
+<td>CI audit</td>
+<td>rotate/revoke</td>
+</tr>
+<tr>
+<td>State backend outage</td>
+<td>failed preview</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>State lock conflict</td>
+<td>concurrent operation</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Provider plugin mismatch</td>
+<td>version diff</td>
+<td>pin and rebuild</td>
+</tr>
+<tr>
+<td>SDK supply-chain issue</td>
+<td>checksum finding</td>
+<td>quarantine</td>
+</tr>
+<tr>
+<td>Preview differs from update</td>
+<td>resource drift</td>
+<td>halt and re-preview</td>
+</tr>
+<tr>
+<td>Protected resource deletion</td>
+<td>protection failure</td>
+<td>investigate</td>
+</tr>
+<tr>
+<td>Unapproved destroy</td>
+<td>change-policy alert</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>diff contains replace</td>
+<td>DBRE review</td>
+</tr>
+<tr>
+<td>RDS failover</td>
+<td>connection errors</td>
+<td>assess replicas/PITR</td>
+</tr>
+<tr>
+<td>Aurora replica lag</td>
+<td>replication alarm</td>
+<td>stop rollout</td>
+</tr>
+<tr>
+<td>PostgreSQL connection saturation</td>
+<td>pool alert</td>
+<td>capacity gate</td>
+</tr>
+<tr>
+<td>MongoDB primary stepdown</td>
+<td>election alert</td>
+<td>preserve quorum</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>p99 regression</td>
+<td>client health gate</td>
+</tr>
+<tr>
+<td>MSK broker replacement</td>
+<td>ISR shrink</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>OpenSearch shard pressure</td>
+<td>disk/latency</td>
+<td>capacity plan</td>
+</tr>
+<tr>
+<td>EKS workload disruption</td>
+<td>PDB errors</td>
+<td>adjust rollout</td>
+</tr>
+<tr>
+<td>AKS node drain blocked</td>
+<td>pod eviction failure</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Backup validation failed</td>
+<td>restore checksum</td>
+<td>block stateful change</td>
+</tr>
+<tr>
+<td>State corruption</td>
+<td>checkpoint inconsistencies</td>
+<td>freeze and verify inventory</td>
+</tr>
+<tr>
+<td>Drift after hotfix</td>
+<td>refresh delta</td>
+<td>reconcile owner</td>
+</tr>
+<tr>
+<td>Policy pack bypass</td>
+<td>missing approval</td>
+<td>reject</td>
+</tr>
+<tr>
+<td>Provider rate limiting</td>
+<td>429 errors</td>
+<td>bounded retry</td>
+</tr>
+<tr>
+<td>Orphaned cloud resource</td>
+<td>cost drift</td>
+<td>owner cleanup</td>
+</tr>
+<tr>
+<td>Output contains secret</td>
+<td>sensitive log</td>
+<td>rotate/redact</td>
+</tr>
+<tr>
+<td>Canary SLO regression</td>
+<td>error budget burn</td>
+<td>stop rollout</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>R1 Stack identity</strong> — inspect <code>pulumi stack</code>, backend URL, project, organization, environment and cloud account.</p>
+<p><strong>R2 Secrets</strong> — revoke leaked credentials, review config encryption, restrict outputs and audit access.</p>
+<p><strong>R3 Preview/change approval</strong> — review replacement/deletion, resource protection, provider upgrades and approvals.</p>
+<p><strong>R4 State lock/outage</strong> — preserve logs, identify active operation and avoid manual lock/state surgery.</p>
+<p><strong>R5 Drift</strong> — review <code>pulumi refresh --preview-only</code> where supported by installed CLI, then reconcile manual changes safely.</p>
+<p><strong>R6 DBRE change</strong> — verify PITR, backup, replica/quorum, RPO/RTO and restore evidence before updates.</p>
+<p><strong>R7 Failed update</strong> — inspect stack events, provider error, last-known-good checkpoint and recovery options.</p>
+<p><strong>R8 Identity/permissions</strong> — validate least-privilege provider credentials and target account before retry.</p>
+<p><strong>R9 FinOps</strong> — inventory orphaned resources, provider SKUs, tags, budgets and ownership.</p>
+<p><strong>R10 Post-change</strong> — validate SLO, backup, stack outputs, state encryption, monitoring and handover.</p>
+<h2 id="10-100-point-acceptance">10. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pulumi architecture, engine and providers</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Stacks, state, configuration and secrets</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable local program and resource graph</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Governance, preview and CI/CD controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative fixtures</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, runbooks and DR</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with zero critical findings. Critical failures include wrong stack/account, unauthorized destroy/replacement, plaintext secret, corrupt/unrecoverable state, missing backup or unapproved database operation. Require signed reviewer evidence and actual native CLI logs for production acceptance.</p>
+<p><strong>Validation scope</strong> — Offline tests and the disposable local lifecycle passed. Cloud integration, secret recovery, database restoration and production approval remain open.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Passing an output as another resource’s input lets Pulumi track the dependency. Keep that relationship intact. <a href="https://www.pulumi.com/docs/iac/concepts/inputs-outputs/">Inputs and outputs</a>.</p>
+</blockquote>
+<h2 id="11-official-pulumi-references">11. Official Pulumi references</h2>
+<ul>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/">Pulumi architecture</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/projects/">Projects</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/stacks/">Stacks</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/config/">Configuration</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">State and backends</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/secrets/">Secrets</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/inputs-outputs/">Inputs and outputs</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/protect/">Resource protection</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/ignorechanges/">Ignoring changes</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/resources/options/aliases/">Aliases</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_preview/">Preview</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_up/">Update</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_refresh/">Refresh</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_destroy/">Destroy</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_export/">Stack export</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_import/">Stack import</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_new/">Stack initialization</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_plugin_install/">Plugin installation</a></li>
+<li><a href="https://www.pulumi.com/registry/packages/command/api-docs/local/command/">Local command provider</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/languages-sdks/python/">Python runtime</a></li>
+<li><a href="https://www.pulumi.com/docs/install/">CLI installation</a></li>
+</ul>
+<p><a href="070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">← 070</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-071/index.html">Lab 071</a> · <a href="072-pulumi-resource-models-providers-components-dependency-management.html">072 →</a></p>
+</main><aside><a href="#learning-objectives-and-prerequisites">Learning objectives and prerequisites</a><a href="#1-architecture-and-operational-model">1. Architecture and operational model</a><a href="#2-stacks-configuration-and-backends">2. Stacks, configuration and backends</a><a href="#3-inputs-outputs-and-dependencies">3. Inputs, outputs and dependencies</a><a href="#4-lab-a--run-an-isolated-stack">4. Lab A — Run an isolated stack</a><a href="#5-lab-b--test-the-governance-boundary">5. Lab B — Test the governance boundary</a><a href="#6-lab-c--recovery-tabletop">6. Lab C — Recovery tabletop</a><a href="#7-enterprise-delivery-workflow">7. Enterprise delivery workflow</a><a href="#8-production-sredbre-incident-scenarios">8. Production SRE/DBRE incident scenarios</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-100-point-acceptance">10. 100-point acceptance</a><a href="#11-official-pulumi-references">11. Official Pulumi references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">← Previous 070</a><a href="../index.html">IaC · 71 of 120</a><a href="072-pulumi-resource-models-providers-components-dependency-management.html">Next 072 →</a></nav></body></html>

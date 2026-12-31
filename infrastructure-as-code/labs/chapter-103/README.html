@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 103 — Single-writer recovery lab</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-103--single-writer-recovery-lab">Chapter 103 — Single-writer recovery lab</h1>
+<p>Use Bash and Python 3.10+ with SQLite. From this directory run <code>bash run-preflight.sh</code>. Optional provider-free checks are <code>bash run-plan.sh terraform</code> and <code>bash run-plan.sh tofu</code>.</p>
+<ul>
+<li>The component in failover_gate.py checks typed readiness inputs. Use rehearsal.py for the complete exercise.</li>
+<li>Run <code>python3 rehearsal.py fixtures/safe.json</code> for the successful replay. The unsafe fixture should exit 1 with a fencing denial.</li>
+<li>The shared SQLite database is temporary. Every simulated client uses the same write function. Anyone able to bypass that function or edit the database directly falls outside the model.</li>
+<li>The fixture represents a completed incident. Its dates, identifiers, observer, votes, score and approvals are synthetic. These helpers have no production authorization role.</li>
+</ul>
+<p>See the <a href="../../chapters/103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">chapter</a> and the <a href="acceptance.html">live acceptance checklist</a>.</p>
+</main></html>

@@ -1,0 +1,716 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Infrastructure as Code · Platform Engineering Tutorials</title><link rel="stylesheet" href="../learning.css"><script defer src="../learning.js"></script></head>
+<body id="top"><a href="#main" class="skip">Skip to content</a><header><nav aria-label="Main"><a class="brand" href="../index.html"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path fill="#196df5" stroke="none" d="m12 1 12 6-12 6L0 7z"/><path stroke="#196df5" stroke-width="2.6" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg> Platform Engineering</a><a href="#directory">Chapters</a><a href="STATUS.html">Validation</a><a class="back" href="../index.html"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg> All tutorials</a></nav></header>
+<main id="main"><section class="hero"><div class="wrap"><div><div class="tag"><svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"/></svg> 120 chapters · 24 parts</div><h1>Infrastructure as Code</h1><p>Build a disposable lab, review infrastructure changes and rehearse recovery across 24 parts.</p><div class="actions"><a href="chapters/001-iac-fundamentals-architecture-enterprise-use-cases.html">Start learning <svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><a href="#directory">Browse chapters</a></div></div><svg class="art" viewBox="0 0 520 320" aria-hidden="true"><defs>
+<linearGradient id="plate" x2="1" y2="0.8"><stop stop-color="#1173db"/><stop offset="1" stop-color="#122c7e"/></linearGradient>
+<linearGradient id="cap" x2=".85" y2="1"><stop stop-color="#82ffff"/><stop offset="1" stop-color="#118ef6"/></linearGradient>
+<linearGradient id="side"><stop stop-color="#18498e"/><stop offset=".49" stop-color="#188aff"/><stop offset=".5" stop-color="#11468a"/><stop offset="1" stop-color="#0c255f"/></linearGradient>
+<filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs><g fill="none" stroke="#428eff" stroke-width="1.5"><path d="M82 78v40l118 61"/><circle cx="125" cy="140" r="3" fill="#77efff"/><g transform="translate(82 78)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-12 -4a9 9 0 0 1 17-4 7 7 0 1 1 3 13h-19a5 5 0 0 1-1-10" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M449 80v40l-118 61"/><circle cx="406" cy="142" r="3" fill="#77efff"/><g transform="translate(449 80)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-10 -8l8 8-8 8M2 8h10" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M69 235v-40l118 -61"/><circle cx="112" cy="173" r="3" fill="#77efff"/><g transform="translate(69 235)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-9 -7v14M-9 2C-9-3 9 3 9-7M-9 -7a3 3 0 1 1 .01 0M-9 13a3 3 0 1 1 .01 0M9-7a3 3 0 1 1 .01 0" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M437 243v-40l-118 -61"/><circle cx="394" cy="181" r="3" fill="#77efff"/><g transform="translate(437 243)"><rect x="-27" y="-27" width="54" height="54" rx="14" fill="#103165" stroke="#4276c6"/><path d="M-11-8a11 4 0 1 1 22 0 11 4 0 1 1-22 0V8a11 4 0 0 0 22 0V-8M-11 0a11 4 0 0 0 22 0" fill="none" stroke="#b6efff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g><g transform="translate(260 198)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 156)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 114)"><path fill="#009aff" filter="url(#glow)" d="M-111 14 0-47 111 14 0 76Z"/>
+ <path fill="url(#side)" stroke="#4cafff" d="M-115 0v13q0 5 7 9L-9 75q9 5 18 0l99-53q7-4 7-9V0Z"/>
+ <path fill="url(#plate)" stroke="#63ceff" stroke-width="2" d="M-108-7-9-60q9-5 18 0L108-7Q122 0 108 7L9 60q-9 5-18 0L-108 7Q-122 0-108-7Z"/>
+ <path stroke="#3edeff" fill="none" opacity=".75" d="M-91 0 0-49 91 0 0 49Z"/>
+ <path stroke="#a7faff" stroke-width="3" stroke-linecap="round" d="M-91 24l3 1.6m6 3.2 3 1.6m6 3.2 3 1.6M69 35l23-12"/></g><g transform="translate(260 76)" stroke="#85faff" stroke-linejoin="round"><path fill="#1eaafa" d="M-55 0 0 29V87L-55 57Z"/><path fill="#0063df" d="M55 0 0 29V87L55 57Z"/><path fill="url(#cap)" d="M-55 0 0-29 55 0 0 29Z"/><path stroke="#e4ffff" stroke-width="2" fill="none" d="M-55 0 0 29 55 0M0 29v58"/></g></svg></div></section><div class="wrap"><div class="heading"><h2>Learning path</h2><a href="#guide">Course guide <svg aria-hidden="true" class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div><div class="jumps"><a href="#part-01"><span>01</span><div><small>Chapters 001–040</small><strong>Foundations and Terraform</strong></div></a><a href="#part-09"><span>02</span><div><small>Chapters 041–080</small><strong>Cloud platforms and delivery</strong></div></a><a href="#part-17"><span>03</span><div><small>Chapters 081–120</small><strong>Governance, reliability and cost</strong></div></a></div><details id="guide"><summary>Course guide and limitations</summary><div style="padding:20px"><p>Start with Chapter 001. Each part has five chapters and a lab for each lesson. Use a disposable environment and synthetic inputs. The labs link to the reviewed source revision on GitHub.</p><p>Educational release. Local checks ran on Linux. Live cloud permissions, billing, recovery drills, Windows and independent assessment remain outside that evidence. The capstone grants no production access or professional certification.</p><a href="STATUS.html">Read the validation record</a></div></details><section id="directory"><div class="toolbar"><h2 id="chapters">Chapters</h2><div hidden id="controls"><input aria-label="Search chapters" placeholder="Search by topic or number" type="search"><select aria-label="Jump to section"><option value="">Jump to part</option><option value="part-01">01 · Fundamentals and Architecture</option><option value="part-02">02 · Development Environment and Tooling</option><option value="part-03">03 · Terraform Language and Workflow</option><option value="part-04">04 · Variables and Expressions</option><option value="part-05">05 · Providers and Dependencies</option><option value="part-06">06 · State and Remote Backends</option><option value="part-07">07 · Reusable Modules</option><option value="part-08">08 · AWS</option><option value="part-09">09 · Azure</option><option value="part-10">10 · GCP</option><option value="part-11">11 · Kubernetes and Helm</option><option value="part-12">12 · OpenTofu and Terragrunt</option><option value="part-13">13 · Ansible</option><option value="part-14">14 · CloudFormation and Bicep</option><option value="part-15">15 · Pulumi</option><option value="part-16">16 · CI/CD</option><option value="part-17">17 · Security and Policy</option><option value="part-18">18 · Testing and Compliance</option><option value="part-19">19 · Observability and Drift</option><option value="part-20">20 · FinOps</option><option value="part-21">21 · Disaster Recovery</option><option value="part-22">22 · Enterprise Platforms</option><option value="part-23">23 · Advanced Automation</option><option value="part-24">24 · Final Enterprise Capstone</option></select></div></div><p role="status"></p><section class="group"><h3 id="part-01">Part 01</h3><p class="topic"><strong>Fundamentals and Architecture</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 01"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/001-iac-fundamentals-architecture-enterprise-use-cases.html">001 — Infrastructure as Code Fundamentals, Architecture and Enterprise Use Cases</a></td>
+<td><a href="labs/chapter-001/index.html">Lab 001</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/002-iac-tooling-landscape-selection-criteria.html">002 — IaC Tooling Landscape and Enterprise Selection Criteria</a></td>
+<td><a href="labs/chapter-002/index.html">Lab 002</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/003-declarative-imperative-desired-state-drift-idempotence.html">003 — Declarative vs Imperative IaC, Desired State, Drift and Idempotence</a></td>
+<td><a href="labs/chapter-003/index.html">Lab 003</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/004-iac-lifecycle-git-workflows-change-management.html">004 — IaC Lifecycle, Version Control, Git Workflows and Change Management</a></td>
+<td><a href="labs/chapter-004/index.html">Lab 004</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/005-enterprise-iac-architecture-operating-models-governance.html">005 — Enterprise IaC Architecture, Operating Models and Governance</a></td>
+<td><a href="labs/chapter-005/index.html">Lab 005</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-02">Part 02</h3><p class="topic"><strong>Development Environment and Tooling</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 02"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/006-iac-workstation-setup-cli-installation-toolchain-validation.html">006 — IaC Workstation Setup, CLI Installation and Toolchain Validation</a></td>
+<td><a href="labs/chapter-006/index.html">Lab 006</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/007-iac-repository-structure-environment-isolation-workspace-standards.html">007 — IaC Repository Structure, Environment Isolation and Workspace Standards</a></td>
+<td><a href="labs/chapter-007/index.html">Lab 007</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">008 — Terraform and OpenTofu Version Management, Provider Lockfiles and Reproducible Toolchains</a></td>
+<td><a href="labs/chapter-008/index.html">Lab 008</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/009-provider-installation-plugin-caching-registries-network-troubleshooting.html">009 — Provider Installation, Plugin Caching, Registries and Network Troubleshooting</a></td>
+<td><a href="labs/chapter-009/index.html">Lab 009</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">010 — IaC Development Tooling Integration, CI Preflight and Environment Readiness Capstone</a></td>
+<td><a href="labs/chapter-010/index.html">Lab 010</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-03">Part 03</h3><p class="topic"><strong>Terraform Language and Workflow</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 03"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">011 — Terraform Configuration Language Fundamentals: Blocks, Arguments, Expressions and HCL Syntax</a></td>
+<td><a href="labs/chapter-011/index.html">Lab 011</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">012 — Terraform Resource Blocks, Data Sources, Meta-Arguments and Dependency Graph</a></td>
+<td><a href="labs/chapter-012/index.html">Lab 012</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">013 — Terraform Plan, Apply, Refresh, Destroy and Execution Lifecycle</a></td>
+<td><a href="labs/chapter-013/index.html">Lab 013</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/014-terraform-state-inspection-drift-detection-resource-address-management.html">014 — Terraform State Inspection, Drift Detection and Resource Address Management</a></td>
+<td><a href="labs/chapter-014/index.html">Lab 014</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/015-terraform-language-lifecycle-state-change-management-capstone.html">015 — Terraform Language, Lifecycle, State and Change Management Capstone</a></td>
+<td><a href="labs/chapter-015/index.html">Lab 015</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-04">Part 04</h3><p class="topic"><strong>Variables and Expressions</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 04"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/016-terraform-input-variables-type-constraints-defaults-validation.html">016 — Terraform Input Variables, Type Constraints, Defaults and Validation</a></td>
+<td><a href="labs/chapter-016/index.html">Lab 016</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/017-terraform-local-values-expressions-functions-dynamic-configuration.html">017 — Terraform Local Values, Expressions, Functions and Dynamic Configuration</a></td>
+<td><a href="labs/chapter-017/index.html">Lab 017</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">018 — Terraform Collections, for Expressions, Splat Expressions and Advanced Data Transformations</a></td>
+<td><a href="labs/chapter-018/index.html">Lab 018</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">019 — Terraform Conditional Expressions, Null Handling, try/can and Defensive Configuration Patterns</a></td>
+<td><a href="labs/chapter-019/index.html">Lab 019</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/020-terraform-variables-expressions-defensive-configuration-production-capstone.html">020 — Terraform Variables, Expressions and Defensive Configuration Production Capstone</a></td>
+<td><a href="labs/chapter-020/index.html">Lab 020</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-05">Part 05</h3><p class="topic"><strong>Providers and Dependencies</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 05"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/021-terraform-provider-configuration-aliases-version-constraints-authentication.html">021 — Terraform Provider Configuration, Aliases, Version Constraints and Authentication</a></td>
+<td><a href="labs/chapter-021/index.html">Lab 021</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/022-terraform-provider-dependencies-implicit-explicit-resource-graphs-lifecycle-ordering.html">022 — Terraform Provider Dependencies, Implicit and Explicit Resource Graphs and Lifecycle Ordering</a></td>
+<td><a href="labs/chapter-022/index.html">Lab 022</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">023 — Terraform Data Sources, External Dependencies and Cross-Module Data Flow</a></td>
+<td><a href="labs/chapter-023/index.html">Lab 023</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/024-terraform-lifecycle-meta-arguments-preconditions-postconditions-safe-replacement-strategies.html">024 — Terraform Lifecycle Meta-Arguments, Preconditions, Postconditions and Safe Replacement Strategies</a></td>
+<td><a href="labs/chapter-024/index.html">Lab 024</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/025-terraform-providers-dependencies-lifecycle-production-capstone.html">025 — Terraform Providers, Dependencies and Lifecycle Production Capstone</a></td>
+<td><a href="labs/chapter-025/index.html">Lab 025</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-06">Part 06</h3><p class="topic"><strong>State and Remote Backends</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 06"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">026 — Terraform State Architecture, State Files, Metadata and Backend Fundamentals</a></td>
+<td><a href="labs/chapter-026/index.html">Lab 026</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/027-terraform-remote-backends-state-locking-encryption-access-control.html">027 — Terraform Remote Backends, State Locking, Encryption and Access Control</a></td>
+<td><a href="labs/chapter-027/index.html">Lab 027</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/028-terraform-state-operations-import-move-remove-drift-reconciliation.html">028 — Terraform State Operations, Import, Move, Remove and Drift Reconciliation</a></td>
+<td><a href="labs/chapter-028/index.html">Lab 028</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/029-terraform-state-migration-backup-restore-disaster-recovery.html">029 — Terraform State Migration, Backup, Restore and Disaster Recovery</a></td>
+<td><a href="labs/chapter-029/index.html">Lab 029</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/030-terraform-state-remote-backend-production-operations-capstone.html">030 — Terraform State and Remote Backend Production Operations Capstone</a></td>
+<td><a href="labs/chapter-030/index.html">Lab 030</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-07">Part 07</h3><p class="topic"><strong>Reusable Modules</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 07"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/031-terraform-module-architecture-interfaces-reusable-design-patterns.html">031 — Terraform Module Architecture, Interfaces and Reusable Design Patterns</a></td>
+<td><a href="labs/chapter-031/index.html">Lab 031</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/032-terraform-module-inputs-outputs-validation-contract-testing.html">032 — Terraform Module Inputs, Outputs, Validation and Contract Testing</a></td>
+<td><a href="labs/chapter-032/index.html">Lab 032</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/033-terraform-module-versioning-registries-dependency-management.html">033 — Terraform Module Versioning, Registries and Dependency Management</a></td>
+<td><a href="labs/chapter-033/index.html">Lab 033</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/034-terraform-module-testing-mock-providers-ci-quality-gates.html">034 — Terraform Module Testing, Mock Providers and CI Quality Gates</a></td>
+<td><a href="labs/chapter-034/index.html">Lab 034</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/035-terraform-reusable-modules-production-engineering-capstone.html">035 — Terraform Reusable Modules Production Engineering Capstone</a></td>
+<td><a href="labs/chapter-035/index.html">Lab 035</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-08">Part 08</h3><p class="topic"><strong>AWS</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 08"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">036 — AWS Infrastructure as Code Foundations and Terraform AWS Provider</a></td>
+<td><a href="labs/chapter-036/index.html">Lab 036</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/037-aws-vpc-subnets-routing-network-security-terraform.html">037 — AWS VPC, Subnets, Routing and Network Security with Terraform</a></td>
+<td><a href="labs/chapter-037/index.html">Lab 037</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">038 — AWS IAM, KMS, Secrets and Secure Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-038/index.html">Lab 038</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/039-aws-compute-eks-application-infrastructure-terraform.html">039 — AWS Compute, EKS and Application Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-039/index.html">Lab 039</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/040-aws-stateful-data-storage-resilience-production-operations-capstone.html">040 — AWS Stateful Data, Storage, Resilience and Production Operations Capstone</a></td>
+<td><a href="labs/chapter-040/index.html">Lab 040</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-09">Part 09</h3><p class="topic"><strong>Azure</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 09"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/041-azure-iac-foundations-terraform-azurerm-provider.html">041 — Azure Infrastructure as Code Foundations and Terraform AzureRM Provider</a></td>
+<td><a href="labs/chapter-041/index.html">Lab 041</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">042 — Azure Virtual Networks, Subnets, NSGs, Routing and Private Connectivity with Terraform</a></td>
+<td><a href="labs/chapter-042/index.html">Lab 042</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">043 — Azure Identity, Key Vault, Managed Identities and Secure Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-043/index.html">Lab 043</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/044-azure-compute-aks-application-infrastructure-terraform.html">044 — Azure Compute, AKS and Application Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-044/index.html">Lab 044</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/045-azure-stateful-data-storage-resilience-production-operations-capstone.html">045 — Azure Stateful Data, Storage, Resilience and Production Operations Capstone</a></td>
+<td><a href="labs/chapter-045/index.html">Lab 045</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-10">Part 10</h3><p class="topic"><strong>GCP</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 10"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">046 — Google Cloud Infrastructure as Code Foundations and Terraform Google Provider</a></td>
+<td><a href="labs/chapter-046/index.html">Lab 046</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">047 — GCP VPC, Subnets, Routing, Firewall Rules and Private Connectivity with Terraform</a></td>
+<td><a href="labs/chapter-047/index.html">Lab 047</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">048 — GCP IAM, Cloud KMS, Secret Manager and Secure Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-048/index.html">Lab 048</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/049-gcp-compute-gke-application-infrastructure-terraform.html">049 — GCP Compute, GKE and Application Infrastructure with Terraform</a></td>
+<td><a href="labs/chapter-049/index.html">Lab 049</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/050-gcp-stateful-data-storage-resilience-production-operations-capstone.html">050 — GCP Stateful Data, Storage, Resilience and Production Operations Capstone</a></td>
+<td><a href="labs/chapter-050/index.html">Lab 050</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-11">Part 11</h3><p class="topic"><strong>Kubernetes and Helm</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 11"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">051 — Kubernetes Infrastructure as Code Foundations, Terraform Provider and Cluster Resource Management</a></td>
+<td><a href="labs/chapter-051/index.html">Lab 051</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/052-kubernetes-namespaces-rbac-network-policies-multitenancy-terraform.html">052 — Kubernetes Namespaces, RBAC, Network Policies and Multitenancy with Terraform</a></td>
+<td><a href="labs/chapter-052/index.html">Lab 052</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">053 — Kubernetes Workloads, StatefulSets, Storage and Helm Releases with Terraform</a></td>
+<td><a href="labs/chapter-053/index.html">Lab 053</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">054 — Kubernetes Helm Provider, Chart Lifecycle, GitOps Integration and Policy Automation with Terraform</a></td>
+<td><a href="labs/chapter-054/index.html">Lab 054</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">055 — Kubernetes and Helm Production Platform Engineering, Reliability and GitOps Capstone</a></td>
+<td><a href="labs/chapter-055/index.html">Lab 055</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-12">Part 12</h3><p class="topic"><strong>OpenTofu and Terragrunt</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 12"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">056 — OpenTofu Fundamentals, Terraform Compatibility, Migration and Enterprise Adoption</a></td>
+<td><a href="labs/chapter-056/index.html">Lab 056</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/057-opentofu-state-providers-modules-advanced-terraform-compatibility.html">057 — OpenTofu State, Providers, Modules and Advanced Terraform Compatibility</a></td>
+<td><a href="labs/chapter-057/index.html">Lab 057</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">058 — Terragrunt Foundations, DRY Configuration, Includes and Multi-Environment Orchestration</a></td>
+<td><a href="labs/chapter-058/index.html">Lab 058</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">059 — Terragrunt Dependency Graphs, Remote State, CI/CD and Enterprise Orchestration</a></td>
+<td><a href="labs/chapter-059/index.html">Lab 059</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">060 — OpenTofu and Terragrunt Enterprise Platform Engineering, Reliability and Migration Capstone</a></td>
+<td><a href="labs/chapter-060/index.html">Lab 060</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-13">Part 13</h3><p class="topic"><strong>Ansible</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 13"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/061-ansible-foundations-architecture-inventory-configuration-management.html">061 — Ansible Foundations, Architecture, Inventory and Configuration Management</a></td>
+<td><a href="labs/chapter-061/index.html">Lab 061</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/062-ansible-playbooks-roles-variables-templates-reusable-automation.html">062 — Ansible Playbooks, Roles, Variables, Templates and Reusable Automation</a></td>
+<td><a href="labs/chapter-062/index.html">Lab 062</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">063 — Ansible Advanced Execution, Error Handling, Delegation and Rolling Operations</a></td>
+<td><a href="labs/chapter-063/index.html">Lab 063</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">064 — Ansible Security, Vault, Dynamic Inventory and Enterprise Automation Governance</a></td>
+<td><a href="labs/chapter-064/index.html">Lab 064</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">065 — Ansible Enterprise Automation, Security, Operations and Disaster Recovery Capstone</a></td>
+<td><a href="labs/chapter-065/index.html">Lab 065</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-14">Part 14</h3><p class="topic"><strong>CloudFormation and Bicep</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 14"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">066 — AWS CloudFormation Foundations, Template Architecture, Stacks and Change Sets</a></td>
+<td><a href="labs/chapter-066/index.html">Lab 066</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">067 — AWS CloudFormation Advanced Templates, Nested Stacks, StackSets and Enterprise Operations</a></td>
+<td><a href="labs/chapter-067/index.html">Lab 067</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">068 — Azure Bicep Foundations, ARM Templates, Modules and Deployment Operations</a></td>
+<td><a href="labs/chapter-068/index.html">Lab 068</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">069 — Azure Bicep Advanced Modules, Deployment Stacks, Governance and Multi-Subscription Operations</a></td>
+<td><a href="labs/chapter-069/index.html">Lab 069</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">070 — CloudFormation and Bicep Enterprise Multi-Cloud Automation and Reliability Capstone</a></td>
+<td><a href="labs/chapter-070/index.html">Lab 070</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-15">Part 15</h3><p class="topic"><strong>Pulumi</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 15"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/071-pulumi-foundations-architecture-stacks-programming-languages.html">071 — Pulumi Foundations, Architecture, Stacks and Infrastructure as Code with Programming Languages</a></td>
+<td><a href="labs/chapter-071/index.html">Lab 071</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/072-pulumi-resource-models-providers-components-dependency-management.html">072 — Pulumi Resource Models, Providers, Components and Dependency Management</a></td>
+<td><a href="labs/chapter-072/index.html">Lab 072</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">073 — Pulumi Stack Configuration, Secrets, State Backends and Enterprise Governance</a></td>
+<td><a href="labs/chapter-073/index.html">Lab 073</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">074 — Pulumi Automation API, CI/CD Pipelines, Policy as Code and Enterprise Delivery</a></td>
+<td><a href="labs/chapter-074/index.html">Lab 074</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">075 — Pulumi Enterprise Platform Automation, Multi-Cloud SRE/DBRE Reliability Capstone</a></td>
+<td><a href="labs/chapter-075/index.html">Lab 075</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-16">Part 16</h3><p class="topic"><strong>CI/CD</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 16"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">076 — Infrastructure as Code CI/CD Foundations, Pipeline Architecture and GitOps Integration</a></td>
+<td><a href="labs/chapter-076/index.html">Lab 076</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">077 — Terraform and OpenTofu CI/CD Pipelines, Plan/Apply Controls and State-Safe Delivery</a></td>
+<td><a href="labs/chapter-077/index.html">Lab 077</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">078 — Pulumi, CloudFormation and Bicep CI/CD Pipelines, Policy Gates and Safe Deployment Promotion</a></td>
+<td><a href="labs/chapter-078/index.html">Lab 078</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">079 — Ansible, Kubernetes and GitOps CI/CD Automation, Environment Promotion and Production Change Controls</a></td>
+<td><a href="labs/chapter-079/index.html">Lab 079</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">080 — Enterprise IaC CI/CD Reliability, Security, Disaster Recovery and GitOps Production Capstone</a></td>
+<td><a href="labs/chapter-080/index.html">Lab 080</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-17">Part 17</h3><p class="topic"><strong>Security and Policy</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 17"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">081 — Infrastructure as Code Security Foundations, Threat Modeling, Identity and Secrets Management</a></td>
+<td><a href="labs/chapter-081/index.html">Lab 081</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/082-iac-policy-as-code-opa-rego-sentinel-enterprise-guardrails.html">082 — IaC Policy as Code, OPA/Rego, Sentinel and Enterprise Guardrails</a></td>
+<td><a href="labs/chapter-082/index.html">Lab 082</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">083 — IaC Security Scanning, Supply-Chain Integrity, Secrets Detection and Continuous Compliance</a></td>
+<td><a href="labs/chapter-083/index.html">Lab 083</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">084 — IaC Least Privilege, Zero Trust, Cloud IAM and Kubernetes Security Hardening</a></td>
+<td><a href="labs/chapter-084/index.html">Lab 084</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">085 — Enterprise IaC Security, Policy and Zero-Trust Production Readiness Capstone</a></td>
+<td><a href="labs/chapter-085/index.html">Lab 085</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-18">Part 18</h3><p class="topic"><strong>Testing and Compliance</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 18"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">086 — IaC Testing Strategy, Static Validation, Unit Tests and Policy Test Automation</a></td>
+<td><a href="labs/chapter-086/index.html">Lab 086</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">087 — IaC Integration Testing, Ephemeral Environments, Terratest, Molecule and Cloud Resource Validation</a></td>
+<td><a href="labs/chapter-087/index.html">Lab 087</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">088 — IaC Compliance Testing, Audit Evidence, Control Mapping and Continuous Assurance</a></td>
+<td><a href="labs/chapter-088/index.html">Lab 088</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">089 — IaC Continuous Compliance Monitoring, Drift Detection, Remediation and Audit Automation</a></td>
+<td><a href="labs/chapter-089/index.html">Lab 089</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">090 — Enterprise IaC Testing, Compliance, Drift and Audit Reliability Capstone</a></td>
+<td><a href="labs/chapter-090/index.html">Lab 090</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-19">Part 19</h3><p class="topic"><strong>Observability and Drift</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 19"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/091-iac-observability-architecture-telemetry-slos-operational-dashboards.html">091 — IaC Observability Architecture, Telemetry, SLOs and Operational Dashboards</a></td>
+<td><a href="labs/chapter-091/index.html">Lab 091</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">092 — IaC Drift Observability, State Reconciliation, Change Intelligence and Automated Detection</a></td>
+<td><a href="labs/chapter-092/index.html">Lab 092</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">093 — IaC Incident Correlation, Root Cause Analysis, Change Failure Detection and Reliability Engineering</a></td>
+<td><a href="labs/chapter-093/index.html">Lab 093</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls</a></td>
+<td><a href="labs/chapter-094/index.html">Lab 094</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">095 — Enterprise IaC Observability, Drift, SLO and Incident Response Reliability Acceptance Capstone</a></td>
+<td><a href="labs/chapter-095/index.html">Lab 095</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-20">Part 20</h3><p class="topic"><strong>FinOps</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 20"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">096 — IaC Cost Observability, Cloud Billing Data, Tagging and FinOps Fundamentals</a></td>
+<td><a href="labs/chapter-096/index.html">Lab 096</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">097 — IaC Cost Allocation, Showback, Chargeback and Shared Platform Cost Models</a></td>
+<td><a href="labs/chapter-097/index.html">Lab 097</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">098 — IaC Cost Forecasting, Budget Governance, Anomaly Detection and FinOps Automation</a></td>
+<td><a href="labs/chapter-098/index.html">Lab 098</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering</a></td>
+<td><a href="labs/chapter-099/index.html">Lab 099</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/100-enterprise-iac-finops-reliability-acceptance-capstone.html">100 — Enterprise IaC FinOps Governance, Cost Optimization and Reliability Acceptance Capstone</a></td>
+<td><a href="labs/chapter-100/index.html">Lab 100</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-21">Part 21</h3><p class="topic"><strong>Disaster Recovery</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 21"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">101 — IaC Disaster Recovery Foundations, RPO/RTO, Backup Architecture and Recovery Design</a></td>
+<td><a href="labs/chapter-101/index.html">Lab 101</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">102 — IaC Backup Automation, Cross-Region Replication, Immutable Recovery Points and Recovery Validation</a></td>
+<td><a href="labs/chapter-102/index.html">Lab 102</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">103 — IaC Cross-Region Disaster Recovery Orchestration, Failover, Fencing and Split-Brain Prevention</a></td>
+<td><a href="labs/chapter-103/index.html">Lab 103</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">104 — IaC Disaster Recovery Automation, Chaos Engineering, Recovery Drills and Continuous Resilience Validation</a></td>
+<td><a href="labs/chapter-104/index.html">Lab 104</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">105 — Enterprise IaC Disaster Recovery, Multi-Region Resilience and Operational Acceptance Capstone</a></td>
+<td><a href="labs/chapter-105/index.html">Lab 105</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-22">Part 22</h3><p class="topic"><strong>Enterprise Platforms</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 22"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">106 — Enterprise IaC Platform Architecture, Multi-Team Operating Models and Golden Paths</a></td>
+<td><a href="labs/chapter-106/index.html">Lab 106</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">107 — Enterprise IaC Self-Service Portals, Service Catalogs and Developer Experience</a></td>
+<td><a href="labs/chapter-107/index.html">Lab 107</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">108 — Enterprise IaC Multi-Tenancy, Governance, RBAC and Policy Enforcement at Scale</a></td>
+<td><a href="labs/chapter-108/index.html">Lab 108</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">109 — Enterprise IaC Platform Reliability, SLOs, Capacity and Operational Excellence</a></td>
+<td><a href="labs/chapter-109/index.html">Lab 109</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">110 — Enterprise IaC Platform Engineering, Governance and Reliability Acceptance Capstone</a></td>
+<td><a href="labs/chapter-110/index.html">Lab 110</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-23">Part 23</h3><p class="topic"><strong>Advanced Automation</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 23"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">111 — Enterprise IaC Advanced Automation, Intelligent Operations and Autonomous Remediation</a></td>
+<td><a href="labs/chapter-111/index.html">Lab 111</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">112 — Enterprise IaC Event-Driven Automation, Workflow Orchestration and Closed-Loop Operations</a></td>
+<td><a href="labs/chapter-112/index.html">Lab 112</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">113 — Enterprise IaC Predictive Operations, Drift Intelligence and AI-Assisted Change Risk Analysis</a></td>
+<td><a href="labs/chapter-113/index.html">Lab 113</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">114 — Enterprise IaC Automation Safety, Guardrails, Human-in-the-Loop and Governance</a></td>
+<td><a href="labs/chapter-114/index.html">Lab 114</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">115 — Enterprise IaC Advanced Automation, AI Safety and Operational Acceptance Capstone</a></td>
+<td><a href="labs/chapter-115/index.html">Lab 115</a></td>
+</tr>
+</tbody>
+</table></div></section><section class="group"><h3 id="part-24">Part 24</h3><p class="topic"><strong>Final Enterprise Capstone</strong></p><div class="grid" role="region" tabindex="0" aria-label="Part 24"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Lab files</th>
+</tr>
+</thead>
+<tbody>
+<tr data-lesson>
+<td><a href="chapters/116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">116 — Enterprise IaC Final Architecture, Operational Readiness and Reliability Capstone</a></td>
+<td><a href="labs/chapter-116/index.html">Lab 116</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">117 — Enterprise IaC Production Deployment, Multi-Cloud Integration and Platform Validation</a></td>
+<td><a href="labs/chapter-117/index.html">Lab 117</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">118 — Enterprise IaC Failure Injection, Chaos Engineering and Disaster Recovery Validation</a></td>
+<td><a href="labs/chapter-118/index.html">Lab 118</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">119 — Enterprise IaC Security, Compliance, Cost and Reliability Final Audit</a></td>
+<td><a href="labs/chapter-119/index.html">Lab 119</a></td>
+</tr>
+<tr data-lesson>
+<td><a href="chapters/120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">120 — Enterprise Infrastructure as Code SRE/DBRE Final Certification and Production Readiness Assessment</a></td>
+<td><a href="labs/chapter-120/index.html">Lab 120</a></td>
+</tr>
+</tbody>
+</table></div></section></section></div></main><footer class="wrap"><a href="../index.html">All tutorials</a><a href="#top">Back to top ↑</a></footer></body></html>

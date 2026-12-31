@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 057 — OpenTofu State, Provider and Module SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-057--opentofu-state-provider-and-module-sredbre-runbooks">Chapter 057 — OpenTofu State, Provider and Module SRE/DBRE Runbooks</h1>
+<h2 id="preflight">Preflight</h2>
+<p>Record pinned OpenTofu/provider/module versions, state backend key, lineage/serial, exclusive lock, encrypted backup, restore test, ticket and DBRE/Security sign-off.</p>
+<h2 id="provider-upgrade">Provider upgrade</h2>
+<p>Freeze changes; compare schema/lockfile and sandbox plan. Deny unapproved replace/delete; verify DB/KMS/PV identity.</p>
+<h2 id="module-refactor">Module refactor</h2>
+<p>Review address changes, moved blocks and output contracts; plan and verify resource IDs remain stable.</p>
+<h2 id="lock-conflict">Lock conflict</h2>
+<p>Stop competing writers, identify active jobs and lock owner. Never force-unlock an active writer.</p>
+<h2 id="state-disaster">State disaster</h2>
+<p>Recover encrypted backup in isolated backend, validate checksum/lineage/serial and actual resource IDs; authorize cutover only after reconciliation.</p>
+<h2 id="database-incident">Database incident</h2>
+<p>Preserve backups/PITR, block stateful replacement, coordinate DBRE for maintenance and recovery.</p>
+<h2 id="secret-incident">Secret incident</h2>
+<p>Revoke and rotate leaked credentials; audit backend and CI logs; validate access controls.</p>
+<h2 id="post-change">Post-change</h2>
+<p>Verify drift, application SLO, database connectivity, FinOps and signed change record.</p>
+<h2 id="evidence-before-resuming-writes">Evidence before resuming writes</h2>
+<ul>
+<li>For a disputed snapshot, record backend object versions, workspace, checksums and CI history. Two diverging copies can share lineage and serial. Compare object identities with the infrastructure inventory before electing a writer.</li>
+<li>For a provider incident, preserve the old lock file and snapshots. Test the previous provider against a disposable copy before considering a downgrade. An upgraded resource schema may require forward repair.</li>
+<li>For a rename, verify the previous and new addresses, stable IDs and downstream outputs. Stop if either an unrelated creation or deletion appears.</li>
+<li>For a database, prove data recovery separately. Restoring IaC state does not restore transactions.</li>
+</ul>
+</main></html>

@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 077 — Acceptance (100 points)</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-077--acceptance-100-points">Chapter 077 — Acceptance (100 points)</h1>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pipeline architecture and plan/apply separation</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Identity, supply chain and artifact integrity</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>State locking, backend recovery and drift</td>
+<td style="text-align:right">20</td>
+<td>Local contention and stale plan passed. Remote recovery pending</td>
+</tr>
+<tr>
+<td>Offline executable lab</td>
+<td style="text-align:right">15</td>
+<td>85/85 passed locally</td>
+</tr>
+<tr>
+<td>SRE/DBRE incident recovery</td>
+<td style="text-align:right">15</td>
+<td>Pending tabletop</td>
+</tr>
+<tr>
+<td>GitOps, SLO and audit</td>
+<td style="text-align:right">10</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+<td><strong>Not accepted</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical findings. Production evidence requires native plan/apply rehearsal, cloud identity verification, backup restoration, SLO game day and approvals.</p>
+<p>Run <code>bash run-native.sh</code> with Bash, Python 3.12 and the Linux x86-64 prerequisites in the chapter. Terraform 1.14.4 and OpenTofu 1.11.4 passed the local saved-plan, tamper, stale state, replacement, contention and no-change checks. The 67 offline tests cover 52 evidence cases and 15 simulator and plan cases. GitHub actionlint and GitLab schema validation passed locally. Hosted jobs and production acceptance remain pending.</p>
+</main></html>

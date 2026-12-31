@@ -1,0 +1,256 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 008 — Terraform and OpenTofu Version Management, Provider Lockfiles and Reproducible Toolchains</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 008</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">← Previous 007</a><a href="../index.html">IaC · 8 of 120</a><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">Next 009 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-008/index.html">Lab 008</a></header><div class="layout"><main><h1 id="chapter-008--terraform-and-opentofu-version-management-provider-lockfiles-and-reproducible-toolchains">Chapter 008 — Terraform and OpenTofu Version Management, Provider Lockfiles and Reproducible Toolchains</h1>
+<p><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">← 007</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-008/index.html">Lab 008</a> · <a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">009 →</a></p>
+<p><strong>Part 02 — Development Environment and Tooling</strong> | <strong>Audience:</strong> SRE, DBRE, DevOps, Platform Engineers | <strong>Level:</strong> Intermediate | <strong>Lab cost:</strong> $0</p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<ul>
+<li>Separate CLI, configuration-language, provider, module, and state compatibility.</li>
+<li>Pin approved Terraform/OpenTofu CLI versions and provider constraints.</li>
+<li>Generate, review, and commit provider dependency lockfiles where providers are used.</li>
+<li>Verify multi-platform checksums, mirrors, and CI reproducibility.</li>
+<li>Build an executable local no-cloud lab and Python policy gate with automated tests.</li>
+<li>Troubleshoot unexpected plans, registry failures, and version drift without risking production.</li>
+</ul>
+<h2 id="1-the-five-version-layers">1. The five version layers</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Example</th>
+<th>Governance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IaC CLI</td>
+<td>Terraform 1.x or OpenTofu 1.x</td>
+<td>Install approved exact version in CI; record binary checksum</td>
+</tr>
+<tr>
+<td>Language/runtime</td>
+<td><code>required_version</code></td>
+<td>Declare compatible versions in root module</td>
+</tr>
+<tr>
+<td>Provider plugin</td>
+<td><code>hashicorp/aws</code>, <code>hashicorp/azurerm</code></td>
+<td>Declare constraints; commit <code>.terraform.lock.hcl</code></td>
+</tr>
+<tr>
+<td>Reusable module</td>
+<td>Git commit or registry version</td>
+<td>Pin immutable approved releases</td>
+</tr>
+<tr>
+<td>State/schema</td>
+<td>Backend and provider-managed state</td>
+<td>Backup, test migration and verify downgrade limitations</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Important:</strong> <code>required_version</code> is a compatibility constraint, not a package manager. For stable releases, <code>~&gt; 3.6</code> means at least 3.6.0 and below 4.0.0, while <code>~&gt; 3.6.0</code> stays below 3.7.0. Neither guarantees a safe upgrade. Pin the CLI in the runner image and verify the binary selected by PATH. A provider constraint is not a lock: the lockfile records a selected provider version and hashes. Terraform/OpenTofu may have differing lockfile behavior and compatibility over time; use separate, reviewed migration procedures rather than alternating tools against a production state.</p>
+<h2 id="2-architecture">2. Architecture</h2>
+<pre><code class="language-text">Git commit + toolchain policy + module sources
+       |
+  CI runner image pinned by digest
+       |
+  Terraform OR OpenTofu binary (approved version + checksum)
+       |
+  root required_version + required_providers
+       |
+  .terraform.lock.hcl (provider selections and checksums)
+       |
+  verified registry / private provider mirror
+       |
+  plan (identity + backend + environment + commit)
+       |
+  policy/approval -&gt; apply -&gt; SLO verification -&gt; audit
+</code></pre>
+<p>The provider lockfile does not pin the Terraform/OpenTofu CLI or modules. During <code>init</code>, the CLI resolves external providers and installs or reuses packages. A matching checksum establishes consistency with the recorded package. On first use, verify the provider source and signing identity before trusting the new hashes. Module source changes can affect plans even when provider versions stay unchanged.</p>
+<h2 id="3-version-management-strategy">3. Version-management strategy</h2>
+<p>Use a supported version manager such as <code>tfenv</code>, <code>tfswitch</code>, <code>tenv</code>, or an approved container image, based on organizational policy. Do not blindly pipe third-party install scripts into a shell. Use official release artifacts, verified checksums and pinned CI images. On Windows/WSL2 keep binary architecture and PATH explicit; a Windows <code>terraform.exe</code> is not the Linux binary for Ubuntu WSL.</p>
+<p>For production: update CLI/provider/module versions in separate scoped PRs, plan in a nonproduction environment, inspect drift and replacements, run integration tests, then promote with owner/DBRE approval. Capture CLI version, provider versions, lockfile diff, commit SHA, backend identity and sanitized plan evidence.</p>
+<h2 id="4-terraform-provider-lockfiles-exact-workflow">4. Terraform provider lockfiles: exact workflow</h2>
+<p>For a root module with a real provider:</p>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.5.0, &lt; 2.0.0"
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~&gt; 3.6"
+    }
+  }
+}
+</code></pre>
+<p>Save the snippet as <code>main.tf</code> in a new, empty, disposable directory outside the tutorial checkout. This optional Terraform exercise uses the provider registry. The source is a public provider and the example declares no resources. It exercises dependency selection only.</p>
+<pre><code class="language-bash">git init
+terraform init
+terraform providers
+terraform providers lock -platform=linux_amd64 -platform=windows_amd64
+git status --short
+</code></pre>
+<p>Adjust the platform list to match your runners, including ARM64 where applicable. Verify the source address, selected version, reported signer and package hashes. Locking Windows and Linux packages records checksums. It does not execute the provider on either platform. Stop on any unexplained change. A new lockfile is initially untracked, so a plain <code>git diff</code> may show nothing.</p>
+<pre><code class="language-bash">git add -- main.tf .terraform.lock.hcl
+git diff --cached -- main.tf .terraform.lock.hcl
+terraform init -lockfile=readonly
+terraform validate
+</code></pre>
+<p>Commit the reviewed files in this scratch repository if proceeding to Lab D. Keep <code>.terraform/</code>, state and saved plans out of Git. Readonly mode suppresses lockfile changes and checks recorded hashes. Before relying on it, verify that the reviewed lockfile exists and contains the expected provider selection. In a fresh root requiring an external provider, Terraform 1.12.2 rejected readonly initialization without a lockfile. Stop and restore the reviewed file if a selection is missing. A locally calculated checksum for one platform does not establish coverage for other platforms. It does not guarantee offline operation. In CI, require the reviewed lockfile to exist for roots using external providers. Never combine readonly mode with <code>-upgrade</code>.</p>
+<p>The lockfile can include <code>zh:</code> hashes for provider ZIP archives and <code>h1:</code> hashes computed from package contents. Multiple hashes are normal. A package from a mirror must still match a trusted hash. Review Terraform and OpenTofu lockfiles in their respective engine contexts because default registry addresses can differ.</p>
+<h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
+<p>Python 3.9+, Git, Terraform &gt;=1.5 or compatible OpenTofu. Lab A uses a built-in resource and requires no cloud credentials or external provider download. CLI update checks may still attempt network access. Use a new directory, and use <strong>one engine</strong> consistently. For WSL2, run Linux binaries in the Linux filesystem; PowerShell may use <code>py -3</code> instead of <code>python3</code>.</p>
+<h2 id="6-lab-a--reproducible-local-plan-with-no-external-provider">6. Lab A — Reproducible local plan with no external provider</h2>
+<p>From the repository root, enter <code>infrastructure-as-code/labs/chapter-008</code> in a clean disposable checkout. Use this directory for Labs A–C. For OpenTofu substitute <code>tofu</code> for the executable name in Lab A. Run commands individually and stop on unexpected results.</p>
+<pre><code class="language-bash">terraform version
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=lab.tfplan
+terraform show -no-color lab.tfplan
+</code></pre>
+<p>Expect exactly one create for <code>terraform_data.toolchain</code> and no destroys. A saved plan executes without another confirmation. After reviewing it, run these commands. JSON output is appropriate here because the data is synthetic.</p>
+<pre><code class="language-bash">terraform apply lab.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Immediately check <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0. A status of 2 means proposed changes and 1 means an error. The output field <code>engine</code> is a literal string from the configuration. Use Lab C to identify the CLI.</p>
+<p>Approve cleanup only for the single expected resource.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Expect an empty state list. Remove the saved plan after verification. The built-in resource alone does not produce an external provider entry in the lockfile.</p>
+<h2 id="7-lab-b--policy-validation-for-pinned-toolchain-manifests">7. Lab B — Policy validation for pinned toolchain manifests</h2>
+<p>The included <code>toolchain.json</code> declares one approved engine, exact CLI version, approved provider version constraints, CI image digest, and lockfile expectations. <code>validate_toolchain.py</code> is a stdlib-only policy validator; it does not install software or parse a live provider lockfile.</p>
+<pre><code class="language-bash">python3 validate_toolchain.py toolchain.json
+python3 -m unittest -v test_validate_toolchain.py
+</code></pre>
+<p>The example manifest is a fictional external-provider project, independent of Lab A. The version 1.9.8 is a sample value, and the image reference is a placeholder. The validator checks declaration syntax and required flags. It cannot establish image provenance, module pins, package availability or whether a lockfile is tracked in Git.</p>
+<p>For this exercise use unique lowercase <code>namespace/name</code> provider addresses and either a stable exact version such as <code>3.6.1</code> or a constraint such as <code>~&gt; 3.6</code> or <code>~&gt; 3.6.0</code>. This deliberately limited policy excludes other valid Terraform forms. A built-in-only manifest can declare an empty provider list.</p>
+<p>Expected result is <code>PASS</code> and all tests passing. Negative drills: copy <code>toolchain.json</code>, replace the exact CLI version with <code>latest</code>, remove the CI image digest, or set <code>lockfile_committed=false</code> for a declared external provider. Each must fail. Do not use a lab policy manifest as evidence that the local CLI or downloaded provider actually matches the declaration.</p>
+<h2 id="8-lab-c--detect-local-cli-version-drift">8. Lab C — Detect local CLI version drift</h2>
+<p>Use the supplied <code>check_cli.py</code>:</p>
+<pre><code class="language-bash">python3 check_cli.py toolchain.json
+</code></pre>
+<p>The checker validates the manifest first. It locates the selected executable on a trusted PATH and requires a matching first-line banner, such as <code>Terraform v1.9.8</code>. For OpenTofu the manifest engine is <code>tofu</code> and the expected label is <code>OpenTofu</code>. Use a separate reviewed manifest for each engine. The lab accepts stable X.Y.Z releases only. Prerelease, custom build, conflicting or unrecognized banners fail. Exit 0 means a matching declaration and banner. Exit 1 covers errors and mismatches. Verify artifact authenticity separately. This check may fail on a workstation with a different installed version; that is useful drift evidence. To run the test suite without a particular binary installed:</p>
+<pre><code class="language-bash">python3 -m unittest -v test_check_cli.py
+</code></pre>
+<p>The tests use fake command output and require no Terraform installation.</p>
+<h2 id="9-lab-d--controlled-provider-upgrade-optional-online">9. Lab D — Controlled provider upgrade (optional online)</h2>
+<p>Return to the disposable provider directory in Section 4. Start with a clean committed baseline and record the selected version. Choose a reviewed constraint that permits the intended new release. Changing a constraint does not guarantee a newer version exists.</p>
+<pre><code class="language-bash">terraform init -upgrade
+terraform providers lock -platform=linux_amd64 -platform=windows_amd64
+git diff -- main.tf .terraform.lock.hcl
+terraform init -lockfile=readonly
+terraform validate
+terraform plan
+</code></pre>
+<p>Match the original platform list. Review all dependency changes because <code>-upgrade</code> can also reselect eligible modules. If the selected version is unchanged, record that outcome. Since this example declares no resources, a no-change plan cannot demonstrate application compatibility. Test a representative nonproduction stack before rollout. If the registry is unreachable, record this exercise as pending.</p>
+<h2 id="10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</h2>
+<p><strong>A — RDS/Aurora replacement after provider upgrade:</strong> A provider schema change proposes replacement of a production database. Halt deployment; inspect provider lockfile diff, schema and state, validate PITR/backups and require DBRE-approved migration.</p>
+<p><strong>B — EKS plan differs across CI runners:</strong> One runner resolves a newer provider because the lockfile was not committed. Pin the lockfile and CLI image, rerun plan, inspect changes before apply.</p>
+<p><strong>C — Azure AKS tool mismatch:</strong> Windows native and WSL2 invoke different Terraform versions. Compare <code>where.exe terraform</code>, <code>command -v terraform</code>, <code>terraform version</code> and architecture; standardize via approved tooling.</p>
+<p><strong>D — Elasticsearch storage emergency drift:</strong> Disk IOPS increased manually during an incident. Do not let an automated provider upgrade revert the change; reconcile code after stabilization.</p>
+<p><strong>E — Provider registry outage:</strong> Use an approved provider mirror. A plugin cache alone can still require registry metadata; do not disable TLS or checksum validation. Existing plugins may be usable only if they match the lockfile and platform.</p>
+<p><strong>F — Terraform/OpenTofu migration:</strong> Before changing engines, review license, language, providers, state compatibility and rollback. Back up state, freeze writes, test a cloned nonproduction stack, and obtain approval. Do not casually switch the same production state.</p>
+<p><strong>G — Security advisory:</strong> A vulnerable provider version requires an upgrade. Coordinate risk-based rollout, inspect plan diffs and application SLOs; a lockfile alone does not remediate a vulnerability.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unsupported Terraform version</td>
+<td>CLI outside <code>required_version</code></td>
+<td>Install approved CLI</td>
+</tr>
+<tr>
+<td>Lockfile readonly error</td>
+<td>Provider constraints differ from lock</td>
+<td>Review change and regenerate in controlled PR</td>
+</tr>
+<tr>
+<td>Provider checksum mismatch</td>
+<td>Corrupt artifact, wrong platform or tampering</td>
+<td>Stop; verify source and official checksums</td>
+</tr>
+<tr>
+<td>Registry unavailable</td>
+<td>Proxy, DNS, TLS or outage</td>
+<td>Use approved mirror, preserve verification</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Provider schema/module upgrade</td>
+<td>Block; owner/DBRE review</td>
+</tr>
+<tr>
+<td>Windows/WSL binary mismatch</td>
+<td>PATH or architecture</td>
+<td>Confirm binary location and version</td>
+</tr>
+<tr>
+<td>CI and local plans differ</td>
+<td>CLI/provider/env/state mismatch</td>
+<td>Compare pinned versions and inputs</td>
+</tr>
+<tr>
+<td>Provider upgrade changes lockfile</td>
+<td>Explicit <code>init -upgrade</code></td>
+<td>Review diff and test</td>
+</tr>
+<tr>
+<td>State incompatibility</td>
+<td>Unsupported engine/provider downgrade</td>
+<td>Stop writes, verify supported recovery steps and reconcile actual resources before restoring any state backup</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-runbooks">12. Runbooks</h2>
+<p><strong>New project baseline:</strong> choose engine → pin CLI in CI → declare <code>required_version</code> and providers → initialize → review/commit provider lockfile → validate across OS targets → register ownership and upgrade policy.</p>
+<p><strong>Provider upgrade:</strong> ticket/security advisory → change constraint → <code>init -upgrade</code> → review lockfile → tests and staging plan → production impact review → approved apply → verify SLOs → audit.</p>
+<p><strong>Unexpected plan:</strong> stop → confirm account/backend/workspace/commit → compare CLI and provider versions → inspect lockfile/module changes → get owner approval → regenerate plan.</p>
+<p><strong>Supply-chain incident:</strong> freeze downloads/applies → validate binary and provider checksums → inspect CI and registry logs → revoke compromised credentials if needed → restore approved artifacts → retest.</p>
+<h2 id="13-security-finops-and-acceptance">13. Security, FinOps and acceptance</h2>
+<p>Use verified binaries, signed artifacts when available, least-privilege CI identity, approved mirrors, dependency scanning, locked provider versions, immutable runner images, state encryption and versioning. Track provider upgrade work as maintenance, and quantify replacement/cost risk before rollout.</p>
+<p>Acceptance:</p>
+<ul>
+<li>[ ] CLI version captured and compared to policy</li>
+<li>[ ] Terraform/OpenTofu local lab init/validate/apply/no-change/destroy succeeds</li>
+<li>[ ] Manifest policy tests pass and negative tests fail closed</li>
+<li>[ ] Optional online provider lab generates a real reviewed lockfile</li>
+<li>[ ] No state, plan, credentials or <code>.terraform/</code> artifacts committed</li>
+<li>[ ] SRE change ticket, plan review and recovery path documented</li>
+</ul>
+<h2 id="14-knowledge-check">14. Knowledge check</h2>
+<ol>
+<li>What does <code>required_version</code> constrain?</li>
+<li>Does a provider lockfile pin modules?</li>
+<li>Why is <code>init -upgrade</code> a controlled change?</li>
+<li>How are provider checksums different across platforms?</li>
+<li>Why can a valid provider upgrade still be destructive?</li>
+<li>Why must Terraform/OpenTofu migration include state compatibility?</li>
+<li>How do CI image digests improve reproducibility?</li>
+<li>How should a provider registry outage be handled?</li>
+</ol>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/version-constraints">Terraform version constraints</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider lockfile and checksum formats</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/providers/lock">Multi-platform provider locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Initialization and upgrades</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan execution</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in Terraform resource</a></li>
+<li><a href="https://opentofu.org/docs/language/files/dependency-lock/">OpenTofu dependency lockfile</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/providers/lock/">OpenTofu provider locking</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/version/">OpenTofu version command</a></li>
+<li><a href="https://git-scm.com/docs/git-diff">Reviewing staged Git changes</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> The dependency lock file records provider selections. Pin remote module versions separately. <a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider lockfile and checksum formats</a>.</p>
+</blockquote>
+<p><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">← 007</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-008/index.html">Lab 008</a> · <a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">009 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-the-five-version-layers">1. The five version layers</a><a href="#2-architecture">2. Architecture</a><a href="#3-version-management-strategy">3. Version-management strategy</a><a href="#4-terraform-provider-lockfiles-exact-workflow">4. Terraform provider lockfiles: exact workflow</a><a href="#5-lab-prerequisites">5. Lab prerequisites</a><a href="#6-lab-a--reproducible-local-plan-with-no-external-provider">6. Lab A — Reproducible local plan with no external provider</a><a href="#7-lab-b--policy-validation-for-pinned-toolchain-manifests">7. Lab B — Policy validation for pinned toolchain manifests</a><a href="#8-lab-c--detect-local-cli-version-drift">8. Lab C — Detect local CLI version drift</a><a href="#9-lab-d--controlled-provider-upgrade-optional-online">9. Lab D — Controlled provider upgrade (optional online)</a><a href="#10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-runbooks">12. Runbooks</a><a href="#13-security-finops-and-acceptance">13. Security, FinOps and acceptance</a><a href="#14-knowledge-check">14. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="007-iac-repository-structure-environment-isolation-workspace-standards.html">← Previous 007</a><a href="../index.html">IaC · 8 of 120</a><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">Next 009 →</a></nav></body></html>

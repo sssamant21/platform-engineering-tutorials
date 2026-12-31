@@ -1,0 +1,385 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 116 — Enterprise IaC Final Architecture, Operational Readiness and Reliability Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 116</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">← Previous 115</a><a href="../index.html">IaC · 116 of 120</a><a href="117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">Next 117 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-116/index.html">Lab 116</a></header><div class="layout"><main><h1 id="chapter-116--enterprise-iac-final-architecture-operational-readiness-and-reliability-capstone">Chapter 116 — Enterprise IaC Final Architecture, Operational Readiness and Reliability Capstone</h1>
+<p><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">← 115</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-116/index.html">Lab 116</a> · <a href="117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">117 →</a></p>
+<p><strong>Part 24 — Final Enterprise Capstone · Chapter 116/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Publication is not production certification.</strong> This chapter defines a reference architecture and offline readiness assessment. Cloud, cluster and database exercises require isolated staging execution, native evidence and independent review.</p>
+</blockquote>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>Integrate the entire enterprise IaC curriculum into a multi-cloud reference architecture. Validate Terraform/OpenTofu state, CI/CD, Kubernetes/GitOps, identity, policy-as-code, observability, SLOs, cost/capacity, disaster recovery and DBRE data integrity. Produce auditable GO/NO-GO decisions.</p>
+<p><strong>Prerequisites:</strong> Chapters 001–115; cloud networking/IAM, GitLab/Jenkins CI, Terraform/OpenTofu, Kubernetes, GitOps, Prometheus/OpenTelemetry, database recovery and incident management.</p>
+<h2 id="2-enterprise-reference-architecture">2. Enterprise reference architecture</h2>
+<p>The worked example is an Orders API with one writable PostgreSQL primary. Its active and recovery regions are inside one cloud. Other tenants can use the design on AWS, Azure or Google Cloud. Validate regional failover separately for each deployment.</p>
+<div style="overflow:auto"><svg id="flow" width="100%" xmlns="http://www.w3.org/2000/svg" class="flowchart" style="max-width: 296px;" viewBox="0 0 296 766" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#flow{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#000000;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#flow .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#flow .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#flow .error-icon{fill:#552222;}#flow .error-text{fill:#552222;stroke:#552222;}#flow .edge-thickness-normal{stroke-width:1px;}#flow .edge-thickness-thick{stroke-width:3.5px;}#flow .edge-pattern-solid{stroke-dasharray:0;}#flow .edge-thickness-invisible{stroke-width:0;fill:none;}#flow .edge-pattern-dashed{stroke-dasharray:3;}#flow .edge-pattern-dotted{stroke-dasharray:2;}#flow .marker{fill:#666;stroke:#666;}#flow .marker.cross{stroke:#666;}#flow svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#flow p{margin:0;}#flow .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#000000;}#flow .cluster-label text{fill:#333;}#flow .cluster-label span{color:#333;}#flow .cluster-label span p{background-color:transparent;}#flow .label text,#flow span{fill:#000000;color:#000000;}#flow .node rect,#flow .node circle,#flow .node ellipse,#flow .node polygon,#flow .node path{fill:#eee;stroke:#999;stroke-width:1px;}#flow .rough-node .label text,#flow .node .label text,#flow .image-shape .label,#flow .icon-shape .label{text-anchor:middle;}#flow .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#flow .rough-node .label,#flow .node .label,#flow .image-shape .label,#flow .icon-shape .label{text-align:center;}#flow .node.clickable{cursor:pointer;}#flow .root .anchor path{fill:#666!important;stroke-width:0;stroke:#666;}#flow .arrowheadPath{fill:#333333;}#flow .edgePath .path{stroke:#666;stroke-width:2.0px;}#flow .flowchart-link{stroke:#666;fill:none;}#flow .edgeLabel{background-color:white;text-align:center;}#flow .edgeLabel p{background-color:white;}#flow .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#flow .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#flow .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#flow .cluster text{fill:#333;}#flow .cluster span{color:#333;}#flow div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#flow .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#flow rect.text{fill:none;stroke-width:0;}#flow .icon-shape,#flow .image-shape{background-color:white;text-align:center;}#flow .icon-shape p,#flow .image-shape p{background-color:white;padding:2px;}#flow .icon-shape rect,#flow .image-shape rect{opacity:0.5;background-color:white;fill:white;}#flow .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#flow .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#flow :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker id="flow_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="flow_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="flow_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="flow_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"><path d="M127.375,38L121.646,42.167C115.917,46.333,104.458,54.667,98.729,62.333C93,70,93,77,93,80.5L93,84" id="L_G_P_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_G_P_0" data-points="W3sieCI6MTI3LjM3NSwieSI6Mzh9LHsieCI6OTMsInkiOjYzfSx7IngiOjkzLCJ5Ijo4OH1d" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M93,118L93,122.167C93,126.333,93,134.667,93,142.333C93,150,93,157,93,160.5L93,164" id="L_P_R_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_P_R_0" data-points="W3sieCI6OTMsInkiOjExOH0seyJ4Ijo5MywieSI6MTQzfSx7IngiOjkzLCJ5IjoxNjh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M93,198L93,202.167C93,206.333,93,214.667,93,222.333C93,230,93,237,93,240.5L93,244" id="L_R_E_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_R_E_0" data-points="W3sieCI6OTMsInkiOjE5OH0seyJ4Ijo5MywieSI6MjIzfSx7IngiOjkzLCJ5IjoyNDh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M72.375,278L66.646,282.167C60.917,286.333,49.458,294.667,43.729,302.333C38,310,38,317,38,320.5L38,324" id="L_E_S_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_E_S_0" data-points="W3sieCI6NzIuMzc1LCJ5IjoyNzh9LHsieCI6MzgsInkiOjMwM30seyJ4IjozOCwieSI6MzI4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M113.625,278L119.354,282.167C125.083,286.333,136.542,294.667,142.271,302.333C148,310,148,317,148,320.5L148,324" id="L_E_I_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_E_I_0" data-points="W3sieCI6MTEzLjYyNSwieSI6Mjc4fSx7IngiOjE0OCwieSI6MzAzfSx7IngiOjE0OCwieSI6MzI4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M178,33.909L191.333,38.758C204.667,43.606,231.333,53.303,244.667,64.818C258,76.333,258,89.667,258,103C258,116.333,258,129.667,258,143C258,156.333,258,169.667,258,183C258,196.333,258,209.667,258,223C258,236.333,258,249.667,258,263C258,276.333,258,289.667,258,299.833C258,310,258,317,258,320.5L258,324" id="L_G_C_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_G_C_0" data-points="W3sieCI6MTc4LCJ5IjozMy45MDkwOTA5MDkwOTA5MX0seyJ4IjoyNTgsInkiOjYzfSx7IngiOjI1OCwieSI6MTAzfSx7IngiOjI1OCwieSI6MTQzfSx7IngiOjI1OCwieSI6MTgzfSx7IngiOjI1OCwieSI6MjIzfSx7IngiOjI1OCwieSI6MjYzfSx7IngiOjI1OCwieSI6MzAzfSx7IngiOjI1OCwieSI6MzI4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M148,358L148,362.167C148,366.333,148,374.667,153.19,382.608C158.38,390.549,168.76,398.098,173.95,401.873L179.14,405.647" id="L_I_K_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_I_K_0" data-points="W3sieCI6MTQ4LCJ5IjozNTh9LHsieCI6MTQ4LCJ5IjozODN9LHsieCI6MTgyLjM3NSwieSI6NDA4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M258,358L258,362.167C258,366.333,258,374.667,252.81,382.608C247.62,390.549,237.24,398.098,232.05,401.873L226.86,405.647" id="L_C_K_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_C_K_0" data-points="W3sieCI6MjU4LCJ5IjozNTh9LHsieCI6MjU4LCJ5IjozODN9LHsieCI6MjIzLjYyNSwieSI6NDA4fV0=" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M215.188,438L218.573,442.167C221.958,446.333,228.729,454.667,232.115,462.333C235.5,470,235.5,477,235.5,480.5L235.5,484" id="L_K_D_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_K_D_0" data-points="W3sieCI6MjE1LjE4NzUsInkiOjQzOH0seyJ4IjoyMzUuNSwieSI6NDYzfSx7IngiOjIzNS41LCJ5Ijo0ODh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M235.5,518L235.5,522.167C235.5,526.333,235.5,534.667,235.5,542.333C235.5,550,235.5,557,235.5,560.5L235.5,564" id="L_D_B_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_D_B_0" data-points="W3sieCI6MjM1LjUsInkiOjUxOH0seyJ4IjoyMzUuNSwieSI6NTQzfSx7IngiOjIzNS41LCJ5Ijo1Njh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M235.5,598L235.5,602.167C235.5,606.333,235.5,614.667,235.5,622.333C235.5,630,235.5,637,235.5,640.5L235.5,644" id="L_B_F_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_B_F_0" data-points="W3sieCI6MjM1LjUsInkiOjU5OH0seyJ4IjoyMzUuNSwieSI6NjIzfSx7IngiOjIzNS41LCJ5Ijo2NDh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M190.813,438L187.427,442.167C184.042,446.333,177.271,454.667,173.885,465.5C170.5,476.333,170.5,489.667,170.5,503C170.5,516.333,170.5,529.667,170.5,543C170.5,556.333,170.5,569.667,170.5,583C170.5,596.333,170.5,609.667,170.5,623C170.5,636.333,170.5,649.667,170.5,663C170.5,676.333,170.5,689.667,173.465,699.983C176.43,710.299,182.36,717.597,185.325,721.246L188.29,724.896" id="L_K_M_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_K_M_0" data-points="W3sieCI6MTkwLjgxMjUsInkiOjQzOH0seyJ4IjoxNzAuNSwieSI6NDYzfSx7IngiOjE3MC41LCJ5Ijo1MDN9LHsieCI6MTcwLjUsInkiOjU0M30seyJ4IjoxNzAuNSwieSI6NTgzfSx7IngiOjE3MC41LCJ5Ijo2MjN9LHsieCI6MTcwLjUsInkiOjY2M30seyJ4IjoxNzAuNSwieSI6NzAzfSx7IngiOjE5MC44MTI1LCJ5Ijo3Mjh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path><path d="M235.5,678L235.5,682.167C235.5,686.333,235.5,694.667,232.535,702.483C229.57,710.299,223.64,717.597,220.675,721.246L217.71,724.896" id="L_F_M_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style=";" data-edge="true" data-et="edge" data-id="L_F_M_0" data-points="W3sieCI6MjM1LjUsInkiOjY3OH0seyJ4IjoyMzUuNSwieSI6NzAzfSx7IngiOjIxNS4xODc1LCJ5Ijo3Mjh9XQ==" marker-end="url(#flow_flowchart-v2-pointEnd)"></path></g><g class="edgeLabels"><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g><rect class="background" style="stroke: none"></rect></g><g class="edgeLabel"><g class="label" data-id="L_G_P_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_P_R_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_R_E_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_E_S_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_E_I_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_G_C_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_I_K_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_C_K_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_K_D_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_D_B_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_B_F_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_K_M_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g><g class="edgeLabel"><g class="label" data-id="L_F_M_0" transform="translate(0, 0)"><text y="-10.1"><tspan class="text-outer-tspan" x="0" y="-0.1em" dy="1.1em"></tspan></text></g></g></g><g class="nodes"><g class="node default" id="flowchart-G-0" transform="translate(148, 23)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Protected Git</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-P-1" transform="translate(93, 103)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Plan and policy</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-R-3" transform="translate(93, 183)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Independent review</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-E-5" transform="translate(93, 263)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Scoped runner</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-S-7" transform="translate(38, 343)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Isolated IaC state</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-I-9" transform="translate(148, 343)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Regional infrastructure</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-C-11" transform="translate(258, 343)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>GitOps controller</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-K-13" transform="translate(203, 423)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Workload cluster</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-D-17" transform="translate(235.5, 503)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Orders primary</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-B-19" transform="translate(235.5, 583)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Protected recovery copies</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-F-21" transform="translate(235.5, 663)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Isolated restore</p></span></div></foreignObject></g></g><g class="node default" id="flowchart-M-23" transform="translate(203, 743)"><rect class="basic label-container" style="" x="-30" y="-15" width="60" height="30"></rect><g class="label" style="" transform="translate(0, 0)"><rect></rect><foreignObject width="0" height="0"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="nodeLabel"><p>Service probes</p></span></div></foreignObject></g></g></g></g></g></svg></div>
+<p>Give each resource one reconciler. IaC owns cluster infrastructure, GitOps owns application manifests and DBRE controls database promotion. Keep a recovery route to identity, keys, backups and audit records outside the primary failure domain. An inaccessible key can render an intact backup unusable.</p>
+<p><strong>Trust boundaries:</strong> separate tenant accounts/projects/subscriptions; isolate Terraform/OpenTofu state and encryption keys; use OIDC workload federation; prohibit shared long-lived admin credentials; apply organization-level guardrails and Kubernetes admission controls.</p>
+<h2 id="3-platform-topology-and-ownership">3. Platform topology and ownership</h2>
+<table>
+<thead>
+<tr>
+<th>Plane</th>
+<th>Enterprise ownership</th>
+<th>Reliability contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source and module supply chain</td>
+<td>Platform/Security</td>
+<td>signed, reviewed immutable artifacts</td>
+</tr>
+<tr>
+<td>IaC state and execution</td>
+<td>Platform/SRE</td>
+<td>locking, encryption, snapshots, recoverability</td>
+</tr>
+<tr>
+<td>Cloud networking and IAM</td>
+<td>Cloud/Security</td>
+<td>tenant isolation, least privilege, tested deny rules</td>
+</tr>
+<tr>
+<td>Kubernetes and GitOps</td>
+<td>Platform/SRE</td>
+<td>desired-state convergence, rollout SLOs</td>
+</tr>
+<tr>
+<td>Observability and incident command</td>
+<td>SRE</td>
+<td>traces, metrics, alert quality, burn-rate response</td>
+</tr>
+<tr>
+<td>Database data plane</td>
+<td>DBRE</td>
+<td>consistency, backup/PITR, RPO/RTO and fencing</td>
+</tr>
+<tr>
+<td>Cost and capacity</td>
+<td>FinOps/SRE</td>
+<td>forecast, headroom, cost and availability balance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-architecture-design-decisions">4. Architecture design decisions</h2>
+<p>Document region selection, availability zones, tenancy model, blast-radius boundaries, account/subscription/project separation, state backend layout, encryption, key ownership, secrets, network egress, provider pinning, module provenance, GitOps ownership, change windows, dependency graph, failure domains and capacity headroom.</p>
+<p>Create architecture decision records (ADRs) for contentious tradeoffs, including shared versus per-tenant clusters, centralized versus federated state, managed versus self-managed databases, and active-active versus active-passive recovery.</p>
+<h3 id="worked-decision-record--orders-recovery">Worked decision record — Orders recovery</h3>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Rationale</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One writable region</td>
+<td>The order ledger requires a single authority for new transactions</td>
+<td>Direct writes to the previous endpoint are denied before promotion</td>
+</tr>
+<tr>
+<td>Separate recovery credentials and keys</td>
+<td>Loss of the primary runner must leave a path to recovery</td>
+<td>Restore using the recovery identity with the primary path unavailable</td>
+</tr>
+<tr>
+<td>Separate state per tenant and environment</td>
+<td>Operators need independent change and recovery boundaries</td>
+<td>Same-tenant reads succeed and cross-tenant state and key use are denied</td>
+</tr>
+<tr>
+<td>Reserve capacity in the surviving region</td>
+<td>Other workloads can consume quota during an outage</td>
+<td>Redirect peak traffic and measure latency and error rates</td>
+</tr>
+</tbody>
+</table>
+<p>Record the owner, decision date, constraints and alternatives. Revisit this choice if zero data loss is required or measured restore time exceeds the objective. Asynchronous recovery can lose recent acknowledged writes.</p>
+<h2 id="5-reliability-and-dr-requirements">5. Reliability and DR requirements</h2>
+<ul>
+<li>Define service SLOs, error budgets and change freeze rules.</li>
+<li>Map infrastructure dependencies to application critical paths.</li>
+<li>Establish capacity headroom for regional and AZ failure.</li>
+<li>Verify backups by restoring into an isolated environment; do not infer recovery from successful backup jobs.</li>
+<li>Define and measure RPO/RTO, recovery ordering, DNS propagation and database writer fencing.</li>
+<li>Preserve audit, plan hashes, state snapshots and change approvals.</li>
+<li>Ensure DBRE recovery maintains transactional integrity and does not reintroduce stale writers.</li>
+</ul>
+<h3 id="define-the-recovery-clock">Define the recovery clock</h3>
+<p>The example uses a recovery point objective (RPO) of 60 seconds and a recovery time objective (RTO) of 600 seconds. Obtain business approval for actual targets. Use a common clock and capture detection, decision, fencing, promotion, routing and client recovery times.</p>
+<ul>
+<li><strong>Recovery point.</strong> Measure from the latest recovered, independently confirmed pre-disruption commit to disruption. Check the entire commit sequence for gaps. Sparse markers and clock uncertainty limit precision.</li>
+<li><strong>Recovery time.</strong> Start at service disruption and stop when the application meets its recovery criteria. Include client reconnection, routing and transaction verification.</li>
+<li><strong>Writer safety.</strong> Block writes to the previous primary independently. Prove that old credentials and existing connections cannot commit. If fencing is uncertain, halt promotion and escalate. DNS changes alone cannot fence writers.</li>
+<li><strong>Capacity.</strong> Compare redirected peak traffic with sustainable throughput after failure at the required latency. Repeat for compute, storage, network, quota and database bottlenecks.</li>
+</ul>
+<p>See <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html">AWS recovery objectives</a>, <a href="https://learn.microsoft.com/en-us/azure/well-architected/reliability/disaster-recovery">Azure disaster recovery</a> and <a href="https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide">Google Cloud recovery planning</a>.</p>
+<h2 id="6-security-and-policy">6. Security and policy</h2>
+<p>Enforce least-privilege OIDC federation, short-lived credentials, protected state, supply-chain attestations, branch protections, policy-as-code, secret scanning and human approval of privileged production changes. Test explicit deny rules and fail-closed behavior. AI-assisted operations remain advisory; no unrestricted production executor access.</p>
+<h3 id="review-the-implementation-boundaries">Review the implementation boundaries</h3>
+<p>Confirm that the selected <a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform</a> or <a href="https://opentofu.org/docs/language/state/locking/">OpenTofu</a> backend supports locking. Verify contention with two isolated jobs and preserve the lock owner during recovery. The <a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Terraform dependency lock file</a> tracks provider selections. Pin remote module versions or immutable source revisions separately.</p>
+<p>Check effective permissions at namespace and cluster scope. Constrain GitOps project sources, destinations and resource kinds. Use both an allowed request and a denied cross-tenant request. A timeout cannot prove authorization denial. See <a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a> and <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD projects</a>.</p>
+<h2 id="7-lab-a--offline-architecture-acceptance-gate">7. Lab A — Offline architecture acceptance gate</h2>
+<p>Run from the repository root with Python 3.10+ and SQLite support. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-116/architecture_gate.py">scorecard</a> uses two training profiles. ARCH-116 models a production design for Orders. EDGE-116 models a stateless staging service. Only the latter excludes database integrity and DBRE sign-off.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-116
+python3 readiness.py
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-116/readiness.py">readiness exercise</a> evaluates five reports for Orders. All five start with identical positive scorecard assertions. Measurements can still block the review.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Calculation</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>Disruption at second 1000, recovered commit at 970, service verified at 1480</td>
+<td>REVIEW_READY with a 30-second marker gap and 480-second recovery</td>
+</tr>
+<tr>
+<td>Reduced capacity</td>
+<td>800 requests/s divided by 900 requests/s ≈ 88.9%</td>
+<td>NO_GO above the lab’s 80% ceiling</td>
+</tr>
+<tr>
+<td>Late fencing</td>
+<td>Promotion at 1300, fencing at 1310</td>
+<td>NO_GO even if the application recovers</td>
+</tr>
+<tr>
+<td>Budget depleted</td>
+<td>100 bad requests out of 100,000</td>
+<td>NO_GO for routine changes even though the 99.9% objective is met exactly</td>
+</tr>
+<tr>
+<td>Missed objectives</td>
+<td>61-second marker gap and 601-second recovery</td>
+<td>NO_GO for both recovery targets</td>
+</tr>
+</tbody>
+</table>
+<p>The baseline has 99,980 good requests out of 100,000 over 30 days. Availability is 99.98% and 80 failures remain in the budget. The surviving region sustains 1,000 requests/s. At 800 requests/s the service has 20% spare capacity. These are illustrative thresholds. The evaluator also requires complete telemetry, state restoration, audit evidence and cost review. Consult <a href="https://sre.google/workbook/implementing-slos/">Google SRE on SLO design</a> before choosing real indicators.</p>
+<p>The example assumes trusted inputs and hard-coded sign-offs. A live review must independently bind each result to the tenant, environment, release digest, policy revision and observation window. A successful script exit means the demonstration ran. It cannot approve a deployment.</p>
+<h2 id="8-lab-b--negative-tests-and-isolated-recovery">8. Lab B — Negative tests and isolated recovery</h2>
+<p>Stay in the lab directory and run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-116/restore.py">local restore exercise</a>.</p>
+<pre><code class="language-bash">python3 restore.py
+</code></pre>
+<p>The exercise starts with two balances of 100. It commits a transfer of 25, takes a backup and commits a further transfer of 10 on the source. The restored database must contain only the first transfer and balances of 75 and 125. The second transfer marks the far side of the backup boundary.</p>
+<p>Next the exercise adds one unit to the restored balance. SQLite still reports structural integrity, but the ledger comparison rejects the result. Expect two PASS messages. The temporary databases are removed on exit. PostgreSQL WAL replay, replication, fencing and regional recovery require a separate drill. See the <a href="https://docs.python.org/3/library/sqlite3.html">Python SQLite backup API</a> and <a href="https://www.sqlite.org/pragma.html">SQLite integrity checks</a>.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+</code></pre>
+<p>Expect 18 tests across <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-116/test_architecture_gate.py">the scorecard</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-116/test_readiness.py">readiness scenarios</a>. The matrix covers both profiles and every combination of 15 Boolean inputs. Invalid types raise ValueError. Stop promotion on any exception. A perfect score cannot override a critical exception, missed target or unsafe writer sequence.</p>
+<h2 id="9-lab-c--enterprise-staging-architecture-deployment-manual">9. Lab C — Enterprise staging architecture deployment (manual)</h2>
+<ol>
+<li>Create an ADR and architecture diagram for a disposable staging environment.</li>
+<li>Define separate cloud identities and tenant-scoped state backends with encryption, locking and versioning.</li>
+<li>Pin Terraform/OpenTofu providers and modules; enable CI security and policy checks.</li>
+<li>Run reviewed planning code with restricted provider access. Protect saved plans as sensitive material and bind approval to the exact artifact. Planning can read external data and acquire locks. See <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a> and <a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a>.</li>
+<li>Deploy only approved disposable resources using scoped staging identities.</li>
+<li>Configure Kubernetes namespaces, RBAC, admission policies and GitOps reconciliation.</li>
+<li>Instrument SLOs, OpenTelemetry traces, cloud audit and cost/capacity dashboards.</li>
+<li>Exercise drift detection and a reviewed correction through Git.</li>
+<li>Drain a disposable worker after checking remaining capacity and disruption limits. Stop if service health deteriorates beyond the agreed limit. Restore capacity and verify alert resolution and user-facing recovery.</li>
+<li>Preserve sanitized native evidence and clean up approved staging resources.</li>
+</ol>
+<h2 id="10-lab-d--dbre-reliability-and-multi-region-recovery-manual">10. Lab D — DBRE reliability and multi-region recovery (manual)</h2>
+<ol>
+<li>Define a synthetic database-backed service with explicit data correctness criteria.</li>
+<li>Establish backup retention, PITR coverage, restore credentials and RPO/RTO targets.</li>
+<li>Restore into an isolated region with no production routes. For <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL PITR</a>, restore a base backup and replay archived WAL to the agreed target. Verify markers on both sides of the cutoff. Test latest recovery separately for the RPO measurement.</li>
+<li>Validate data integrity, transaction ordering, application queries and read/write access.</li>
+<li>In a separate staging failover rehearsal, fence the old primary before enabling the replacement. Verify rejection of stale writes. Before failback, synchronize and validate the returning node, fence the current writer and confirm single-writer authority again.</li>
+<li>Confirm Kubernetes/GitOps controllers do not undo intentional recovery actions.</li>
+<li>Record measured RPO/RTO, replication lag, recovery dependencies and cloud costs.</li>
+<li>Obtain independent DBRE/SRE/security acceptance before any production rehearsal.</li>
+</ol>
+<h2 id="11-twenty-troubleshooting-scenarios">11. Twenty troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Failure</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Identity federation fails</td>
+<td>block privileged deployment and inspect OIDC trust</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Cross-account privilege drift</td>
+<td>deny and review IAM boundaries</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Tenant state exposure</td>
+<td>isolate backend and rotate credentials</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Terraform state lock stuck</td>
+<td>verify owner before approved recovery</td>
+</tr>
+<tr>
+<td>5</td>
+<td>State backup missing</td>
+<td>NO-GO until restore proven</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Provider version incompatibility</td>
+<td>pin and rehearse upgrade</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Module supply-chain compromise</td>
+<td>quarantine and verify provenance</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Policy engine unavailable</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>9</td>
+<td>CI runner compromised</td>
+<td>revoke ephemeral credentials</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Plan digest mismatch</td>
+<td>invalidate approval</td>
+</tr>
+<tr>
+<td>11</td>
+<td>GitOps reconciliation conflict</td>
+<td>restore single source of truth</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Kubernetes admission failure</td>
+<td>inspect policy and rollback</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Cluster capacity exhaustion</td>
+<td>protect SLO and scale safely</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Cloud quota breach</td>
+<td>throttle and escalate</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Telemetry blind spot</td>
+<td>halt unobservable rollout</td>
+</tr>
+<tr>
+<td>16</td>
+<td>SLO error-budget burn</td>
+<td>stop change and recover</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Database replication lag</td>
+<td>DBRE assess consistency and lag</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Backup/PITR corruption</td>
+<td>test alternate recovery chain</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Cross-region failover ambiguity</td>
+<td>fence old writer and verify</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Audit retention gap</td>
+<td>freeze sensitive changes and repair evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-ten-production-runbooks">12. Ten production runbooks</h2>
+<p><strong>RB-01 — Enterprise incident command:</strong> establish incident commander, affected services and change freeze.</p>
+<p><strong>RB-02 — Identity isolation:</strong> revoke scoped identities and validate tenant boundaries.</p>
+<p><strong>RB-03 — State recovery:</strong> preserve locks and restore versioned encrypted state in isolation.</p>
+<p><strong>RB-04 — IaC rollback:</strong> reconcile actual resources, reviewed plan and immutable artifacts.</p>
+<p><strong>RB-05 — Policy failure:</strong> deny privileged actions until enforcement recovers.</p>
+<p><strong>RB-06 — Supply-chain incident:</strong> quarantine runner and module dependencies, verify signatures.</p>
+<p><strong>RB-07 — GitOps restoration:</strong> stop competing controllers and restore authoritative Git state.</p>
+<p><strong>RB-08 — SLO incident:</strong> track burn, abort rollout and validate user-facing recovery.</p>
+<p><strong>RB-09 — DBRE disaster recovery:</strong> verify backup, fencing, RPO/RTO and data integrity.</p>
+<p><strong>RB-10 — Operational acceptance:</strong> collect native evidence, reviewer sign-offs and final NO-GO exceptions.</p>
+<h2 id="13-enterprise-100-point-readiness-assessment">13. Enterprise 100-point readiness assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture review</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Multi-cloud trust boundaries</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Tenant isolation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Identity and least privilege</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>State backup and locking</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Policy and supply-chain integrity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>GitOps reconciliation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observability and SLOs</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Recovery drill</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE integrity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Acceptance rule.</strong> Divide earned points by applicable points. The stated minimum is 90%. For this multi-cloud GitOps capstone, every applicable domain is mandatory, including architecture review, cloud trust boundaries and reconciliation. Consequently, only full applicable credit qualifies for review. Orders needs 100/100 and the stateless staging profile needs 90/90.</p>
+<p>Require independent Security and SRE sign-off plus DBRE for database scope. A critical exception, failed measurement or missing mandatory proof blocks promotion regardless of score. Use the <a href="../labs/chapter-116/acceptance.html">operational readiness record</a> for independent evidence.</p>
+<h2 id="14-completion-and-next-chapter">14. Completion and next chapter</h2>
+<p>Store native evidence in a restricted repository. Share sanitized ADRs, dependency maps, runbooks and review outcomes. Keep raw plans, state, sensitive logs and database records out of public documentation.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Derive RTO and RPO from business impact. Verify the elapsed restoration time and recoverable data point independently. <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html">AWS recovery objectives</a>.</p>
+</blockquote>
+<p><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">← 115</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-116/index.html">Lab 116</a> · <a href="117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">117 →</a></p>
+</main><aside><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-enterprise-reference-architecture">2. Enterprise reference architecture</a><a href="#3-platform-topology-and-ownership">3. Platform topology and ownership</a><a href="#4-architecture-design-decisions">4. Architecture design decisions</a><a href="#5-reliability-and-dr-requirements">5. Reliability and DR requirements</a><a href="#6-security-and-policy">6. Security and policy</a><a href="#7-lab-a--offline-architecture-acceptance-gate">7. Lab A — Offline architecture acceptance gate</a><a href="#8-lab-b--negative-tests-and-isolated-recovery">8. Lab B — Negative tests and isolated recovery</a><a href="#9-lab-c--enterprise-staging-architecture-deployment-manual">9. Lab C — Enterprise staging architecture deployment (manual)</a><a href="#10-lab-d--dbre-reliability-and-multi-region-recovery-manual">10. Lab D — DBRE reliability and multi-region recovery (manual)</a><a href="#11-twenty-troubleshooting-scenarios">11. Twenty troubleshooting scenarios</a><a href="#12-ten-production-runbooks">12. Ten production runbooks</a><a href="#13-enterprise-100-point-readiness-assessment">13. Enterprise 100-point readiness assessment</a><a href="#14-completion-and-next-chapter">14. Completion and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">← Previous 115</a><a href="../index.html">IaC · 116 of 120</a><a href="117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">Next 117 →</a></nav></body></html>

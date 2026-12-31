@@ -1,0 +1,346 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 013 — Terraform Plan, Apply, Refresh, Destroy and Execution Lifecycle</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 013</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">← Previous 012</a><a href="../index.html">IaC · 13 of 120</a><a href="014-terraform-state-inspection-drift-detection-resource-address-management.html">Next 014 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-013/index.html">Lab 013</a></header><div class="layout"><main><h1 id="chapter-013--terraform-plan-apply-refresh-destroy-and-execution-lifecycle">Chapter 013 — Terraform Plan, Apply, Refresh, Destroy and Execution Lifecycle</h1>
+<p><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">← 012</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-013/index.html">Lab 013</a> · <a href="014-terraform-state-inspection-drift-detection-resource-address-management.html">014 →</a></p>
+<p><strong>Part 03 — Terraform Language and Workflow</strong> | <strong>Audience:</strong> SRE / DBRE / DevOps / Platform Engineering | <strong>Level:</strong> Intermediate | <strong>Core lab cost:</strong> $0</p>
+<blockquote>
+<p><strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+</blockquote>
+<h2 id="learning-objectives">Learning objectives</h2>
+<ul>
+<li>Describe configuration, state, provider refresh, dependency graph, plan, apply, and destroy as distinct lifecycle stages.</li>
+<li>Explain saved plans, state locks, plan exit codes, speculative vs non-speculative plans, and approval boundaries.</li>
+<li>Distinguish normal planning from refresh-only planning, and explain why <code>terraform refresh</code> is discouraged in favor of reviewed refresh-only plans.</li>
+<li>Compare changed inputs with external drift and practice reviewed destruction in a no-cloud lab.</li>
+<li>Implement automated, fail-closed plan JSON policy checks and negative tests.</li>
+<li>Apply production SRE/DBRE change controls to RDS, PostgreSQL, Elasticsearch, EKS, AKS, Redis, Snowflake and Kafka.</li>
+</ul>
+<h2 id="1-execution-lifecycle-architecture">1. Execution lifecycle architecture</h2>
+<pre><code class="language-text">Git / reviewed HCL + pinned CLI and providers
+                  |
+        init (backend, modules, providers)
+                  |
+          fmt / validate / policy
+                  |
+    plan: load state, refresh remote objects,
+          evaluate config and dependencies
+                  |
+       proposed change + plan artifact
+                  |
+    peer / service owner / DBRE approval
+                  |
+      apply saved plan under state lock
+                  |
+   verify actual resources, SLOs, data, cost
+                  |
+       reconcile drift and audit evidence
+</code></pre>
+<p>Terraform maintains a mapping between resource addresses and real-world objects in state. The configuration expresses desired state; the provider reads and mutates infrastructure. Refresh during a normal plan observes remote objects and may discover drift. A <strong>plan</strong> is not a backup, a guarantee of zero downtime, or proof that the cloud API will accept an operation.</p>
+<p><strong>Plan modes:</strong> normal planning compares desired configuration and refreshed state; <code>-refresh-only</code> proposes updating state/output values to reflect actual remote objects without changing infrastructure; <code>-destroy</code> proposes removal of managed resources. <code>-refresh=false</code> skips ordinary remote refresh and can produce misleading plans. Use it only when justified, not to hide drift.</p>
+<p><strong>Deprecated workflow:</strong> <code>terraform refresh</code> is effectively an auto-approved refresh-only apply in current Terraform workflows; prefer saving a refresh-only plan and reviewing it. Running <code>terraform apply -refresh-only</code> separately generates a new plan. To execute the exact reviewed artifact, pass the saved filename to apply. Refresh-only can still update state and outputs, so review before apply.</p>
+<h2 id="2-command-contract">2. Command contract</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose</th>
+<th>Important guardrail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform init</code></td>
+<td>Initialize backend, modules and providers</td>
+<td>Confirm backend identity before state access</td>
+</tr>
+<tr>
+<td><code>terraform fmt -check</code></td>
+<td>Verify formatting</td>
+<td>Not a safety scan</td>
+</tr>
+<tr>
+<td><code>terraform validate</code></td>
+<td>Validate HCL/provider schemas</td>
+<td>Not a cloud plan</td>
+</tr>
+<tr>
+<td><code>terraform plan</code></td>
+<td>Preview changes</td>
+<td>Review resource actions and unknowns</td>
+</tr>
+<tr>
+<td><code>terraform plan -out=FILE</code></td>
+<td>Write opaque saved plan</td>
+<td>Treat as sensitive artifact</td>
+</tr>
+<tr>
+<td><code>terraform show -json FILE</code></td>
+<td>Inspect machine-readable plan</td>
+<td>JSON can contain sensitive values</td>
+</tr>
+<tr>
+<td><code>terraform apply FILE</code></td>
+<td>Execute saved plan</td>
+<td>Ensure same trusted artifact and environment</td>
+</tr>
+<tr>
+<td><code>terraform plan -detailed-exitcode</code></td>
+<td>CI no-change/change/error gate</td>
+<td>0=no changes, 1=error, 2=changes</td>
+</tr>
+<tr>
+<td><code>terraform plan -refresh-only</code></td>
+<td>Preview state-only reconciliation</td>
+<td>Review state/output changes</td>
+</tr>
+<tr>
+<td><code>terraform plan -destroy</code></td>
+<td>Preview deletions</td>
+<td>Requires owner and recovery approval</td>
+</tr>
+<tr>
+<td><code>terraform destroy</code></td>
+<td>Remove managed resources</td>
+<td>Destructive; never casual in prod</td>
+</tr>
+<tr>
+<td><code>terraform state list</code></td>
+<td>List tracked resource addresses</td>
+<td>Does not validate health</td>
+</tr>
+<tr>
+<td><code>terraform force-unlock</code></td>
+<td>Unlock a stale state lock</td>
+<td>Only your own stale lock after automatic unlock fails. Confirm backend, lock ID and stopped writer</td>
+</tr>
+</tbody>
+</table>
+<p>A plan without <code>-out</code> is speculative. It cannot later be passed to apply. A saved plan is executable without another confirmation prompt. Saved plans capture configuration, variable values, and prior state context and can include secrets. Never commit them, publish them as unrestricted CI artifacts, or display raw JSON in public logs. The saved plan should be produced and applied within the same controlled environment and identity boundary. Do not reuse plans after out-of-band infrastructure changes or provider/toolchain drift.</p>
+<h2 id="3-graph-state-locks-and-concurrent-execution">3. Graph, state locks and concurrent execution</h2>
+<p>Capture the detailed plan status in the same shell. In the Bash examples below, the command on the left of <code>||</code> can return 2 under <code>set -e</code> and the next line checks the expected result. Stop on status 1 and inspect the error before continuing.</p>
+<p>A normal plan computes a dependency graph, evaluates provider reads and proposes resource changes. Apply follows dependency ordering but may execute independent operations concurrently. <code>-parallelism</code> controls concurrency, not a guarantee of a safe database migration. State locking prevents simultaneous writers only when the backend supports and correctly configures it. The lock is not held across a human review between plan and apply. Serialize deployments per state. A state change can invalidate the saved plan. Out-of-band changes may go undetected until a fresh plan. Never bypass locking as a routine workaround.</p>
+<p><code>terraform plan -target=...</code> is an exceptional recovery tool, not an ordinary deployment strategy: targeting can omit dependent changes and leave partial configuration convergence. Prefer full plans and approved migration workflows.</p>
+<h2 id="4-lab-structure-and-prerequisites">4. Lab structure and prerequisites</h2>
+<pre><code class="language-text">labs/chapter-013/
+  versions.tf               # local-only CLI constraint
+  variables.tf              # typed environment and workload inputs
+  main.tf                   # built-in terraform_data resources
+  outputs.tf                # safe lab outputs
+  plan-policy.json          # educational policy settings
+  plan_policy.py            # Terraform plan JSON policy validator
+  test_plan_policy.py       # automated negative/positive tests
+  sample-plan.json          # synthetic plan for offline tests
+  run-lab.sh                # local lifecycle script
+  .gitignore                # sensitive/local artifact exclusions
+</code></pre>
+<p>Install Terraform &gt;=1.5 or an approved compatible OpenTofu, Python 3.9+, and Git. Run on Linux/WSL2/macOS; PowerShell users may run individual commands. No cloud credentials, external provider or cloud charges are required. Start in a fresh, private checkout with no state or input overrides. Use Bash and run one command at a time. Keep one engine throughout. If using OpenTofu, substitute <code>tofu</code> for the CLI name and check JSON compatibility before proceeding. Stop on unexpected errors.</p>
+<p>The optional <code>bash run-lab.sh</code> wrapper runs the Python checks and produces a baseline plan without applying. Set <code>IAC_CLI=tofu</code> for OpenTofu. Use the wrapper in the lab directory as an alternative to generating the initial plan manually. Do not overwrite an existing plan or apply any artifact from a failed run.</p>
+<h2 id="5-lab-a--baseline-plan-saved-apply-and-idempotence">5. Lab A — Baseline plan, saved apply and idempotence</h2>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-013
+umask 077
+terraform fmt -check
+terraform init -input=false
+terraform validate
+terraform plan -out=chapter013.tfplan
+</code></pre>
+<p>Review the new baseline plan, whether produced manually or by the wrapper. Enable pipeline failure propagation and stop if either command fails.</p>
+<pre><code class="language-bash">set -o pipefail
+terraform show -no-color chapter013.tfplan
+terraform show -json chapter013.tfplan | python3 plan_policy.py - plan-policy.json
+</code></pre>
+<p>Expect exactly two creates for <code>terraform_data.workload</code> and <code>terraform_data.audit</code> with no deletions or replacements. Check the lab target and two replicas. Approve only this result. The next command executes immediately. JSON output is suitable only for these synthetic values.</p>
+<pre><code class="language-bash">terraform apply chapter013.tfplan
+terraform output -json
+terraform state list
+rc=0
+terraform plan -detailed-exitcode || rc=$?
+echo "plan_exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Expected: <code>terraform_data.workload</code> and <code>terraform_data.audit</code> created. After apply, <code>-detailed-exitcode</code> returns <strong>0</strong>. Exit <strong>1</strong> is an error; exit <strong>2</strong> means a change is proposed. In Bash, inspect <code>$?</code> immediately after the plan; in PowerShell use <code>$LASTEXITCODE</code>. Avoid <code>set -e</code> when intentionally inspecting exit code 2 unless handled explicitly.</p>
+<p><strong>State caveat:</strong> This is local state, not a production backend. The <code>terraform_data</code> resource is built in and has no external cloud object to refresh.</p>
+<h2 id="6-lab-b--compare-changed-inputs-with-external-drift">6. Lab B — Compare changed inputs with external drift</h2>
+<p>Change <code>var.replicas</code> without editing the canonical files:</p>
+<pre><code class="language-bash">rc=0
+terraform plan -var='replicas=4' -detailed-exitcode || rc=$?
+echo "plan_exit=$rc"
+[[ "$rc" == 2 ]] || exit 1
+terraform plan -var='replicas=4' -out=replicas4.tfplan
+terraform show -no-color replicas4.tfplan
+</code></pre>
+<p>Expected status is <strong>2</strong>. The workload input changes from two to four replicas. The audit resource also consumes the workload output, so inspect both resources for in-place updates and unknown values. No running workload is resized. Do not apply this preview. Run <code>terraform plan -detailed-exitcode</code> again without the override and expect 0. This is a temporary input change. External drift would involve a change outside Terraform while the intended inputs stayed fixed.</p>
+<h2 id="7-lab-c--refresh-only-semantics">7. Lab C — Refresh-only semantics</h2>
+<pre><code class="language-bash">terraform plan -refresh-only
+terraform plan -refresh-only -out=refresh-only.tfplan
+terraform show -no-color refresh-only.tfplan
+</code></pre>
+<p>Expected in this built-in-resource lab: normally no externally observable drift. This exercise demonstrates syntax and review flow, <strong>not</strong> a realistic remote drift test. For production, refresh-only can change tracked state/output values, and requires state protection, approval and audit evidence. Do not apply the preview in this exercise. Accepting refreshed state does not update the source configuration. A later normal plan can still propose reverting an external change.</p>
+<h2 id="8-lab-d--plan-json-policy-and-automated-tests">8. Lab D — Plan JSON policy and automated tests</h2>
+<p>Run the synthetic checks first. The sample describes two creates. It is a reduced fixture, not a captured production plan.</p>
+<pre><code class="language-bash">python3 plan_policy.py sample-plan.json plan-policy.json
+python3 -m unittest -v test_plan_policy.py
+</code></pre>
+<p>Then check the actual baseline after Lab A. Keep the shell in the initialized directory.</p>
+<pre><code class="language-bash">set -o pipefail
+terraform plan -out=policy.tfplan
+terraform show -json policy.tfplan | python3 plan_policy.py - plan-policy.json
+</code></pre>
+<p>Expect PASS for a matching lab plan. The standard input marker <code>-</code> avoids writing a second plaintext file. Protect the saved plan itself and avoid exposing JSON in CI logs.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Exercise rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope</td>
+<td>Require format 1.x, matching environment input, both named managed resources and both expected output records</td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>Accept only individual create, update or no-op actions. Reject deletes and both replacement orders, including <code>["create","delete"]</code></td>
+</tr>
+<tr>
+<td>Strict mode</td>
+<td>With <code>require_no_changes=true</code>, all resource and output actions must be no-op</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>Reject reported errors, incomplete plans and reported non-applicable changes. A no-change plan can have <code>applyable=false</code></td>
+</tr>
+<tr>
+<td>Production simulation</td>
+<td>Any create or update, including an output-only change, requires the approval flag. Deletion remains prohibited</td>
+</tr>
+</tbody>
+</table>
+<p>The exercise deliberately rejects reads, moves, imports and reported drift for separate review. Optional status fields vary by CLI version. The checker does not authenticate approval, verify the cloud account or backend, evaluate unknown values, inspect every JSON field or establish recoverability. A matching input can be mislabeled. Before production use, independently check trusted target and approval evidence, plan identity and applicable CLI status fields. A policy PASS alone never authorizes apply.</p>
+<h2 id="9-lab-e--destroy-preview-and-cleanup">9. Lab E — Destroy preview and cleanup</h2>
+<pre><code class="language-bash">terraform plan -destroy -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>This separate teardown exercise is limited to the private disposable lab. The normal policy intentionally rejects deletion. Leave it unchanged. Confirm exactly two destroys, the workload and audit records, with no other actions. Stop if the directory, state or scope is uncertain. After reviewing that exact saved plan, run the following.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+</code></pre>
+<p>Expect an empty list. Remove the lab’s saved plans and protect remaining state backups. Check <code>git status --short --ignored</code> to include ignored artifacts. Never commit state or plan files.</p>
+<h2 id="10-ci-preflight-and-promotion-pattern">10. CI preflight and promotion pattern</h2>
+<pre><code class="language-text">PR:
+  fmt -&gt; init -backend=false -&gt; validate -&gt; unit tests
+  -&gt; authenticated plan in isolated nonprod backend
+  -&gt; plan JSON policy -&gt; reviewer approval
+
+Production:
+  protected runner + short-lived workload identity
+  -&gt; verify account/subscription/project and backend key
+  -&gt; generate saved plan -&gt; DBRE/owner approval
+  -&gt; apply exact approved plan -&gt; verify health, data and SLO
+</code></pre>
+<p>Use immutable runner images and provider lockfiles, restrictive plan artifact permissions and short retention. For production databases, backup validity and restore rehearsal are separate acceptance gates. If the plan changes after approval, regenerate and reapprove; do not apply a different artifact under the old approval.</p>
+<h2 id="11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> A provider change proposes replacement of a production instance. Stop apply; inspect <code>delete</code> actions in plan JSON; validate snapshots, PITR, replication, RPO/RTO, maintenance window and DBRE-approved cutover. Git revert cannot restore deleted data.</p>
+<p><strong>PostgreSQL:</strong> Parameter-group change may require restart. Review pending-reboot flags, connection drain, HA topology, backups, replication lag and application smoke tests.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Emergency IOPS increase is detected as drift during plan. Do not let an automatic apply undo an incident mitigation. Stabilize query latency and queueing, then reconcile configuration through an approved PR.</p>
+<p><strong>EKS:</strong> Node-group replacement may violate PDBs and AZ capacity. Review surge capacity, drain ordering, cluster health and staged rollout.</p>
+<p><strong>AKS:</strong> A plan produced under the wrong subscription or backend can affect another environment. Verify tenant/subscription, role and state key before planning and again before applying.</p>
+<p><strong>Redis:</strong> Replica topology or instance class change may disrupt failover. Validate HA, memory headroom, client retry behavior and failover testing.</p>
+<p><strong>Snowflake:</strong> Grant changes can remove access even without resource deletion. Plan JSON deletion-only policies are insufficient; add domain-specific access tests and data-owner approval.</p>
+<p><strong>Kafka/MSK:</strong> Broker replacement and networking changes can threaten quorum and client availability. Review partition replication, broker maintenance and recovery paths.</p>
+<h2 id="12-troubleshooting-matrix">12. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnosis</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plan -detailed-exitcode</code> exits 2</td>
+<td>Desired change or drift</td>
+<td>Review diff; do not treat as error</td>
+</tr>
+<tr>
+<td><code>plan</code> exits 1</td>
+<td>Syntax/provider/backend error</td>
+<td>Inspect sanitized logs</td>
+</tr>
+<tr>
+<td>Saved plan rejected</td>
+<td>State changed or plan is incompatible</td>
+<td>Replan and reapprove</td>
+</tr>
+<tr>
+<td>Lock acquisition failed</td>
+<td>Concurrent writer/stale lock</td>
+<td>Identify owner; never force unlock blindly</td>
+</tr>
+<tr>
+<td>Unexpected destroy</td>
+<td>Replacement or removed address</td>
+<td>Halt; assess state and backups</td>
+</tr>
+<tr>
+<td>Refresh-only shows drift</td>
+<td>Out-of-band changes</td>
+<td>Validate actual infra; review state-only update</td>
+</tr>
+<tr>
+<td>Provider auth error</td>
+<td>Wrong role/token/scope</td>
+<td>Verify intended identity, never use prod personal creds</td>
+</tr>
+<tr>
+<td>CI passes but apply fails</td>
+<td>API quota, IAM, drift, unknown values</td>
+<td>Preserve evidence and recover</td>
+</tr>
+<tr>
+<td>Policy flags replacement</td>
+<td><code>delete</code> + <code>create</code> actions</td>
+<td>Require explicit DBRE/owner approval</td>
+</tr>
+<tr>
+<td>Sensitive plan artifact exposed</td>
+<td>Unrestricted CI/logging</td>
+<td>Contain, rotate credentials and audit</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-operational-runbooks">13. Operational runbooks</h2>
+<p><strong>Routine IaC change:</strong> verify Git SHA, toolchain, provider lockfile, backend and cloud identity → fmt/validate/tests → plan → policy review → assess data/cost/replacement → obtain owner/DBRE approval → apply approved plan → verify SLO and data → archive sanitized evidence.</p>
+<p><strong>Unexpected destructive plan:</strong> stop pipeline → identify resource address and <code>delete</code> actions → inspect drift/provider/schema → verify backups and restore tests → DBRE/owner decision → regenerate plan; never use <code>-target</code> to conceal deletion.</p>
+<p><strong>State lock incident:</strong> identify active CI writer and lock owner → wait/coordinate → verify writer stopped → only then consider documented, approved unlock → run fresh plan and integrity checks.</p>
+<p><strong>Emergency drift:</strong> record incident mitigation → temporarily halt conflicting automation → restore SLO → assess desired vs actual → reconcile code/state under change control → close RCA/COA.</p>
+<p><strong>Failed apply / partial changes:</strong> freeze concurrent writers → inspect state and actual infrastructure → restore service before reapplying → generate fresh plan → use provider-specific recovery or backup/restore → document incident.</p>
+<h2 id="14-acceptance-criteria">14. Acceptance criteria</h2>
+<ul>
+<li>[ ] fmt/init/validate and baseline saved plan succeed.</li>
+<li>[ ] Apply creates two local resources; second plan exits 0.</li>
+<li>[ ] Changed replica input produces exit 2.</li>
+<li>[ ] Refresh-only plan inspected without modifying remote resources.</li>
+<li>[ ] Python policy and automated negative tests pass.</li>
+<li>[ ] Destroy preview reviewed and local state emptied.</li>
+<li>[ ] No plan, state, credentials or JSON plan artifact committed.</li>
+<li>[ ] Production runbooks cover backups, approvals, monitoring and rollback.</li>
+</ul>
+<h2 id="15-knowledge-check">15. Knowledge check</h2>
+<p>What does normal plan refresh? Why is refresh-only not equivalent to restoring desired infrastructure? What do exit codes 0/1/2 mean? What is saved in a plan file? Why are state locks important? Why is <code>-target</code> unsuitable for routine CI? How do replacement actions appear in plan JSON? What must be reapproved after a stale plan? Why can an update be destructive for Snowflake grants? Why does Git revert not restore an RDS database?</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan modes and exit codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan application</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/refresh">Refresh deprecation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/destroy">Destroy planning</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">JSON export</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON structure</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">State locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in resource behavior</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu planning</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Use a refresh-only plan to inspect state updates before accepting them. The legacy refresh command applies them automatically. <a href="https://developer.hashicorp.com/terraform/cli/commands/refresh">Refresh deprecation</a>.</p>
+</blockquote>
+<p><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">← 012</a> · <a href="../index.html#part-03">Part 03</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-013/index.html">Lab 013</a> · <a href="014-terraform-state-inspection-drift-detection-resource-address-management.html">014 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-execution-lifecycle-architecture">1. Execution lifecycle architecture</a><a href="#2-command-contract">2. Command contract</a><a href="#3-graph-state-locks-and-concurrent-execution">3. Graph, state locks and concurrent execution</a><a href="#4-lab-structure-and-prerequisites">4. Lab structure and prerequisites</a><a href="#5-lab-a--baseline-plan-saved-apply-and-idempotence">5. Lab A — Baseline plan, saved apply and idempotence</a><a href="#6-lab-b--compare-changed-inputs-with-external-drift">6. Lab B — Compare changed inputs with external drift</a><a href="#7-lab-c--refresh-only-semantics">7. Lab C — Refresh-only semantics</a><a href="#8-lab-d--plan-json-policy-and-automated-tests">8. Lab D — Plan JSON policy and automated tests</a><a href="#9-lab-e--destroy-preview-and-cleanup">9. Lab E — Destroy preview and cleanup</a><a href="#10-ci-preflight-and-promotion-pattern">10. CI preflight and promotion pattern</a><a href="#11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</a><a href="#12-troubleshooting-matrix">12. Troubleshooting matrix</a><a href="#13-operational-runbooks">13. Operational runbooks</a><a href="#14-acceptance-criteria">14. Acceptance criteria</a><a href="#15-knowledge-check">15. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">← Previous 012</a><a href="../index.html">IaC · 13 of 120</a><a href="014-terraform-state-inspection-drift-detection-resource-address-management.html">Next 014 →</a></nav></body></html>

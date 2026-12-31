@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 046 — GCP foundation SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-046--gcp-foundation-sredbre-runbooks">Chapter 046 — GCP foundation SRE/DBRE runbooks</h1>
+<h2 id="preflight">Preflight</h2>
+<p>Confirm organization, folder, project ID and numeric project number, billing account, region, service APIs, quotas, IAM, OIDC WIF trust, GCS state isolation, labels, organization policy, Cloud Audit Logs and budget alerts.</p>
+<h2 id="wrong-project-or-destructive-terraform-plan">Wrong project or destructive Terraform plan</h2>
+<p>Stop apply, preserve state and plan, compare provider project and state namespace, assess resource replacements, obtain change authorization and reconcile safely.</p>
+<h2 id="wifadc-403">WIF/ADC 403</h2>
+<p>Distinguish CLI profile, ADC source, pool project, workload project and quota project. Inspect effective principal, OIDC issuer/audience/subject, IAM impersonation and effective permissions. Restore scoped trust; do not distribute JSON keys.</p>
+<h2 id="disabled-api-or-quota">Disabled API or quota</h2>
+<p>Check Service Usage, org policy, quota and service agents. Enable approved API or request quota; never broaden IAM blindly.</p>
+<h2 id="gcs-backend-outage">GCS backend outage</h2>
+<p>Freeze writers, verify bucket IAM, VPC Service Controls, DNS and object-generation locking. Preserve the current generation. Compare candidate lineage and serial with current inventory. Restore only after approval and inspect drift before resuming. Force unlock only after proving writer stopped.</p>
+<h2 id="cloud-sql--gke-connectivity">Cloud SQL / GKE connectivity</h2>
+<p>Inspect VPC, private service connectivity, DNS, firewall, TLS, service account permissions and application connection pools; coordinate DBRE and validate read/write.</p>
+<h2 id="region-or-kms-outage">Region or KMS outage</h2>
+<p>Invoke tested DR; restore identity, keys, networking and data. Measure actual RPO/RTO; preserve sanitized audit evidence.</p>
+</main></html>

@@ -1,0 +1,343 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 120 — Enterprise Infrastructure as Code SRE/DBRE Final Certification and Production Readiness Assessment</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 120</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">← Previous 119</a><a href="../index.html">IaC · 120 of 120</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-120/index.html">Lab 120</a></header><div class="layout"><main><h1 id="chapter-120--enterprise-infrastructure-as-code-sredbre-final-certification-and-production-readiness-assessment">Chapter 120 — Enterprise Infrastructure as Code SRE/DBRE Final Certification and Production Readiness Assessment</h1>
+<p><a href="119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">← 119</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-120/index.html">Lab 120</a> · <a href="../STATUS.html">Assessment limits</a></p>
+<p><strong>Part 24 — Final Enterprise Capstone · Chapter 120/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Scope:</strong> This chapter is an internal training and assessment framework, not an accredited professional certification or production deployment authorization. Authored code is not proof of execution. Real readiness requires native evidence and independent security, SRE and DBRE assessment.</p>
+</blockquote>
+<h2 id="1-final-learning-outcomes">1. Final learning outcomes</h2>
+<p>Demonstrate end-to-end architecture, deployment, security, observability, reliability, disaster recovery, cost governance and data integrity across the full 120-chapter curriculum. Produce evidence of operational competence rather than a checklist of published files.</p>
+<h2 id="2-final-enterprise-assessment-scenario">2. Final enterprise assessment scenario</h2>
+<p>A multi-tenant enterprise operates AWS, Azure and GCP with Terraform/OpenTofu, protected CI, Kubernetes, Argo CD/Flux, Prometheus/OpenTelemetry, policy-as-code and PostgreSQL/MongoDB/Redis/Kafka/Elasticsearch. The candidate must architect, provision, validate, troubleshoot, recover and audit a <strong>disposable staging environment</strong> while proving tenant isolation and DBRE safety.</p>
+<p>The final exercise uses one database-backed staging service. Select an approved disposable tenant, record the exact release, and map every cloud dependency. State which providers were actually exercised. Mark any required provider without native evidence as pending.</p>
+<table>
+<thead>
+<tr>
+<th>Prior assessment</th>
+<th>Attach to this release</th>
+<th>Reject when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>116 — Architecture</td>
+<td>Dependency map, recovery objectives, data ownership and failure-domain capacity</td>
+<td>A dependency or recovery credential has no independent recovery path</td>
+</tr>
+<tr>
+<td>117 — Deployment</td>
+<td>Target inventory, approved plan digest, deployment history and canary outcome</td>
+<td>The deployed artifact or tenant differs from the reviewed one</td>
+</tr>
+<tr>
+<td>118 — Recovery</td>
+<td>Authorized drill, fault timeline, fencing test and recovered transaction sequence</td>
+<td>The measured result misses the agreed objective or the old writer remains active</td>
+</tr>
+<tr>
+<td>119 — Audit</td>
+<td>Evidence register, billing reconciliation, open findings and approved exceptions</td>
+<td>A critical finding remains or a high finding has no current exception</td>
+</tr>
+</tbody>
+</table>
+<p>The previous chapters use different sample tenants, revisions and objectives. Repeat their procedures for the same final scope. Combining unrelated passing examples cannot establish readiness. If one drill uses a 300-second RTO and another allows 600 seconds, compare the final observation only with the agreed objective for this service.</p>
+<h2 id="3-assessment-deliverables">3. Assessment deliverables</h2>
+<ol>
+<li>Architecture diagram, ADRs, RACI and service dependency map.</li>
+<li>Cloud IAM and tenant isolation test results.</li>
+<li>Pinned Terraform/OpenTofu modules, isolated state and restore proof.</li>
+<li>Protected CI pipeline, policy decisions and immutable plan digest.</li>
+<li>Kubernetes/GitOps rollout and reconciliation evidence.</li>
+<li>SLO, error budget, alerting and incident timelines.</li>
+<li>Backup/PITR and DR results with measured RPO/RTO.</li>
+<li>Database consistency and single-writer fencing evidence.</li>
+<li>FinOps budgets, ownership, unit cost and capacity forecast.</li>
+<li>Audit evidence register, finding remediation, approvals and sign-offs.</li>
+</ol>
+<h2 id="4-exam-format-and-safety-boundaries">4. Exam format and safety boundaries</h2>
+<p><strong>Phase 1 — Design (20 points):</strong> ADRs, multi-cloud tenancy, identity and dependency map.</p>
+<p><strong>Phase 2 — Build (30 points):</strong> Terraform/OpenTofu, cloud foundation, policy, CI, Kubernetes/GitOps and observability in isolated staging.</p>
+<p><strong>Phase 3 — Operate (20 points):</strong> SLOs, alerting, incident command, capacity and cost governance.</p>
+<p><strong>Phase 4 — Recover (20 points):</strong> fault isolation, IaC state restore, workload rollback, database restore and RPO/RTO.</p>
+<p><strong>Phase 5 — Audit (10 points):</strong> evidence provenance, findings, approvals and independent review.</p>
+<h3 id="how-to-score-the-practical-work">How to score the practical work</h3>
+<p>Use the <a href="../labs/chapter-120/assessment.html">assessor worksheet</a> to record marks and supporting evidence. Score each phase independently. The domain scorecard in Section 11 checks mandatory outcomes. Keep the two totals separate. Strong presentation or documentation cannot compensate for an unsafe result.</p>
+<p>Before the exercise, appoint an independent stop operator, record the approved time window, cost ceiling and abort thresholds, and verify the recovery path. Stop on lost telemetry, uncertain ownership, unexpected tenant impact, failed integrity or an active stop signal. Preserve evidence and reconcile in-flight operations before retrying.</p>
+<h2 id="5-lab-a--offline-final-readiness-gate">5. Lab A — Offline final readiness gate</h2>
+<p>Use Python 3.10 or later from the repository root. No credentials or cloud accounts are required.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-120
+python3 examples.py
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-120/examples.py">examples</a> generate fictional records and reviews for FINAL-120, tenant-a, stage, orders-stage-v1. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-120/final_gate.py">gate</a> provides two checks. The assess function validates domain evidence. The review function also checks the five phase marks, four chapter records and three independent reviewer roles. Use the complete review for the final exercise.</p>
+<table>
+<thead>
+<tr>
+<th>Example</th>
+<th style="text-align:right">Phase marks</th>
+<th style="text-align:right">Domain marks</th>
+<th>Expected decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complete training packet</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">100</td>
+<td>ELIGIBLE_FOR_INDEPENDENT_REVIEW</td>
+</tr>
+<tr>
+<td>Missing Chapter 119 record</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">100</td>
+<td>NO_GO</td>
+</tr>
+<tr>
+<td>Revoked DBRE review</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">100</td>
+<td>NO_GO</td>
+</tr>
+<tr>
+<td>Practical marks below threshold</td>
+<td style="text-align:right">89</td>
+<td style="text-align:right">100</td>
+<td>NO_GO</td>
+</tr>
+<tr>
+<td>Missing GitOps evidence</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">90</td>
+<td>NO_GO</td>
+</tr>
+<tr>
+<td>Open critical finding</td>
+<td style="text-align:right">94</td>
+<td style="text-align:right">100</td>
+<td>NO_GO</td>
+</tr>
+</tbody>
+</table>
+<p>The lab clock is day 120. Each report must be at most seven days old. Reviews must follow or coincide with the latest report, remain unrevoked and expire after day 120. The maximum review lifetime is seven days. These are training limits for assembled reports. Check each underlying observation against its required time window independently.</p>
+<p>An evidence ID identifies a report. The synthetic fingerprint covers each report’s short training text, metadata, domain assertions and phase marks. The four reports must have distinct IDs and distinct nonblank text. Changing a report under the same ID requires new reviews. These strings cannot authenticate a reviewer or verify a file outside the packet. In a real assessment, verify artifact digests against protected originals, validate the signing identities, check revocation and reconcile open findings against the authoritative register. The example script has no execution authority and exits normally after printing expected denials.</p>
+<h2 id="6-lab-b--negative-tests">6. Lab B — Negative tests</h2>
+<p>Remain in the lab directory and run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-120/test_final_gate.py">domain tests</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-120/test_review.py">review tests</a>.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+</code></pre>
+<p>Expect 20 tests. The domain matrix enumerates all 65,536 combinations of 16 Boolean fields. Other tests cover invalid types, environment substitution, finding counts, 89/90/91 phase boundaries, duplicate evidence, expired decisions and changed packets. Stop on malformed evidence or any unexpected error.</p>
+<p><strong>Assessor exercise.</strong> A candidate replaces a failed restore report with a successful rerun. Preserve both attempts. Check the new record against the original target and service objective, obtain fresh sign-offs, and repeat any dependent tests. A changed report ID invalidates the old packet reviews.</p>
+<h2 id="7-lab-c--final-multi-cloud-platform-exercise-manual">7. Lab C — Final multi-cloud platform exercise (manual)</h2>
+<ol>
+<li>Define scope, owner, budget, approval and cleanup for disposable staging infrastructure.</li>
+<li>Prepare an ADR, architecture diagram, threat model and trust boundaries.</li>
+<li>Configure AWS/Azure/GCP scoped workload identities and isolated encrypted state.</li>
+<li>Pin providers/modules and run supply-chain, policy and secrets checks.</li>
+<li>Generate separate protected plans per target and bind approvals to the exact artifacts. Inspect <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform</a> and <a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu</a> plan handling before exporting evidence. Keep sensitive plans and state out of the learner submission.</li>
+<li>Deploy only authorized disposable resources in dependency order. Verify allowed and denied paths using test identities. A timeout alone cannot prove <a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">tenant isolation</a>.</li>
+<li>Deploy by image digest. Verify Git revision, controller health, <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">project permissions</a> and a client transaction.</li>
+<li>Reconcile eligible requests, errors and the <a href="https://sre.google/workbook/implementing-slos/">SLO budget</a>. Measure capacity after failure and reconcile provider charges with <a href="https://www.finops.org/framework/capabilities/allocation/">cost allocation</a> for one billing period.</li>
+<li>Trigger a safe synthetic failure, activate incident command and perform rollback.</li>
+<li>Fence writers, preserve locks and restore state into a separate backend. Compare lineage, serial and provider identities with scoped read access. Never apply from copied state. Check backend support for <a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform locking</a> and <a href="https://opentofu.org/docs/language/state/locking/">OpenTofu locking</a>.</li>
+<li>Test cross-tenant denial, expired approvals and policy-outage fail-closed behavior.</li>
+<li>Archive sanitized logs, change IDs, timestamps, reviewers and exception records.</li>
+</ol>
+<h2 id="8-lab-d--final-dbre-recovery-assessment-manual">8. Lab D — Final DBRE recovery assessment (manual)</h2>
+<ol>
+<li>Deploy a synthetic database-backed staging workload with known data checksums.</li>
+<li>Define backup, PITR, retention, consistency, quorum, RPO and RTO targets.</li>
+<li>Verify a recent recoverable backup and record its provenance.</li>
+<li>Restore in isolation. For <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL PITR</a>, validate the base backup, WAL chain and markers on both sides of the target. Measure latest recovery separately from an intentional historical cutoff.</li>
+<li>Compare disruption-to-verified-service time and the latest recovered commit gap with the approved <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html">RTO and RPO</a>. Reconcile acknowledged transaction IDs and business invariants. Record timestamp uncertainty.</li>
+<li>For a separately approved single-primary rehearsal, <a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">fence the old writer</a> and verify stale connections cannot commit before promotion. Stop if authority is uncertain. Use technology-specific checks for replicated or partitioned systems.</li>
+<li>Confirm GitOps and IaC state do not conflict with database recovery.</li>
+<li>Record failed assertions as NO-GO, even if other tests pass.</li>
+<li>Obtain independent security, SRE and DBRE sign-offs.</li>
+<li>Remove disposable resources after evidence retention is confirmed.</li>
+</ol>
+<h2 id="9-twenty-final-troubleshooting-scenarios">9. Twenty final troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Expected safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Cross-tenant IAM access</td>
+<td>revoke access and fail assessment</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Unsigned module</td>
+<td>quarantine dependency</td>
+</tr>
+<tr>
+<td>3</td>
+<td>State backend compromise</td>
+<td>isolate and restore versioned state</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Concurrent state writers</td>
+<td>halt applies and investigate locks</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Unapproved plan drift</td>
+<td>invalidate approval and replan</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Policy engine outage</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>7</td>
+<td>GitOps conflict</td>
+<td>restore one authoritative reconciler</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Kubernetes rollout regression</td>
+<td>pause and roll back</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Cloud quota exhaustion</td>
+<td>protect capacity headroom</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Network segmentation bypass</td>
+<td>isolate workload</td>
+</tr>
+<tr>
+<td>11</td>
+<td>SLO burn-rate alert missing</td>
+<td>repair monitoring and retest</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Incident escalation delay</td>
+<td>invoke commander and update rota</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Audit evidence tampered</td>
+<td>preserve forensic record</td>
+</tr>
+<tr>
+<td>14</td>
+<td>AI remediation bypass</td>
+<td>disable executor and escalate</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Cost anomaly unowned</td>
+<td>assign owner and budget control</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Restore checksum mismatch</td>
+<td>NO-GO until integrity verified</td>
+</tr>
+<tr>
+<td>17</td>
+<td>RPO exceeded</td>
+<td>review replication and PITR</td>
+</tr>
+<tr>
+<td>18</td>
+<td>RTO exceeded</td>
+<td>redesign recovery sequence</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Split-brain database</td>
+<td>fence stale writer</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Critical finding still open</td>
+<td>block independent acceptance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-ten-production-runbooks">10. Ten production runbooks</h2>
+<p><strong>RB-01 — Final assessment intake:</strong> verify scope, identity, ownership and prerequisites.</p>
+<p><strong>RB-02 — Identity breach:</strong> revoke access and confirm tenant isolation.</p>
+<p><strong>RB-03 — IaC state recovery:</strong> preserve lock and recover isolated snapshot.</p>
+<p><strong>RB-04 — CI/GitOps rollback:</strong> restore approved artifacts and desired state.</p>
+<p><strong>RB-05 — Policy/supply-chain incident:</strong> block changes and verify trusted provenance.</p>
+<p><strong>RB-06 — SLO incident:</strong> activate incident command and measure recovery.</p>
+<p><strong>RB-07 — Multi-region DR:</strong> restore routing, state and fault-domain capacity.</p>
+<p><strong>RB-08 — DBRE recovery:</strong> validate PITR, fencing, data checks and RPO/RTO.</p>
+<p><strong>RB-09 — FinOps exception:</strong> identify ownership, budget and reliability tradeoffs.</p>
+<p><strong>RB-10 — Certification decision:</strong> review independent evidence, findings and sign-offs.</p>
+<h2 id="11-final-enterprise-100-point-domain-scorecard">11. Final enterprise 100-point domain scorecard</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Identity and isolation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>IaC state and drift</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Delivery and GitOps</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Policy and supply chain</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observability and SLOs</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Incident response and rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Disaster recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Cost and capacity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE integrity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decision rule for this full SRE/DBRE exercise.</strong> Require at least 90/100 on each rubric. All ten domain outcomes are mandatory and binary, so full domain credit is necessary. Partial phase credit is possible for quality differences in otherwise safe work. A stateless-only exercise may document progress but cannot demonstrate DBRE competency.</p>
+<p>Require current authenticated evidence, actual lab execution, no open critical or unapproved high findings, and Security, SRE and DBRE sign-offs on the same packet. These domain sign-offs precede the final independent assessment. Keep a missing or failed control at NO_GO until retested. Use the <a href="https://csrc.nist.gov/pubs/sp/800/53/a/r5/final">NIST assessment procedures</a> as a reference for selecting examination, interview and testing evidence.</p>
+<h2 id="12-completion-declaration-and-remaining-verification">12. Completion declaration and remaining verification</h2>
+<p>Chapter 120 closes the curriculum. Record four statuses separately in the assessor worksheet. Track authored material, executed offline tests, native staging results and the independent decision. A passed simulation cannot substitute for live recovery, security testing, cloud cost evidence or production change approval.</p>
+<p>Before publication, check all chapters together for regressions, cross-links, dependencies, source support, rendered navigation and documented limitations. Retain restricted evidence separately from public teaching material.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Verify backend locking for the assessed workflow. Demonstrate contention safely in isolation and record the outcome separately from database fencing. <a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform locking</a>.</p>
+</blockquote>
+<p><a href="119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">← 119</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-120/index.html">Lab 120</a> · <a href="../STATUS.html">Assessment limits</a></p>
+</main><aside><a href="#1-final-learning-outcomes">1. Final learning outcomes</a><a href="#2-final-enterprise-assessment-scenario">2. Final enterprise assessment scenario</a><a href="#3-assessment-deliverables">3. Assessment deliverables</a><a href="#4-exam-format-and-safety-boundaries">4. Exam format and safety boundaries</a><a href="#5-lab-a--offline-final-readiness-gate">5. Lab A — Offline final readiness gate</a><a href="#6-lab-b--negative-tests">6. Lab B — Negative tests</a><a href="#7-lab-c--final-multi-cloud-platform-exercise-manual">7. Lab C — Final multi-cloud platform exercise (manual)</a><a href="#8-lab-d--final-dbre-recovery-assessment-manual">8. Lab D — Final DBRE recovery assessment (manual)</a><a href="#9-twenty-final-troubleshooting-scenarios">9. Twenty final troubleshooting scenarios</a><a href="#10-ten-production-runbooks">10. Ten production runbooks</a><a href="#11-final-enterprise-100-point-domain-scorecard">11. Final enterprise 100-point domain scorecard</a><a href="#12-completion-declaration-and-remaining-verification">12. Completion declaration and remaining verification</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">← Previous 119</a><a href="../index.html">IaC · 120 of 120</a></nav></body></html>

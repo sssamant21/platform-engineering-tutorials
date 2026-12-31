@@ -1,0 +1,524 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 076 — Infrastructure as Code CI/CD Foundations, Pipeline Architecture and GitOps Integration</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 076</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">← Previous 075</a><a href="../index.html">IaC · 76 of 120</a><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">Next 077 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-076/index.html">Lab 076</a></header><div class="layout"><main><h1 id="chapter-076--infrastructure-as-code-cicd-foundations-pipeline-architecture-and-gitops-integration">Chapter 076 — Infrastructure as Code CI/CD Foundations, Pipeline Architecture and GitOps Integration</h1>
+<p><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">← 075</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-076/index.html">Lab 076</a> · <a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">077 →</a></p>
+<p><strong>Part 16 — IaC CI/CD · Chapter 076/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>A pull request passes every test. While it waits for approval, the proposed network change is regenerated and a CI job patches an application that Argo CD manages. Should the release proceed? This chapter shows how to check the exact change, stop a stale approval and resolve competing writers.</p>
+<p>Part 16 begins with a local lab using Python 3.12, Bash and the Python standard library. No account, cluster or infrastructure credentials are required.</p>
+<h2 id="1-enterprise-delivery-architecture">1. Enterprise delivery architecture</h2>
+<p>Continuous integration (CI) checks a proposed change. Continuous delivery (CD) prepares reviewed changes for release. Continuous deployment can automate release after the required checks pass. GitOps describes how a controller obtains and reconciles versioned desired state. A team can use CI for validation, a protected job for provisioning and a GitOps controller for application delivery.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Responsible actor</th>
+<th>Required result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Validate a pull request</td>
+<td>Isolated CI worker</td>
+<td>Formatting, tests and security checks pass without deployment credentials</td>
+</tr>
+<tr>
+<td>Prepare a proposal</td>
+<td>Trusted planning job</td>
+<td>Target, source revision, dependencies, configuration and proposed operations recorded</td>
+</tr>
+<tr>
+<td>Approve</td>
+<td>Authorized reviewer</td>
+<td>Decision bound to the exact proposal and a validity window</td>
+</tr>
+<tr>
+<td>Recheck and execute</td>
+<td>Scoped release identity</td>
+<td>Verify evidence and target after obtaining the deployment slot</td>
+</tr>
+<tr>
+<td>Observe</td>
+<td>SRE and DBRE</td>
+<td>Canary meets service and data safety criteria</td>
+</tr>
+<tr>
+<td>Promote and reconcile</td>
+<td>Designated owner for each resource</td>
+<td>Confirm intended revision, actual health and audit evidence</td>
+</tr>
+</tbody>
+</table>
+<p>An untrusted pull request can modify test scripts. Isolate its runner from privileged caches, writable backend state, protected secrets and deployment credentials. Treat a privileged preview as code execution. Never promote arbitrary pull-request artifacts into an authenticated deployment job.</p>
+<h2 id="2-core-design-decisions">2. Core design decisions</h2>
+<p><strong>Identity.</strong> Use short-lived credentials where supported. For OpenID Connect (OIDC), constrain issuer, audience and subject to the intended repository and release context. Verify the resulting cloud principal and target. A valid token alone cannot establish that the account, subscription, project, region or stack is correct.</p>
+<p><strong>Artifact integrity.</strong> Pin dependencies, check provenance and record the reviewed revision. Keep plans and state in restricted storage with encryption, retention and access logging. A digest detects changed bytes only when the expected digest comes from a trusted record. An attacker able to replace both files can recompute it. Require independent authorization bound to the target, plan, policy version and expiry.</p>
+<p><strong>Concurrency.</strong> Serialize releases that share a target, including writers outside the primary CI system. A GitLab resource group coordinates participating jobs within its project. Backend locking depends on the backend and operation. Do not assume a lock survives the wait for human approval. Recheck drift, approvals and revision after acquiring the deployment slot. Supersede stale work instead of applying it out of order.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Review artifact or mode</th>
+<th>Important limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform and OpenTofu</td>
+<td>Speculative plan or saved plan</td>
+<td>An ordinary apply can generate a different plan. Protect saved plans as sensitive and reject stale inputs</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td>Preview for a specific backend and stack</td>
+<td>Running the program can have side effects. A preview alone does not bind a later update</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>Change set for the intended stack</td>
+<td>Review replacements and removals. Execution can still fail on permissions, quotas or service constraints</td>
+</tr>
+<tr>
+<td>Bicep</td>
+<td>ARM what-if at the chosen scope</td>
+<td>Review unresolved or ignored changes before deployment</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>Check mode and optional diff</td>
+<td>Modules vary in support. A task with <code>check_mode: false</code> can make changes even under <code>--check</code>. Diffs can expose secrets</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-iac-pipelines-and-gitops">3. IaC pipelines and GitOps</h2>
+<p>In the single-field Argo CD simulation, test a live edit against the same Git revision with self-healing first disabled and then enabled. If CI also writes that field, stop and resolve ownership before forcing reconciliation. Review pruning separately because it can delete resources.</p>
+<p>Assign one intended writer per managed field. Record exceptions when controllers cooperate on the same object. The example below uses Argo CD for an application and an autoscaler for its replica count.</p>
+<table>
+<thead>
+<tr>
+<th>Resource or field</th>
+<th>Intended writer</th>
+<th>How CI contributes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Network, cluster and workload identity</td>
+<td>Approved infrastructure workflow</td>
+<td>Validate and review the infrastructure proposal</td>
+</tr>
+<tr>
+<td>Deployment container image</td>
+<td>Argo CD</td>
+<td>Propose a reviewed change to the image digest in Git</td>
+</tr>
+<tr>
+<td>Deployment replica count with autoscaling</td>
+<td>Horizontal Pod Autoscaler</td>
+<td>Validate the scaling policy and avoid repeatedly setting a fixed count</td>
+</tr>
+<tr>
+<td>Custom resource status</td>
+<td>Responsible operator</td>
+<td>Check readiness without writing the status field</td>
+</tr>
+</tbody>
+</table>
+<p>An Argo CD application can report drift without automatically correcting it. For an already-synced single source, live-only drift normally needs automated sync with self-healing enabled for automatic repair. A new revision, manual sync or another source can still cause reconciliation. Flux Kustomizations normally detect and correct drift during reconciliation. Check suspension, exclusions and controller health before predicting the outcome.</p>
+<h2 id="4-production-dbre-guardrails">4. Production DBRE guardrails</h2>
+<p>Review recovery evidence before authorizing stateful changes and recheck it before a canary. Define thresholds and stop conditions with the service owners. A replacement that affects every client at once may need a parallel migration and cutover instead of a canary.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Evidence before change</th>
+<th>Reason to pause</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL or Aurora</td>
+<td>Restore rehearsal, recovery window, replica lag, connection and storage headroom</td>
+<td>Recovery gap or unexpected primary replacement</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Voting majority, replication progress, oplog window and backup</td>
+<td>Maintenance would remove quorum</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Persistence, reconnect behavior and cache warm-up plan</td>
+<td>Failover errors or a backend load surge</td>
+</tr>
+<tr>
+<td>Kafka or MSK</td>
+<td>In-sync replicas, broker capacity and reassignment status</td>
+<td>Replica set falls below the approved safety margin</td>
+</tr>
+<tr>
+<td>Elasticsearch or OpenSearch</td>
+<td>Disk headroom, shard allocation, indexing load and search latency</td>
+<td>Rising rejections or insufficient recovery capacity</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Disruption budgets, replacement capacity and volume topology</td>
+<td>Blocked drain or unavailable storage</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-lab-a--validate-a-synthetic-plan">5. Lab A — Validate a synthetic plan</h2>
+<p>From the repository root, run the complete preflight.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-076
+bash run-preflight.sh
+</code></pre>
+<p>Expect a safe fixture pass, an intentional denial and 61 passing tests. The wrapper requires the unsafe fixture to return 1. A malformed evidence file returning 2 cannot accidentally satisfy the negative test.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-076/gate.py">gate</a> checks an exact policy baseline, target fields, Boolean controls and stage order. It computes the digest of <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-076/fixtures/plan.json">plan.json</a>, compares the source revision and permits only the sample network update. The revision is synthetic. The fixture summarizes a completed exercise, including the audit. Do not use it as advance proof of a future health check.</p>
+<p>Stay in the lab directory. Change a temporary copy and recompute its digest to test the independent operation check.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+import hashlib, json, tempfile
+from pathlib import Path
+from gate import PLAN, validate
+evidence = json.loads(Path("fixtures/safe.json").read_text())
+policy = json.loads(Path("policy.json").read_text())
+with tempfile.TemporaryDirectory() as tmp:
+    copy = Path(tmp) / "plan.json"
+    proposal = json.loads(PLAN.read_bytes())
+    proposal["changes"][0]["action"] = "delete"
+    copy.write_text(json.dumps(proposal))
+    evidence["plan_digest"] = "sha256:" + hashlib.sha256(copy.read_bytes()).hexdigest()
+    issues = validate(evidence, policy, copy)
+    if issues != ["unapproved lab proposal"]:
+        raise SystemExit("Unexpected decision")
+    print(issues)
+PY
+</code></pre>
+<p>The digest matches the altered bytes. The proposal still fails because it requests deletion. This is a small synthetic format. Native plans, signatures, cloud identities and real approvals need separate verification.</p>
+<h2 id="6-lab-b--stop-a-stale-release">6. Lab B — Stop a stale release</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-076/pipeline.py">simulator</a> requires an explicit Boolean decision and a stable review ID at every stage. The ID stands for a release record that production systems must independently authenticate. A completed canary may have changed resources even if a later step fails.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from gate import STAGES
+from pipeline import Delivery
+for failure in ("canary", "slo", "audit_ready", "audit", None):
+    delivery = Delivery()
+    for stage in STAGES:
+        review = "B" if failure == stage == "canary" else "A"
+        try:
+            delivery.advance(stage, passed=stage != failure or stage == "canary", review=review)
+        except PermissionError:
+            break
+    print(failure, delivery.halted, "promote" in delivery.completed)
+PY
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Halted</th>
+<th>Promotion recorded</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Review changes at canary</td>
+<td>Yes</td>
+<td>No</td>
+<td>Regenerate and reapprove the proposal</td>
+</tr>
+<tr>
+<td>Service level objective (SLO) check fails</td>
+<td>Yes</td>
+<td>No</td>
+<td>Inspect the canary and decide how to recover</td>
+</tr>
+<tr>
+<td>Audit capture unavailable before promotion</td>
+<td>Yes</td>
+<td>No</td>
+<td>Restore the evidence path</td>
+</tr>
+<tr>
+<td>Final audit fails</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Preserve the actual deployment and reconcile missing records</td>
+</tr>
+<tr>
+<td>No failure</td>
+<td>No</td>
+<td>Yes</td>
+<td>Verify the handover</td>
+</tr>
+</tbody>
+</table>
+<p>Every denial ends the run. Inspect partial changes before starting a fresh one. A failed job does not demonstrate rollback.</p>
+<h2 id="7-lab-c--inspect-the-ci-examples">7. Lab C — Inspect the CI examples</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-076/github-actions.yml.example">GitHub Actions</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-076/gitlab-ci.yml.example">GitLab CI</a> templates run only the offline preflight. Their example filenames keep them inactive. Both job commands assume the repository root.</p>
+<ul>
+<li>GitHub listens for pull requests, requests read-only repository contents, pins checkout to a full commit and disables persisted checkout credentials.</li>
+<li>GitLab includes validation for merge request pipelines and the default branch. An integrated project should review workflow rules to avoid duplicate pipelines.</li>
+<li>The GitLab image tag and GitHub hosted runner label can change. For production, verify the runner supply chain and use an approved image digest where supported. The fixture's runner flag is a simulated declaration.</li>
+</ul>
+<p>Local syntax and command checks cannot confirm hosted triggers, runner permissions, federation or deployment protection. Configure those independently on the CI platform.</p>
+<h2 id="8-lab-d--diagnose-a-gitops-conflict">8. Lab D — Diagnose a GitOps conflict</h2>
+<p>A GitLab job writes image v2 directly to a Deployment. Git still declares v1. Compare four outcomes for a single image field. Assume one source revision already synced, a healthy Argo CD controller and no sync window restriction.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from pipeline import reconcile
+for writers, heal, git in [
+    (("ci", "argocd"), True, "v1"),
+    (("argocd",), False, "v1"),
+    (("argocd",), True, "v1"),
+    (("argocd",), True, "v2"),
+]:
+    print(reconcile(git, "v2", writers=writers, auto_sync=True, self_heal=heal))
+PY
+</code></pre>
+<p>Expect <code>ownership-conflict</code>, <code>review-drift</code>, <code>reconcile-from-git</code> and <code>in-sync</code>. With Git at v1, automatic repair would restore v1. If v2 is the intended emergency fix, stop the competing job, document the exception and reconcile the reviewed Git revision before resuming automation. Confirm rollout health and the running image digest. The function models decisions only and never contacts a cluster.</p>
+<h2 id="9-production-sredbre-incident-simulations">9. Production SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>First containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong AWS account</td>
+<td>caller mismatch</td>
+<td>stop pipeline</td>
+</tr>
+<tr>
+<td>Wrong Azure subscription</td>
+<td>scope mismatch</td>
+<td>revoke session</td>
+</tr>
+<tr>
+<td>Wrong GCP project</td>
+<td>project mismatch</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Wrong Pulumi stack</td>
+<td>stack mismatch</td>
+<td>abort</td>
+</tr>
+<tr>
+<td>Wrong Terraform workspace</td>
+<td>workspace mismatch</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>OIDC trust misconfiguration</td>
+<td>claims denied</td>
+<td>fix trust safely</td>
+</tr>
+<tr>
+<td>CI static token leaked</td>
+<td>secret scan</td>
+<td>rotate</td>
+</tr>
+<tr>
+<td>Compromised runner</td>
+<td>suspicious jobs</td>
+<td>quarantine</td>
+</tr>
+<tr>
+<td>Tampered provider plugin</td>
+<td>digest mismatch</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Unpinned action changed</td>
+<td>provenance drift</td>
+<td>pin</td>
+</tr>
+<tr>
+<td>Remote state lock contention</td>
+<td>lock error</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Lost state checkpoint</td>
+<td>backend error</td>
+<td>freeze writers and verify backup</td>
+</tr>
+<tr>
+<td>Stale plan artifact</td>
+<td>digest/commit mismatch</td>
+<td>regenerate</td>
+</tr>
+<tr>
+<td>Approval bypass</td>
+<td>unsigned change</td>
+<td>reject</td>
+</tr>
+<tr>
+<td>Policy engine unavailable</td>
+<td>enforcement gap</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Terraform replacement of RDS</td>
+<td>destructive plan</td>
+<td>DBRE gate</td>
+</tr>
+<tr>
+<td>PostgreSQL PITR gap</td>
+<td>restore test</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Aurora replica lag</td>
+<td>replication alert</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>MongoDB primary stepdown</td>
+<td>election alarm</td>
+<td>preserve quorum</td>
+</tr>
+<tr>
+<td>Redis failover regression</td>
+<td>p99 spike</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>MSK ISR shrink</td>
+<td>under-replicated partitions</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>OpenSearch IOPS saturation</td>
+<td>latency/disk queue</td>
+<td>capacity review</td>
+</tr>
+<tr>
+<td>EKS PDB blocks rollout</td>
+<td>eviction failures</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>AKS node drain disruption</td>
+<td>unavailable pods</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>GitOps reconciliation loop</td>
+<td>drift alert</td>
+<td>resolve ownership</td>
+</tr>
+<tr>
+<td>CRD operator version skew</td>
+<td>controller errors</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Cloud API rate limiting</td>
+<td>429 responses</td>
+<td>bounded retry</td>
+</tr>
+<tr>
+<td>Partial infrastructure apply</td>
+<td>resource mismatch</td>
+<td>preserve state</td>
+</tr>
+<tr>
+<td>Backup checksum failure</td>
+<td>integrity alarm</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Canary SLO breach</td>
+<td>error-budget burn</td>
+<td>stop promotion</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>budget alarm</td>
+<td>owner review</td>
+</tr>
+<tr>
+<td>Audit artifact missing</td>
+<td>compliance gap</td>
+<td>reject acceptance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>R1 PR preflight</strong> — verify source provenance, dependency pins, static/unit/security checks.</p>
+<p><strong>R2 Identity</strong> — verify OIDC audience, subject, scoped role and expiry and revoke leaked credentials.</p>
+<p><strong>R3 Backend locking</strong> — identify active operation and checkpoint and never force unlock blindly.</p>
+<p><strong>R4 Plan approval</strong> — verify target, signed digest, deletes/replacements, drift and change ticket.</p>
+<p><strong>R5 Stateful recovery</strong> — verify backups, PITR, quorum, replica lag, RPO/RTO and restore drill.</p>
+<p><strong>R6 GitOps drift</strong> — compare desired Git, actual state and controller health and resolve ownership.</p>
+<p><strong>R7 Partial apply</strong> — freeze, preserve state/logs, assess resources and coordinate recovery.</p>
+<p><strong>R8 Canary SLO</strong> — stop promotion on error-budget burn, investigate telemetry and choose safe rollback.</p>
+<p><strong>R9 Supply chain</strong> — quarantine runner/artifacts, rotate identities and rebuild pinned inputs.</p>
+<p><strong>R10 Handover</strong> — archive plan, approvals, state evidence, health checks and incident timeline.</p>
+<h2 id="11-100-point-acceptance">11. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture and stage separation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Identity, secrets and supply chain</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Plan, approval and state governance</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline executable tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, SLO, GitOps and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 with <strong>zero critical findings</strong>. Critical findings include a wrong cloud target, unauthorized destructive apply, credential leak, missing backup/restore evidence, bypassed approval or failed SLO. Offline test results alone do not constitute operational acceptance.</p>
+<p><strong>Validation scope</strong> — 44 gate tests and 17 pipeline and GitOps tests passed locally. GitHub Actions lint, GitLab schema validation and both offline job commands passed. Hosted CI, native plans, cloud changes, live reconciliation and recovery drills remain open.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Argo CD automatic synchronization and self-healing are separate settings. Check both before expecting live drift to be repaired. <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync and self-healing</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://opengitops.dev/">OpenGitOps principles</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync and self-healing</a></li>
+<li><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Flux Kustomization reconciliation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/cli/commands/pulumi_preview/">Pulumi preview</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Azure Bicep what-if</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check and diff modes</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect">GitHub Actions OIDC</a></li>
+<li><a href="https://docs.gitlab.com/ci/yaml/">GitLab CI syntax</a></li>
+<li><a href="https://docs.gitlab.com/ci/resource_groups/">GitLab resource groups</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab deployment approvals</a></li>
+<li><a href="https://github.com/actions/checkout">GitHub checkout action</a></li>
+</ul>
+<p><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">← 075</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-076/index.html">Lab 076</a> · <a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">077 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-enterprise-delivery-architecture">1. Enterprise delivery architecture</a><a href="#2-core-design-decisions">2. Core design decisions</a><a href="#3-iac-pipelines-and-gitops">3. IaC pipelines and GitOps</a><a href="#4-production-dbre-guardrails">4. Production DBRE guardrails</a><a href="#5-lab-a--validate-a-synthetic-plan">5. Lab A — Validate a synthetic plan</a><a href="#6-lab-b--stop-a-stale-release">6. Lab B — Stop a stale release</a><a href="#7-lab-c--inspect-the-ci-examples">7. Lab C — Inspect the CI examples</a><a href="#8-lab-d--diagnose-a-gitops-conflict">8. Lab D — Diagnose a GitOps conflict</a><a href="#9-production-sredbre-incident-simulations">9. Production SRE/DBRE incident simulations</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-100-point-acceptance">11. 100-point acceptance</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">← Previous 075</a><a href="../index.html">IaC · 76 of 120</a><a href="077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">Next 077 →</a></nav></body></html>

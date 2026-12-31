@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 047 — GCP Network SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-047--gcp-network-sredbre-runbooks">Chapter 047 — GCP Network SRE/DBRE Runbooks</h1>
+<h2 id="change-preflight">Change preflight</h2>
+<p>Confirm project, network owner, subnet and GKE secondary CIDRs, hybrid overlaps, firewall hierarchy, DNS, NAT, private service connectivity, quotas, flow logs and DBRE/security approvals. Block destructive changes.</p>
+<h2 id="cloud-sql-private-connectivity-outage">Cloud SQL private connectivity outage</h2>
+<p>Validate client DNS, Private Service Connect or private services access mode, VPC routes, firewall, TLS, IAM and database health. Check PSC consumer approval or PSA allocation and peering as appropriate. Verify TLS and a scoped read-only query. Avoid public database exposure.</p>
+<h2 id="cloud-nat-exhaustion">Cloud NAT exhaustion</h2>
+<p>Verify the regional gateway covers the actual source range and the destination uses the default internet gateway. Inspect NAT port metrics and connection fan-out; review GKE scale, add NAT capacity with approval and validate API error rate.</p>
+<h2 id="firewall-policy-regression">Firewall policy regression</h2>
+<p>Inspect effective rule priorities and hierarchical policies, targets, source/destination and logs. Restore narrow prior rule; preserve audit trail. Verify a fresh allowed connection and a controlled denied connection, then confirm application SLOs.</p>
+<h2 id="hybrid-bgp-outage">Hybrid BGP outage</h2>
+<p>Inspect Cloud Router BGP sessions, Cloud VPN/Interconnect status and advertisements. Fail over approved route and verify downstream queries.</p>
+<h2 id="dns-outage">DNS outage</h2>
+<p>Review private zones, forwarding, TTL and resolver health. Roll back bad zone/record and test DB, GKE and API connectivity.</p>
+<h2 id="dr-and-rollback">DR and rollback</h2>
+<p>Recover IAM, VPC, DNS, KMS and data in dependency order. Record measured RPO/RTO and database integrity; Terraform state alone does not recover data.</p>
+</main></html>

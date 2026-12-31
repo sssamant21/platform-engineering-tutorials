@@ -1,0 +1,133 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 060 — Part 12 Final Capstone Assessment</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-060--part-12-final-capstone-assessment">Chapter 060 — Part 12 Final Capstone Assessment</h1>
+<p><strong>Status: NOT ACCEPTED.</strong> Live validation and independent scoring are pending.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Migration architecture and compatibility</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>State isolation, locking, backup and restore</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Terragrunt DAG, outputs, concurrency and failures</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Secure CI/CD, native-plan policy and approvals</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, SLO and DR</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Governance, FinOps and handover</td>
+<td style="text-align:right">10</td>
+<td>Pending</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100 with zero critical findings. Critical: concurrent writers, wrong backend, unapproved stateful replacement, secrets exposure, prod mocks, missing tested restore or DBRE approval. Provide restricted references to live plan reviews, state lock and isolated restore evidence, game-day logs, measured RPO/RTO and reviewer signatures.</p>
+<h2 id="evidence-and-scoring">Evidence and scoring</h2>
+<p>For each domain record the awarded points up to the listed maximum, a reviewer, observation time, target, tested revision and a restricted evidence reference. Leave unverified rows pending. Record the total only after review of every row. Missing mandatory live proof blocks approval regardless of points.</p>
+<table>
+<thead>
+<tr>
+<th>Evidence level</th>
+<th>Required result</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local rehearsal</td>
+<td>Five matching contract IDs after the write, rejected replacements and mixed moves, expired or stale approvals denied, environment isolation and isolated state recovery</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Remote environment</td>
+<td>Approved provider sources and versions, key access, writer exclusion, restore and audit trail</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>CI and GitOps</td>
+<td>Trusted revision, scoped identity, protected approval record and ownership reconciliation</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Database recovery</td>
+<td>Verified transaction marker, continuous recovery logs, fenced writer, integrity and client probes</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Reliability</td>
+<td>Actual SLO window, error budget, burn alerts, data gap and elapsed service outage against approved targets</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Record synthetic measurements separately. They earn no live recovery credit. Never place raw plans, state or secrets in this form.</p>
+<h2 id="rehearsal-decision-log">Rehearsal decision log</h2>
+<p>Record the producer revision, consumer plan digest, state generation, decision, reviewer and UTC time for each step. Keep this log separate from live scoring.</p>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Expected decision</th>
+<th>Evidence to attach</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Network publishes v2 after review of v1</td>
+<td>Stop and replan</td>
+<td>Changed upstream snapshot and unchanged database plan digest</td>
+</tr>
+<tr>
+<td>Staging selects dev outputs</td>
+<td>Stop and repair mapping</td>
+<td>Rejected plan and clean follow-up plans</td>
+</tr>
+<tr>
+<td>Recovery reaches both time limits exactly</td>
+<td>Synthetic thresholds met</td>
+<td>900 s gap and 3,600 s outage</td>
+</tr>
+<tr>
+<td>Client verification absent</td>
+<td>Evidence incomplete</td>
+<td>Exit 2 and missing check</td>
+</tr>
+</tbody>
+</table>
+</main></html>

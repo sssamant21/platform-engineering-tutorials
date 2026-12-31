@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 051 — Kubernetes Terraform SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-051--kubernetes-terraform-sredbre-runbooks">Chapter 051 — Kubernetes Terraform SRE/DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Verify cluster/context, provider version, CI identity, state, RBAC, namespace, quotas, network policy, PDBs, backups, change ticket and DBRE/Security approval. Deny namespace or stateful workload deletion.</p>
+<h2 id="wrong-cluster-context">Wrong cluster context</h2>
+<p>Freeze Terraform writers; inspect provider settings and audit logs. Contain changes and restore affected objects under incident command.</p>
+<h2 id="rbac-403">RBAC 403</h2>
+<p>Read the error first. For a quota rejection, inspect ReplicaSet events and requested resources. For an authorization denial, check the exact verb, API group, namespace and authenticated subject. Impersonate only with explicit authorization. Restore the narrow permission and retest allowed and denied actions.</p>
+<h2 id="networkpolicy-outage">NetworkPolicy outage</h2>
+<p>Inspect CNI enforcement, default-deny, DNS egress and database access. Restore minimal rules and validate actual traffic.</p>
+<h2 id="stateful-workload-outage">Stateful workload outage</h2>
+<p>Inspect PVC/PV topology, CSI, quorum and backup status; coordinate DBRE for safe data recovery and application cutover.</p>
+<h2 id="gitops-conflict">GitOps conflict</h2>
+<p>Pause one controller with approval, determine resource/field ownership, reconcile Terraform state and resume one source of truth.</p>
+<h2 id="upgradedr">Upgrade/DR</h2>
+<p>Validate PDB, node capacity, backups, cluster identity and monitoring. Recover platform dependencies then applications and data; measure RPO/RTO.</p>
+<h2 id="evidence-before-resuming">Evidence before resuming</h2>
+<p>Verify the endpoint, authenticated subject and namespace UID through trusted inventory. Discard stale saved plans after a target change. On suspected wrong-cluster writes preserve the audit window and compare both clusters with their approved inventories. Avoid automatic destroy or a blind state rollback. Confirm controller ownership, a reviewed fresh plan, application readiness, denied cross-tenant traffic and data integrity before reopening delivery.</p>
+</main></html>

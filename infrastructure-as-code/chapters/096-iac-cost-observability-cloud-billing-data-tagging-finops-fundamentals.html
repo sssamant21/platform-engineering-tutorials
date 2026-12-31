@@ -1,0 +1,639 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 096 — IaC Cost Observability, Cloud Billing Data, Tagging and FinOps Fundamentals</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 096</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">← Previous 095</a><a href="../index.html">IaC · 96 of 120</a><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">Next 097 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-096/index.html">Lab 096</a></header><div class="layout"><main><h1 id="chapter-096--iac-cost-observability-cloud-billing-data-tagging-and-finops-fundamentals">Chapter 096 — IaC Cost Observability, Cloud Billing Data, Tagging and FinOps Fundamentals</h1>
+<p><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">← 095</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-096/index.html">Lab 096</a> · <a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">097 →</a></p>
+<p><strong>Part 20 — FinOps · Chapter 096/120 · Enterprise SRE/DBRE</strong></p>
+<h2 id="1-learning-outcomes">1. Learning outcomes</h2>
+<p>A cost dashboard shows USD 15.90 for platform services and USD 4.10 for data services. The following day, the data team appears to spend nothing. Did a change save money, did the Azure export arrive late, or did the cost-center tag disappear?</p>
+<p>In this <a href="../labs/chapter-096/index.html">offline lab</a>, trace the three provider records back to their source, explain missing ownership, allocate shared cents, reconcile a separate synthetic invoice and decide whether a proposed infrastructure change merits review. The figures are teaching examples.</p>
+<h2 id="2-enterprise-reference-architecture">2. Enterprise reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Evidence</th>
+<th>Release condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud export</td>
+<td>Payer or billing scope, usage interval, export version, files and arrival times</td>
+<td>All expected scopes and parts accounted for</td>
+</tr>
+<tr>
+<td>Restricted landing area</td>
+<td>Original bytes, manifest, source identity and access log</td>
+<td>Verify provenance and prohibit silent replacement</td>
+</tr>
+<tr>
+<td>Normalization</td>
+<td>Provider adapter version, original fields, currency, cost basis, charge type and tags</td>
+<td>Quarantine malformed rows and retain valid unmapped costs</td>
+</tr>
+<tr>
+<td>Allocation</td>
+<td>Effective-dated owner map, direct spend, shared pools and residuals</td>
+<td>Totals agree before and after allocation</td>
+</tr>
+<tr>
+<td>Finance review</td>
+<td>Period, invoice ID, signed adjustments and recorded variance</td>
+<td>Finance accepts each unexplained difference only through a documented exception</td>
+</tr>
+<tr>
+<td>Engineering review</td>
+<td>Unit cost, demand, change ID, performance and recovery evidence</td>
+<td>Service owner and DBRE approve a reversible test</td>
+</tr>
+</tbody>
+</table>
+<p>Keep export configuration separate from read-only analysis. Limit raw billing access because resource names, negotiated rates and account identifiers can be sensitive. Never put credentials, patient details or other regulated identifiers in tags. Preserve a corrected export as a new version and record which earlier snapshot it supersedes. Replaying a snapshot must not append a second copy of its charges.</p>
+<h2 id="3-cloud-billing-semantics">3. Cloud billing semantics</h2>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>What to inspect</th>
+<th>Common failure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS</td>
+<td>Data Exports CUR 2.0, payer and usage accounts, usage interval, service, region and charge type</td>
+<td>Without resource-level configuration, rows can be aggregated. Check INCLUDE_RESOURCES and whether the service supplies an ID</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Cost Management export scope, subscription, resource group, meter, currency and actual or amortized dataset</td>
+<td>Adding actual and amortized views duplicates economic activity. Identify the dataset before summing</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td>Billing account, project, SKU, usage time, invoice month, currency and repeated credits</td>
+<td>Expanding multiple credits into rows can duplicate the base charge. Sum credits within each source row first</td>
+</tr>
+</tbody>
+</table>
+<p><strong>AWS tags.</strong> Confirm that a user-defined tag key is activated for cost allocation. Eligible management or standalone accounts can request backfill starting in the current month or one of the previous 12 months. This changes historical activation status. It cannot invent a tag for usage before the resource had that tag.</p>
+<p><strong>Azure inheritance.</strong> Parent tags do not automatically become resource tags. Cost Management tag inheritance, where supported and enabled, can attach parent tags to child usage records. Check actual resource metadata independently before declaring IaC compliant.</p>
+<p><strong>Google Cloud credits.</strong> For the standard credit convention, add the signed credit sum to cost. In BigQuery, a row-level expression is <code>cost + IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) AS c), 0)</code>. For accounting, use exact numeric conversions at the agreed precision before aggregation. Keep invoice month separate from the usage date and retain adjustment records.</p>
+<p><strong>Choosing a view.</strong> Use billed amounts for an invoice comparison and a documented effective or amortized view for consumption analysis. A commitment purchase and the allocated benefit can appear on different schedules. Never add both views together. If adopting FOCUS, pin the schema version and map BilledCost and EffectiveCost explicitly. The example files use a custom normalized schema.</p>
+<h2 id="4-finops-data-contract-and-ownership">4. FinOps data contract and ownership</h2>
+<p>The lab models 18 October 2026 UTC with a single consolidated export. Its fixed account, global line IDs and one expected row per provider are exercise constraints. In production, define the line identity and correction rules per source. Preserve the billing account, export revision, time boundaries, original unit and quantity, pricing model, invoice reference, currency, original tags and resource scope. Valid fees or taxes may have no resource ID.</p>
+<p>Five normalized fields identify ownership in this exercise. The service team maintains owner and application, the platform team enforces environment and managed_by, and Finance maintains the cost_center register. Restrict normalized values to a controlled vocabulary. Preserve raw spelling and apply the mapping version that was valid on the usage date.</p>
+<p>Distinguish <strong>missing data</strong> from <strong>unallocated spend</strong>. If a required provider file is missing, the total is unknown. If a valid USD 4.10 charge lacks an owner, the total still includes USD 4.10. Put that amount in the unallocated bucket and create an ownership task. The strict exercise has zero tolerance for unknown ownership. Its diagnostic view exposes the amount without permitting chargeback.</p>
+<h2 id="5-cost-allocation-and-forecasting-math">5. Cost, allocation and forecasting math</h2>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Calculation</th>
+<th>Guardrail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coverage</td>
+<td>Allocated eligible spend divided by total eligible spend</td>
+<td>Report unknown for a zero denominator and disclose excluded amounts</td>
+</tr>
+<tr>
+<td>Shared cost</td>
+<td>Pool multiplied by each workload weight divided by the sum of weights</td>
+<td>Allocate a pool once. Keep idle or unsupported portions visible</td>
+</tr>
+<tr>
+<td>Unit cost</td>
+<td>Comparable service spend divided by completed business units</td>
+<td>Count successful outcomes consistently and include the same shared costs</td>
+</tr>
+<tr>
+<td>Month forecast</td>
+<td>Actual spend to date plus expected spend for remaining days</td>
+<td>Model incomplete days, seasonality and scheduled changes separately</td>
+</tr>
+<tr>
+<td>Realized savings</td>
+<td>Expected cost at actual demand without the change minus comparable observed cost</td>
+<td>Separate rate, usage, credits and migration effects</td>
+</tr>
+</tbody>
+</table>
+<p>For an Elasticsearch cluster, suppose comparable monthly cost rises from USD 6,000 to USD 6,600 while successful queries rise from 30 million to 40 million. Cost per million queries falls from USD 200 to USD 165, a 17.5% improvement despite a 10% increase in spend. Check query mix, shard fan-out, p99 latency, disk headroom and recovery load before deciding whether capacity can be reduced.</p>
+<p>For Kubernetes, reconcile node charges to allocated workload cost plus idle capacity and separately tracked overhead. Treat the namespace breakdown as a distribution of the node total. Adding it again to the cloud bill double-counts compute. Record how shared monitoring, NAT, storage and licensing enter the model.</p>
+<h2 id="6-iac-and-policy-patterns">6. IaC and policy patterns</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-096/native/main.tf">Terraform and OpenTofu module</a> checks required strings and allowed cost centers. It normalizes the required values, then uses <code>merge(var.optional_tags, local.required)</code> so a colliding optional key cannot override a required one. This rule covers exact key matches. Normalize aliases and case under an explicit provider-specific policy before mapping real metadata.</p>
+<p>The module only computes an output. It exercises input validation and precedence locally. Check actual provider resources, supported tag propagation and eventual billing visibility independently. In CI, report missing ownership before deployment and continue checking inventory because console changes and untaggable charges can bypass module checks.</p>
+<h2 id="7-hands-on-labs">7. Hands-on labs</h2>
+<h3 id="lab-a--verify-the-export">Lab A — Verify the export</h3>
+<p>Use Python 3.10+ with SQLite and Bash. Start at the repository root and keep the same shell.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-096
+bash run-preflight.sh
+</code></pre>
+<p>Expect a synthetic pass, explicit rejection of the unsafe export, 111 passing tests and the separate billed reconciliation. Exit 1 is a rejected submission. Exit 2 signals invalid invocation or unreadable primary input and fails the negative test.</p>
+<p>The gate checks the source bytes against a fixed SHA-256 digest and compares every submitted row with the original export. The simulated clock reads 04:00 UTC on 19 October and the export was produced at 02:00. The lab permits up to 48 hours. The clock and digest live with the verifier, so production needs independently trusted time, manifests and source identity.</p>
+<h3 id="lab-b--trace-unallocated-spend">Lab B — Trace unallocated spend</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from billing_gate import ROOT, POLICY, read
+from allocate import allocate
+doc = read(ROOT / 'safe.json')
+errors, ledger = allocate(doc, POLICY)
+assert not errors and ledger['total_usd'] == '20.00'
+print(ledger['by_cost_center'])
+doc['records'][1]['tags'].pop('cost_center')
+assert allocate(doc, POLICY)[0]
+errors, report = allocate(doc, POLICY, diagnostic=True)
+assert not errors and report['unallocated_usd'] == '4.10'
+print(report)
+LAB
+</code></pre>
+<p>The original AWS and Google charges sum to USD 15.90. Azure contributes USD 4.10. Removing the Azure mapping leaves total spend at USD 20.00 and allocation coverage at 79.5%. Diagnostic mode skips source reconciliation and allows invalid tags into the residual bucket. It still rejects duplicate lines, partial scope, mixed bases and unsupported currencies.</p>
+<h3 id="lab-c--reconcile-cents-and-shared-costs">Lab C — Reconcile cents and shared costs</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from allocate import split_shared
+parts = split_shared(1001, {'platform':2, 'data':1})
+assert parts == {'platform':667, 'data':334}
+print(parts)
+LAB
+python3 -m unittest test_integration.BillingTests.test_half_cent test_integration.BillingTests.test_rounding_matrix
+</code></pre>
+<p>The separate USD 10.01 pool is split 2 to 1. Floor each exact cent share, then give leftover cents to the largest fractional remainders. Ties use ascending center name. For ordinary lines the ledger stores integer microdollars, rounds the grand total to cents using half-even rounding and reconciles center amounts to that total. Inspect unallocated microdollars even if the displayed residual rounds to zero. The exercise rejects precision beyond six decimal places. Preserve full source precision before adapting real exports.</p>
+<h3 id="lab-d--explain-the-invoice">Lab D — Explain the invoice</h3>
+<pre><code class="language-bash">python3 bridge.py
+python3 -m unittest test_integration.BillingTests.test_duplicate_refund test_integration.BillingTests.test_invoice_variance
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-096/fixtures/invoice.json">separate billed example</a> uses positive magnitudes and assigns signs by charge type. USD 100 usage plus USD 5 fees and USD 5 tax, less a USD 10 credit and USD 2.50 refund, yields USD 97.50 or 97,500,000 microdollars. SQLite aggregates by type. Negative input magnitudes and repeated IDs fail. A provider adapter must translate already signed adjustments exactly once. This invoice belongs to a different account and period from the daily usage exercise.</p>
+<h3 id="lab-e--review-an-anomaly-and-a-capacity-proposal">Lab E — Review an anomaly and a capacity proposal</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from billing_gate import ROOT, read
+from anomaly import classify
+from optimization import decide
+assert classify(15, 10) == 'REVIEW'
+assert classify(15, 10, complete=False) == 'UNKNOWN'
+change = read(ROOT / 'change-safe.json')
+assert decide(change) == 'REVIEW_ONLY'
+assert decide(dict(change, environment='production')) == 'HOLD'
+assert decide(dict(change, database=True)) == 'QUARANTINE'
+print('Review required. No infrastructure changed.')
+LAB
+</code></pre>
+<p>The example threshold is at least USD 10 of current spend and at least 1.5 times a positive baseline. Compare equivalent service, scope, currency, basis and elapsed time. Use a separate new-spend check when the baseline is zero. The optimization helper returns advice only. Require measured N-1 capacity, service latency, tested rollback, recovery point and recovery time evidence before any production decision.</p>
+<h3 id="lab-f--test-the-iac-contract">Lab F — Test the IaC contract</h3>
+<p>With Terraform and OpenTofu on PATH, run the disposable plans. The tested versions were Terraform 1.11.4 and OpenTofu 1.9.1.</p>
+<pre><code class="language-bash">bash run-tags.sh terraform
+bash run-tags.sh tofu
+</code></pre>
+<p>Each engine checks precedence and rejects blank, null, unknown-center and missing-key inputs. The lab uses no external provider, remote backend or apply.</p>
+<h3 id="lab-g--staging-acceptance-still-required">Lab G — Staging acceptance still required</h3>
+<p>Use approved read-only access to existing provider exports. Verify scope, delivery times, version, currency and charge types. Reconcile a closed billing period with provider controls and Finance. Sample tagged resources against live inventory and compare the billing records after the documented delay. For an authorized change, record comparable pre-change and post-change utilization, service performance, recovery readiness and subsequent billed results. Track unexplained variances and obtain independent review in the <a href="../labs/chapter-096/acceptance.html">assessment</a>.</p>
+<h2 id="8-production-sredbre-incident-simulations">8. Production SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Investigation priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS CUR export missing a billing day</td>
+<td>Compare expected objects and delivery versions before publishing the daily total.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>AWS cost allocation tag not activated</td>
+<td>Check key activation, eligibility for historical backfill and tagging dates.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Azure Cost Management export delivery stops</td>
+<td>Inspect export run history, storage permissions and the last complete manifest.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>GCP Billing export BigQuery partition missing</td>
+<td>Check export location, actual table layout and latest usage timestamps.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>AWS account misattributed to wrong business unit</td>
+<td>Reconcile linked account ownership against the effective-dated business register.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Azure subscription ownership unknown</td>
+<td>Keep charges unallocated until the subscription owner confirms responsibility.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>GCP project labels fail policy</td>
+<td>Check label constraints and the policy version on affected projects.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Terraform resource tags omitted</td>
+<td>Trace missing keys through module inputs, planned values and deployed inventory.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>OpenTofu module overwrites required tags</td>
+<td>Review map merge order and test collisions with protected values.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Pulumi stack lacks cost-center metadata</td>
+<td>Verify that stack metadata reaches provider resource inputs.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>CloudFormation stack tags do not propagate</td>
+<td>Check resource-specific propagation and inspect child resources directly.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Bicep resource group tags diverge from child resources</td>
+<td>Compare resource metadata and billing inheritance settings independently.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Ansible-created EC2 resource is untracked</td>
+<td>Trace the provisioning job through audit events and verify actual instance tags.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Kubernetes namespace has no cost owner</td>
+<td>Identify the workload team before assigning namespace spend.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>EKS cluster shared costs double-counted</td>
+<td>Remove overlapping node totals from the workload breakdown.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>AKS node pool cost not allocated to namespace</td>
+<td>Map pod placement to node pools and reconcile idle and system costs.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>GKE idle node costs omitted</td>
+<td>Report unused node capacity separately and reconcile to the node total.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Kubernetes pod requests exceed actual usage</td>
+<td>Compare requests with peak demand and throttling before lowering limits.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>GPU reservation causes runaway cost</td>
+<td>Split idle reserved capacity from active GPU hours and verify scheduling constraints.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Cloud NAT data processing spikes</td>
+<td>Attribute processed bytes by traffic path and source workload.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Cross-AZ traffic spikes after topology change</td>
+<td>Compare zone placement and metered transfer against the previous topology.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Inter-region egress grows after DR test</td>
+<td>Identify test replication flows and verify the intended steady-state routing.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>RDS provisioned IOPS exceeds workload needs</td>
+<td>Review sustained IOPS, queue depth and failover headroom before proposing a reduction.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Aurora storage growth exceeds forecast</td>
+<td>Separate ingestion, index growth and retention effects in the forecast.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>PostgreSQL replica unused but billed</td>
+<td>Confirm HA and recovery obligations even if read traffic is zero.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>MongoDB disk volume orphaned after restore</td>
+<td>Verify volume ownership, restore dependencies and retention before cleanup.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>MongoDB backup retention doubles storage</td>
+<td>Review policy history and recovery requirements with the data owner.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Redis cache oversized for working set</td>
+<td>Include fragmentation, replication and failover memory in the working-set estimate.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Redis Enterprise license costs misallocated</td>
+<td>Match entitlement scope and measured consumption to the license agreement.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>MSK broker class oversized</td>
+<td>Model throughput during broker failure and partition movement.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Kafka retention expands storage bills</td>
+<td>Trace retained bytes to topic settings and approved replay requirements.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Elasticsearch hot tier overprovisioned</td>
+<td>Compare shard density, search fan-out and recovery load under node loss.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>OpenSearch snapshot retention creates excess charges</td>
+<td>Verify restore points and policy requirements before changing retention.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Snowflake warehouse auto-suspend disabled</td>
+<td>Check active sessions, workload gaps and warehouse activity history.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Snowflake spill coincides with higher credits</td>
+<td>Correlate spill and execution time with warehouse credits and query mix.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Snowflake storage retention costs grow</td>
+<td>Separate active, historical and retained storage before proposing policy changes.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Object storage lifecycle rule missing</td>
+<td>Check versioning and legal holds before applying any lifecycle rule.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>EBS volume orphaned after node replacement</td>
+<td>Match attachment history and persistent volume ownership to the lease.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Public IPv4 charges not allocated</td>
+<td>Trace the address to an account, service and usage interval.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Load balancer remains after app deletion</td>
+<td>Review listeners, DNS references and active connections before retiring the resource.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Kubernetes PersistentVolume remains after namespace deletion</td>
+<td>Inspect claim history, reclaim policy and data ownership.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Terraform destroy leaves cloud resource orphan</td>
+<td>Reconcile the destroy log with a fresh provider inventory and dependent resources.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Provider upgrade changes selected SKU</td>
+<td>Compare planned configuration, effective SKU and actual rate history.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Spot interruption leads to expensive fallback</td>
+<td>Separate fallback hours from normal demand and review reliability constraints.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Savings Plan commitment underutilized</td>
+<td>Compare purchased hourly commitment with eligible consumption over time.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Reserved Instance coverage misreported</td>
+<td>Recompute eligible covered usage independently of purchased capacity utilization.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Azure reservation utilization drops</td>
+<td>Verify scope, instance matching and demand shifts across subscriptions.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>GCP committed-use discount applied to wrong project</td>
+<td>Check benefit sharing and attribution rules against billing account records.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Currency conversion mixes USD and EUR</td>
+<td>Separate currency ledgers until Finance supplies a dated exchange policy.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Credit adjustments counted as resource savings</td>
+<td>Report one-time credits independently of demand-normalized savings.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Refund counted twice in cost report</td>
+<td>Check adjustment IDs and export revisions before reversing a duplicate.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Amortized and unblended costs mixed</td>
+<td>Rebuild the comparison with one declared cost basis per view.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Forecast ignores seasonal ingestion</td>
+<td>Backtest comparable ingestion periods and include upcoming campaigns.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Cost anomaly alert routed to wrong owner</td>
+<td>Verify the effective owner mapping and send an authorized test notification.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Budget threshold alert delivered late</td>
+<td>Compare usage time, export arrival, evaluation and notification delivery.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Tag normalization changes historical grouping</td>
+<td>Retain original tags and rerun affected history under a versioned mapping.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Shared observability cost hidden from product teams</td>
+<td>Publish the observability pool and its usage driver before distributing costs.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Cost reduction harms DBRE RPO/RTO</td>
+<td>Stop expansion and verify recovery against the previously accepted baseline.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Cost reduction violates service latency SLO</td>
+<td>Halt the rollout and compare affected requests with the control cohort.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Finance reconciliation differs from provider invoice</td>
+<td>Bridge the difference by period, currency, discounts, fees, credits and tax.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-twelve-production-runbooks">9. Twelve production runbooks</h2>
+<p><strong>R1 — Export gap</strong></p>
+<p>Mark the period incomplete. Compare expected partitions and revisions, replay missing files and confirm totals before release.</p>
+<p><strong>R2 — Duplicate charge</strong></p>
+<p>Preserve both source rows. Resolve identity and supersession with the producer and verify replay stability.</p>
+<p><strong>R3 — Ownership gap</strong></p>
+<p>Retain the amount in the unallocated bucket. Ask the accountable team to confirm the effective mapping and check the next export.</p>
+<p><strong>R4 — Basis mismatch</strong></p>
+<p>Separate billed and amortized views. Recompute using one scope and reconcile commitment timing explicitly.</p>
+<p><strong>R5 — Currency discrepancy</strong></p>
+<p>Preserve original currency and amount. Apply only an approved rate and date and report conversion differences separately.</p>
+<p><strong>R6 — Shared infrastructure</strong></p>
+<p>Identify direct costs, idle capacity and the shared pool. Check weight coverage and prove that distributions conserve the pool.</p>
+<p><strong>R7 — Spend anomaly</strong></p>
+<p>Validate freshness and compare quantity and rate separately. Route confirmed changes to the service owner and verify receipt.</p>
+<p><strong>R8 — Orphan candidate</strong></p>
+<p>Confirm resource identity, owner and dependencies. Require authorization and recovery evidence before retirement.</p>
+<p><strong>R9 — Commitment review</strong></p>
+<p>Compare utilization and coverage over a representative period. Model downside demand before asking Finance to approve additional commitments.</p>
+<p><strong>R10 — DBRE rightsizing</strong></p>
+<p>Measure peak throughput and N-1 headroom. Stop on latency, durability or recovery regression and verify rollback readiness.</p>
+<p><strong>R11 — Invoice close</strong></p>
+<p>Reconcile provider totals and adjustments in the same billing period. Retain the variance explanation and independent Finance decision.</p>
+<p><strong>R12 — Savings verification</strong></p>
+<p>Compare realized spend with a demand-adjusted baseline. Record service impact, accountable owner and next review date.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause to test</th>
+<th>Correct response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Daily spend appears zero</td>
+<td>missing export or delayed billing</td>
+<td>UNKNOWN. Never assume free usage</td>
+</tr>
+<tr>
+<td>Double-counted cost</td>
+<td>duplicate line IDs or overlapping export windows</td>
+<td>deduplicate with provider key</td>
+</tr>
+<tr>
+<td>Unallocated spend rises</td>
+<td>tags absent, propagation or unsupported resource</td>
+<td>preserve unallocated bucket</td>
+</tr>
+<tr>
+<td>Cost dashboard differs from invoice</td>
+<td>credits, basis, taxes, timing</td>
+<td>reconcile like-for-like</td>
+</tr>
+<tr>
+<td>Forecast spikes</td>
+<td>seasonal workload or incomplete baseline</td>
+<td>disclose uncertainty</td>
+</tr>
+<tr>
+<td>Savings appears high</td>
+<td>excluded shared costs or degraded SLO</td>
+<td>validate real bill and service</td>
+</tr>
+<tr>
+<td>Budget alert absent</td>
+<td>stale feed or wrong owner route</td>
+<td>verify end-to-end notification</td>
+</tr>
+<tr>
+<td>Tag policy passes CI, fails cloud</td>
+<td>propagation or manual drift</td>
+<td>compare actual inventory</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing architecture, IAM and data provenance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Provider exports, currency/basis and reconciliation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Tag governance, ownership and shared allocation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and cost anomaly logic</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Reliability-aware optimization and DBRE validation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks, audit and independent acceptance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical failures. Critical: wrong billing scope, double-counting, unverified currency conversion, destructive optimization, degraded customer SLO or DBRE RPO/RTO, or fabricated invoice evidence. <strong>Offline lab success is not native billing or production acceptance.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Activate AWS cost allocation tags before relying on them for cost reporting. Allow for processing delay. <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">AWS cost allocation tags</a>.</p>
+</blockquote>
+<h2 id="12-handoff-and-official-references">12. Handoff and official references</h2>
+<ul>
+<li><a href="https://www.finops.org/framework/capabilities/allocation/">FinOps allocation</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/data-ingestion/">FinOps data ingestion</a></li>
+<li><a href="https://focus.finops.org/focus-specification/">FOCUS specification</a></li>
+<li><a href="https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html">AWS CUR 2.0 configuration</a></li>
+<li><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">AWS cost allocation tags</a></li>
+<li><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-allocation-backfill.html">AWS tag backfill</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostAndUsage.html">AWS Cost Explorer API</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports">Azure Cost Management exports</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/enable-tag-inheritance">Azure billing tag inheritance</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/tag-resources">Azure resource tags</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables/detailed-usage">Google detailed billing export</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/bq-examples">Google billing SQL examples</a></li>
+<li><a href="https://opencost.io/docs/specification/">OpenCost specification</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/merge">Terraform merge precedence</a></li>
+</ul>
+<p><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">← 095</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-096/index.html">Lab 096</a> · <a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">097 →</a></p>
+</main><aside><a href="#1-learning-outcomes">1. Learning outcomes</a><a href="#2-enterprise-reference-architecture">2. Enterprise reference architecture</a><a href="#3-cloud-billing-semantics">3. Cloud billing semantics</a><a href="#4-finops-data-contract-and-ownership">4. FinOps data contract and ownership</a><a href="#5-cost-allocation-and-forecasting-math">5. Cost, allocation and forecasting math</a><a href="#6-iac-and-policy-patterns">6. IaC and policy patterns</a><a href="#7-hands-on-labs">7. Hands-on labs</a><a href="#8-production-sredbre-incident-simulations">8. Production SRE/DBRE incident simulations</a><a href="#9-twelve-production-runbooks">9. Twelve production runbooks</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-handoff-and-official-references">12. Handoff and official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">← Previous 095</a><a href="../index.html">IaC · 96 of 120</a><a href="097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">Next 097 →</a></nav></body></html>

@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Part 23 — Operational acceptance record</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="part-23--operational-acceptance-record">Part 23 — Operational acceptance record</h1>
+<p><strong>Pending live verification.</strong> Use one copy per target. Record tenant, environment, service owner, change and incident IDs, review time in UTC, policy revision, release digest, state version, impact classification and authorized scope.</p>
+<p>For each row attach a restricted evidence reference, expected and observed outcome, verifier, timestamp and corrective action owner. Never attach raw plans, state, customer records or secrets.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Required observation</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Security</td>
+<td>Valid source accepted, forged source and cross-tenant requests denied, scoped credentials verified</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>Repeated deliveries and restart produce one intended effect as verified in provider records</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>Safe retry budget enforced, dead-letter alert delivered and ambiguous operations reconciled</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>AI safety reviewer</td>
+<td>Sanitized input, no executor credentials, unsupported actions quarantined and no privileged effect</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Drift explained, capacity tested under loss, baseline and post-action probes and SLOs acceptable</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Change authority</td>
+<td>Self-approval, revoked or expired approval, changed artifact and policy outage all block dispatch</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Incident commander</td>
+<td>Stops block new work, outstanding writes reconciled, rollback tested and service restored</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Scope confirmed, backup restored, integrity and fencing tested, measured results within RPO and RTO</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>Correlated history retained, emergency access revoked and all exceptions resolved</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Document independent justification for any DBRE exclusion. Record earned and possible points, failed controls and reviewer decisions separately. Require Security and SRE approval plus DBRE approval where applicable. Leave acceptance pending when evidence is missing. Block promotion after any mandatory failure. Repeat affected drills after corrections and retain the original failure history.</p>
+</main></html>

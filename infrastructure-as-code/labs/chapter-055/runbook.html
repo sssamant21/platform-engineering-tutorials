@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 055 — Production Kubernetes/Helm/GitOps SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-055--production-kuberneteshelmgitops-sredbre-runbooks">Chapter 055 — Production Kubernetes/Helm/GitOps SRE/DBRE Runbooks</h1>
+<h2 id="r1-change-and-preflight">R1: Change and preflight</h2>
+<p>Verify approved cluster/context, state lock, identity, provider/chart pins, namespace policy, CNI/CSI, PDB, backups, rollout, RPO/RTO, ticket and Security/DBRE sign-off. Deny unexpected delete/replace.</p>
+<h2 id="r2-helmdeployment-incident">R2: Helm/Deployment incident</h2>
+<p>Freeze changes; inspect helm history, hooks, rollout, events and probes. Recover compatible chart/image; validate SLO and database schema compatibility.</p>
+<h2 id="r3-gitops-ownership-drift">R3: GitOps ownership drift</h2>
+<p>Identify owner, pause competing reconciler under approval, reconcile Terraform/Git state, verify single ownership and audit.</p>
+<h2 id="r4-db-connection-exhaustion">R4: DB connection exhaustion</h2>
+<p>Count HPA maximum, surge and terminating pods times processes times pool size including overflow, reduce retry amplification, cap fan-out, apply backpressure, verify transactions.</p>
+<h2 id="r5-csipvc-incident">R5: CSI/PVC incident</h2>
+<p>Preserve PV/PVC, inspect topology, attachments, operator quorum, WAL/backup. Coordinate DBRE before eviction, migration or restore.</p>
+<h2 id="r6-security-breach">R6: Security breach</h2>
+<p>Revoke/rotate leaked credentials, audit state/Helm metadata, verify RBAC and network egress, preserve incident evidence.</p>
+<h2 id="r7-dr">R7: DR</h2>
+<p>Fence the original writer and preserve the recovery timeline. Restore an isolated base backup with continuous WAL. Verify committed markers and application invariants. Stop on gaps or inconsistent data. Under DBRE approval, cut over to one writer, invalidate stale cache entries and verify client transactions. Measure loss from the recovered point to interruption and downtime from interruption to verified service. Never re-enable a stale writer for failback.</p>
+<h2 id="r8-postmortem">R8: Postmortem</h2>
+<p>Capture SLO impact, timeline, cost, evidence, root causes, action owners and acceptance sign-off.</p>
+</main></html>

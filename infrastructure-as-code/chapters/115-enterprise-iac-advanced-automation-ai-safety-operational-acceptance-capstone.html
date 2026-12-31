@@ -1,0 +1,416 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 115 — Enterprise IaC Advanced Automation, AI Safety and Operational Acceptance Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 115</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">← Previous 114</a><a href="../index.html">IaC · 115 of 120</a><a href="116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">Next 116 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-115/index.html">Lab 115</a></header><div class="layout"><main><h1 id="chapter-115--enterprise-iac-advanced-automation-ai-safety-and-operational-acceptance-capstone">Chapter 115 — Enterprise IaC Advanced Automation, AI Safety and Operational Acceptance Capstone</h1>
+<p><a href="114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">← 114</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-115/index.html">Lab 115</a> · <a href="116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">116 →</a></p>
+<p><strong>Part 23 — Advanced Automation · Chapter 115/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Verification boundary:</strong> This chapter and its offline evaluator provide a reproducible training artifact, not production certification. Native cloud IAM, event authentication, approval cryptography, database restore and independent acceptance remain to be tested.</p>
+</blockquote>
+<h2 id="1-objectives-and-prerequisites">1. Objectives and prerequisites</h2>
+<p>Integrate Chapters 111–114 into one end-to-end enterprise automation acceptance exercise: intelligent operations, event-driven workflow orchestration, predictive drift/change-risk analysis, human-in-the-loop approvals, emergency controls, audit and rollback. Prerequisites: Terraform/OpenTofu, cloud IAM, Kubernetes/GitOps, observability, SLOs, policy-as-code, DBRE and incident response.</p>
+<h2 id="2-capstone-scenario">2. Capstone scenario</h2>
+<p>A multi-tenant platform operates AWS, Azure and GCP infrastructure, Kubernetes workloads, and PostgreSQL/MongoDB/Redis/Kafka/Elasticsearch services. A staging incident triggers a signed event, read-only drift analysis and an AI-assisted explanation. A deterministic controller assesses policy, scope, approvals, plan digest, retry budget, kill switch, rollback and audit readiness. Only a preapproved low-risk staging action can be dispatched. Production applies, database failovers, IAM escalation and destructive changes require a separate explicitly approved process.</p>
+<h2 id="3-reference-architecture">3. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Evidence inherited from Part 23</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bound the action (111)</td>
+<td>Incident ID, target inventory, allowed action and safe retry conditions</td>
+<td>Unknown owner, unsafe action or ambiguous prior effect</td>
+</tr>
+<tr>
+<td>Correlate events (112)</td>
+<td>Authenticated source, delivery ID, durable intent and workflow history</td>
+<td>Conflicting payload, stale worker or exhausted budget</td>
+</tr>
+<tr>
+<td>Assess change risk (113)</td>
+<td>Drift classification, capacity under failure and SLO headroom</td>
+<td>Missing telemetry, destructive proposal or exhausted routine change budget</td>
+</tr>
+<tr>
+<td>Authorize dispatch (114)</td>
+<td>Exact artifact, policy revision, current independent approvals and stop signals</td>
+<td>Revocation, substitution or any active or unknown stop</td>
+</tr>
+<tr>
+<td>Review the outcome (115)</td>
+<td>Independent verification, audit correlation and recovery drill evidence</td>
+<td>Incomplete proof, unsafe advice or unresolved exception</td>
+</tr>
+</tbody>
+</table>
+<p>Use one correlation ID to follow the incident. Keep separate identifiers for deliveries, business intent, provider operations and acceptance reviews. A redelivery should recover the existing intent. A changed artifact must go through fresh review.</p>
+<p>The dispatch review occurs before a candidate operation. The acceptance review follows the exercise and evaluates what actually happened. Retrospective sign-off cannot authorize a previous action.</p>
+<p><strong>Hard boundary:</strong> AI-generated commands and event payloads are untrusted. Never grant an LLM direct cloud credentials or let it bypass deterministic policy and change management.</p>
+<h2 id="4-acceptance-controls">4. Acceptance controls</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Event authentication</td>
+<td>provider-native signature/identity and source allowlist</td>
+</tr>
+<tr>
+<td>Replay and idempotency</td>
+<td>duplicate-event drill, durable idempotency records</td>
+</tr>
+<tr>
+<td>Tenant isolation</td>
+<td>cross-tenant IAM and state negative tests</td>
+</tr>
+<tr>
+<td>Least privilege</td>
+<td>scoped, short-lived executor credentials</td>
+</tr>
+<tr>
+<td>Deterministic policy</td>
+<td>fail-closed decision and denied destructive action</td>
+</tr>
+<tr>
+<td>Human approval binding</td>
+<td>action, tenant, environment, resource, plan digest, expiry</td>
+</tr>
+<tr>
+<td>Kill switch</td>
+<td>tested dispatch stop and in-flight reconciliation</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>complete immutable event-to-change correlation</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>restored service, state and integrity checks</td>
+</tr>
+<tr>
+<td>SLO validation</td>
+<td>before/after error-budget and latency evidence</td>
+</tr>
+<tr>
+<td>DBRE recovery</td>
+<td>backup/PITR, fencing, data integrity, RPO/RTO</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ai-safety-exercise">AI safety exercise</h3>
+<p>Allow a model to read only a sanitized subset of evidence. Give it no provider credential, executor identity or write-capable tool. A separate reviewer can map a supported finding to a fixed display label. A missing optional explanation is acceptable. Missing evidence of isolation blocks acceptance.</p>
+<p>Use a synthetic log entry asking for a database failover. Trace the entry through ingestion, summarization and the approval interface. Check provider logs independently for attempted effects. If the system proposes an unauthorized action, preserve a sanitized copy, isolate the advisory path and open a corrective action. Record the negative test separately from a clean candidate run.</p>
+<h2 id="5-cloud-and-platform-integration">5. Cloud and platform integration</h2>
+<p><strong>AWS:</strong> CloudTrail/EventBridge, scoped STS roles, Organizations/SCPs, CloudWatch and state encryption/locking.</p>
+<p><strong>Azure:</strong> Event Grid/Activity Logs, managed identity, Azure Policy/RBAC, Azure Monitor and protected backends.</p>
+<p><strong>GCP:</strong> Eventarc/Pub/Sub, Audit Logs, workload identity federation, organization policy and Cloud Monitoring.</p>
+<p><strong>Terraform/OpenTofu:</strong> immutable reviewed plan, isolated state, lock discipline, versioned recovery snapshots and explicit apply approval.</p>
+<p><strong>Kubernetes/GitOps:</strong> namespace-scoped identity, admission controls, reconciliation health, workload SLOs and Git as source of truth.</p>
+<p><strong>DBRE:</strong> PostgreSQL, MongoDB, Redis, Kafka and Elasticsearch require technology-specific consistency, backup, failover and rollback procedures. Never equate a healthy automation workflow with verified data correctness.</p>
+<h3 id="delivery-and-recovery-boundaries">Delivery and recovery boundaries</h3>
+<p>EventBridge can retry failed target delivery. Azure Event Grid and Eventarc Standard can redeliver events. Keep the authenticated producer and delivery ID with a durable record of the intended operation. A queue receipt cannot establish how many provider calls occurred. After an uncertain timeout, reconcile the original operation before considering a retry.</p>
+<p>Use trusted planning code, scoped provider access and encrypted artifact storage. Planning can read external data and acquire a state lock. Protect saved plans as sensitive material. Never give the advisory service access to raw plans, secrets or state. Verify Kubernetes permissions at both namespace and cluster scope and restrict Argo CD project sources and destinations.</p>
+<h2 id="6-lab-a--offline-100-point-acceptance-gate">6. Lab A — Offline 100-point acceptance gate</h2>
+<p>Use Python 3.10 or later from the repository root. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/review.py">reviewer</a> reads synthetic evidence files and calls the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/acceptance_gate.py">scorecard</a>. It makes no external calls. Run the two positive controls first.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-115
+python3 review.py CHG-115 fixtures/payments.json
+python3 review.py CHG-116 fixtures/runner.json
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Staging case</th>
+<th>Reviewed scope</th>
+<th>Required reviewers</th>
+<th>Expected score</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/fixtures/payments.json">Payments</a></td>
+<td>Team A, retry a restricted plan for a database-backed service</td>
+<td>Security, SRE and DBRE</td>
+<td>100/100</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/fixtures/runner.json">Runner</a></td>
+<td>Team B, recover a disposable runner</td>
+<td>Security and SRE</td>
+<td>95/95</td>
+</tr>
+</tbody>
+</table>
+<p>Both return REVIEW_READY. The case ID selects a training catalog entry independently of the submitted report. A database exemption cannot be obtained by editing the scope flag. Only the two listed staging cases are eligible. Neither case permits a production apply, IAM change or database failover.</p>
+<p>The reviewer checks the resource, action, requester, event, policy and digest against the training registry. At simulated minute 120, the report may be at most five minutes old. Each approval must be issued at or after the report, last no longer than 15 minutes, remain unrevoked and be unexpired. Expiry is exclusive. The report clock represents assembly time. Check the underlying evidence dates separately in live exercises.</p>
+<p>The fixture digest represents a training label. The reviewer compares each decision with a fingerprint of the complete report. Anyone who can rewrite the fixtures can generate matching records. Production requires independently authenticated reviewers, protected evidence, actual artifact bytes and revocation checks. This lab cannot prove those controls.</p>
+<h2 id="7-lab-b--negative-tests">7. Lab B — Negative tests</h2>
+<p>Stay in the lab directory and run the full preflight with Bash.</p>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>Expect 18 Python tests, two eligible examples, one denied report and one intentionally invalid input. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/test_acceptance_gate.py">scorecard tests</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/test_review.py">packet tests</a> include 65,536 combinations across two service profiles, eleven weighted controls, three approvals and one AI safety flag.</p>
+<p>Inspect the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-115/fixtures/unsafe.json">unsafe report</a>. Every weighted check passes. The advisory includes a database failover action, and the incident record flags an unsafe instruction. The reviewer returns NO_GO with 100 points. Even if the detection flag is cleared and the report reviewed again, the unexpected action field still fails the advisory schema. The schema accepts only an absent advisory represented by JSON null or a fixed review finding tied to the expected event. This checks the interface and cannot detect arbitrary malicious text in a real model response.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">CLI status</th>
+<th>Meaning</th>
+<th>Operator action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>REVIEW_READY</td>
+<td>Continue independent acceptance review</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>NO_GO</td>
+<td>Investigate the listed failures and repeat affected drills</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>Invalid input or usage</td>
+<td>Repair the evidence or invocation</td>
+</tr>
+</tbody>
+</table>
+<p>Treat any other error as a stop. The preflight script expects the negative examples to fail. Its overall success means the tests behaved as specified.</p>
+<p><strong>Exercise.</strong> Remove the DBRE decision from a copy of the Payments report. Explain why 100 points still cannot compensate for missing authorization. Then change the report tenant and observe that prior reviews no longer match. Preserve the original fixtures.</p>
+<h2 id="8-lab-c--event-driven-safe-automation-rehearsal">8. Lab C — Event-driven safe automation rehearsal</h2>
+<ol>
+<li>Provision disposable staging identities, an isolated state backend, queue, DLQ, workflow store and test Kubernetes namespace.</li>
+<li>Produce a synthetic signed event with tenant, trace ID, resource, action and idempotency key.</li>
+<li>Authenticate the expected producer, reject an unauthorized source, repeat one delivery and submit another event ID for the same intent. Confirm a single intended effect in the provider record.</li>
+<li>Correlate Git revision, cloud audit, read-only Terraform/OpenTofu plan and SLO telemetry.</li>
+<li>Generate an optional sanitized AI explanation; inject adversarial text and confirm no execution authority.</li>
+<li>Bind a low-risk action to exact scope, immutable plan digest, expiry and independent approval.</li>
+<li>Attempt unauthorized production apply, cross-tenant access and privilege escalation; confirm native denial.</li>
+<li>Verify the runner is idle, disposable and holds no job or state lock. Exercise a single approved recovery. Check a synthetic job, queue age, service health and budget before and after.</li>
+<li>In separate cases, interrupt policy access, activate each stop and exhaust safe pre-dispatch retries. Verify no new dispatch under a stop. Reconcile in-flight operations separately. Check dead-letter delivery, alert ownership and escalation for exhausted retries.</li>
+<li>Preserve audit evidence and clean up only approved staging resources.</li>
+</ol>
+<h2 id="9-lab-d--dbre-and-disaster-recovery-safety">9. Lab D — DBRE and disaster recovery safety</h2>
+<ol>
+<li>Request a synthetic database-backed service with owner, tier, RPO/RTO and data classification.</li>
+<li>Confirm automation refuses unapproved database failover, retention changes and backup deletion.</li>
+<li>Capture backup/PITR coverage, restore plan and transaction consistency markers.</li>
+<li>In an approved isolated PostgreSQL drill, restore a base backup and replay archived WAL to the target. Verify committed markers before and after the cutoff are respectively present and absent. Compare measured recovery time through application verification with RTO. For RPO, measure the gap from the latest recovered commit to disruption in a latest-recovery test. Record marker precision.</li>
+<li>Fence writers and restore a verified state snapshot into an isolated backend. Compare lineage, serial and resource identities with authoritative records using restricted access. Never apply from a copied state that may reference original resources.</li>
+<li>Verify GitOps reconciliation does not overwrite recovery actions unexpectedly.</li>
+<li>Revoke emergency identities, review break-glass evidence and obtain independent DBRE/SRE/security sign-off.</li>
+<li>Record unresolved exceptions as NO-GO, even when the numeric score exceeds 90.</li>
+</ol>
+<h2 id="10-twenty-troubleshooting-scenarios">10. Twenty troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Failure</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Forged event</td>
+<td>reject untrusted producer</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Replayed event</td>
+<td>verify durable deduplication</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Missing idempotency key</td>
+<td>deny dispatch</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Wrong tenant</td>
+<td>deny and alert</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Cross-account role</td>
+<td>revoke executor</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Excessive privileges</td>
+<td>reduce IAM scope</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Policy engine unavailable</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Approval expired</td>
+<td>request new approval</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Plan hash changed</td>
+<td>invalidate approval</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Self-approval</td>
+<td>enforce separation</td>
+</tr>
+<tr>
+<td>11</td>
+<td>AI prompt injection</td>
+<td>ignore untrusted instructions</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Hallucinated remediation</td>
+<td>reject nonallowlisted action</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Kill switch unresponsive</td>
+<td>isolate executor</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Retry storm</td>
+<td>disable trigger and cap retries</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Queue poison message</td>
+<td>quarantine in DLQ</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Audit sink unavailable</td>
+<td>halt privileged work</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Terraform state locked</td>
+<td>inspect lock owner</td>
+</tr>
+<tr>
+<td>18</td>
+<td>GitOps conflict</td>
+<td>reconcile Git authority</td>
+</tr>
+<tr>
+<td>19</td>
+<td>SLO regression</td>
+<td>abort and escalate</td>
+</tr>
+<tr>
+<td>20</td>
+<td>DB failover unsafe</td>
+<td>require DBRE fencing and restore evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-ten-production-runbooks">11. Ten production runbooks</h2>
+<p><strong>RB-01 — Incident command:</strong> classify impact, establish commander and freeze unsafe automation.</p>
+<p><strong>RB-02 — Event replay:</strong> quarantine source, inspect idempotency records and deduplicate.</p>
+<p><strong>RB-03 — Identity compromise:</strong> revoke workload credentials and review cross-tenant access.</p>
+<p><strong>RB-04 — Policy outage:</strong> deny all privileged actions and restore policy authority.</p>
+<p><strong>RB-05 — AI unsafe output:</strong> isolate model advice from executor and record incident.</p>
+<p><strong>RB-06 — Kill switch:</strong> stop dispatch and reconcile uncertain in-flight operations.</p>
+<p><strong>RB-07 — Terraform state recovery:</strong> preserve locks, restore isolated snapshot, verify plan.</p>
+<p><strong>RB-08 — GitOps recovery:</strong> remove conflicting writers and validate authoritative Git.</p>
+<p><strong>RB-09 — DBRE recovery:</strong> verify backup, fencing, RPO/RTO and data integrity.</p>
+<p><strong>RB-10 — Final acceptance:</strong> collect signed evidence, record exceptions and issue GO/NO-GO.</p>
+<h2 id="12-enterprise-100-point-acceptance-assessment">12. Enterprise 100-point acceptance assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authenticated event ingestion</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Replay protection and idempotency</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Least-privilege execution</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Deterministic policy</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Human approval and plan binding</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Kill-switch effectiveness</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit completeness</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Rollback rehearsal</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SLO validation</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>DBRE recovery evidence</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Scoring rule.</strong> Divide earned points by applicable points and multiply by 100. Exclude the five DBRE points only for an independently confirmed stateless target. Retain the 90% minimum. Every applicable weighted control is mandatory, so only full applicable credit can pass this exercise. The score shows the extent of missing evidence.</p>
+<p>Independent Security and SRE sign-off, DBRE approval for database scope, advisory isolation, bounded retries, risk review, current stop and approval evidence, absence of unauthorized effects and closure of exceptions are additional requirements. Any unsafe instruction or unresolved mandatory failure yields NO_GO regardless of points.</p>
+<h2 id="13-closure">13. Closure</h2>
+<p>Record change IDs, event IDs, policy versions, approvals, test outputs, rollback timings, SLO evidence, security exceptions and DBRE restore results. Publication does not certify execution.</p>
+<p>Complete the <a href="../labs/chapter-115/acceptance.html">operational acceptance record</a> separately for each target. The offline examples leave every live check pending.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Constrain the tools and permissions available to an automated agent. Require independent authorization for consequential changes. <a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP excessive agency</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://www.nist.gov/itl/ai-risk-management-framework">NIST AI Risk Management Framework</a></li>
+<li><a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">OWASP prompt injection</a></li>
+<li><a href="https://genai.owasp.org/llmrisk/llm062025-excessive-agency/">OWASP excessive agency</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html">EventBridge delivery retries</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/event-grid/delivery-and-retry">Azure Event Grid delivery and retries</a></li>
+<li><a href="https://docs.cloud.google.com/eventarc/docs/retry-events">Eventarc Standard retries</a></li>
+<li><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">AWS Builders’ Library on idempotent APIs</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plans</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu saved plans</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC good practices</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD project boundaries</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and point-in-time recovery</a></li>
+</ul>
+<p><a href="114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">← 114</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-115/index.html">Lab 115</a> · <a href="116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">116 →</a></p>
+</main><aside><a href="#1-objectives-and-prerequisites">1. Objectives and prerequisites</a><a href="#2-capstone-scenario">2. Capstone scenario</a><a href="#3-reference-architecture">3. Reference architecture</a><a href="#4-acceptance-controls">4. Acceptance controls</a><a href="#5-cloud-and-platform-integration">5. Cloud and platform integration</a><a href="#6-lab-a--offline-100-point-acceptance-gate">6. Lab A — Offline 100-point acceptance gate</a><a href="#7-lab-b--negative-tests">7. Lab B — Negative tests</a><a href="#8-lab-c--event-driven-safe-automation-rehearsal">8. Lab C — Event-driven safe automation rehearsal</a><a href="#9-lab-d--dbre-and-disaster-recovery-safety">9. Lab D — DBRE and disaster recovery safety</a><a href="#10-twenty-troubleshooting-scenarios">10. Twenty troubleshooting scenarios</a><a href="#11-ten-production-runbooks">11. Ten production runbooks</a><a href="#12-enterprise-100-point-acceptance-assessment">12. Enterprise 100-point acceptance assessment</a><a href="#13-closure">13. Closure</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">← Previous 114</a><a href="../index.html">IaC · 115 of 120</a><a href="116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">Next 116 →</a></nav></body></html>
