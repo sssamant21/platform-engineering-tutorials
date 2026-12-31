@@ -1,5 +1,7 @@
 # Platform Engineering Tutorials
 
+[Copyright and licensing](COPYRIGHT.md)
+
 Hands-on tutorials and SRE runbooks for operating cloud-native platforms.
 
 ## Tracks

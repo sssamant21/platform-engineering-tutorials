@@ -23,7 +23,7 @@ CLIPBOARD = """Object.defineProperty(navigator, 'clipboard', {value: {
 
 
 def inventory(root):
-    pages = {"/index.html": {}}
+    pages = {"/index.html": {}, "/copyright.html": {"course": "rights"}}
     for course, count in COUNTS.items():
         home = f"/{course}/index.html"
         tree = html.parse(str(root / home[1:]))

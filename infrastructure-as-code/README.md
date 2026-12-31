@@ -1,5 +1,7 @@
 # Infrastructure as Code — Enterprise SRE/DevOps Tutorial
 
+[Copyright and licensing](../COPYRIGHT.md)
+
 **Repository:** platform-engineering-tutorials | **Course:** 120 chapters / 24 parts
 
 Production-oriented learning track for Terraform, OpenTofu, Terragrunt, Ansible, CloudFormation, Bicep, Pulumi, AWS, Azure, GCP, Kubernetes, GitOps, CI/CD, security, testing, drift, FinOps, and DR.
