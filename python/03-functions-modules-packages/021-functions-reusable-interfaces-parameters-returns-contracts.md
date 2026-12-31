@@ -120,22 +120,32 @@ A **precondition** specifies valid inputs. A **postcondition** describes guarant
 Avoid using `assert` to validate untrusted inputs: assertions can be disabled with `python -O`. Use explicit exceptions.
 
 ## 6. Mutable default arguments
+Two on-call shifts each receive their first checkout alert. Predict the two counts before running the example. Which function lets the caller choose when to share state?
+
 ```python
-# Wrong: one list is shared across calls.
-def append_bad(item, items=[]):
-    items.append(item)
-    return items
+def count_alert(service, counts={}):  # Intentional bug for this exercise
+    counts[service] = counts.get(service, 0) + 1
+    return counts[service]
 
-# Correct: allocate per invocation.
-def append_good(item, items=None):
-    if items is None:
-        items = []
-    items.append(item)
-    return items
+
+print(count_alert("checkout"))  # 1
+print(count_alert("checkout"))  # 2, even though we supplied no prior counts
+
+
+def count_for_shift(service, counts=None):
+    current = {} if counts is None else counts
+    current[service] = current.get(service, 0) + 1
+    return current[service]
+
+
+print(count_for_shift("checkout"))  # 1
+print(count_for_shift("checkout"))  # 1
+night_shift = {}
+print(count_for_shift("checkout", night_shift))  # 1
+print(count_for_shift("checkout", night_shift))  # 2
 ```
-Default expressions are evaluated once when a function is defined, not once per call.
 
-A mutable default can be shared across calls because defaults are evaluated once at definition time. ([1][doc-1]) An if statement runs the first suite whose condition is true. ([5][doc-5])
+Python creates the default dictionary when it defines the function. Every call that omits the argument can change that same dictionary. The second function creates a fresh dictionary inside the call unless the caller supplies one. Passing an empty dictionary deliberately starts a shared tally. See [Python 3.12 on default argument values](https://docs.python.org/3.12/tutorial/controlflow.html#default-argument-values).
 
 ## 7. Scope, purity and dependency boundaries
 Local variables belong to a function invocation. Avoid global mutable counters and hidden configuration. A **pure** decision function returns the same result for the same inputs and does not perform external I/O. Keep reading JSON, printing, sending notifications and writing databases in separate adapters.
