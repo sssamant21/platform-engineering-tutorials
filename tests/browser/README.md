@@ -12,6 +12,6 @@ Use Python 3.12. From a clean main checkout, put a copy of the openshift-pages b
       python tests/browser/run.py "$engine" --output "results/$engine" || exit 1
     done
 
-The directory inventory must match the chapter counts in run.py. Update them when adding lessons. Every engine checks the portal, four course indexes and 343 chapters at 1440 and 390 CSS pixels. Check the JSONL artifact for failing paths and the first five failure screenshots. The runner returns a nonzero status on failures. Use an empty output directory for each run.
+The directory inventory must match the chapter counts in run.py. Update them when adding lessons. Every engine checks the portal, five course indexes and 463 chapters at 1440 and 390 CSS pixels. Check the JSONL artifact for failing paths and the first five failure screenshots. The runner returns a nonzero status on failures. Use an empty output directory for each run.
 
 The local site check covers internal links and anchors. It skips external URLs. Clipboard writes are intercepted to verify exact content and simulate denial. WebKit is a browser engine test. Safari, physical devices, system clipboard permissions and live CDN delivery require separate checks.

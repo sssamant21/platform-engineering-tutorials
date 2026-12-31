@@ -11,8 +11,8 @@ async ({course, number, count, previous, next, width}) => {
   const fit = () => check(document.documentElement.scrollWidth <= width + 1, 'Page overflow');
   fit();
   if (!course) {
-    check(all('.cards article').length === 4, 'Card count');
-    for (const name of ['kubernetes','openshift','gitops','python'])
+    check(all('.cards article').length === 5, 'Card count');
+    for (const name of ['kubernetes','openshift','gitops','python','infrastructure-as-code'])
       check(path('#'+name+' .go') === '/'+name+'/', 'Course link '+name);
     click('button[aria-label="List view"]');
     check(one('.cards.list'), 'List view');
