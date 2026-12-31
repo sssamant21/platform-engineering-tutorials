@@ -166,3 +166,8 @@ body nav.bottom{padding:20px 0 38px}body :focus-visible{outline:3px solid #ed9a2
 
 body > footer.tutorial-rights{display:block;text-align:center;padding:1rem 1rem 2rem;font-size:0.9rem}
 body > footer.tutorial-rights a{color:#1559b9;text-decoration:underline;text-underline-offset:3px}
+
+/* Without reader.js, wide examples have no scrolling wrapper. */
+@media screen and (scripting: none) {
+  body pre, body table {display:block;max-width:100%;overflow-x:auto}
+}
