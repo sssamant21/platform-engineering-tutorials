@@ -32,6 +32,14 @@
   mq.addEventListener('change',resize);resize();
  }
  rail.append(extra);
+ const rights = document.createElement('footer');
+ rights.className = 'tutorial-rights';
+ const link = document.createElement('a');
+ link.dataset.rights = '';
+ link.href = new URL('copyright.html', mast.querySelector('.home').href).href;
+ link.textContent = 'Copyright and licensing';
+ rights.append(link);
+ document.body.append(rights);
  for(const table of all('main table')){
   const box=document.createElement('div');box.className='tablebox';box.tabIndex=0;
   box.setAttribute('role','region');box.setAttribute('aria-label',table.querySelector('caption')?.textContent||'Scrollable table');

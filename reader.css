@@ -163,3 +163,6 @@ body nav.bottom{padding:20px 0 38px}body :focus-visible{outline:3px solid #ed9a2
 }
 @media(max-width:430px){.reading nav.steps a[href="../index.html"]{font-size:0}.reading nav.steps a[href="../index.html"]:after{content:"Chapters";font-size:12px}.layout>main{padding:16px}.reading .mast .home{font-size:15px}}
 @media print{.reading nav,.codebar,.layout>aside:has(a),body nav.bottom{display:none}.reading .banner h1{color:black}.banner{background:white}body .layout{display:block;width:100%}body .snippet pre{white-space:pre-wrap;background:white;color:black}body .snippet pre code{white-space:pre-wrap}.tablebox{overflow:visible!important}}
+
+body > footer.tutorial-rights{display:block;text-align:center;padding:1rem 1rem 2rem;font-size:0.9rem}
+body > footer.tutorial-rights a{color:#1559b9;text-decoration:underline;text-underline-offset:3px}
