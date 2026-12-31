@@ -1,5 +1,6 @@
 """Add the author line after exporting the Pages site. Run before browser checks."""
 import argparse
+from os.path import relpath
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -25,15 +26,24 @@ def add_credit(site):
             paths[page] = '<div id="lesson-title" tabindex="-1"></div>'
     updates = {}
     for page, marker in paths.items():
-        raw = page.read_bytes().decode("utf-8")
+        original = raw = page.read_bytes().decode("utf-8")
         line = f'<div data-author-credit style="margin-top:14px;color:#9ae8ed;font:500 15px/1.5 Inter,Arial,sans-serif">{CREDIT}</div>'
         if raw.count(marker) != 1 or raw.count(CREDIT) > 1:
             raise ValueError(page)
-        if marker + line in raw:
-            continue
-        if "data-author-credit" in raw or CREDIT in raw:
-            raise ValueError(f"Review existing credit in {page}")
-        updates[page] = raw.replace(marker, marker + line)
+        if marker + line not in raw:
+            if "data-author-credit" in raw or CREDIT in raw:
+                raise ValueError(f"Review existing credit in {page}")
+            raw = raw.replace(marker, marker + line)
+        if marker != "</h1>":
+            href = Path(relpath(site / "copyright.html", page.parent)).as_posix()
+            fallback = (f'<noscript><a data-rights style="color:#9ae8ed;text-decoration:underline" '
+                        f'href="{href}">Copyright and licensing</a></noscript>')
+            if line + fallback not in raw:
+                if "<noscript><a data-rights" in raw:
+                    raise ValueError(f"Review existing policy link in {page}")
+                raw = raw.replace(line, line + fallback)
+        if raw != original:
+            updates[page] = raw
     for page, text in updates.items():
         page.write_bytes(text.encode("utf-8"))
     print(f"{len(paths)} checked, {len(updates)} updated")
