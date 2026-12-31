@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -20,8 +19,7 @@
       "state_encrypted",
       "state_backup_verified",
       "concurrency_controlled",
-      "refresh_reviewed",
-      "destructive_action"
+      "refresh_reviewed"
     ],
     "security": [
       "least_privilege",

@@ -1,5 +1,7 @@
 # Chapter 110 — Enterprise IaC Platform Engineering, Governance and Reliability Acceptance Capstone
 
+[← 109](109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 110](../labs/chapter-110/) · [111 →](111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.md)
+
 **Part 22 — Enterprise Platforms · Chapter 110/120 · Enterprise SRE/DBRE**
 
 > **Evidence boundary:** This chapter defines an enterprise acceptance framework and offline synthetic evaluator. It does not constitute proof of real identity enforcement, production state recovery, Kubernetes SLO compliance, DBRE restore testing or external security approval. Execute native drills and obtain independent sign-off separately.
@@ -15,25 +17,15 @@ A platform engineering organization serves three independent application teams a
 The capstone must show that a tenant cannot reach another tenant's secrets or state, a production deployment cannot bypass review, a database service cannot go live without DBRE recovery evidence, and platform failures are observable and recoverable.
 
 ## 3. Target architecture
-```text
-SSO/OIDC + team directory
-          |
-Developer portal + service catalog + ownership
-          |
-Versioned golden paths + request validation
-          |
-PR -> static checks -> policy -> plan -> cost
-          |
-Scoped approvals bound to immutable plan hash
-          |
-Ephemeral CI workload identity + isolated state
-          |
-AWS/Azure/GCP + Kubernetes + database services
-          |
-GitOps + SLOs + audit + FinOps + DR
-          |
-Incident response + restore + remediation
-```
+| Stage | Decision | Evidence carried forward |
+|---|---|---|
+| Catalog and identity (106) | Which principal may request this service? | Tenant, owner, tier, database scope and approved template |
+| Self-service (107) | What exact change is proposed? | Validated request, policy revision, plan digest, cost delta and state key |
+| Tenant controls (108) | Can this identity perform only its approved action? | Allow and deny results, isolated runners, key and state access logs |
+| Reliability (109) | Can the platform safely absorb the change? | Complete SLI window, remaining budget, queue headroom and recovery drill |
+| Release review (110) | Do all records describe the same release? | Independent approvals, scoped audit trail and residual risk owner |
+
+Reject stale or mismatched records. Do not combine a staging restore for one service with a production approval for another. Re-plan and obtain fresh approvals after a material change.
 
 Platform availability is not the same as application availability. Model control-plane dependencies including the IdP, artifact registry, policy engine, state backend, CI runners, KMS and cloud APIs.
 
@@ -55,120 +47,55 @@ Do not equate a successful pipeline with a compliant, secure or recoverable depl
 
 **DBRE:** database-specific least privilege, PITR/backup verification, data correctness, capacity, SLO, RPO/RTO, failover fencing and retention ownership.
 
+### What an isolation test must demonstrate
+
+- On AWS, an SCP limits available permissions and grants none. Check the effective role and resource policies. On Azure, inspect inherited role assignments. On Google Cloud, include inherited allow policies when reviewing access.
+- Verify the backend supports locking and test contention. Protect saved Terraform plans as sensitive material. Keep only digests and controlled evidence references in the review packet.
+- Constrain Argo CD project sources, destinations and resource permissions. Use a network plugin that enforces NetworkPolicy. Test both permitted and forbidden connections. A PodDisruptionBudget cannot prevent involuntary node loss.
+- Reconcile per-tenant cost tags against billing exports. Record the owner of shared charges and the forecast change. Escalate unexplained spending before expanding the rollout.
+
 ## 6. Lab A — Offline 100-point platform acceptance gate
 
-Create `infrastructure-as-code/labs/chapter-110/platform_acceptance.py`:
+Use Bash and Python 3.10+ from the repository root. The three synthetic targets represent one staging service per cloud. Orders manages PostgreSQL. Billing and Search are stateless APIs. The [reviewer](../labs/chapter-110/review.py) reads the expected scope from its own training catalog. The packet cannot choose its own database exemption.
 
-```python
-"""Offline platform acceptance scorecard; no cloud, GitOps or database operations."""
-from dataclasses import dataclass
-
-WEIGHTS = {
-    "catalog_ownership": 10,
-    "golden_path_versioned": 10,
-    "tenant_isolation": 15,
-    "identity_least_privilege": 10,
-    "policy_enforced": 10,
-    "plan_hash_approved": 5,
-    "state_restore_verified": 10,
-    "kubernetes_slo_verified": 10,
-    "database_recovery_verified": 10,
-    "audit_complete": 5,
-    "incident_rehearsed": 5,
-}
-assert sum(WEIGHTS.values()) == 100
-
-@dataclass(frozen=True)
-class PlatformAcceptance:
-    platform: str
-    catalog_ownership: bool
-    golden_path_versioned: bool
-    tenant_isolation: bool
-    identity_least_privilege: bool
-    policy_enforced: bool
-    plan_hash_approved: bool
-    state_restore_verified: bool
-    kubernetes_slo_verified: bool
-    database_recovery_verified: bool
-    audit_complete: bool
-    incident_rehearsed: bool
-    security_signed: bool
-    sre_signed: bool
-    dbre_signed: bool
-    database_in_scope: bool
-
-MANDATORY = ("catalog_ownership", "tenant_isolation", "identity_least_privilege",
-             "policy_enforced", "plan_hash_approved", "state_restore_verified",
-             "kubernetes_slo_verified", "audit_complete")
-
-def assess(e: PlatformAcceptance):
-    if not e.platform.strip():
-        raise ValueError("platform is required")
-    checks = {name: getattr(e, name) for name in WEIGHTS}
-    score = sum(points for name, points in WEIGHTS.items() if checks[name])
-    failed = [name for name, ok in checks.items() if not ok]
-    required = list(MANDATORY)
-    if e.database_in_scope:
-        required.append("database_recovery_verified")
-    signatures = e.security_signed and e.sre_signed and (
-        not e.database_in_scope or e.dbre_signed)
-    ready = score >= 90 and signatures and all(checks[name] for name in required)
-    return {"score": score, "decision": "REVIEW_READY" if ready else "NO_GO",
-            "failed": failed, "signatures_complete": signatures}
+```bash
+cd infrastructure-as-code/labs/chapter-110
+python3 review.py orders fixtures/orders.json
+python3 review.py billing fixtures/billing.json
+python3 review.py search fixtures/search.json
 ```
 
-The result `REVIEW_READY` means synthetic fields meet the modeled controls; it does not grant permission or certify the platform.
+| Target | Earned / applicable | Score | Expected decision |
+|---|---:|---:|---|
+| Orders on AWS | 100 / 100 | 100% | REVIEW_READY with Security, SRE and DBRE |
+| Billing on Azure | 90 / 90 | 100% | REVIEW_READY with Security and SRE |
+| Search on Google Cloud | 90 / 90 | 100% | REVIEW_READY with Security and SRE |
+
+First inspect [the scorecard](../labs/chapter-110/platform_acceptance.py). It validates strict booleans, sums applicable points and identifies mandatory failures and missing sign-offs. Exclude database points entirely for a confirmed stateless service. The threshold uses unrounded values. A stateless service earning 85/90 scores 94.44%.
+
+Then inspect the final decision. This capstone carries forward versioned templates and a completed incident rehearsal as release requirements, even when the general scorecard would allow a deduction. It also requires complete telemetry and a positive routine change budget. A report must be between zero and five simulated minutes old at minute 1200. This freshness rule applies to the report, not to the duration of the underlying SLO window or the age of a restore drill.
+
+The exercise hashes a synthetic plan label and binds each simulated approval to the complete report. Anyone able to edit the fixtures can fabricate those records. In a real deployment, obtain the target from protected job configuration, hash the actual saved artifact, authenticate separate reviewers, check expiry and revocation, and verify the submitted release against protected evidence. Recheck immediately before execution. Never use this training program to grant access.
 
 ## 7. Lab B — Negative tests
 
-Create `infrastructure-as-code/labs/chapter-110/test_platform_acceptance.py`:
-
-```python
-import unittest
-from dataclasses import replace
-from platform_acceptance import PlatformAcceptance, assess
-
-class PlatformAcceptanceTests(unittest.TestCase):
-    def setUp(self):
-        self.e = PlatformAcceptance("enterprise-platform",
-            True, True, True, True, True, True, True, True,
-            True, True, True, True, True, True, True)
-    def test_valid(self):
-        self.assertEqual(assess(self.e)["score"], 100)
-        self.assertEqual(assess(self.e)["decision"], "REVIEW_READY")
-    def test_mandatory_controls(self):
-        for name in ("catalog_ownership", "tenant_isolation",
-                     "identity_least_privilege", "policy_enforced",
-                     "plan_hash_approved", "state_restore_verified",
-                     "kubernetes_slo_verified", "audit_complete",
-                     "database_recovery_verified"):
-            with self.subTest(control=name):
-                self.assertEqual(assess(replace(self.e, **{name: False}))["decision"], "NO_GO")
-    def test_signatures(self):
-        for name in ("security_signed", "sre_signed", "dbre_signed"):
-            with self.subTest(signature=name):
-                self.assertEqual(assess(replace(self.e, **{name: False}))["decision"], "NO_GO")
-    def test_database_out_of_scope(self):
-        self.assertEqual(assess(replace(self.e,database_in_scope=False,
-            dbre_signed=False,database_recovery_verified=False))["decision"],"REVIEW_READY")
-    def test_threshold(self):
-        e=replace(self.e,golden_path_versioned=False,incident_rehearsed=False)
-        self.assertEqual(assess(e)["score"],85)
-        self.assertEqual(assess(e)["decision"],"NO_GO")
-    def test_missing_platform(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,platform=" "))
-if __name__=="__main__":
-    unittest.main()
-```
-
-Run:
+Stay in the same directory. The script runs the tests and three good examples, then checks an expected refusal and an invalid document.
 
 ```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-110 -p 'test_*.py' -v
+bash run-preflight.sh
 ```
 
-Tests cover mandatory security/reliability controls, sign-off failures, database scope, threshold and invalid inputs.
+The [unsafe packet](../labs/chapter-110/fixtures/unsafe.json) changes Orders to stateless and removes DBRE approval. Although all weighted checks still claim success, the catalog keeps database recovery in scope. The altered report invalidates both remaining approvals. Expect 100 points, scope_or_plan, three missing sign-offs and NO_GO. The final invalid-input message comes from the deliberately empty document.
+
+| CLI exit | Meaning | Required response |
+|---:|---|---|
+| 0 | REVIEW_READY | Continue independent evidence review |
+| 1 | NO_GO | Investigate failed checks, signatures and release blockers |
+| 2 | Invalid input or usage | Repair the evidence or invocation and retry |
+
+Any other nonzero exit also stops promotion. The [matrix tests](../labs/chapter-110/test_review.py) enumerate all 32,768 combinations of 11 checks, three sign-offs and one scope flag. They also cover cross-target substitution, stale reports, invalid types and changed approvals. A successful test run means the expected refusals occurred.
+
+**Exercise.** Explain why a missing five-point audit record blocks an otherwise 95-point database service. Compare this with a missing five-point rehearsal. The first fails a mandatory scorecard control. The second fails the additional release requirements. Both require remediation.
 
 ## 8. Lab C — Full staging platform build (manual)
 1. Provision a disposable staging platform account/project/subscription and isolated IaC backend.
@@ -177,18 +104,18 @@ Tests cover mandatory security/reliability controls, sign-off failures, database
 4. Run a tenant request through schema, policy, cost, plan and approval workflows.
 5. Verify plan-hash binding, short-lived runner identity and state locking before apply.
 6. Deploy the approved workload through GitOps and verify SLO, logs, traces and alerts.
-7. Attempt cross-tenant state and secret reads with test identities; require explicit deny evidence.
+7. With synthetic resources, demonstrate same-tenant reads first. For three tenants, check all six directed cross-tenant pairs for both state and secrets. Require 12 authorization refusals with correlated evidence. Timeouts and missing objects are inconclusive. Stop immediately on unexpected access.
 8. Exercise policy rejection for unsupported region, public data storage and privileged IAM.
 9. Trigger a staging runner or policy-service failure and verify fail-closed behavior and recovery.
-10. Capture change IDs, logs, plans, metrics, cost tags and reviewer evidence.
+10. Compare the workload probe with the platform SLI. Verify both alert delivery and recovery, including a missing telemetry case. Capture redacted log references, plan digests, metrics, cost tags and reviewer evidence. Stop on failed isolation, unresolved writer ownership, broken audit continuity or unexpected cost.
 
 ## 9. Lab D — Stateful DBRE and DR capstone (manual)
 1. Request a synthetic PostgreSQL service with approved RPO/RTO, data classification, ownership and retention.
 2. Verify isolated credentials, encryption, private connectivity, PITR and backup copies.
 3. Generate synthetic transactions and record consistency markers.
-4. Restore into an isolated recovery instance; validate transactions and actual RPO/RTO.
+4. Restore the PostgreSQL base backup into an isolated instance and replay archived WAL to the target. Verify committed markers before and after the cutoff are respectively present and absent. Measure elapsed time from disruption through successful application checks against RTO. Compare the latest recovered commit with the disruption time against RPO, recording marker uncertainty. Test latest recovery separately if the chosen cutoff intentionally discards newer writes.
 5. Test DBRE rejection of missing backups or incompatible data-retention settings.
-6. Recover a disposable Terraform/OpenTofu backend from a verified snapshot.
+6. Freeze automation, fence prior writers and preserve locks. Restore a verified state snapshot into an isolated backend and check lineage, serial, resource identities and drift with read-only staging access. Copied state can still refer to original resources. Never apply from the recovery copy.
 7. Validate application recovery through Kubernetes/GitOps and service transactions.
 8. Review database-specific alternatives for MongoDB, Redis, Kafka and Elasticsearch.
 9. Document rollback/failback, audit records and independent DBRE/SRE approval.
@@ -235,7 +162,7 @@ Tests cover mandatory security/reliability controls, sign-off failures, database
 
 **RB-08 SLO error budget:** inspect burn, pause risky releases and record approved exceptions.
 
-**RB-09 Platform rollback:** pin prior approved template/module, replan and verify deployed service.
+**RB-09 Platform rollback** — Check state and data compatibility before selecting a prior revision. Review a fresh plan for replacements and data loss, obtain approval and verify service transactions. Prefer a forward repair when reversal is unsafe.
 
 **RB-10 Final acceptance:** reconcile scorecard, evidence, signatures, exceptions and remediation owners.
 
@@ -255,11 +182,28 @@ Tests cover mandatory security/reliability controls, sign-off failures, database
 | Incident rehearsal | 5 |
 | **Total** | **100** |
 
-**Acceptance threshold:** 90/100 with mandatory catalog ownership, tenant isolation, least privilege, policy enforcement, approved plan binding, state recovery, Kubernetes SLO, audit evidence, and DBRE restore evidence when databases are in scope. Security and SRE sign-off are mandatory; DBRE sign-off is mandatory for database services. Any missing mandatory control yields **NO-GO**.
+**Scorecard threshold** — At least 90% of applicable points with mandatory catalog ownership, tenant isolation, least privilege, policy enforcement, approved plan binding, state recovery, Kubernetes SLO, audit evidence, and DBRE restore evidence when databases are in scope. Security and SRE sign-off are mandatory; DBRE sign-off is mandatory for database services. Any missing mandatory control yields **NO-GO**.
 
 ## 13. Closure and next chapter
 The curriculum publication milestone does not equal independent production acceptance. Retain reproducible lab artifacts, policy test results, state recovery evidence, SLO dashboards and review records.
 
-**Part 22 — Enterprise Platforms publication complete (Chapters 106–110).**
+Use the [live acceptance record](../labs/chapter-110/acceptance.md) for each target. Release approval requires every applicable drill and independent sign-off. Leave unexecuted tests pending.
 
-**Next:** Chapter 111 — Enterprise IaC Advanced Automation, Intelligent Operations and Autonomous Remediation.
+> **Operational check.** Check identity grants and organization restrictions independently. An SCP alone never authorizes a request. [AWS Organizations SCPs](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html).
+
+## 14. Official references
+
+- [AWS Organizations SCPs](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)
+- [Azure RBAC scope](https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview)
+- [Google Cloud IAM hierarchy](https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control)
+- [Terraform saved plans](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu state locking](https://opentofu.org/docs/language/state/locking/)
+- [Argo CD projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
+- [Kubernetes multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Google SRE alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+
+[← 109](109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 110](../labs/chapter-110/) · [111 →](111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.md)

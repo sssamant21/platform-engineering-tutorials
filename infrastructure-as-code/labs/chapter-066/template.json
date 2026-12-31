@@ -1,42 +1,30 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "Chapter 066 offline CloudFormation template contract (do not deploy)",
+  "Description": "Offline Chapter 066 review only. Deployment would create an SSM parameter.",
   "Parameters": {
-    "Environment": {
-      "Type": "String",
-      "Default": "lab",
-      "AllowedValues": [
-        "lab",
-        "dev"
-      ]
+    "Environment": {"Type": "String", "Default": "lab", "AllowedValues": ["lab", "dev"]}
+  },
+  "Mappings": {
+    "Profiles": {
+      "lab": {"Tier": "sandbox"},
+      "dev": {"Tier": "integration"}
     }
   },
-  "Conditions": {
-    "IsDev": {
-      "Fn::Equals": [
-        {
-          "Ref": "Environment"
-        },
-        "dev"
-      ]
-    }
-  },
+  "Conditions": {"IsDev": {"Fn::Equals": [{"Ref": "Environment"}, "dev"]}},
   "Resources": {
-    "DemoHandle": {
-      "Type": "AWS::CloudFormation::WaitConditionHandle",
-      "DeletionPolicy": "Retain"
+    "DemoParameter": {
+      "Type": "AWS::SSM::Parameter",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Type": "String",
+        "Value": {"Fn::FindInMap": ["Profiles", {"Ref": "Environment"}, "Tier"]},
+        "Description": {"Fn::Sub": "Chapter 066 public profile for ${Environment}"}
+      }
     }
   },
   "Outputs": {
-    "Environment": {
-      "Value": {
-        "Ref": "Environment"
-      }
-    },
-    "HandleReference": {
-      "Value": {
-        "Ref": "DemoHandle"
-      }
-    }
+    "ParameterName": {"Value": {"Ref": "DemoParameter"}},
+    "DevelopmentTier": {"Condition": "IsDev", "Value": "integration"}
   }
 }

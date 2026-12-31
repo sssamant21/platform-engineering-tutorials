@@ -8,7 +8,7 @@
   "run_id": "iac087-run-0001",
   "owner": "sre-lab",
   "ticket": "CHG-087-LAB",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "artifact_digest": "sha256:eb2f0f3c236b5cb6f0993f38e4dd473c44a9ed27671430da7d127798bad0addd",
   "native_assertions": 12,
   "negative_tests": 20,
   "skipped_critical": 0,

@@ -1,11 +1,11 @@
 import unittest
 from dataclasses import replace
-from reliability_gate import ReliabilityEvidence, assess
+from reliability_gate import assess
+from example import sample
 
 class ReliabilityTests(unittest.TestCase):
     def setUp(self):
-        self.e=ReliabilityEvidence("iac-platform",30,100000,99980,99.9,
-            90,120,12,100,55,80,True,True,True,True,True,True,True,True,True)
+        self.e = sample
     def test_valid(self):
         self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
     def test_slo_breach(self):

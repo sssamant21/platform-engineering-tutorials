@@ -1,232 +1,167 @@
 # Chapter 106 — Enterprise IaC Platform Architecture, Multi-Team Operating Models and Golden Paths
 
+[← 105](105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 106](../labs/chapter-106/) · [107 →](107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.md)
+
 **Part 22 — Enterprise Platforms · Chapter 106/120 · Enterprise SRE/DBRE**
 
-> **Safety and verification:** The Python gate is a local synthetic model. It does not authenticate users, execute Terraform/OpenTofu, change cloud permissions, deploy Kubernetes workloads, or establish production readiness. Lab tests are authored but not independently executed.
+Checkout needs a payments API with PostgreSQL. Discovery needs a stateless search interface. Both teams want a repeatable way to request infrastructure. The platform must prevent one team from claiming the other's service, using its state or bypassing database review.
 
 ## 1. Learning objectives
-Design an enterprise self-service infrastructure platform for AWS, Azure, GCP and Kubernetes using Terraform/OpenTofu, GitOps and policy-as-code. Define platform versus application-team ownership, standardize golden paths, isolate tenants, secure state and secrets, enforce cost and reliability guardrails, and operate the platform using SLOs and production runbooks.
 
-Prerequisites: IaC modules, state and workflows; Kubernetes and GitOps; security and policy-as-code; observability/SLOs; FinOps; disaster recovery (Chapters 101–105).
+Design a supported route from a service request to an auditable proposal. Decide which settings belong to the service team, which come from the catalog and which must be verified by the delivery system. Apply earlier work on IaC state, Kubernetes, GitOps, FinOps and disaster recovery.
+
+A **golden path** is a maintained default for a common engineering task. It includes a documented interface, tested implementation, support owner, upgrade policy and a route for exceptions. In this chapter the path ends at review. The [local lab](../labs/chapter-106/README.md) uses fictional identities and creates no infrastructure.
 
 ## 2. Platform architecture
 
-```text
-Developer portal / service catalog / approved request schema
-                          |
-        Golden path templates + versioned IaC modules
-                          |
-        Git PR + identity + policy + plan + cost gates
-                          |
-     Environment-specific approval + change audit trail
-                          |
- Terraform/OpenTofu runners + isolated state + GitOps sync
-                          |
- AWS / Azure / GCP accounts + Kubernetes + data services
-                          |
-      Observability, SLO, incident response and FinOps
-                          |
-       Backup, DR, lifecycle management and retirement
-```
+| Stage | Trusted input | Decision or output |
+|---|---|---|
+| Request | Authenticated principal and permitted service list | Resolve team and service ownership |
+| Catalog | Independently maintained service record | Select region, tier, module, budget and required reviewers |
+| Planning | Reviewed source revision and target environment | Produce an environment-specific plan and cost estimate |
+| Review | Policy results, plan references and independent reviewers | Reject, request changes or mark ready for review |
+| Deployment | Protected runner identity and authorized target | Apply the reviewed change and verify deployed resources |
+| Operations | Runtime telemetry, service ownership and recovery evidence | Detect drift, respond to incidents, upgrade or retire |
 
-A golden path is an **approved, supportable default**, not a mandatory one-size-fits-all architecture. Teams must have an exception process for unusual latency, compliance, data residency, security or capacity requirements.
+The portal collects intent. The policy engine must verify it independently because users can also submit requests through Git or an API. Keep the catalog and policy release under separate review from application changes. A catalog owner label helps route work. Use authenticated membership and authorization policy to decide access.
 
-## 3. Team ownership and RACI
+Delivery and runtime have different responsibilities. A planning identity reads inventory and may require narrowly scoped backend lock permissions. An apply identity changes infrastructure after approval. A workload identity grants application access at runtime. A compromise of one identity should not confer all three roles.
 
-| Capability | Platform engineering | SRE | DBRE | Application team | Security |
-|---|---|---|---|---|---|
-| Module standards and registry | Accountable | Consulted | Consulted | Consumer | Reviewer |
-| Cloud account/project baseline | Accountable | Consulted | Consulted | Informed | Approver |
-| Cluster fleet lifecycle | Responsible | Accountable for reliability | Consulted | Consumer | Reviewer |
-| Database provisioning template | Responsible | Consulted | Accountable | Requester | Reviewer |
-| Application SLO and rollout | Support | Consulted | Consulted | Accountable | Informed |
-| Backup/PITR and database DR | Support | Consulted | Accountable | Data owner | Reviewer |
-| Identity, secrets and policies | Responsible | Consulted | Consulted | Compliant user | Accountable |
-| Incident command | Support | Accountable | Responsible for DB incidents | Service owner | Consulted |
+## 3. Multi-team operating model
 
-Clarify ownership in service catalog metadata, on-call routing, escalation policies and decommission workflows. Do not conflate infrastructure ownership with data stewardship.
+Start with a central platform team maintaining shared modules and baseline controls. As demand grows, delegate specialist modules to domain teams. Keep common release tests, support obligations and a named owner for each version. In a federated model, DBRE can maintain the database contract while the platform team maintains the delivery workflow.
 
-## 4. Golden-path service tiers
+The following example assigns responsibility (R), accountability (A), consultation (C) and notification (I). A/R means one group performs and owns the activity.
 
-**Standard web service:** approved container base, Kubernetes Deployment, Service, probes, PDB, HPA, resource quotas, NetworkPolicy, workload identity, centralized logs/traces/metrics, GitOps rollout and rollback.
+| Activity | Platform | App team | SRE | DBRE | Security | FinOps | Data owner |
+|---|---|---|---|---|---|---|---|
+| Shared module releases | A/R | C | C | C | C | I | I |
+| Identity and network baseline | R | I | C | C | A | I | I |
+| Application SLO and rollout | C | A/R | C | I | I | I | I |
+| Database template and restore | R | C | C | A/R | C | I | C |
+| Budget allocation | C | R | I | C | I | A | I |
+| Retention and disposal decision | I | C | I | R | C | I | A |
+| Incident coordination | C | R | A/R | R | C | I | I |
 
-**Stateful DB-backed service:** standard path plus data classification, encryption, PITR, backup retention, schema-change workflow, replication monitoring, restore test cadence, DBRE approval and explicit RPO/RTO.
+The data owner approves retention and disposal. DBRE implements authorized changes and verifies recovery safety. Local policy determines when compliance or change authorities must also approve. Put on-call routes, escalation contacts and supported versions in the catalog.
 
-**Critical regulated service:** multi-zone resilience, dedicated tenancy when required, policy exceptions, change windows, independent DR, stronger audit evidence and SRE/security approvals.
+## 4. Two worked golden paths
 
-Every path must specify supported cloud regions, module versions, upgrade compatibility, observability, cost ownership, data retention and decommissioning.
+| Catalog field | Payments API | Search UI |
+|---|---|---|
+| Service ID | payments-api | search-ui |
+| Team | checkout | discovery |
+| Tier | critical | standard |
+| Region | us-east-1 | us-west-2 |
+| Module release | 2.3.1 | 1.4.0 |
+| Cost center | cc-410 | cc-510 |
+| Monthly estimate / ceiling | $5,000 / $10,000 | $1,200 / $2,000 |
+| Availability objective | 99.95% | 99.90% |
+| Reviews | Platform, SRE, Security, DBRE | Platform, SRE |
 
-## 5. Module and repository design
+Tier and database usage are separate dimensions. A standard service with a database still needs a DBRE review under this policy. A critical stateless service still needs Security. The table contains the two combinations implemented here. The availability numbers are illustrative. A real contract also defines the eligible requests, success criteria and observation window.
 
-```text
-platform/
-  catalog/
-    services/
-    owners/
-  modules/
-    aws-network/
-    azure-network/
-    gcp-network/
-    kubernetes-workload/
-    postgres-service/
-  templates/
-    web-service/
-    stateful-service/
-  policies/
-    terraform/
-    kubernetes/
-  environments/
-    dev/
-    stage/
-    prod/
-  workflows/
-    validate-plan-policy-cost/
-    promote/
-    drift-check/
-  runbooks/
-    state-recovery/
-    module-rollback/
-    incident-response/
-```
+Both paths require a supported module, workload identity, external secret management, protected state, policy and plan checks, budget authorization and rollback evidence. Payments additionally requires restricted classification, a named retention owner, 14 days of point-in-time recovery (PITR) coverage, a 15-minute recovery point objective and a 60-minute recovery time objective. Fourteen days of backup history alone cannot demonstrate either recovery objective.
 
-Pin module versions and providers; sign/review release artifacts; isolate production state and credentials; require separate PRs or promotions across environments. A service catalog entry should include team, service, environment, criticality, ownership, data classification, region, budget, SLO, RPO/RTO and support links.
+**Exception example.** If Checkout needs another region, reject the current request. Record the reason, data residency review, affected service, compensating controls, accountable owner and expiry. Approve a reviewed catalog change or a narrowly scoped exception. Re-run planning and invalidate the old approval. The exercise provides no bypass switch.
 
-## 6. Policy-as-code and supply-chain controls
+## 5. Modules, environments and state
 
-1. Authenticate requesters using enterprise identity; authorize by team and environment.
-2. Enforce approved regions, instance classes, labels/tags, encryption and network isolation.
-3. Run static analysis, IaC linting, plan checks, dependency/license scanning and cost estimation.
-4. Use workload identity/OIDC for CI runners; avoid long-lived provider credentials.
-5. Separate read-only plan from privileged apply; require approval for production or destructive diffs.
-6. Keep Terraform/OpenTofu state encrypted, access-controlled, versioned, locked and recoverable.
-7. Store secrets in a managed secret store, not Git, state output or logs.
-8. Use signed immutable container images and controlled registries; restrict admission.
-9. Preserve plan hashes, approvals, policy results, drift history and deployment audit evidence.
-10. Support time-limited, reviewed exceptions with explicit owners and expiry.
+| Repository area | Owner | Review focus |
+|---|---|---|
+| Catalog and policy | Platform and domain owners | Ownership, supported tiers, regional and financial controls |
+| Versioned modules | Module maintainers | Interface, migration guidance, tests and compatibility |
+| Environment roots | Service team with platform review | Target identity, backend, selected release and input changes |
+| Workflows and runbooks | Platform and SRE | Promotion, drift, incident response and recovery |
 
-## 7. Lab A — Offline platform request gate
+Terraform and OpenTofu use the dependency lock file to record provider selections and checksums. **Remote module versions need their own controls.** Pin an exact registry module version or an immutable source revision. Verify the selected artifact and review dependency changes. A local module is supplied by its directory. The lab's version string represents an approved catalog release and the digest covers the two local HCL files, with line endings normalized.
 
-Create `infrastructure-as-code/labs/chapter-106/platform_gate.py`:
+The Payments staging proposal uses these derived values.
 
-```python
-"""Offline golden-path request gate; never provisions infrastructure."""
-from dataclasses import dataclass
+| Output | Value |
+|---|---|
+| Namespace | checkout-payments-api-stage |
+| State key | stage/checkout/payments-api/us-east-1/terraform.tfstate |
+| Planning identity | plan-stage-checkout-payments-api |
 
-ALLOWED_ENVIRONMENTS = frozenset({"dev", "stage", "prod"})
-APPROVED_REGIONS = frozenset({"us-east-1", "us-west-2"})
-APPROVED_TIERS = frozenset({"standard", "critical"})
-MAX_MONTHLY_BUDGET_USD = 100000
+Different names help avoid collisions. Enforce isolation with backend permissions, encryption, recovery copies, separate environment credentials and tested access denials. State locking depends on backend support and protects operations against the same state. Two state files can still attempt to control the same cloud resource. Maintain one authoritative owner per resource.
 
-@dataclass(frozen=True)
-class PlatformRequest:
-    team: str
-    service: str
-    environment: str
-    region: str
-    tier: str
-    module_version_pinned: bool
-    workload_identity_enabled: bool
-    secrets_externalized: bool
-    state_encrypted: bool
-    state_locked: bool
-    policy_checks_passed: bool
-    plan_reviewed: bool
-    cost_estimate_usd: int
-    budget_approved: bool
-    sre_approved: bool
-    dbre_approved: bool
-    contains_database: bool
+## 6. Policy and supply-chain controls
 
-def evaluate(request: PlatformRequest):
-    if not request.team.strip() or not request.service.strip():
-        raise ValueError("team and service are required")
-    if request.cost_estimate_usd < 0:
-        raise ValueError("negative cost estimate")
-    checks = {
-        "environment": request.environment in ALLOWED_ENVIRONMENTS,
-        "region": request.region in APPROVED_REGIONS,
-        "tier": request.tier in APPROVED_TIERS,
-        "pinned_module": request.module_version_pinned,
-        "workload_identity": request.workload_identity_enabled,
-        "external_secrets": request.secrets_externalized,
-        "encrypted_state": request.state_encrypted,
-        "state_lock": request.state_locked,
-        "policy": request.policy_checks_passed,
-        "plan_review": request.plan_reviewed,
-        "budget": request.budget_approved and request.cost_estimate_usd <= MAX_MONTHLY_BUDGET_USD,
-        "sre_approval": request.sre_approved,
-        "dbre_approval": (not request.contains_database) or request.dbre_approved,
-    }
-    failed = [name for name, ok in checks.items() if not ok]
-    return {"decision": "REVIEW_READY" if not failed else "NO_GO",
-            "failed_controls": failed}
-```
+1. Resolve the authenticated issuer, subject, team membership and environment permissions. In GitHub Actions, restrict the cloud trust policy to expected OIDC claims and use short-lived credentials.
+2. Check the catalog against the request and the planned resources. A requester-provided database flag cannot determine which approvals are required.
+3. Verify source revision, module release, provider selection, artifact provenance, licensing and vulnerability results. Restrict admitted images to approved repositories and digests.
+4. Calculate the estimate from the intended configuration. Match currency, billing period, cost center and approved ceiling. Require cost-owner review for exceptions.
+5. Inspect resource changes for public exposure, replacement, deletion, privilege expansion and changes to data protection. Route high-risk changes through a dedicated review workflow.
+6. Bind independent approvals to the exact revision, policy, target, plan and estimate. Expire reviews after their authorized window. Regenerate the plan and repeat review after a material change.
+7. Restrict state and plan access. Values marked sensitive may still exist in saved state or plans. Avoid passing secret values through IaC where a runtime reference is sufficient. Test restoration of encrypted state and the required keys.
+8. Reconcile deployed resources with the approved change. Assign one controller to each resource. Record policy outcome, release, deployment status, drift findings and rollback verification.
 
-The result `REVIEW_READY` means the **modeled request** meets the offline contract; it is not an authorization token and does not prove a real cloud configuration.
+For Kubernetes workloads, evaluate the available identity integration for the deployment platform, such as EKS Pod Identity or IAM roles for service accounts, Microsoft Entra Workload ID on AKS, or Workload Identity Federation for GKE. Validate the exact service account and permitted cloud actions. The example catalog uses AWS-style regions only.
 
-## 8. Lab B — Negative tests
+## 7. Lab A — Review two service requests
 
-Create `infrastructure-as-code/labs/chapter-106/test_platform_gate.py`:
+Use Bash and Python 3.10+ from the repository root. Keep the same shell for all blocks.
 
-```python
-import unittest
-from dataclasses import replace
-from platform_gate import PlatformRequest, evaluate
+~~~bash
+cd infrastructure-as-code/labs/chapter-106
+python3 review.py fixtures/payments.json
+python3 review.py fixtures/search.json
+~~~
 
-class GoldenPathGateTests(unittest.TestCase):
-    def setUp(self):
-        self.valid = PlatformRequest(
-            "checkout", "payments-api", "stage", "us-east-1", "critical",
-            True, True, True, True, True, True, True,
-            5000, True, True, True, True)
-    def test_valid(self):
-        self.assertEqual(evaluate(self.valid)["decision"], "REVIEW_READY")
-    def test_invalid_region(self):
-        self.assertIn("region", evaluate(replace(self.valid, region="unknown"))["failed_controls"])
-    def test_production_security_controls(self):
-        for field in ("module_version_pinned", "workload_identity_enabled",
-                      "secrets_externalized", "state_encrypted", "state_locked",
-                      "policy_checks_passed", "plan_reviewed", "budget_approved",
-                      "sre_approved"):
-            with self.subTest(field=field):
-                self.assertEqual(evaluate(replace(self.valid, **{field:False}))["decision"], "NO_GO")
-    def test_database_approval(self):
-        self.assertIn("dbre_approval", evaluate(replace(self.valid, dbre_approved=False))["failed_controls"])
-        self.assertEqual(evaluate(replace(self.valid, contains_database=False, dbre_approved=False))["decision"], "REVIEW_READY")
-    def test_budget_cap(self):
-        self.assertIn("budget", evaluate(replace(self.valid, cost_estimate_usd=100001))["failed_controls"])
-    def test_negative_cost(self):
-        with self.assertRaises(ValueError):
-            evaluate(replace(self.valid, cost_estimate_usd=-1))
-    def test_blank_service(self):
-        with self.assertRaises(ValueError):
-            evaluate(replace(self.valid, service=" "))
-if __name__ == "__main__":
-    unittest.main()
-```
+Both fixtures should return REVIEW_READY with the distinct outputs and reviewer sets above. The [component gate](../labs/chapter-106/platform_gate.py) evaluates the catalog and basic controls. The [integrated reviewer](../labs/chapter-106/review.py) also compares requester ID, release, normalized proposal, database settings, service objective and reviewer records.
 
-From the repository root:
+The lab accepts dev and stage only. Production promotion requires a separate authorized workflow and a plan generated for production. Never reuse a staging plan against production. The clock is fixed at October 19, 2026, 12:00 UTC. Reviewer IDs and supplied approval flags are synthetic. The digest demonstrates how stale approvals can be detected. It cannot authenticate the approver or prove that a provider plan was reviewed.
 
-```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-106 -p 'test_*.py' -v
-```
+## 8. Lab B — Prove that unsafe requests fail
 
-## 9. Lab C — Build a Kubernetes golden path (manual)
+~~~bash
+bash run-preflight.sh
+~~~
 
-1. Create a dedicated staging namespace and least-privilege workload identity.
-2. Author a reusable module/template for Deployment, Service, probes, requests/limits, PDB, HPA, NetworkPolicy and standard labels.
-3. Define an approved service catalog schema with team ownership, SLO, cost center and data classification.
-4. Validate `terraform fmt -check`, `terraform validate` and a reviewed `terraform plan`; use isolated staging state.
-5. Add CI policy checks for allowed regions, encrypted storage, prohibited public exposure, resource limits and signed images.
-6. Require a reviewer for changes to IAM, networking, state backend or production resources.
-7. Deploy via GitOps in staging and validate health, autoscaling, traffic, logs, traces and SLO dashboards.
-8. Simulate an invalid policy request and verify deployment is blocked without changing infrastructure.
-9. Record module version, plan hash, approval, deployment and rollback evidence.
-10. Destroy only explicitly approved disposable staging resources.
+The unsafe fixture claims Payments has no database and omits DBRE approval. Expect NO_GO with classification and dbre_approval failures. The CLI returns 0 for review readiness, 1 for denial and 2 for invocation or parsing errors. The preflight checks the specific denial.
+
+~~~bash
+python3 - <<'LAB'
+from review import read, review
+d = read("fixtures/payments.json")
+d["request"]["team"] = "discovery"
+assert "owner" in review(d)["failed_controls"]
+d = read("fixtures/payments.json")
+d["proposal"]["state_key"] = "prod/other/terraform.tfstate"
+assert review(d)["failed_controls"] == ["proposal"]
+d = read("fixtures/payments.json")
+d["request"]["cost_estimate_usd"] = 5050
+d["proposal"]["monthly_usd"] = 5050
+assert review(d)["decision"] == "NO_GO"
+LAB
+~~~
+
+The revised $5,050 estimate is still below the service ceiling, but the reviewers approved a different amount. Obtain a new review before advancing.
+
+With both CLIs installed, run the [local module](../labs/chapter-106/native/modules/service/main.tf) through its isolated wrapper.
+
+~~~bash
+bash run-plan.sh terraform
+bash run-plan.sh tofu
+~~~
+
+Each engine accepts four designs and rejects twelve. The script compares the planned output with the Python catalog projection for each successful case. The Python gate and HCL module intentionally use separate representations for this exercise. In production, publish a versioned catalog and run consistency checks whenever it changes. The module emits a proposal only. A direct module plan cannot establish authorization or create an access boundary.
+
+## 9. Lab C — Kubernetes golden path (manual)
+
+1. Select an authorized staging account and cluster. Create a dedicated namespace, least-privilege service account and workload identity. Verify the expected subject and deny access to another team's resources.
+2. Review a Deployment and Service with readiness and liveness probes, resource requests, limits and quota. Define placement and replica requirements from the service objective.
+3. Verify that the network plugin enforces NetworkPolicy. Test required DNS and application flows plus denied cross-tenant access. A namespace alone cannot isolate all workloads or cluster-scoped objects.
+4. Test autoscaling against a known workload. For CPU utilization targets, verify CPU requests and metrics availability. Check a controlled voluntary eviction against the PodDisruptionBudget. A disruption budget cannot prevent involuntary node loss.
+5. Review the isolated plan, rendered manifests, admission decision and GitOps ownership. Confirm the controller cannot silently revert an authorized recovery. Verify deployment, telemetry, application behavior and rollback.
+6. Submit a wrong-team request. Confirm denial at both policy and runtime authorization layers. Retain redacted evidence and remove only authorized disposable resources.
 
 ## 10. Lab D — Stateful DBRE golden path (manual)
 
-Create a synthetic PostgreSQL service request with explicit RPO/RTO, PITR retention, storage capacity, encryption, SLO, maintenance windows and DBRE owner. Provision only in staging using an approved module; test connection security, backup job evidence, PITR restore to an isolated instance, storage growth alerts and failback plan. Repeat architecture review for MongoDB, Redis, Kafka and Elasticsearch, accounting for their distinct durability and recovery semantics.
+For Payments, review the PostgreSQL version, capacity, storage growth, failover topology, encryption, authorized clients and maintenance window. Confirm the data owner and retention requirements. Validate a base backup and continuous required WAL coverage for the selected restore point.
+
+Restore into an isolated target. Compare committed payment IDs and amounts, test a new transaction and measure the recoverable gap and time to validated service. Apply Chapter 105's duplicate-event and failback checks where relevant. Withhold operational acceptance if recovery proof is missing. Use engine-specific procedures for MongoDB, Redis, Kafka and Elasticsearch.
 
 ## 11. Troubleshooting scenarios
 
@@ -234,7 +169,7 @@ Create a synthetic PostgreSQL service request with explicit RPO/RTO, PITR retent
 |---|---|---|
 | Wrong team ownership | missing catalog owner | block request |
 | Unauthorized prod request | RBAC denial | verify identity/approval |
-| Module version drift | mismatched lockfiles | pin and review |
+| Module version drift | changed source revision or artifact digest | verify the approved release |
 | Terraform state contention | backend lock | identify owner, retry safely |
 | State backend unavailable | API errors | isolated recovery procedure |
 | Excessive IAM privileges | policy scan | reduce permissions |
@@ -245,7 +180,7 @@ Create a synthetic PostgreSQL service request with explicit RPO/RTO, PITR retent
 | Kubernetes quota exceeded | admission failure | adjust approved quota |
 | NetworkPolicy denies traffic | connection failures | review allowed paths |
 | HPA never scales | metrics unavailable | restore metrics pipeline |
-| PDB blocks maintenance | eviction failures | revise disruption policy |
+| PDB blocks maintenance | eviction failures | restore healthy replicas before retrying |
 | GitOps drift loop | reconciliation events | fix source of truth |
 | Database PITR missing | archive gap | stop acceptance |
 | DBRE restore inconsistent | checksum mismatch | quarantine recovery |
@@ -255,25 +190,25 @@ Create a synthetic PostgreSQL service request with explicit RPO/RTO, PITR retent
 
 ## 12. Production runbooks
 
-**RB-01 Service onboarding:** verify owner, service tier, catalog contract, budget and support contacts.
+**RB-01 Service onboarding** — verify owner, service tier, catalog contract, budget and support contacts.
 
-**RB-02 Module release:** test compatibility, pin versions, scan dependencies and stage rollout.
+**RB-02 Module release** — test compatibility, pin versions, scan dependencies and stage rollout.
 
-**RB-03 Policy rejection:** explain violated control, remediation and approved exception route.
+**RB-03 Policy rejection** — explain violated control, remediation and approved exception route.
 
-**RB-04 State incident:** preserve locks and snapshots; restore isolated state before any reconciliation.
+**RB-04 State incident** — preserve locks and snapshots and restore isolated state before any reconciliation.
 
-**RB-05 Credential incident:** revoke exposed identity, audit activity and restore workload identity.
+**RB-05 Credential incident** — revoke exposed identity, audit activity and restore workload identity.
 
-**RB-06 Kubernetes golden path incident:** validate admission, quotas, probes, PDB/HPA, routing and GitOps sync.
+**RB-06 Kubernetes golden path incident** — validate admission, quotas, probes, PDB/HPA, routing and GitOps sync.
 
-**RB-07 DBRE platform incident:** verify database ownership, PITR, replication, capacity and recovery SLO.
+**RB-07 DBRE platform incident** — verify database ownership, PITR, replication, capacity and recovery SLO.
 
-**RB-08 Drift and reconciliation:** compare Git, state and live resources; review plan before apply.
+**RB-08 Drift and reconciliation** — compare Git, state and live resources and review plan before apply.
 
-**RB-09 Rollback:** restore approved module/application version, verify state and customer transactions.
+**RB-09 Rollback** — restore approved module/application version, verify state and customer transactions.
 
-**RB-10 Platform decommission:** obtain data owner approval, respect retention, remove access and record resource disposal.
+**RB-10 Platform decommission** — obtain data owner approval, respect retention, remove access and record resource disposal.
 
 ## 13. Enterprise acceptance (100 points)
 
@@ -290,9 +225,32 @@ Create a synthetic PostgreSQL service request with explicit RPO/RTO, PITR retent
 | Incident response, rollback and audit | 10 |
 | **Total** | **100** |
 
-Production acceptance requires at least 90/100 **plus** real policy enforcement, reviewed production plans, state recovery, application SLOs, DBRE restore evidence where relevant, and independent security/SRE approval. Any mandatory control failure is **NO-GO** regardless of score.
+The [operational checklist](../labs/chapter-106/acceptance.md) requires at least 90/100 **plus** real policy enforcement, reviewed production plans, state recovery, application SLOs, DBRE restore evidence where relevant, and independent security/SRE approval. Any mandatory control failure is **NO-GO** regardless of score.
 
 ## 14. Cleanup and next chapter
+
 Preserve sanitized plans, policy outputs, module hashes, catalog entries, test reports and approvals. Do not delete production infrastructure or data to complete the lab.
 
-**Next:** Chapter 107 — Enterprise IaC Self-Service Portals, Service Catalogs and Developer Experience.
+> **Operational check.** Commit provider dependency selections for reviewed root configurations. Track module source revisions separately. [Terraform dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock).
+
+## 15. References
+
+- [CNCF Platforms White Paper](https://tag-app-delivery.cncf.io/whitepapers/platforms/)
+- [Backstage catalog descriptor format](https://backstage.io/docs/features/software-catalog/descriptor-format/)
+- [Terraform dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock)
+- [Terraform state and sensitive data](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu dependency lock file](https://opentofu.org/docs/language/files/dependency-lock/)
+- [OpenTofu state and plan encryption](https://opentofu.org/docs/language/state/encryption/)
+- [Kubernetes multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/)
+- [Kubernetes NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
+- [GitHub Actions OIDC](https://docs.github.com/en/actions/concepts/security/openid-connect)
+- [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [Amazon EKS service accounts](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)
+- [Microsoft Entra Workload ID on AKS](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
+- [Workload Identity Federation for GKE](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity)
+
+[← 105](105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 106](../labs/chapter-106/) · [107 →](107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.md)

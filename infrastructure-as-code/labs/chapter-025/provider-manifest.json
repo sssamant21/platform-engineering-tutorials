@@ -1,7 +1,7 @@
 {
   "environment": "prod",
   "owner": "dbre-team",
-  "change_ticket": "CHG-DEMO-025",
+  "change_ticket": "CHG-DEMO-PROD",
   "providers": [
     {
       "source": "hashicorp/aws",
@@ -13,7 +13,8 @@
       "source": "hashicorp/aws",
       "alias": "dr",
       "region": "us-west-2",
-      "identity_ref": "role://platform/dr"
+      "identity_ref": "role://platform/prod/dr"
     }
-  ]
+  ],
+  "schema_version": 1
 }

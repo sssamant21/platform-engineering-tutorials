@@ -1,102 +1,136 @@
 variable "environment" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "root_name" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "backend_key" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "owner" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "change_ticket" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "tofu_version_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "terraform_version_inventoried" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "provider_versions_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "module_sources_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "state_format_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "backend_compatibility_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "plan_parity_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "state_backup_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "restore_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "exclusive_writer" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "lock_owner_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "lineage_serial_recorded" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "backend_encrypted" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rollback_documented" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "concurrent_writers" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "oidc_short_lived" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "ci_executor_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "policy_gate_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "drift_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "secret_state_prohibited" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "environment_isolated" {
-  type = bool
+  nullable = false
+  type     = bool
 }
-variable "destructive_plan_approved" {
-  type = bool
+variable "destructive_actions_blocked" {
+  nullable = false
+  type     = bool
 }
 variable "dbre_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "security_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "change_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "slo_baseline_recorded" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "incident_drill_completed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "monitoring_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "unapproved_destroy" {
-  type = bool
+  nullable = false
+  type     = bool
 }

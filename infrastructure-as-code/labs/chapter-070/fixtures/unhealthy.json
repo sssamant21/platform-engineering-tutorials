@@ -1,0 +1,17 @@
+[
+  {
+    "target": {
+      "stage": "aws-canary",
+      "account": "offline-sandbox",
+      "region": "us-east-1",
+      "stack": "chapter070-canary"
+    },
+    "operation": "mc070-aws-canary",
+    "preview": "reviewed",
+    "status": "succeeded",
+    "seconds": 300,
+    "requests": 10000,
+    "errors": 11,
+    "p99_ms": 180
+  }
+]

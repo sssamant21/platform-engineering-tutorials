@@ -14,7 +14,8 @@
         "versioning": true
       },
       "auto_apply": true,
-      "approvals": []
+      "approvals": [],
+      "data_bearing": false
     },
     {
       "id": "aws-prod-rds",
@@ -33,7 +34,8 @@
       "approvals": [
         "service-owner",
         "dbre"
-      ]
+      ],
+      "data_bearing": true
     },
     {
       "id": "azure-staging-aks",
@@ -49,7 +51,8 @@
         "versioning": true
       },
       "auto_apply": false,
-      "approvals": []
+      "approvals": [],
+      "data_bearing": false
     }
   ]
 }

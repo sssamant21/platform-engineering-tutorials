@@ -1,0 +1,270 @@
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: low traffic
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+1x70'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+0x70'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'catalog:bad_ratio_5m{}'
+            value: 0
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: idle
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+0x70'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+0x70'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples: []
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: outage
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+0x70'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+1x70'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'catalog:bad_ratio_5m{}'
+            value: 1
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts:
+          - exp_labels: {severity: page}
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: recovered
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+0x60 1+1x9'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+1x60 60+0x9'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'catalog:bad_ratio_5m{}'
+            value: 0
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: brief burst
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+100x65 6500+0x4'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+0x65 1+1x4'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'catalog:bad_ratio_5m{}'
+            value: 1
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: missing
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples: []
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts:
+          - exp_labels: {severity: ticket, journey: catalog, valid: "true", outcome: good}
+          - exp_labels: {severity: ticket, journey: catalog, valid: "true", outcome: bad}
+  - name: counter reset
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+1x67 0+1x2'
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="bad"}'
+        values: '0+0x70'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples:
+          - labels: 'catalog:bad_ratio_5m{}'
+            value: 0
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts: []
+  - name: partial
+    interval: 1m
+    input_series:
+      - series: 'platform_requests_total{journey="catalog",valid="true",outcome="good"}'
+        values: '0+1x70'
+      - series: 'platform_requests_total{journey="catalog",valid="false",outcome="bad"}'
+        values: '0+500x70'
+    promql_expr_test:
+      - expr: catalog:bad_ratio_5m
+        eval_time: 70m
+        exp_samples: []
+    alert_rule_test:
+      - alertname: CatalogFastBurn
+        eval_time: 70m
+        exp_alerts: []
+      - alertname: CatalogTelemetryMissing
+        eval_time: 70m
+        exp_alerts:
+          - exp_labels: {severity: ticket, journey: catalog, valid: "true", outcome: bad}
+  - name: one exporter missing bad
+    interval: 1m
+    input_series:
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="good"}
+      values: 0+1x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="bad"}
+      values: 0+0x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="good"}
+      values: 0+4x70
+    promql_expr_test:
+    - expr: catalog:bad_ratio_5m
+      eval_time: 70m
+      exp_samples: []
+    - expr: catalog:bad_ratio_1h
+      eval_time: 70m
+      exp_samples: []
+    alert_rule_test:
+    - alertname: CatalogOutcomeIncomplete
+      eval_time: 70m
+      exp_alerts:
+      - exp_labels:
+          instance: b
+          severity: ticket
+          valid: 'true'
+          journey: catalog
+  - name: one exporter missing good
+    interval: 1m
+    input_series:
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="good"}
+      values: 0+1x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="bad"}
+      values: 0+0x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="bad"}
+      values: 0+4x70
+    promql_expr_test:
+    - expr: catalog:bad_ratio_5m
+      eval_time: 70m
+      exp_samples: []
+    - expr: catalog:bad_ratio_1h
+      eval_time: 70m
+      exp_samples: []
+    alert_rule_test:
+    - alertname: CatalogOutcomeIncomplete
+      eval_time: 70m
+      exp_alerts:
+      - exp_labels:
+          instance: b
+          severity: ticket
+          valid: 'true'
+          journey: catalog
+  - name: balanced exporters
+    interval: 1m
+    input_series:
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="good"}
+      values: 0+1x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="a",outcome="bad"}
+      values: 0+0x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="good"}
+      values: 0+4x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="bad"}
+      values: 0+0x70
+    promql_expr_test:
+    - expr: catalog:bad_ratio_5m
+      eval_time: 70m
+      exp_samples:
+      - labels: catalog:bad_ratio_5m{}
+        value: 0
+    - expr: catalog:bad_ratio_1h
+      eval_time: 70m
+      exp_samples:
+      - labels: catalog:bad_ratio_1h{}
+        value: 0
+    alert_rule_test:
+    - alertname: CatalogOutcomeIncomplete
+      eval_time: 70m
+      exp_alerts: []
+  - name: only one bad sample
+    interval: 1m
+    input_series:
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="good"}
+      values: 0+5x70
+    - series: platform_requests_total{journey="catalog",valid="true",instance="b",outcome="bad"}
+      values: _x70 0
+    promql_expr_test:
+    - expr: catalog:bad_ratio_5m
+      eval_time: 70m
+      exp_samples: []
+    - expr: catalog:bad_ratio_1h
+      eval_time: 70m
+      exp_samples: []
+    alert_rule_test:
+    - alertname: CatalogOutcomeIncomplete
+      eval_time: 70m
+      exp_alerts:
+      - exp_labels:
+          instance: b
+          severity: ticket
+          valid: 'true'
+          journey: catalog

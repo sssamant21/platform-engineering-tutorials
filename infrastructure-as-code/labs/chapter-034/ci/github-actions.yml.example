@@ -3,21 +3,25 @@ name: iac-chapter-034-quality
 on:
   pull_request:
     paths:
+      - '.github/workflows/iac-ch034.yml'
       - 'infrastructure-as-code/labs/chapter-034/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: infrastructure-as-code/labs/chapter-034
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       # Pin actions to reviewed commit SHAs before production use.
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.7.5'
+          terraform_wrapper: false
       - name: Offline quality gates
         run: bash run-preflight.sh

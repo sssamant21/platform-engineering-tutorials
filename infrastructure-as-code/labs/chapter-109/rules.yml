@@ -1,0 +1,43 @@
+groups:
+  - name: catalog
+    interval: 1m
+    rules:
+      - record: catalog:incomplete_5m
+        expr: |
+          group without (outcome) (count_over_time(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[5m]))
+          unless
+          (count without (outcome) (rate(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[5m])) == 2)
+      - alert: CatalogOutcomeIncomplete
+        expr: catalog:incomplete_5m
+        labels:
+          severity: ticket
+      - record: catalog:bad_ratio_5m
+        expr: |
+          (
+            sum(rate(platform_requests_total{journey="catalog",valid="true",outcome="bad"}[5m]))
+            /
+            sum(rate(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[5m]))
+          )
+          and (sum(rate(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[5m])) > 0)
+          and sum(rate(platform_requests_total{journey="catalog",valid="true",outcome="good"}[5m]))
+          unless on() catalog:incomplete_5m
+      - record: catalog:bad_ratio_1h
+        expr: |
+          (
+            sum(rate(platform_requests_total{journey="catalog",valid="true",outcome="bad"}[1h]))
+            /
+            sum(rate(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[1h]))
+          )
+          and (sum(rate(platform_requests_total{journey="catalog",valid="true",outcome=~"good|bad"}[1h])) > 0)
+          and sum(rate(platform_requests_total{journey="catalog",valid="true",outcome="good"}[1h]))
+          unless on() catalog:incomplete_5m
+      - alert: CatalogFastBurn
+        expr: catalog:bad_ratio_5m > 14.4 * 0.001 and catalog:bad_ratio_1h > 14.4 * 0.001
+        labels:
+          severity: page
+      - alert: CatalogTelemetryMissing
+        expr: |
+          absent_over_time(platform_requests_total{journey="catalog",valid="true",outcome="good"}[5m])
+          or absent_over_time(platform_requests_total{journey="catalog",valid="true",outcome="bad"}[5m])
+        labels:
+          severity: ticket

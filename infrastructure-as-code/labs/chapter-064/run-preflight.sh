@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")"
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then exit 2; fi
 python3 governance_gate.py fixtures/safe.json policy.json
 if python3 governance_gate.py fixtures/unsafe.json policy.json; then
-  echo "ERROR: unsafe fixture passed" >&2
+  echo "Unexpected acceptance" >&2
   exit 1
+else
+  [[ $? == 1 ]] || exit 2
 fi
 python3 -m unittest -v test_governance_gate.py
-command -v ansible-playbook >/dev/null || { echo "ansible-core required" >&2; exit 1; }
-python3 inventory/dynamic_inventory.py --list
-ansible-inventory -i inventory/dynamic_inventory.py --list
-ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml --syntax-check
-ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml --check
-ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml
-ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml
+if [[ ${1:-} == --policy-only ]]; then exit 0; fi
+python3 -u verify_local.py
+bash examples/vault-rehearsal.sh.example

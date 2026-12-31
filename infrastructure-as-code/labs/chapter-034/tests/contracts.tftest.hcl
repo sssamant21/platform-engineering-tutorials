@@ -9,7 +9,12 @@ variables {
 }
 
 run "dev_contracts" {
-  command = plan
+  command = apply
+
+  assert {
+    condition     = output.network_contract.id == output.database_contract.network_id && output.database_contract.id == output.application_contract.database_id
+    error_message = "The composed module IDs must match."
+  }
 
   assert {
     condition     = output.network_contract.schema_version == 1

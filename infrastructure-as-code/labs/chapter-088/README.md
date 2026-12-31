@@ -1,11 +1,7 @@
-# Chapter 088 — IaC Compliance Testing, Audit Evidence and Continuous Assurance
+# Chapter 088 — Compliance evidence
 
-Python 3.10+ and Bash. Run `bash run-preflight.sh`. **97 Python unit tests authored; execution not yet verified.**
+Run `bash run-preflight.sh` with Bash and Python 3.10+. Both CI examples execute this local suite.
 
-- `compliance_gate.py`: exact synthetic target, eight control IDs, 32 claimed controls, RPO/RTO and evidence freshness
-- `mapping_gate.py`: control register owner, framework reference, implementation and evidence mapping
-- `evidence_chain.py`: SHA-256 canonical JSON payload and previous-hash chain (NOT signer authentication)
-- `exception_gate.py`: scoped, independent, time-limited, compensating exceptions
-- `fixtures/`: synthetic safe/unsafe control, catalog and exception evidence
+The synthetic package contains eight internal mappings, seven PASS records and one EXCEPTION. The evaluator checks the release digest, mappings, exception lifetime, collection age, entry count and final digest. Its pinned checkpoint is stored alongside the verifier. Protect both independently in a real system.
 
-The scripts do not execute OPA/Sentinel, cloud IAM, Kubernetes admission, real DB restore, or an external audit. A passing fixture is not proof of control operation, SOC 2/HIPAA/PCI/NIST certification or regulatory compliance.
+The exercise does not verify signatures, cloud enforcement, restore operations or quarterly coverage. A valid package leaves IAC-004 under exception and grants no deployment authority.

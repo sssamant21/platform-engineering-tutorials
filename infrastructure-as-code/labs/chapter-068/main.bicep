@@ -4,17 +4,18 @@ targetScope = 'resourceGroup'
 @allowed(['lab', 'dev'])
 param environment string = 'lab'
 
-@description('Azure region of the resource group')
+@description('Storage region. Defaults to the resource group location.')
 param location string = resourceGroup().location
 
-@description('Unique, globally available storage account name')
+@description('Candidate name. Global availability requires Azure verification.')
 @minLength(3)
 @maxLength(24)
 param storageAccountName string
 
 module storage './modules/storage.bicep' = {
-  name: 'chapter068-storage'
+  name: 'storage-${uniqueString(deployment().name)}'
   params: {
+    environment: environment
     location: location
     storageAccountName: storageAccountName
   }

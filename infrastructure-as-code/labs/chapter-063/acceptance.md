@@ -12,3 +12,9 @@
 | SRE/DBRE game days, runbooks and recovery | 15 | Pending | Pending |
 
 Pass >=85/100 with no critical findings. Submit real playbook logs, first/second-run changed counts, failure injection proof, test output and DBRE sign-off.
+
+## Local evidence to retain
+
+Record the engine version, exact inventory, both recaps, delegated read results and the event sequence for an injected failure. Run `bash run-preflight.sh` and retain the policy, recovery, async cleanup and simulated approval results. The intentionally failing play should leave the second alias untouched. A successful policy check alone earns no live operational sign-off.
+
+Track remote transport, real load balancing, service readiness, quorum and recovery drills separately.

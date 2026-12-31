@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
+# Inventory only. Review the binaries and source before running in a clean shell.
 set -euo pipefail
-command -v tofu >/dev/null || { echo "OpenTofu CLI missing" >&2; exit 1; }
+export CHECKPOINT_DISABLE=1
 tofu version
-if command -v terraform >/dev/null; then terraform version; fi
+terraform version
 tofu fmt -check -recursive
-tofu init -backend=false -input=false
-tofu validate
-tofu providers
-echo "Read-only audit complete. Do not dump state or credentials."
+terraform fmt -check -recursive
+if [[ -f .terraform.lock.hcl ]]; then
+  echo "Provider lock file present. Review sources, selections and hashes separately."
+else
+  echo "No provider lock file. Confirm whether external providers are required."
+fi
+echo "No backend, state, identity or lock verification performed."

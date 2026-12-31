@@ -1,0 +1,23 @@
+{
+  "target": {
+    "environment": "lab",
+    "aws_account": "offline",
+    "azure_subscription": "offline",
+    "gcp_project": "offline",
+    "kube_context": "offline-kind",
+    "repository": "sssamant21/platform-engineering-tutorials",
+    "source_commit": "0123456789abcdef0123456789abcdef01234567",
+    "oidc_subject": "repo:sssamant21/platform-engineering-tutorials:ref:refs/heads/main",
+    "oidc_issuer": "https://token.actions.githubusercontent.com",
+    "oidc_audience": "sts.amazonaws.com",
+    "azure_tenant": "offline-tenant",
+    "namespace": "demo-security"
+  },
+  "ticket": "CHG-085-LAB",
+  "artifact_digest": "sha256:4faa2c31c5486b174b69e1311f1a6b498c587f013f5d4606f366974f5c8b4838",
+  "actions": [
+    [
+      "update"
+    ]
+  ]
+}

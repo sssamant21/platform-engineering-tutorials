@@ -1,63 +1,171 @@
-"""Fail-closed offline AWS foundation manifest and Terraform plan validator."""
-import json,re,sys
+"""Narrow exercise checks for the synthetic update and first local dev plan."""
+import json
+import re
+import sys
 from pathlib import Path
-ACTIONS={"no-op","read","create","update","delete"}
-def validate(m,plan,policy):
-    if not all(isinstance(x,dict) for x in (m,plan,policy)):return ["manifest, plan and policy must be objects"]
-    errors=[]
-    for k in ("allowed_environments","allowed_regions","required_tags","allowed_resource_types"):
-        if not isinstance(policy.get(k),list) or not policy[k]:errors.append("invalid policy "+k)
-    for k in ("require_ticket","require_short_lived_identity","require_oidc","require_least_privilege","require_encrypted_versioned_locked_state","require_state_isolation","deny_destructive_actions"):
-        if policy.get(k) is not True:errors.append("fail-open policy "+k)
-    if errors:return errors
-    env=m.get("environment")
-    if env not in policy["allowed_environments"]:errors.append("invalid environment")
-    account=m.get("aws_account_id")
-    if not isinstance(account,str) or not re.fullmatch(r"[0-9]{12}",account):errors.append("invalid AWS account ID")
-    primary=m.get("primary_region");dr=m.get("dr_region")
-    if primary not in policy["allowed_regions"]:errors.append("unapproved primary region")
-    if dr not in policy["allowed_regions"] or dr==primary:errors.append("unapproved or identical DR region")
-    for k in ("owner","cost_center","change_ticket"):
-        if not isinstance(m.get(k),str) or not m[k].strip():errors.append("missing "+k)
-    if m.get("state_namespace")!="iac-"+str(env)+"-"+str(account):errors.append("state namespace mismatch")
-    tags=m.get("tags")
-    if not isinstance(tags,dict):tags={}
-    for k in policy["required_tags"]:
-        if not isinstance(tags.get(k),str) or not tags[k].strip():errors.append("missing tag "+k)
-    if tags.get("Environment")!=env or tags.get("Owner")!=m.get("owner") or tags.get("CostCenter")!=m.get("cost_center") or tags.get("ManagedBy")!="terraform":errors.append("tag/identity mismatch")
-    identity=m.get("identity")
-    if not isinstance(identity,dict):identity={}
-    for k in ("short_lived_credentials","oidc_federation","least_privilege_reviewed"):
-        if identity.get(k) is not True:errors.append("missing identity control "+k)
-    backend=m.get("backend")
-    if not isinstance(backend,dict):backend={}
-    if backend.get("type")!="s3":errors.append("unapproved backend")
-    for k in ("encrypted","versioning","lockfile","public_access_blocked"):
-        if backend.get(k) is not True:errors.append("missing backend control "+k)
-    db=m.get("database")
-    if not isinstance(db,dict):errors.append("database controls missing")
-    elif env=="prod":
-        if type(db.get("replicas")) is not int or db["replicas"]<3:errors.append("production replicas below three")
-        for k in ("backup_enabled","encryption_enabled","multi_az_enabled"):
-            if db.get(k) is not True:errors.append("missing production database control "+k)
-    changes=plan.get("resource_changes")
-    if not isinstance(changes,list):return errors+["plan resource_changes must be list"]
-    for i,r in enumerate(changes):
-        if not isinstance(r,dict):errors.append("invalid resource change "+str(i));continue
-        if r.get("type") not in policy["allowed_resource_types"]:errors.append("unapproved resource type "+str(i))
-        if not isinstance(r.get("address"),str) or not r["address"]:errors.append("missing address "+str(i))
-        change=r.get("change");actions=change.get("actions") if isinstance(change,dict) else None
-        if not isinstance(actions,list) or not actions or any(type(a) is not str or a not in ACTIONS for a in actions):errors.append("invalid actions "+str(i))
-        elif "delete" in actions:errors.append("delete/replacement denied "+str(i))
+
+ADDRESSES = {"terraform_data.aws_identity_contract", "terraform_data.region_contract",
+             "terraform_data.workload_contract"}
+DEV = {"environment": "dev", "owner": "platform-sre", "aws_account_id": "111122223333",
+       "primary_region": "us-east-1", "dr_region": "us-west-2", "cost_center": "sandbox",
+       "database_replicas": 2, "backup_enabled": True, "encryption_enabled": True,
+       "multi_az_enabled": False, "change_ticket": "CHG-DEMO-DEV"}
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def invalid(_):
+    raise ValueError("invalid constant")
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique,
+                      parse_constant=invalid)
+
+
+def matches(values, expected):
+    return (isinstance(values, list) and len(values) == len(expected)
+            and all(isinstance(v, str) for v in values) and set(values) == expected)
+
+
+def identity_matches(item, address):
+    # Only addresses from ADDRESSES reach this function.
+    module, _, resource = address.rpartition("terraform_data.")
+    name, bracket, suffix = resource.partition("[")
+    if item.get("name") != name:
+        return False
+    if module:
+        if item.get("module_address") != module.rstrip("."):
+            return False
+    elif "module_address" in item:
+        return False
+    if bracket:
+        return item.get("index") == json.loads(suffix[:-1])
+    return "index" not in item
+
+
+def plan_errors(plan, dev=False):
+    if not isinstance(plan, dict) or plan.get("format_version") != "1.2":
+        return ["unsupported plan"]
+    # Terraform 1.7 may omit newer status flags.
+    for k, want in (("complete", True), ("applyable", True), ("errored", False)):
+        if plan.get(k, want if dev else None) is not want:
+            return ["invalid plan status"]
+    for k in ("deferred_changes", "resource_drift", "action_invocations"):
+        if plan.get(k, []) != []:
+            return ["unexpected plan operations"]
+    if dev:
+        variables = plan.get("variables")
+        if not isinstance(variables, dict) or set(variables) != set(DEV):
+            return ["unexpected dev inputs"]
+        for key, wanted in DEV.items():
+            entry = variables[key]
+            if (not isinstance(entry, dict) or type(entry.get("value")) is not type(wanted)
+                    or entry["value"] != wanted):
+                return ["wrong dev input"]
+    changes = plan.get("resource_changes")
+    if not isinstance(changes, list) or len(changes) != len(ADDRESSES):
+        return ["incomplete plan"]
+    seen = set()
+    for item in changes:
+        if (not isinstance(item, dict) or item.get("mode") != "managed"
+                or item.get("type") != "terraform_data" or "previous_address" in item
+                or "deposed" in item):
+            return ["invalid resource"]
+        address = item.get("address")
+        if not isinstance(address, str) or address not in ADDRESSES or address in seen:
+            return ["unknown or repeated address"]
+        seen.add(address)
+        change = item.get("change")
+        if not isinstance(change, dict) or "generated_config" in change:
+            return ["unexpected change metadata"]
+        if dev:
+            after = change.get("after")
+            unknown = change.get("after_unknown", {})
+            if (not identity_matches(item, address) or not isinstance(after, dict)
+                    or after.get("triggers_replace") is not None or not isinstance(unknown, dict)
+                    or unknown.get("triggers_replace", False) is not False):
+                return ["unexpected dev identity or replacement trigger"]
+        action = "create" if dev else ("update" if "workload" in address else "no-op")
+        if (not isinstance(change, dict) or change.get("actions") != [action]
+                or "importing" in change):
+            return ["unexpected action"]
+        if dev and (item.get("provider_name") != "terraform.io/builtin/terraform"
+                    or change.get("before") is not None):
+            return ["unexpected provider or existing object"]
+    return []
+
+
+def validate(m, plan, policy):
+    if not isinstance(m, dict) or not isinstance(policy, dict):
+        return ["invalid input"]
+    flags = ("require_ticket", "require_short_lived_identity", "require_oidc", "require_least_privilege",
+             "require_encrypted_versioned_locked_state", "require_state_isolation", "deny_destructive_actions")
+    accounts = policy.get("accounts")
+    if (any(policy.get(k) is not True for k in flags)
+            or not matches(policy.get("allowed_environments"), {"dev", "staging", "prod"})
+            or not matches(policy.get("allowed_regions"), {"us-east-1", "us-east-2", "us-west-2"})
+            or not matches(policy.get("required_tags"), {"Environment", "ManagedBy", "Owner", "CostCenter"})
+            or policy.get("allowed_resource_types") != ["terraform_data"]
+            or not isinstance(accounts, dict) or set(accounts) != set(policy["allowed_environments"])
+            or not all(isinstance(a, str) and re.fullmatch("[0-9]{12}", a) for a in accounts.values())
+            or len(set(accounts.values())) != len(accounts)):
+        return ["invalid exercise policy"]
+    errors = plan_errors(plan)
+    env = m.get("environment")
+    if env not in policy["allowed_environments"]:
+        return errors + ["invalid environment"]
+    account = accounts[env]
+    if m.get("aws_account_id") != account or m.get("state_namespace") != f"iac-{env}-{account}":
+        errors.append("account or namespace mismatch")
+    primary, dr = m.get("primary_region"), m.get("dr_region")
+    if (primary not in policy["allowed_regions"] or dr not in policy["allowed_regions"] or primary == dr):
+        errors.append("invalid region pair")
+    for key in ("owner", "cost_center", "change_ticket"):
+        if not isinstance(m.get(key), str) or not m[key].strip():
+            errors.append("missing " + key)
+    if m.get("tags") != {"Environment":env, "ManagedBy":"terraform",
+                         "Owner":m.get("owner"), "CostCenter":m.get("cost_center")}:
+        errors.append("tag mismatch")
+    for group, keys in (("identity", {"short_lived_credentials", "oidc_federation", "least_privilege_reviewed"}),
+                        ("backend", {"encrypted", "versioning", "lockfile", "public_access_blocked"})):
+        values = m.get(group)
+        allowed = keys | ({"type"} if group == "backend" else set())
+        if (not isinstance(values, dict) or set(values) != allowed
+                or any(values.get(key) is not True for key in keys)
+                or (group == "backend" and values.get("type") != "s3")):
+            errors.append("invalid " + group)
+    db = m.get("database")
+    if not isinstance(db, dict):
+        return errors + ["missing database controls"]
+    if type(db.get("replicas")) is not int or db["replicas"] < (3 if env == "prod" else 1):
+        errors.append("invalid replicas")
+    for k in ("backup_enabled", "encryption_enabled", "multi_az_enabled"):
+        if type(db.get(k)) is not bool or (env == "prod" and db[k] is not True):
+            errors.append("invalid " + k)
     return errors
+
+
 def main(argv):
-    if len(argv)!=4:print("Usage: python3 aws_foundation_gate.py <foundation> <plan> <policy>");return 1
     try:
-        m,plan,policy=[json.loads(Path(p).read_text(encoding="utf-8")) for p in argv[1:]]
-        errors=validate(m,plan,policy)
-    except (OSError,ValueError) as exc:print("DENY:",type(exc).__name__);return 1
-    for e in errors:print("DENY:",e)
-    if errors:return 1
-    print("PASS: declared AWS foundation and plan policy")
-    return 0
-if __name__=="__main__":raise SystemExit(main(sys.argv))
+        if len(argv) == 3 and argv[1] == "--initial-dev":
+            errors = plan_errors(read(argv[2]), dev=True)
+        elif len(argv) == 4:
+            errors = validate(*(read(p) for p in argv[1:]))
+        else:
+            return 2
+    except (OSError, ValueError, RecursionError):
+        print("Invalid or unreadable input", file=sys.stderr)
+        return 2
+    for error in errors:
+        print("DENY", error)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

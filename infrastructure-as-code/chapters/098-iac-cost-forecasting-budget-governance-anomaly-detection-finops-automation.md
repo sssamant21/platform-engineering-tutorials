@@ -1,220 +1,234 @@
 # Chapter 098 — IaC Cost Forecasting, Budget Governance, Anomaly Detection and FinOps Automation
 
+[← 097](097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.md) · [Part 20](../README.md#part-20) · [Contents](../README.md) · [Lab 098](../labs/chapter-098/) · [099 →](099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.md)
+
 **Part 20 — FinOps · Chapter 098/120 · Enterprise SRE/DBRE**
 
-> **Evidence boundary:** The accompanying executable Python labs are deterministic, offline and synthetic. No provider billing exports, budgets, notification delivery, cloud remediation, IaC apply or database recovery were executed. Offline checks do not establish operational acceptance.
+## 1. The decision
 
-## 1. Outcomes and prerequisites
+Seven days into October, a staging team has spent $910 of its $4,000 monthly budget. Should the team approve more capacity? By the end of this [offline lab](../labs/chapter-098/README.md), you will distinguish a projected overrun from a sudden change in usage, test the forecast against held-out data and explain which evidence the reviewer needs.
 
-Building on Chapters 096–097, design an auditable forecast/budget/anomaly system using validated provider billing records, ownership tags and reliability constraints. Distinguish budget **observed spend**, **forecast**, **committed spend**, and **actual invoice**. Implement explainable anomaly review, multi-threshold alert policy, finance approvals and a fail-closed automation gate.
+Use Bash and Python 3.10+ with the standard library. Terraform and OpenTofu are optional for the final exercise. All examples use synthetic records and a simulated receipt. No command contacts a budget owner or changes infrastructure.
 
-## 2. Enterprise reference architecture
+## 2. Establish what the numbers mean
 
-~~~text
-Git PR + Terraform/OpenTofu/Pulumi/CFN/Bicep/Ansible
-        | owner, environment, application, cost-center tags
-AWS CUR/Data Exports | Azure Cost Management | GCP Billing BigQuery
-        | immutable raw ledger, credits, usage UTC, ingestion UTC
-        v
-schema / account / basis / currency / dedup / late data checks
-        v
-daily cost series + shared allocation + invoice reconciliation
-        |                      |
-baseline + seasonality    budgets + commitments
-        |                      |
-forecast + uncertainty    burn-rate + thresholds
-        +----------+-----------+
-                   v
-      anomaly triage / impact and confidence
-                   v
-      owner route + alert receipt + incident ticket
-                   v
-    manual SRE/DBRE/Finance approval and safe proposal
-                   v
-  measured realized savings + SLO/RPO/RTO + audit closure
-~~~
+Keep the original export and manifest immutable. Record account, allocation owner, currency, cost basis, usage interval, export time and revision. Reconcile line totals with the same provider scope before allocating shared costs using Chapter 097. Keep refunds and credits in a separate signed reconciliation ledger if the model accepts only nonnegative spend. Avoid counting both shared pools and their allocations.
 
-**Trust and access:** separate billing reader, policy editor, FinOps reviewer, incident commander, finance approver and IaC deployer. No billing feed or forecast model may have implicit production mutation permission. Protect tenant-specific spend and avoid secrets or personal data in resource tags.
+The exercise freezes time at 04:00 UTC on October 8, 2026. The 02:00 export contains October 1–7 for offline-098, owned by platform-sre, in amortized USD. October 8 is still open. A recent export can still omit a closed day. Reject gaps, duplicated identifiers, incomplete rows and owner mismatches. Never substitute zero for missing data.
 
-## 3. Billing normalization and forecasting theory
+The fixture requires a same-day export with an exact whole-hour age, stricter than the 48-hour outer limit. Its daily IDs are synthetic. A real adapter must handle many lines per day, revisions, provider-specific delays and local billing boundaries. Keep the original as-of snapshot when recalculating revised totals.
 
-**AWS:** CUR 2.0/Data Exports and AWS Budgets/Cost Anomaly Detection have different refresh and accounting semantics. Check payer/linked account, effective costs, savings plans, reservations, credits, usage period and late-arriving lines.
+## 3. Forecast the right horizon
 
-**Azure:** Cost Management exports and budgets may have differing scope and refresh schedules. Compare actual versus amortized cost consistently; map subscription/resource-group tags to approved ownership.
+| Quantity | Calculation | Result |
+|---|---|---:|
+| Observed spend | $100 through $160 in $10 steps | $910 |
+| Mean daily cost | $910 ÷ 7 | $130 |
+| Remaining cost | (31 − 7) × $130 | $3,120 |
+| Projected total | $910 + $3,120 | $4,030 |
+| Projected variance | $4,030 − $4,000 | +$30 |
 
-**GCP:** Cloud Billing export to BigQuery and budgets/alerts are not final invoice settlement. Normalize credits, CUD, project labels, adjustments and effective-dated owner changes.
+Compare the full-period projection with the budget. Adding observed spend to a full 31-day estimate would count the first week twice. Compute on unrounded amounts and round only for display. A shortened horizon is useful for a planning window but cannot stand in for month-end.
 
-For daily spend \(x_t\), a simple trailing forecast is \(\hat{x}_{t+1}=\frac{1}{n}\sum_{i=t-n+1}^{t}x_i\). Forecast remaining-month spend as the chosen daily rate multiplied by remaining days. This is a **baseline** rather than a production seasonal forecast. Real systems require weekday/holiday effects, trend, workload growth, product launches, contract pricing, missing days, credits, committed-use discounts and confidence intervals.
+The mean assumes a stable daily rate. If a new storage tier adds $5 per day for the final 10 days, the revised scenario is $4,080. Check whether the change was already included in observed usage. For Elasticsearch, separate retained GB-days from node hours and snapshot storage. A larger index may raise storage costs well before another node is needed.
 
-A forecast must not fill missing billing days with zero. A late or partial day is **UNKNOWN** until completeness is verified. Train and backtest only on comparable cost basis and stable scope; use rolling holdouts, WAPE/MAE and coverage by service/account, and compare against a naive baseline.
+## 4. Budget and anomaly decisions
 
-## 4. Budget engineering
+| Share of budget | State | Owner response in this exercise |
+|---|---|---|
+| Below 50% | OK | Monitor |
+| 50% to below 80% | NOTICE | Send an informational update |
+| 80% to below 100% | WATCH | Confirm delivery and inspect drivers |
+| 100% or more | BREACH | Confirm delivery and review the variance with Finance |
+| Invalid amount or limit | UNKNOWN | Investigate the inputs |
 
-- Define budgets by account, environment, cost center, application and shared-platform pool; choose a single declared cost basis.
-- Use graduated thresholds (for example 50/80/100 percent), and distinguish actual from forecast breaches.
-- Record owner route, acknowledgment, escalation, alert receipt, suppression reason and ticket.
-- Budget governance is **not** permission to delete a database, reduce backup retention, shut off production telemetry or violate availability SLO.
-- Define SLOs for billing freshness, allocation coverage, anomaly review latency, budget notification delivery and forecast quality; count UNKNOWN as missing evidence, not healthy.
+Actual spend is 22.75% and projected spend is 100.75%. A projected BREACH warrants review even though actual spend is OK. The latest day costs $160 versus a prior six-day mean of $125. The increase is $35 but the ratio is only 1.28. This detector requires both a $20 increase and at least 1.5 times the baseline. The anomaly result is OK. A zero baseline needs separate new-service review.
 
-## 5. Anomaly detection and response
+For WATCH or BREACH, the lab checks the higher severity, favoring actual on a tie. Match the receipt to the account, month, plan version, owner, signal, severity and export digest. Use fixed-width UTC timestamps (YYYY-MM-DDTHH:MM:SSZ). A correction to the export needs a new receipt even if the alert level stays the same. The digest links the simulation to one snapshot. Authenticate real delivery evidence independently. Delivery must follow export and arrive within five minutes of sending, by the review time. A missing receipt gives QUARANTINE. A valid receipt still leaves this forecast on HOLD. Only eligible low-risk changes can reach PROPOSAL_ONLY. None of these states grants permission to deploy.
 
-Compare observed daily spend to a robust baseline, account for weekday and seasonality, minimum spend floor, statistical variance and a meaningful absolute-dollar threshold. Avoid noisy alerts on tiny denominators. Require a sufficiently long and complete historical window. Correlate candidate anomalies with approved IaC changes, deployment events, capacity changes, billing adjustments and provider incidents. Temporal proximity **is not causation**. Quarantine automation when telemetry is stale, ownership unknown, data incomplete, anomaly confidence low or a DBRE reliability objective is at risk.
+## 5. Test the forecast before relying on it
 
-## 6. IaC governance patterns
+At each cutoff use only observations available then. Predict the next day, advance the cutoff and repeat. Compare the month-to-date mean with yesterday and the same weekday last week. The synthetic July–September series includes weekday effects, growth and a burst. The first seven days of each month supply history.
 
-~~~hcl
-variable "cost_tags" {
-  type = object({
-    owner       = string
-    cost_center = string
-    application = string
-    environment = string
-    managed_by  = string
-  })
-  validation {
-    condition = alltrue([for value in values(var.cost_tags) : length(trimspace(value)) > 0])
-    error_message = "Every required cost ownership tag must be nonempty."
-  }
-}
-~~~
+| Model and horizon | Predictions | MAE in USD | WAPE | Bias in USD |
+|---|---:|---:|---:|---:|
+| Month-to-date mean, next day | 71 | 14.89 | 11.03% | −3.55 |
+| Previous day, next day | 71 | 11.32 | 8.39% | −0.34 |
+| Prior weekday match, next day | 71 | 4.62 | 3.42% | −2.08 |
+| Month-to-date mean after day seven, month-end | 3 | 134.19 | 3.27% | −134.19 |
 
-Apply provider-native tagging rules and periodic read-only observed-state checks. CI cost estimates are advisory: review resource count, region, size, data transfer and expected storage; a plan cost estimate is not a bill. For Kubernetes, account for system and idle nodes, shared storage, network, GPU and reservations. For PostgreSQL, MongoDB, Redis, Kafka, Elasticsearch and Snowflake, include replication, snapshots, RPO/RTO, data integrity, IOPS, retention and service-level performance.
+Error equals forecast minus actual. Bias averages signed errors and MAE averages their magnitudes. WAPE divides total absolute error by total absolute actuals, expressed as a percentage. A zero denominator returns None. Negative bias indicates underprediction. The weekday model wins on daily MAE here. Three monthly outcomes provide little evidence about future monthly accuracy. Before adoption, replay real as-of snapshots through peak seasons, score each required horizon and measure missed breaches and false alarms.
 
-## 7. Hands-on lab sequence
+## 6. Connect IaC policy to operations
 
-**Lab A — Source contract:** `billing_gate.py` rejects wrong account, period, basis, currency, stale exports, duplicate days, negative/invalid amounts and missing owners.
+| Platform | Integration check |
+|---|---|
+| AWS | Match the Cost Explorer forecast metric and scope. Cost Anomaly Detection uses net unblended cost, which can differ from this amortized example. Review AWS Budgets actions separately for automatic or manual approval. |
+| Azure | Check the Cost Management budget scope, actual or forecast conditions and recipients. Where supported, test the action group and verify downstream delivery. |
+| Google Cloud | Check billing account and project filters. Test the Pub/Sub consumer with duplicate notifications. Distinguish alerts-only budgets from [spend cap budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps). For an eligible service, a project spend cap can pause new usage based on estimated gross cost. Do not assume a fixed ceiling on the final invoice. |
 
-**Lab B — Forecast:** `forecast.py` calculates a deterministic Decimal trailing-average projection and explicitly refuses incomplete daily series or invalid horizons.
+Separate read-only ingestion from notification and deployment identities. Deduplicate events by scope, period, budget revision, signal and threshold. Record delivery attempts and an independently verified receipt. Escalate missing delivery through a second channel. Keep human acknowledgement separate from transport delivery.
 
-**Lab C — Budget:** `budget_gate.py` classifies actual/forecast usage as OK/WATCH/BREACH using explicit policy thresholds; no live notifications.
+Require the service owner and Finance to review planned spend. DBRE should verify spare capacity, service-level objectives (SLOs), acceptable data loss (RPO) and recovery time (RTO). Stop a proposed reduction if recovery evidence is missing. Never automatically disable backups or shrink a database on a budget alert.
 
-**Lab D — Anomaly:** `anomaly.py` returns UNKNOWN/OK/REVIEW based on complete data, minimum absolute change and ratio thresholds.
+## 7. Hands-on lab
 
-**Lab E — Automation safety:** `automation_gate.py` produces QUARANTINE/HOLD/PROPOSAL_ONLY; no cloud API, budget mutation or destructive action.
+Run these blocks in one shell, starting at the repository root. The preflight expects an explicit rejection of the unsafe fixture. A parsing error must fail the exercise.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-098
-python3 billing_gate.py fixtures/safe.json policy.json
-python3 billing_gate.py fixtures/unsafe.json policy.json  # expected rejection
 bash run-preflight.sh
 ~~~
 
-**Native staging lab (manual, not executed):** connect read-only authorized AWS/Azure/GCP exports; compare provider console costs to raw source and normalized ledger; verify late billing corrections, simulate forecast threshold crossings, test notification receipt and owner acknowledgment, run non-destructive change proposals, verify SRE/DBRE SLO and finance reconciliation. Obtain independent approval before production rollout.
+Reproduce the HOLD and the four rows above. Inspect fixtures/budget.json and fixtures/receipt.json to trace the owner and signal.
+
+~~~bash
+python3 review.py
+python3 backtest.py
+~~~
+
+Check exact boundaries and the failure path without editing the saved fixtures.
+
+~~~bash
+python3 - <<'LAB'
+from anomaly import classify
+from budget_gate import evaluate
+from billing_gate import ROOT, POLICY, read
+from review import review
+assert classify(150, 100) == "REVIEW"
+assert classify(149, 100) == "OK"
+assert classify(150, 0) == "UNKNOWN"
+assert evaluate(2000, 3200, 4000)["actual"] == "NOTICE"
+assert evaluate(2000, 3200, 4000)["projected"] == "WATCH"
+doc, plan, change = [read(ROOT / (name + ".json"))
+                     for name in ("safe", "budget", "change-safe")]
+assert review(doc, POLICY, plan, change)["decision"] == "QUARANTINE"
+LAB
+~~~
+
+With both CLIs installed, run the separate input validation plans. Each engine should accept one proposal and reject seven invalid inputs. These checks cover metadata, positive whole cents and ordered thresholds. They create no provider budget.
+
+~~~bash
+bash run-plan.sh terraform
+bash run-plan.sh tofu
+~~~
+
+Submit the cutoff, observed and projected totals, detector result, receipt evidence and decision. Explain why the $30 projected excess alone cannot justify removing a replica. Use the [acceptance rubric](../labs/chapter-098/acceptance.md) to record outstanding live checks.
 
 ## 8. Sixty production SRE/DBRE incident scenarios
 
 | # | Scenario | First safe investigation |
 |---|---|---|
-| 1 | AWS CUR/Data Exports: missing daily export | Verify provider source, currency/basis, completeness and lineage |
-| 2 | AWS CUR/Data Exports: budget threshold crossed | Verify provider source, currency/basis, completeness and lineage |
-| 3 | Azure Cost Management: late adjustment changes baseline | Verify provider source, currency/basis, completeness and lineage |
-| 4 | Azure Cost Management: critical budget page undelivered | Verify provider source, currency/basis, completeness and lineage |
-| 5 | GCP Billing BigQuery: duplicate usage lines | Verify provider source, currency/basis, completeness and lineage |
-| 6 | GCP Billing BigQuery: anomaly detector false positive | Verify provider source, currency/basis, completeness and lineage |
-| 7 | Terraform: amortized versus actual mismatch | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 8 | Terraform: anomaly detector false negative | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 9 | OpenTofu: credit counted twice | Verify provider source, currency/basis, completeness and lineage |
-| 10 | OpenTofu: forecast underestimates storage growth | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 11 | Pulumi: wrong billing account | Verify provider source, currency/basis, completeness and lineage |
-| 12 | Pulumi: forecast overestimates savings | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 13 | CloudFormation: unknown cost center | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 14 | CloudFormation: unsafe optimization proposed | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 15 | Bicep: ownership tag drift | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 16 | Bicep: unapproved automation action | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 17 | Ansible: stale forecast window | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 18 | Ansible: missing evidence for finance review | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 19 | EKS: seasonality ignored | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 20 | EKS: currency basis mismatch | Verify provider source, currency/basis, completeness and lineage |
-| 21 | AKS: holiday peak overlooked | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 22 | AKS: refund treated as spend | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 23 | GKE: budget threshold crossed | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 24 | GKE: usage units changed | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 25 | PostgreSQL: critical budget page undelivered | Preserve durability, capacity and DBRE recovery objectives |
-| 26 | PostgreSQL: zero baseline causes division error | Preserve durability, capacity and DBRE recovery objectives |
-| 27 | Aurora: anomaly detector false positive | Preserve durability, capacity and DBRE recovery objectives |
-| 28 | Aurora: partial billing day mistaken for savings | Preserve durability, capacity and DBRE recovery objectives |
-| 29 | RDS: anomaly detector false negative | Preserve durability, capacity and DBRE recovery objectives |
-| 30 | RDS: network egress spike | Preserve durability, capacity and DBRE recovery objectives |
-| 31 | MongoDB: forecast underestimates storage growth | Preserve durability, capacity and DBRE recovery objectives |
-| 32 | MongoDB: capacity reservation idle | Preserve durability, capacity and DBRE recovery objectives |
-| 33 | Redis: forecast overestimates savings | Preserve durability, capacity and DBRE recovery objectives |
-| 34 | Redis: backup cost growth | Preserve durability, capacity and DBRE recovery objectives |
-| 35 | Kafka: unsafe optimization proposed | Preserve durability, capacity and DBRE recovery objectives |
-| 36 | Kafka: tenant allocation skew | Preserve durability, capacity and DBRE recovery objectives |
-| 37 | MSK: unapproved automation action | Preserve durability, capacity and DBRE recovery objectives |
-| 38 | MSK: SLO degraded after cost change | Preserve durability, capacity and DBRE recovery objectives |
-| 39 | Elasticsearch: missing evidence for finance review | Preserve durability, capacity and DBRE recovery objectives |
-| 40 | Elasticsearch: missing daily export | Preserve durability, capacity and DBRE recovery objectives |
-| 41 | OpenSearch: currency basis mismatch | Preserve durability, capacity and DBRE recovery objectives |
-| 42 | OpenSearch: late adjustment changes baseline | Preserve durability, capacity and DBRE recovery objectives |
-| 43 | Snowflake: refund treated as spend | Preserve durability, capacity and DBRE recovery objectives |
-| 44 | Snowflake: duplicate usage lines | Preserve durability, capacity and DBRE recovery objectives |
-| 45 | Kubernetes PVC: usage units changed | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 46 | Kubernetes PVC: amortized versus actual mismatch | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 47 | Cloud NAT: zero baseline causes division error | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 48 | Cloud NAT: credit counted twice | Verify provider source, currency/basis, completeness and lineage |
-| 49 | Cross-region egress: partial billing day mistaken for savings | Verify provider source, currency/basis, completeness and lineage |
-| 50 | Cross-region egress: wrong billing account | Verify provider source, currency/basis, completeness and lineage |
-| 51 | OpenTelemetry: network egress spike | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 52 | OpenTelemetry: unknown cost center | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 53 | Prometheus: capacity reservation idle | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 54 | Prometheus: ownership tag drift | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 55 | GPU platform: backup cost growth | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 56 | GPU platform: stale forecast window | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 57 | Reserved Instances: tenant allocation skew | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 58 | Reserved Instances: seasonality ignored | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 59 | Savings Plans: SLO degraded after cost change | Inspect ownership, IaC change, SLO and budget alert evidence |
-| 60 | Savings Plans: holiday peak overlooked | Inspect ownership, IaC change, SLO and budget alert evidence |
+| 1 | AWS CUR/Data Exports: missing daily export | Compare manifest and latest partition with the export schedule. Hold the forecast until backfill. |
+| 2 | AWS CUR/Data Exports: budget threshold crossed | Identify the budget period and whether the trigger used actual or forecast spend. |
+| 3 | Azure Cost Management: late adjustment changes baseline | Compare usage dates and posting dates across the two export revisions. |
+| 4 | Azure Cost Management: critical budget page undelivered | Trace the action group delivery and contact the backup responder. |
+| 5 | GCP Billing BigQuery: duplicate usage lines | Check whether the query joins repeated labels or overlapping export tables before deduplication. |
+| 6 | GCP Billing BigQuery: anomaly detector false positive | Compare the flagged SKU with approved backfill traffic and the prior weekday. |
+| 7 | Terraform: amortized versus actual mismatch | Align the plan estimate and export on the same commitment amortization rule. |
+| 8 | Terraform: anomaly detector false negative | Replay the missed interval against the detector filters and minimum dollar increase. |
+| 9 | OpenTofu: credit counted twice | Trace credit IDs across the raw ledger and allocated totals. |
+| 10 | OpenTofu: forecast underestimates storage growth | Compare retained GB-days with the volume growth assumed in the plan. |
+| 11 | Pulumi: wrong billing account | Compare stack provider identity with the approved payer and linked accounts. |
+| 12 | Pulumi: forecast overestimates savings | Reprice the preview including minimum commitments and resources that remain active. |
+| 13 | CloudFormation: unknown cost center | Resolve the stack owner through the account registry and isolate unmapped spend. |
+| 14 | CloudFormation: unsafe optimization proposed | Inspect the change set for replacements and lost redundancy before approval. |
+| 15 | Bicep: ownership tag drift | Compare deployed tags with module inputs and policy assignments. |
+| 16 | Bicep: unapproved automation action | Pause the deployment job and verify the approval record and identity. |
+| 17 | Ansible: stale forecast window | Check scheduler timestamps and the latest complete usage date. |
+| 18 | Ansible: missing evidence for finance review | Recover the job revision, input manifest and redacted calculation output. |
+| 19 | EKS: seasonality ignored | Compare node hours across matching weekdays and scheduled batch workloads. |
+| 20 | EKS: currency basis mismatch | Check the billing currency and effective FX date for node and pod rates. |
+| 21 | AKS: holiday peak overlooked | Replay the prior holiday load and check autoscaler headroom. |
+| 22 | AKS: refund treated as spend | Inspect signed adjustment records before recomputing cluster spend. |
+| 23 | GKE: budget threshold crossed | Separate node pool growth from persistent disks and network charges. |
+| 24 | GKE: usage units changed | Compare SKU unit metadata before converting seconds to hours. |
+| 25 | PostgreSQL: critical budget page undelivered | Use the alternate on-call route and check the database ownership mapping. |
+| 26 | PostgreSQL: zero baseline causes division error | Inspect newly enabled storage or I/O meters before setting an absolute alert. |
+| 27 | Aurora: anomaly detector false positive | Compare reader scaling and I/O with the scheduled reporting window. |
+| 28 | Aurora: partial billing day mistaken for savings | Check the last complete writer and reader usage intervals. |
+| 29 | RDS: anomaly detector false negative | Replay provisioned IOPS and backup charges against excluded dimensions. |
+| 30 | RDS: network egress spike | Correlate transfer charges with replica placement and client regions. |
+| 31 | MongoDB: forecast underestimates storage growth | Compare data, index and oplog growth with disk expansion events. |
+| 32 | MongoDB: capacity reservation idle | Check eligible instance families and regions against reserved capacity. |
+| 33 | Redis: forecast overestimates savings | Include minimum shard counts, replicas and failover capacity in the estimate. |
+| 34 | Redis: backup cost growth | Compare snapshot frequency, retained bytes and destination region. |
+| 35 | Kafka: unsafe optimization proposed | Check broker failure tolerance, replica placement and in-sync replicas before resizing. |
+| 36 | Kafka: tenant allocation skew | Compare tenant ingress and replicated bytes with the allocation weights. |
+| 37 | MSK: unapproved automation action | Suspend the change job and preserve the broker configuration and audit trail. |
+| 38 | MSK: SLO degraded after cost change | Check consumer lag and under-replicated partitions. Invoke the approved recovery plan. |
+| 39 | Elasticsearch: missing evidence for finance review | Rebuild the estimate from node hours, storage and snapshot invoices. |
+| 40 | Elasticsearch: missing daily export | Compare domain inventory with the missing payer partition before inferring savings. |
+| 41 | OpenSearch: currency basis mismatch | Normalize service and invoice currency using the approved rate for that period. |
+| 42 | OpenSearch: late adjustment changes baseline | Trace revised instance hours to the usage date and keep both snapshots. |
+| 43 | Snowflake: refund treated as spend | Check the sign of the adjustment against the contracted credit price. |
+| 44 | Snowflake: duplicate usage lines | Check warehouse metering grain before joining query history. |
+| 45 | Kubernetes PVC: usage units changed | Verify GiB versus GB and the duration used for volume billing. |
+| 46 | Kubernetes PVC: amortized versus actual mismatch | Reconcile allocated disk charges with the effective rate and invoice schedule. |
+| 47 | Cloud NAT: zero baseline causes division error | Check newly routed subnets and processed bytes using an absolute limit. |
+| 48 | Cloud NAT: credit counted twice | Trace the adjustment through the gateway and tenant ledgers. |
+| 49 | Cross-region egress: partial billing day mistaken for savings | Wait for both regions to finish reporting before comparing full days. |
+| 50 | Cross-region egress: wrong billing account | Check the payer mapping for source and destination network accounts. |
+| 51 | OpenTelemetry: network egress spike | Compare exporter destinations, retries and payload volume across regions. |
+| 52 | OpenTelemetry: unknown cost center | Resolve service ownership from the catalog and isolate unattributed telemetry. |
+| 53 | Prometheus: capacity reservation idle | Compare reserved capacity with scrape volume and required failover headroom. |
+| 54 | Prometheus: ownership tag drift | Trace service discovery labels to the responsible namespace owner. |
+| 55 | GPU platform: backup cost growth | Inspect checkpoint frequency, retained versions and storage tier. |
+| 56 | GPU platform: stale forecast window | Check the last completed training job and the GPU-hour export cutoff. |
+| 57 | Reserved Instances: tenant allocation skew | Reconcile covered hours and unused commitment against the sharing policy. |
+| 58 | Reserved Instances: seasonality ignored | Compare coverage across peaks and troughs before recommending renewal. |
+| 59 | Savings Plans: SLO degraded after cost change | Check concurrent capacity changes and restore service under the incident plan. |
+| 60 | Savings Plans: holiday peak overlooked | Model peak eligible hourly spend separately from the sustained commitment floor. |
 
 ## 9. Twelve production runbooks
 
-### R01 — Billing data completeness and freshness
+**R1 — Missing usage**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+Data Engineering checks the export manifest, backfills missing partitions and reruns validation. Resume after daily totals reconcile.
 
-### R02 — AWS CUR budgets and anomaly triage
+**R2 — Duplicate charges**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+FinOps isolates the affected revision and compares source keys before and after joins. Release only when allocations conserve total cost.
 
-### R03 — Azure Cost Management budget and forecast
+**R3 — Revised invoice**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+Finance preserves the original forecast, posts an auditable correction and reconciles the revised balance.
 
-### R04 — GCP Billing BigQuery budgets and anomalies
+**R4 — Wrong scope**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The platform owner quarantines the report, verifies account and currency against the registry and reruns for the approved scope.
 
-### R05 — Terraform/OpenTofu/Pulumi cost policy in CI
+**R5 — Forecast breach**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The service owner quantifies the remaining daily allowance, checks scheduled demand and records Finance’s decision. In this example $3,090 over 24 days allows $128.75 per day.
 
-### R06 — CloudFormation/Bicep/Ansible cost governance
+**R6 — Actual breach**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+Finance confirms the posted amount and contacts the cost owner. Record the approved exception or revised spending plan and its expiry.
 
-### R07 — Kubernetes EKS/AKS/GKE capacity forecast
+**R7 — New service**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The on-call engineer checks first usage against deployment records and an absolute spending limit. Establish a baseline after sufficient complete days.
 
-### R08 — Shared network, NAT, storage and GPU cost anomaly
+**R8 — Usage spike**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+SRE splits price and quantity effects by SKU, checks traffic and recent releases, then documents the confirmed driver or opens an incident.
 
-### R09 — PostgreSQL/Aurora/RDS/MongoDB DBRE budget response
+**R9 — Missed alert**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The responder uses the alternate channel, traces the failed delivery and tests a new event. Close after confirming receipt with the intended owner.
 
-### R10 — Redis/Kafka/MSK/Elasticsearch/OpenSearch growth
+**R10 — Repeated alert**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The notification owner inspects the deduplication key and retries. Replay a duplicate and a higher severity to verify only the duplicate is suppressed.
 
-### R11 — Snowflake credit burn and warehouse capacity
+**R11 — Unsafe savings proposal**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+DBRE blocks the change and models failover and restore capacity. Reopen after capacity tests and owner approval.
 
-### R12 — FinOps incident command, finance reconciliation and closure
+**R12 — Reliability regression**
 
-**Trigger:** forecast overrun, unexpected spend, missed budget page, missing billing data or cost-related service degradation. **Owner:** FinOps with service SRE; DBRE joins stateful risks and Finance approves financial decisions. **Detect:** identify exact account, billing period, currency/basis, source export, freshness, cost center and threshold. **Contain:** suspend unsafe optimization; preserve raw records and audit. **Diagnose:** compare actual versus forecast, baseline, seasonality, credits, IaC change, owner, service SLO and RPO/RTO. **Recover:** repair ingestion or propose approved non-destructive optimization, never automatically delete stateful resources. **Verify:** source reconciliation, owner alert receipt, no SLO regression and invoice follow-up. **Close:** incident timeline, finance sign-off, evidence retention and corrective action.
+The incident commander stops rollout and invokes the approved rollback. Confirm latency, replication health and recovery objectives before resuming optimization.
 
 ## 10. Troubleshooting guide
 
@@ -243,6 +257,24 @@ bash run-preflight.sh
 
 Pass >=85 with no critical failure. Critical: wrong account, invented zero-spend, unsupported currency/basis, false budget receipt, destructive automated cost change, degraded SLO, or DBRE RPO/RTO breach. Native provider, alert and database acceptance remain pending.
 
-## 12. Next
+> **Operational check.** AWS budget notifications can lag usage. Do not depend on a budget alert as an instantaneous spending limit. [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html).
+
+## 12. Official references and next chapter
+
+- [FinOps forecasting](https://www.finops.org/framework/capabilities/forecasting/)
+- [FinOps budgeting](https://www.finops.org/framework/capabilities/budgeting/)
+- [FinOps anomaly management](https://www.finops.org/framework/capabilities/anomaly-management/)
+- [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
+- [AWS budget actions](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html)
+- [AWS anomaly detection](https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html)
+- [AWS Cost Explorer forecast](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_GetCostForecast.html)
+- [Azure budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)
+- [Azure cost analysis](https://learn.microsoft.com/en-us/azure/cost-management-billing/understand/analyze-unexpected-charges)
+- [Google Cloud budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets)
+- [Google programmatic notifications](https://docs.cloud.google.com/billing/docs/how-to/budgets-programmatic-notifications)
+- [Time series cross-validation (Chapter 5)](https://otexts.com/fpp3/toolbox.html)
+- [Forecast accuracy (Chapter 5)](https://otexts.com/fpp3/toolbox.html)
 
 **Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering.**
+
+[← 097](097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.md) · [Part 20](../README.md#part-20) · [Contents](../README.md) · [Lab 098](../labs/chapter-098/) · [099 →](099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.md)

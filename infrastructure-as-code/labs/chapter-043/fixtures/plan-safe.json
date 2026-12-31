@@ -1,9 +1,33 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
   "resource_changes": [
+    {
+      "address": "terraform_data.audit_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.rbac_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "update"
+        ]
+      }
+    },
     {
       "address": "terraform_data.identity_contract",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
           "no-op"
@@ -13,9 +37,10 @@
     {
       "address": "terraform_data.vault_contract",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
-          "update"
+          "no-op"
         ]
       }
     }

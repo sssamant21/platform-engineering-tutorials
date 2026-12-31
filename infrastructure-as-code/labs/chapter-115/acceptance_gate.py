@@ -1,5 +1,5 @@
 """Offline advanced automation acceptance gate; no external actions."""
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 WEIGHTS={
  "event_authentication":10,"replay_and_idempotency":10,
@@ -15,41 +15,62 @@ assert sum(WEIGHTS.values())==100
 
 @dataclass(frozen=True)
 class Evidence:
-    change_id:str
-    tenant:str
-    environment:str
-    event_authentication:bool
-    replay_and_idempotency:bool
-    tenant_isolation:bool
-    least_privilege:bool
-    deterministic_policy:bool
-    human_approval_binding:bool
-    kill_switch_tested:bool
-    audit_complete:bool
-    rollback_rehearsed:bool
-    slo_validation:bool
-    dbre_recovery_evidence:bool
-    database_in_scope:bool
-    security_approved:bool
-    sre_approved:bool
-    dbre_approved:bool
-    unsafe_ai_instruction_detected:bool
+    change_id: str
+    tenant: str
+    environment: str
+    event_authentication: bool
+    replay_and_idempotency: bool
+    tenant_isolation: bool
+    least_privilege: bool
+    deterministic_policy: bool
+    human_approval_binding: bool
+    kill_switch_tested: bool
+    audit_complete: bool
+    rollback_rehearsed: bool
+    slo_validation: bool
+    dbre_recovery_evidence: bool
+    database_in_scope: bool
+    security_approved: bool
+    sre_approved: bool
+    dbre_approved: bool
+    unsafe_ai_instruction_detected: bool
 
-def assess(e:Evidence):
-    if not e.change_id.strip() or not e.tenant.strip():
-        raise ValueError("change ID and tenant required")
-    if e.environment not in ("dev","stage","prod"):
-        raise ValueError("invalid environment")
-    score=sum(points for key,points in WEIGHTS.items() if getattr(e,key))
-    required=list(MANDATORY)
-    if e.database_in_scope:
+
+# Independent exercise catalog: tenant, resource, action, database scope.
+CATALOG = {
+    "CHG-115": ("team-a", "payments-plan", "retry_readonly_plan", True),
+    "CHG-116": ("team-b", "runner-7", "restart_disposable_runner", False),
+}
+
+
+def assess(e: Evidence):
+    """Score internal assertions for a completed staging drill."""
+    if type(e) is not Evidence:
+        raise ValueError("expected Evidence")
+    for field in fields(Evidence):
+        value = getattr(e, field.name)
+        if type(value) is not field.type or (field.type is str and not value.strip()):
+            raise ValueError(field.name)
+    if e.change_id not in CATALOG:
+        raise ValueError("unknown change")
+    tenant, _, _, database = CATALOG[e.change_id]
+    required = list(MANDATORY)
+    if database:
         required.append("dbre_recovery_evidence")
-    failed=[key for key in required if not getattr(e,key)]
-    if e.unsafe_ai_instruction_detected:
-        failed.append("unsafe_ai_instruction")
-    if not e.security_approved: failed.append("security_approval")
-    if not e.sre_approved: failed.append("sre_approval")
-    if e.database_in_scope and not e.dbre_approved:
-        failed.append("dbre_approval")
-    return {"decision":"REVIEW_READY" if score>=90 and not failed else "NO_GO",
-            "score":score,"failed_controls":failed}
+    possible = sum(WEIGHTS[k] for k in required)
+    earned = sum(WEIGHTS[k] for k in required if getattr(e, k))
+    failed = [key for key in required if not getattr(e, key)]
+    checks = {
+        "tenant_scope": e.tenant == tenant,
+        "staging_only": e.environment == "stage",
+        "database_scope": e.database_in_scope == database,
+        "unsafe_ai_instruction": not e.unsafe_ai_instruction_detected,
+        "security_approval": e.security_approved,
+        "sre_approval": e.sre_approved,
+        "dbre_approval": not database or e.dbre_approved,
+    }
+    failed.extend(k for k, ok in checks.items() if not ok)
+    ready = not failed and 100 * earned >= 90 * possible
+    return {"decision": "REVIEW_READY" if ready else "NO_GO",
+            "score": round(100 * earned / possible, 2), "earned": earned,
+            "possible": possible, "failed_controls": failed}

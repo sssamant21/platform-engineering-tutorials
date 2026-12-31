@@ -41,5 +41,6 @@
     "replicas": 3,
     "backup_enabled": true,
     "encryption_enabled": true
-  }
+  },
+  "identity": "runner-prod"
 }

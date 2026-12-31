@@ -1,4 +1,4 @@
-# Example only: copy to a separate reviewed AWS root; not part of offline lab.
+# Separate, read-only sandbox root for a commercial AWS account.
 terraform {
   required_version = ">= 1.7.0"
   required_providers {
@@ -8,24 +8,99 @@ terraform {
     }
   }
 }
-variable "aws_account_id" { type = string }
-variable "primary_region" { type = string }
-variable "dr_region" { type = string }
-variable "environment" { type = string }
-variable "owner" { type = string }
+
+variable "aws_account_id" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "Supply the approved sandbox account ID."
+  }
+}
+
+variable "expected_role" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = can(regex("^[A-Za-z0-9+=,.@_-]{1,64}$", var.expected_role))
+    error_message = "Supply the role name only."
+  }
+}
+
+variable "profile" {
+  type     = string
+  nullable = false
+  validation {
+    condition     = length(trimspace(var.profile)) > 0
+    error_message = "An approved sandbox profile is required."
+  }
+}
+
+locals {
+  role_prefix = "arn:aws:sts::${var.aws_account_id}:assumed-role/${var.expected_role}/"
+  tags = {
+    Environment = "dev"
+    ManagedBy   = "terraform"
+    Owner       = "platform-sre"
+    CostCenter  = "sandbox"
+  }
+}
+
 provider "aws" {
-  region              = var.primary_region
+  profile             = var.profile
+  region              = "us-east-1"
   allowed_account_ids = [var.aws_account_id]
   default_tags {
-    tags = {
-      Environment = var.environment
-      ManagedBy   = "terraform"
-      Owner       = var.owner
+    tags = local.tags
+  }
+}
+
+provider "aws" {
+  alias               = "dr"
+  profile             = var.profile
+  region              = "us-west-2"
+  allowed_account_ids = [var.aws_account_id]
+  default_tags {
+    tags = local.tags
+  }
+}
+
+data "aws_caller_identity" "primary" {
+  provider = aws
+  lifecycle {
+    postcondition {
+      condition     = self.account_id == var.aws_account_id && startswith(self.arn, local.role_prefix)
+      error_message = "Unexpected primary account or role."
     }
   }
 }
-provider "aws" {
-  alias               = "dr"
-  region              = var.dr_region
-  allowed_account_ids = [var.aws_account_id]
+
+data "aws_region" "primary" {
+  provider = aws
+  lifecycle {
+    postcondition {
+      condition     = self.name == "us-east-1"
+      error_message = "Unexpected primary region."
+    }
+  }
+}
+
+data "aws_caller_identity" "dr" {
+  provider = aws.dr
+  lifecycle {
+    postcondition {
+      condition     = self.account_id == var.aws_account_id && startswith(self.arn, local.role_prefix)
+      error_message = "Unexpected dr account or role."
+    }
+  }
+}
+
+data "aws_region" "dr" {
+  provider = aws.dr
+  lifecycle {
+    postcondition {
+      condition     = self.name == "us-west-2"
+      error_message = "Unexpected dr region."
+    }
+  }
 }

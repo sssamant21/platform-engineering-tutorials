@@ -11,3 +11,5 @@
 **Safety:** no destructive cloud change; preserve DBRE backup, RPO/RTO, capacity, data correctness and SLO.
 
 **Boundary:** synthetic offline fixtures; native billing, paging and DBRE acceptance pending.
+
+The lab uses a frozen UTC clock, exact arithmetic and a fixed October budget. The receipt is a teaching fixture. Production requires independently authenticated delivery evidence. The separate native plans validate inputs only.

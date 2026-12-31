@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -34,8 +33,7 @@
       "preview_reviewed",
       "approval_signed",
       "canary_approved",
-      "slo_healthy",
-      "destructive_action"
+      "slo_healthy"
     ],
     "dbre": [
       "backup_verified",

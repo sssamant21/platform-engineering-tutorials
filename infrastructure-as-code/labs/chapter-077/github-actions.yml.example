@@ -1,10 +1,13 @@
-name: iac-077-offline
-on: [pull_request]
+name: IaC chapter 077 offline checks
+"on": [pull_request]
+permissions:
+  contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4 # pin to immutable commit in production
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: bash infrastructure-as-code/labs/chapter-077/run-preflight.sh

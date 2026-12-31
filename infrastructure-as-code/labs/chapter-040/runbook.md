@@ -19,7 +19,11 @@ Verify AZ placement, CSI/PV bindings, mount targets, NFS SG 2049, KMS decrypt an
 Freeze key changes, inspect key policy/grants and encryption context, restore approved access under dual control, test DB/S3/EBS backup decrypt. Do not delete the key during recovery.
 
 ## Cross-region DR
-Declare incident and fence primary writer, validate DR IAM/KMS/network, recover from replicated/copyable data, test integrity, cut over DNS/app clients, measure RPO/RTO, plan controlled failback.
+Declare incident and fence primary writer, validate DR IAM/KMS/network, confirm the destination recovery point meets RPO and restore in isolation, test integrity, cut over DNS/app clients, measure RPO/RTO, plan controlled failback.
+
+Stop promotion if fencing cannot be proved. Block writes from old application pools, jobs and queues, verify denial and record evidence before opening the destination writer. DNS changes alone cannot stop existing connections. After destination writes begin, reconcile changes and validate reverse replication before any failback. Keep both sides fenced from uncontrolled writes during reconciliation.
+
+Record outage start, last contiguous recovered commit and service recovery in UTC. Compare the loss window and interruption against the approved objectives. Treat a missed objective or integrity mismatch as a failed drill. Escalate to incident command and the data owner. Preserve sanitized evidence and remove temporary resources after approval.
 
 ## State recovery
 Preserve state versions and change history, stop concurrent applies, restore Terraform metadata only under approval; separately restore data and validate services.

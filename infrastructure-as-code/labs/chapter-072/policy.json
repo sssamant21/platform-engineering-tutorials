@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -21,8 +20,7 @@
       "parents_explicit",
       "providers_pinned",
       "secret_outputs_denied",
-      "replacement_approved",
-      "destructive_action"
+      "replacement_approved"
     ],
     "security": [
       "least_privilege",

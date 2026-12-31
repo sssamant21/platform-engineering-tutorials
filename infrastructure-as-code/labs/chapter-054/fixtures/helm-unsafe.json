@@ -12,12 +12,18 @@
   },
   "supply": {
     "provider_pinned": true,
-    "chart_version_pinned": false,
+    "chart_version_pinned": true,
     "repository_verified": true,
     "image_digest_pinned": true,
     "chart_render_reviewed": true,
     "chart_rbac_reviewed": true,
-    "chart_hooks_reviewed": true
+    "chart_hooks_reviewed": true,
+    "provider_version": "2.17.0",
+    "chart": "platform-marker",
+    "chart_version": "*",
+    "hooks": [],
+    "cluster_roles": [],
+    "crds": []
   },
   "release": {
     "crd_staged": true,
@@ -25,8 +31,14 @@
     "rollback_tested": true,
     "pdb_reviewed": true,
     "secrets_excluded_from_state": true,
-    "unapproved_uninstall": true,
-    "unapproved_crd_delete": false
+    "unapproved_uninstall": false,
+    "unapproved_crd_delete": false,
+    "name": "platform-review",
+    "values": {
+      "owner": "terraform"
+    },
+    "privileged": false,
+    "delete_pvc": false
   },
   "gitops": {
     "owner_registry": true,
@@ -34,7 +46,13 @@
     "drift_reviewed": true,
     "handoff_documented": true,
     "policy_gate_enabled": true,
-    "competing_reconciler": true
+    "competing_reconciler": false,
+    "reconcilers": [
+      "terraform",
+      "flux"
+    ],
+    "argo_sync": false,
+    "flux_active": false
   },
   "operations": {
     "audit_logs_enabled": true,
@@ -42,8 +60,9 @@
     "backup_tested": true,
     "rpo_rto_measured": true,
     "security_approved": true,
-    "dbre_approved": false,
+    "dbre_approved": true,
     "change_approved": true,
-    "unapproved_destroy": false
+    "unapproved_destroy": false,
+    "restore_verified": true
   }
 }

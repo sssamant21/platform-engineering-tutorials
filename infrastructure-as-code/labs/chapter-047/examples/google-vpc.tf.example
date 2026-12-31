@@ -1,42 +1,67 @@
 # REVIEW ONLY: separate Terraform root; billable resources may result from apply.
 terraform {
   required_providers {
-    google = { source = "hashicorp/google", version = "~> 6.0" }
+    google = { source = "hashicorp/google", version = "= 6.50.0" }
   }
 }
 variable "project_id" { type = string }
 variable "region" { type = string }
+variable "app_service_account" { type = string }
+# Example source is fixed to the approved hybrid client range.
 provider "google" {
   project = var.project_id
-  region = var.region
+  region  = var.region
 }
 resource "google_compute_network" "review" {
-  name = "vpc-review-only"
+  name                    = "vpc-review-only"
   auto_create_subnetworks = false
 }
 resource "google_compute_subnetwork" "review" {
-  name = "subnet-review-only"
-  region = var.region
-  network = google_compute_network.review.id
-  ip_cidr_range = "10.84.0.0/20"
+  name                     = "subnet-review-only"
+  region                   = var.region
+  network                  = google_compute_network.review.id
+  ip_cidr_range            = "10.84.0.0/20"
   private_ip_google_access = true
+  secondary_ip_range {
+    range_name    = "pods"
+    ip_cidr_range = "10.88.0.0/16"
+  }
+  secondary_ip_range {
+    range_name    = "services"
+    ip_cidr_range = "10.89.0.0/20"
+  }
   log_config {
     aggregation_interval = "INTERVAL_5_SEC"
-    flow_sampling = 0.5
-    metadata = "INCLUDE_ALL_METADATA"
+    flow_sampling        = 0.5
+    metadata             = "INCLUDE_ALL_METADATA"
   }
 }
-resource "google_compute_firewall" "deny_ssh" {
-  name = "deny-public-ssh-review-only"
-  network = google_compute_network.review.name
+# Only for an approved IPv4 HTTPS source and dedicated sandbox VM identity.
+resource "google_compute_firewall" "app" {
+  name                    = "allow-app-https-review"
+  network                 = google_compute_network.review.name
+  direction               = "INGRESS"
+  priority                = 900
+  source_ranges           = ["10.200.10.0/28"]
+  target_service_accounts = [var.app_service_account]
+  allow {
+    protocol = "tcp"
+    ports    = ["443"]
+  }
+  log_config { metadata = "INCLUDE_ALL_METADATA" }
+}
+# All IPv4 sources, including internal callers, all VM targets.
+resource "google_compute_firewall" "deny_sensitive" {
+  name      = "deny-sensitive-ipv4-review"
+  network   = google_compute_network.review.name
   direction = "INGRESS"
-  priority = 1000
+  priority  = 1000
   deny {
     protocol = "tcp"
-    ports = ["22", "3389", "5432", "9200", "6379"]
+    ports    = ["22", "3389", "5432", "9200", "6379", "27017", "9092"]
   }
   source_ranges = ["0.0.0.0/0"]
   log_config { metadata = "INCLUDE_ALL_METADATA" }
 }
-# Add explicit least-privilege workload allow rules, service identity targeting,
+# Review the rule targets, overlapping policies,
 # Cloud Router/NAT, private service access, DNS and org policy under review.

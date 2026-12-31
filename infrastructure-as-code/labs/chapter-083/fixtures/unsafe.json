@@ -7,7 +7,7 @@
   "kube_context": "offline-kind",
   "scanner_policy_version": "v1",
   "ticket": "CHG-083-LAB",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "artifact_digest": "sha256:3baac123b91d717ef0338908ab0c46ad3401ddb6456148897a7bdc60dbf2444c",
   "critical_findings": 1,
   "exposed_secrets": 0,
   "controls": {
@@ -42,5 +42,9 @@
     "restore_rehearsed": true,
     "slo_healthy": true,
     "audit_retained": true
-  }
+  },
+  "report": "findings-unsafe.json",
+  "report_digest": "sha256:ffd25e8f9c5f1299d189e32d5cad82771f8b658191b06c9c44e9a966c2a27428",
+  "scan_complete": true,
+  "scanned_digest": "sha256:3baac123b91d717ef0338908ab0c46ad3401ddb6456148897a7bdc60dbf2444c"
 }

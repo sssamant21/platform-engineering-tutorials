@@ -1,9 +1,11 @@
 # Chapter 014 — Terraform State Inspection, Drift Detection and Resource Address Management
 
-**Part 03 — Terraform Language and Workflow** · **Audience:** SRE, DBRE, Platform Engineering · **Lab:** local-only, $0 · **Status:** Published; execution evidence pending
+[← 013](013-terraform-plan-apply-refresh-destroy-execution-lifecycle.md) · [Part 03](../README.md#part-03) · [Contents](../README.md) · [Lab 014](../labs/chapter-014/) · [015 →](015-terraform-language-lifecycle-state-change-management-capstone.md)
+
+**Part 03 — Terraform Language and Workflow** · **Audience:** SRE, DBRE, Platform Engineering · **Lab:** local-only, $0 · **Status:** [See course evidence](../STATUS.md).
 
 ## Learning outcomes
-Explain the relationship between desired configuration, state and actual infrastructure; inspect state safely; recognize resource addresses and instance keys; distinguish configuration drift from state drift; use refresh-only plans, moved blocks and imports appropriately; understand the risk of \`state mv\`, \`state rm\`, \`state push\` and force-unlock; implement a read-only state-inventory audit and automated tests; create an auditable SRE/DBRE drift-response runbook.
+Explain the relationship between desired configuration, state and actual infrastructure; inspect state safely; recognize resource addresses and instance keys; distinguish configuration drift from state drift; use refresh-only plans, moved blocks and imports appropriately; understand the risk of `state mv`, `state rm`, `state push` and force-unlock; implement a read-only state-inventory audit and automated tests; create an auditable SRE/DBRE drift-response runbook.
 
 ## 1. Architecture and mental model
 
@@ -22,45 +24,51 @@ State backend (address ↔ object ID) <----> Actual cloud/database resources
                   post-change health verification
 ~~~
 
-Terraform state tracks resource addresses, provider bindings, object IDs, attributes and dependency metadata. It is **not** a complete backup of a database, Elasticsearch index or Kubernetes cluster. State can contain secrets, even when CLI output redacts sensitive fields. Treat state snapshots, \`terraform show -json\` and plan files as confidential artifacts.
+Terraform state tracks resource addresses, provider bindings, object IDs, attributes and dependency metadata. It is **not** a complete backup of a database, Elasticsearch index or Kubernetes cluster. State can contain secrets, even when CLI output redacts sensitive fields. Treat state snapshots, `terraform show -json` and plan files as confidential artifacts.
 
 **Three separate questions:** What does Git declare? What does state believe exists? What actually exists? Disagreement can arise from out-of-band changes, failed or partial applies, provider/API behavior, refactoring, deletion, imports or stale plans.
 
 ### State addressing
 Examples:
-- \`terraform_data.database\` — unkeyed resource
-- \`terraform_data.node[0]\` — count index
-- \`terraform_data.node["az-a"]\` — for_each key
-- \`module.network.aws_subnet.private["a"]\` — nested module address
+- `terraform_data.database` — unkeyed resource
+- `terraform_data.node[0]` — count index
+- `terraform_data.node["az-a"]` — for_each key
+- `module.network.aws_subnet.private["a"]` — nested module address
 
-A resource **address** is not a cloud resource ID. Refactoring a resource name without preserving the address mapping can make Terraform propose deletion and creation. Prefer a reviewed \`moved\` block for declarative address changes; \`terraform state mv\` is a surgical imperative operation requiring special controls.
+A resource **address** is not a cloud resource ID. Refactoring a resource name without preserving the address mapping can make Terraform propose deletion and creation. Prefer a reviewed `moved` block for declarative address changes; `terraform state mv` is a surgical imperative operation requiring special controls.
 
 ## 2. Inspection and safety commands
 
 | Command | Purpose | Guardrail |
 |---|---|---|
-| \`terraform state list\` | Enumerate managed addresses | Read-only, but output may reveal names |
-| \`terraform state show ADDRESS\` | Inspect tracked attributes | May display sensitive values |
-| \`terraform show -json\` | Machine-readable current state | Treat JSON as sensitive |
-| \`terraform state pull\` | Retrieve raw backend state | Never send to public logs |
-| \`terraform plan -refresh-only\` | Preview state reconciliation with remote objects | Not a config remediation |
-| \`terraform plan -detailed-exitcode\` | Distinguish no change/error/change | 0/1/2 |
-| \`terraform plan -out=FILE\` | Save reviewed plan | Confidential; limited retention |
-| \`terraform state mv\` | Change binding address | Coordinate lock and backup |
-| \`terraform state rm\` | Stop tracking object | **Does not delete real object** |
-| \`terraform import ADDRESS ID\` | Adopt existing object into state | Requires matching configuration and review |
-| \`terraform state push\` | Replace state snapshot | High-risk; never routine |
-| \`terraform force-unlock ID\` | Clear state lock | Only if owner and writer verified |
+| `terraform state list` | Enumerate managed addresses | Read-only, but output may reveal names |
+| `terraform state show ADDRESS` | Inspect tracked attributes | May display sensitive values |
+| `terraform show -json` | Machine-readable current state | Treat JSON as sensitive |
+| `terraform state pull` | Download state in the internal state format. The local copy can be upgraded by the CLI | Never send to public logs |
+| `terraform plan -refresh-only` | Preview state reconciliation with remote objects | Not a config remediation |
+| `terraform plan -detailed-exitcode` | Distinguish no change/error/change | 0/1/2 |
+| `terraform plan -out=FILE` | Save a plan for review | Confidential; limited retention |
+| `terraform state mv` | Change binding address | Coordinate lock and backup |
+| `terraform state rm` | Stop tracking object | **Does not delete real object** |
+| `terraform import ADDRESS ID` | Adopt existing object into state | Requires matching configuration and review |
+| `terraform state push` | Replace state snapshot | High-risk; never routine |
+| `terraform force-unlock ID` | Clear state lock | Only your own stale lock after automatic release failed and the writer stopped |
 
-Do not edit state JSON by hand, disable locking or use \`-refresh=false\` to hide an unexpected plan. The legacy \`terraform refresh\` behavior can update state without a review; prefer \`plan -refresh-only\` and a controlled apply if state reconciliation is actually intended.
+Do not edit state JSON by hand, disable locking or use `-refresh=false` to hide an unexpected plan. The legacy `terraform refresh` behavior can update state without a review; prefer `plan -refresh-only` and a controlled apply if state reconciliation is actually intended.
+
+**Choose the operation by intent.** For a rename within one state, preserve the existing binding with a moved block. For an existing, untracked object, verify its identity, provider import support and sole ownership before using a reviewed import block. The CLI import command updates state directly and requires a configured destination. Importing the same object twice creates competing bindings. After `state rm`, a remaining resource declaration may cause the next plan to propose creation again.
+
+A state push writes a snapshot to the configured backend. Terraform normally checks lineage and serial to reduce accidental overwrites. Do not force past these checks. Preserve the current version and use an independently approved recovery procedure. Never substitute `terraform show -json` output for a restorable state snapshot.
 
 ## 3. Drift taxonomy and decision tree
 
-1. **Benign metadata drift:** Tags or descriptions updated manually. Identify owner and decide whether to adopt or revert.
+Use `terraform state pull` for a protected state snapshot and `terraform show -json` for the documented inspection format consumed by the lab policy. Keep both private. After applying the move, verify that the old address has disappeared and the new address appears exactly once. The original address allowlist should now reject this state. Review the migration before changing the allowlist.
+
+1. **Metadata drift:** Tags or descriptions updated manually. Check whether these values control access, retention or billing before treating the change as low risk. Identify owner and decide whether to adopt or revert.
 2. **Operational drift:** Elasticsearch disk IOPS, RDS instance sizing or Redis failover settings changed during an incident. Preserve the fix until SLOs stabilize; reconcile through change control.
 3. **Security drift:** IAM, network policies, Snowflake grants or public endpoints changed. Escalate immediately; assess exposure and restore least privilege.
-4. **Address drift:** Refactor changes Terraform address while object is unchanged. Use \`moved\` blocks, then inspect plan.
-5. **Orphan:** Cloud resource exists but is not tracked. Determine ownership, cost, risk and import/delete decision.
+4. **Address drift:** Refactor changes Terraform address while object is unchanged. Use `moved` blocks, then inspect plan.
+5. **Untracked object:** A resource exists but is absent from this state. Check other stacks and controllers before calling it orphaned. Determine ownership, cost, risk and import/delete decision.
 6. **Phantom:** State tracks object deleted outside Terraform. Inspect backup, application health and desired replacement before applying.
 7. **Partial apply:** Some operations completed before error. Freeze writers, inspect state and remote reality, and generate a fresh plan.
 
@@ -68,7 +76,7 @@ Do not edit state JSON by hand, disable locking or use \`-refresh=false\` to hid
 
 ## 4. Lab setup (no cloud credentials)
 
-Repository: \`infrastructure-as-code/labs/chapter-014/\`.
+Repository: `infrastructure-as-code/labs/chapter-014/`.
 
 ~~~text
 versions.tf           CLI version constraint
@@ -87,37 +95,50 @@ Prerequisites: Terraform >=1.5 or compatible approved OpenTofu; Python 3.9+; Git
 
 ## 5. Lab A — Create state and inspect addresses
 
+Start at the repository root in a clean disposable checkout. Use Bash and run commands individually. Confirm that no prior state or backend overrides are present. Stop at unexpected results. For OpenTofu substitute `tofu` for the executable and confirm the JSON format matches the lab subset.
+
 ~~~bash
 cd infrastructure-as-code/labs/chapter-014
+umask 077
+set -o pipefail
 terraform fmt -check
 terraform init -input=false
 terraform validate
 terraform plan -out=chapter014.tfplan
+terraform show -no-color chapter014.tfplan
+~~~
+
+Expect three creates, no updates and no deletes. Check the three addresses below, the staging label and two replicas. A saved plan executes immediately when passed to apply. Proceed only after reviewing this exact file. Use JSON output only with these synthetic values.
+
+~~~bash
 terraform apply chapter014.tfplan
 terraform state list
 terraform state show 'terraform_data.service["api"]'
 terraform output -json
-terraform show -json > local-state.json
-python3 state_policy.py local-state.json state-policy.json
+terraform show -json | python3 state_policy.py - state-policy.json
 ~~~
 
-Expected: \`terraform_data.seed\`, \`terraform_data.service["api"]\`, \`terraform_data.service["worker"]\`. The validator checks the managed address inventory and metadata but does not parse or modify raw backend state. \`local-state.json\` may contain sensitive values in other modules; the example uses fictional metadata only. Never upload state JSON to unrestricted CI artifacts.
+Expected: `terraform_data.seed`, `terraform_data.service["api"]`, `terraform_data.service["worker"]`. The dash reads JSON from standard input. With Bash pipefail, an export failure also fails the pipeline. Stop on any nonzero status. The validator reads stored metadata and never queries a remote object. Keep shell tracing off and avoid recording sensitive output. Never upload state JSON to unrestricted CI artifacts.
 
 ## 6. Lab B — Detect configuration change versus actual drift
 
+Run in an interactive Bash shell. Capture expected nonzero results explicitly so that exit 2 does not interrupt the exercise.
+
 ~~~bash
-terraform plan -detailed-exitcode
-echo "baseline_exit=$?"
-terraform plan -var='replicas=4' -detailed-exitcode
-echo "changed_input_exit=$?"
+baseline=0
+terraform plan -detailed-exitcode || baseline=$?
+echo "baseline_exit=$baseline"
+changed=0
+terraform plan -var='replicas=4' -detailed-exitcode || changed=$?
+echo "changed_input_exit=$changed"
 terraform plan -refresh-only
 ~~~
 
-Expected: baseline exit 0; changed input exit 2; refresh-only typically reports no change because built-in \`terraform_data\` has no external cloud object to drift. **This is a configuration-difference exercise, not a true cloud-drift simulation.** To test remote drift, use an isolated nonproduction cloud resource and compare API observation with plan output under authorized credentials.
+Exit 1 indicates an error. Do not apply the temporary override. Expected baseline exit 0; changed input exit 2; refresh-only typically reports no change because built-in `terraform_data` has no external cloud object to drift. **This is a configuration-difference exercise, not a true cloud-drift simulation.** To test remote drift, use an isolated nonproduction cloud resource and compare API observation with plan output under authorized credentials.
 
 ## 7. Lab C — Declarative resource address migration
 
-In a **disposable copy** of the lab (with its own local state), first apply the baseline. Then rename \`resource "terraform_data" "seed"\` to \`resource "terraform_data" "foundation"\` and update all references. Add:
+Use the same disposable Lab A directory and its existing local state. Do not copy state or initialize a second backend. Record the current three addresses and save the original HCL outside the root. Rename the `seed` resource label to `foundation` in `main.tf`. Change its references in both `main.tf` and `outputs.tf`, keeping the output label `seed_record` unchanged. Append this block to `main.tf` after editing the references.
 
 ~~~hcl
 moved {
@@ -126,32 +147,48 @@ moved {
 }
 ~~~
 
-Run \`terraform plan\`. Expected: address move recorded, without destroy/recreate of the seed resource. Do not perform this exercise against a shared backend. To restore the original lab, revert the copy or add a reverse move in a new migration; avoid repeatedly editing production state manually.
+~~~bash
+terraform validate
+terraform plan
+terraform state list
+~~~
 
-**Contrast:** \`terraform state mv 'terraform_data.seed' 'terraform_data.foundation'\` performs a direct state address change and requires serialized, authorized access and backups. Prefer declarative \`moved\` blocks because they are reviewed and versioned.
+Expect the plan to propose moving the binding from seed to foundation without a create, update or destroy. Stop if any unrelated change appears. **Planning alone leaves the persisted address at seed.** The default drill ends here. Restore the original HCL, remove the temporary moved block and confirm `terraform plan -detailed-exitcode` returns 0. Continue to Lab D.
+
+**Optional applied move.** Instead of restoring the files after preview, generate a saved plan with `terraform plan -out=move.tfplan` and review `terraform show -no-color move.tfplan`. Only for the expected move, run `terraform apply move.tfplan`. Confirm that `terraform state list` now shows foundation and a fresh normal plan returns no changes. Keep the migrated HCL for cleanup. The original inventory should now reject the changed address. In a separate copy of the policy, replace only `terraform_data.seed` with `terraform_data.foundation`. Recheck the streamed state against that copy. Keep the original fixture and policy paired for Lab D. Reverting HCL alone after applying a move can propose recreation. In shared modules, retain historical move declarations for consumers upgrading from older revisions.
+
+**Contrast:** `terraform state mv 'terraform_data.seed' 'terraform_data.foundation'` performs a direct state address change and requires serialized, authorized access and backups. Prefer declarative `moved` blocks because they are reviewed and versioned.
 
 ## 8. Lab D — State inventory policy and automated tests
 
 ~~~bash
 python3 state_policy.py sample-state.json state-policy.json
 python3 -m unittest -v test_state_policy.py
-bash run-preflight.sh
+bash run-preflight.sh --policy-only
 ~~~
 
-The validator accepts Terraform \`show -json\` state format (top-level \`values.root_module.resources\` and nested child modules), not the internal raw \`terraform.tfstate\` schema. It checks expected addresses, duplicate addresses, allowed managed modes, missing owners and environment metadata; it never writes state. The fixture is synthetic and contains no credentials.
+Policy-only mode checks the synthetic fixture. Run `bash run-preflight.sh` for additional formatting, backend-disabled initialization and native validation. Set `IAC_CLI=tofu` for OpenTofu. The full wrapper exits nonzero if the requested engine is missing. Neither mode applies changes or audits a cloud account.
 
-Negative tests cover missing expected addresses, unexpected managed resources, duplicate addresses, missing metadata, mismatched environment, invalid schema and nested modules. It is **not** a replacement for cloud drift detection, plan review, policy-as-code or secret scanning.
+The checker accepts a small subset of version 1.x `terraform show -json` state output. It compares the complete expected address set with managed `terraform_data` records, checks names and instance keys, and verifies the environment and a nonblank owner. It covers seed or foundation and the two service keys. Simple unindexed child module paths are supported. Indexed module paths, data sources and unrelated resource types are outside this lab and cause denial.
+
+The audit deliberately checks inventory rather than every attribute. A replica count change alone can pass. Compare configuration, state and independently observed infrastructure before deciding whether to reconcile. Treat the policy file as a reviewed input. Do not alter expectations merely to silence a mismatch.
 
 ## 9. Lab E — Safe cleanup
 
 ~~~bash
-terraform plan -destroy
-terraform destroy
-terraform state list
-git status --short
+terraform plan -destroy -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
 ~~~
 
-Expected: empty resource list. State and plans remain local and ignored. Do not commit them or claim they represent production backup evidence.
+Verify exactly three destroys in the current disposable state. Expect the two service instances and either seed or foundation, depending on Lab C. After independent review of the scope, run the saved cleanup plan.
+
+~~~bash
+terraform apply cleanup.tfplan
+terraform state list
+git status --short --ignored
+~~~
+
+Expected: empty resource list. Remove the generated saved plans and protect any remaining state backups. Ignored files can still be sensitive. Do not commit them or claim they represent production backup evidence.
 
 ## 10. Production SRE/DBRE scenarios
 
@@ -161,7 +198,7 @@ Expected: empty resource list. State and plans remain local and ignored. Do not 
 
 **Elasticsearch/OpenSearch:** An IOPS/throughput hotfix was made to address query latency. Treat it as protected incident drift until performance is stable, then reconcile HCL with measured capacity.
 
-**EKS:** Renamed \`for_each\` keys suggest node group replacements. Use \`moved\` blocks where valid, inspect PDBs and node drain/capacity before rollout.
+**EKS:** Renamed `for_each` keys suggest node group replacements. Use `moved` blocks where valid, inspect PDBs and node drain/capacity before rollout.
 
 **AKS:** A wrong subscription/backend can make a legitimate resource appear missing. Verify tenant, subscription, identity and backend before any state operation.
 
@@ -189,10 +226,10 @@ Expected: empty resource list. State and plans remain local and ignored. Do not 
 ## 12. Runbooks
 
 ### Drift triage
-Freeze unsafe automation → record commit, workspace, backend and identity → collect sanitized \`state list\`, plan and cloud observation → classify drift → identify owner and data/security impact → decide adopt/revert/import/recover → approve → apply controlled remediation → verify SLO and audit.
+Freeze unsafe automation → record commit, workspace, backend and identity → collect sanitized `state list`, plan and cloud observation → classify drift → identify owner and data/security impact → decide adopt/revert/import/recover → approve → apply controlled remediation → verify SLO and audit.
 
 ### State address refactor
-Backup/version state under approved procedure → inspect current addresses → add \`moved\` block → plan and review no unintended destroy → apply in staging → promote under maintenance control → retain migration documentation.
+Backup/version state under approved procedure → inspect current addresses → add `moved` block → plan and review no unintended destroy → apply in staging → promote under maintenance control → retain migration documentation.
 
 ### Missing or orphaned resource
 Verify cloud identity and region → inspect state and actual API → determine ownership → restore from backup if data loss → use import only with correct HCL and reviewed plan → verify health.
@@ -210,7 +247,7 @@ Protect remote state with encryption, least-privilege access, versioning, lockin
 - [ ] State list/show and JSON inventory reviewed without exposing secrets.
 - [ ] Baseline plan exit 0; changed input exit 2.
 - [ ] Refresh-only limitations explained.
-- [ ] Declarative moved-block refactor demonstrated in disposable state.
+- [ ] Move preview verified with the original binding intact. Record an applied move separately if performed.
 - [ ] Python policy and automated tests pass; negative tests fail closed.
 - [ ] No unapproved state mv/rm/push/force-unlock.
 - [ ] Production DBRE recovery and drift runbooks reviewed.
@@ -220,4 +257,21 @@ Protect remote state with encryption, least-privilege access, versioning, lockin
 
 What is the difference between an address and a cloud object ID? Why isn't state a database backup? How does refresh-only differ from normal apply? When should moved blocks be preferred? What does state rm actually do? How can a wrong backend look like resource deletion? Why can a plan be destructive after a simple rename? What is the safe response to emergency storage drift? How do you inspect nested module addresses? What evidence should a DBRE require before approving reconciliation?
 
-**Next:** Chapter 015 — Terraform Language, Lifecycle, State and Change Management Capstone.
+### Official references
+
+- [Pulling state](https://developer.hashicorp.com/terraform/cli/commands/state/pull)
+- [State push safeguards](https://developer.hashicorp.com/terraform/cli/commands/state/push)
+- [Removing bindings](https://developer.hashicorp.com/terraform/cli/commands/state/rm)
+- [Moving bindings](https://developer.hashicorp.com/terraform/cli/commands/state/mv)
+- [Showing state](https://developer.hashicorp.com/terraform/cli/commands/show)
+- [JSON state representation](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Declarative refactoring](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+- [Saved plan execution](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Planning modes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [CLI imports](https://developer.hashicorp.com/terraform/cli/import)
+- [OpenTofu state inspection](https://opentofu.org/docs/cli/commands/show/)
+
+> **Operational check.** Removing a state binding leaves the remote object in place. A later plan can propose creating another object. [Removing bindings](https://developer.hashicorp.com/terraform/cli/commands/state/rm).
+
+[← 013](013-terraform-plan-apply-refresh-destroy-execution-lifecycle.md) · [Part 03](../README.md#part-03) · [Contents](../README.md) · [Lab 014](../labs/chapter-014/) · [015 →](015-terraform-language-lifecycle-state-change-management-capstone.md)

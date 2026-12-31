@@ -1,24 +1,37 @@
-"""Mock-only Pulumi component architecture; not cloud provider code."""
-import pulumi
+"""A local graph with separate data and ordering dependencies."""
 
-class LabChild(pulumi.CustomResource):
-    def __init__(self, name, properties, opts=None):
-        super().__init__("iac:lab:Child", name, properties, opts)
+import re
+import pulumi
+from pulumi_command import local, Provider
+
 
 class LabService(pulumi.ComponentResource):
-    def __init__(self, name, opts=None):
-        super().__init__("iac:lab:Service", name, None, opts)
-        self.primary = LabChild(
+    def __init__(
+        self, name: str, *, provider: Provider, protect_primary: bool = True, opts=None
+    ):
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name):
+            raise ValueError("invalid service name")
+        if not isinstance(provider, Provider) or type(protect_primary) is not bool:
+            raise TypeError("expected a command provider and Boolean protection")
+        options = pulumi.ResourceOptions.merge(
+            opts, pulumi.ResourceOptions(providers={"command": provider})
+        )
+        super().__init__("iac:lab:Service", name, None, options)
+        self.primary = local.Command(
             name + "-primary",
-            {"kind": "stateful", "encrypted": True},
-            pulumi.ResourceOptions(parent=self, protect=True),
+            create="printf primary-ready",
+            opts=pulumi.ResourceOptions(parent=self, protect=protect_primary),
         )
-        self.monitor = LabChild(
+        self.audit = local.Command(
+            name + "-audit",
+            create="printf audit-ready",
+            opts=pulumi.ResourceOptions(parent=self),
+        )
+        self.monitor = local.Command(
             name + "-monitor",
-            {"kind": "monitoring", "encrypted": True},
-            pulumi.ResourceOptions(parent=self, depends_on=[self.primary]),
+            create='test "$TARGET" = primary-ready && printf healthy',
+            environment={"TARGET": self.primary.stdout},
+            opts=pulumi.ResourceOptions(parent=self, depends_on=[self.audit]),
         )
-        self.register_outputs({
-            "primary_id": self.primary.id,
-            "monitor_id": self.monitor.id,
-        })
+        self.health = self.monitor.stdout
+        self.register_outputs({"health": self.health})

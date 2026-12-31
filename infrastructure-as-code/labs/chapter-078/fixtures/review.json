@@ -1,0 +1,30 @@
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "ticket": "CHG-078-LAB",
+  "environment": "lab",
+  "previews": {
+    "pulumi": {
+      "target": "offline-dev-stack",
+      "operation": "create",
+      "resource": "demo",
+      "unknowns": []
+    },
+    "cloudformation": {
+      "target": "offline-aws-stack",
+      "change_set": "lab-change-01",
+      "status": "CREATE_COMPLETE",
+      "execution_status": "AVAILABLE",
+      "action": "Modify",
+      "resource": "AppLogs",
+      "replacement": "False",
+      "more_pages": false
+    },
+    "bicep": {
+      "target": "offline-azure-subscription",
+      "group": "lab-rg",
+      "resource": "lab078-logs",
+      "change_type": "Modify",
+      "diagnostics": []
+    }
+  }
+}

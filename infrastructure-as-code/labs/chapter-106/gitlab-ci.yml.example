@@ -1,0 +1,6 @@
+stages: [validate]
+offline_platform:
+  stage: validate
+  image: python:3.12
+  script:
+    - bash infrastructure-as-code/labs/chapter-106/run-preflight.sh

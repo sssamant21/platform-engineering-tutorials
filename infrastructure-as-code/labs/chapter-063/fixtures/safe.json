@@ -55,5 +55,6 @@
     "slo_reviewed": true,
     "rollback_documented": true,
     "unapproved_restart": false
-  }
+  },
+  "inventory_file": "inventory.ini"
 }

@@ -1,17 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 module_policy.py sample-modules-safe.json sample-plan-safe.json module-policy.json
-if python3 module_policy.py sample-modules-unsafe.json sample-plan-destructive.json module-policy.json; then
-  echo "ERROR: unsafe module fixture unexpectedly passed" >&2
-  exit 1
-fi
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then exit 2; fi
+check_fixture() {
+  python3 module_policy.py "sample-modules-$1.json" "sample-plan-$2.json" module-policy.json
+}
+check_fixture safe safe
+expect_denial() {
+  if check_fixture "$@"; then
+    echo "Unsafe fixture accepted" >&2
+    exit 1
+  else
+    [[ $? == 1 ]] || exit 2
+  fi
+}
+expect_denial unsafe safe
+expect_denial safe destructive
 python3 -m unittest -v test_module_policy.py
-CLI="terraform"
+[[ ${1:-} != --policy-only ]] || exit 0
+CLI="${IAC_CLI:-terraform}"
 if command -v "$CLI" >/dev/null 2>&1; then
   "$CLI" fmt -check -recursive
   "$CLI" init -backend=false -input=false
   "$CLI" validate
 else
-  echo "WARN: terraform unavailable; Terraform validation skipped" >&2
+  echo "ERROR: $CLI unavailable; Terraform validation skipped" >&2
+  exit 1
 fi

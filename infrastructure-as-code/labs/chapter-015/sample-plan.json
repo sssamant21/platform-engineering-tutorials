@@ -21,7 +21,8 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "index": "api"
     },
     {
       "address": "terraform_data.service[\"worker\"]",
@@ -32,7 +33,8 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "index": "worker"
     },
     {
       "address": "terraform_data.audit",
@@ -45,5 +47,25 @@
         ]
       }
     }
-  ]
+  ],
+  "variables": {
+    "environment": {
+      "value": "staging"
+    },
+    "replicas": {
+      "value": 2
+    }
+  },
+  "output_changes": {
+    "service_names": {
+      "actions": [
+        "create"
+      ]
+    },
+    "audit_record": {
+      "actions": [
+        "create"
+      ]
+    }
+  }
 }

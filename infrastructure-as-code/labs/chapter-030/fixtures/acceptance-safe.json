@@ -7,7 +7,7 @@
   "serial": 12,
   "snapshot_lineage": "21b59e77-f04b-41a1-96dc-62e39e4a24a0",
   "snapshot_serial": 12,
-  "snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "snapshot_sha256": "61f3f29ea10fb4768a7c81668ad96eeb36c8eccddbba48d02ad41e63eab59579",
   "retention_days": 90,
   "rpo_minutes": 30,
   "rto_minutes": 120,

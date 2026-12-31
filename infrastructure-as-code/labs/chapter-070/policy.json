@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -21,16 +20,14 @@
       "region_verified",
       "stackset_scope_reviewed",
       "change_set_reviewed",
-      "execution_role_scoped",
-      "destructive_action"
+      "execution_role_scoped"
     ],
     "azure": [
       "tenant_verified",
       "subscription_verified",
       "what_if_reviewed",
       "rbac_scoped",
-      "deployment_stack_policy_reviewed",
-      "delete_all"
+      "deployment_stack_policy_reviewed"
     ],
     "security": [
       "least_privilege",

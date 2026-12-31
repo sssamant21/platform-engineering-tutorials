@@ -1,4 +1,5 @@
 {
+  "inventory_file": "inventory.ini",
   "environment": "lab",
   "inventory": {
     "localhost_only": true,

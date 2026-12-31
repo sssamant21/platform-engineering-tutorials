@@ -1,8 +1,9 @@
 # Illustrative ONLY. Requires Terraform >= 1.10 for native S3 lockfiles.
 # Storage bucket, versioning, encryption and IAM must exist before init.
 terraform {
+  required_version = ">= 1.10.0"
   backend "s3" {
-    bucket       = "REPLACE-approved-terraform-state-bucket"
+    bucket       = "replace-approved-s3-state-bucket"
     key          = "iac/prod/database/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true

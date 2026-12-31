@@ -1,8 +1,35 @@
 #!/usr/bin/env bash
+# Observer profile for an existing sandbox, separate from provisioning.
 set -euo pipefail
-: "${EXPECTED_KUBE_CONTEXT:?set approved context}"
-actual="$(kubectl config current-context)"
-[[ "$actual" == "$EXPECTED_KUBE_CONTEXT" ]] || { echo "DENY: wrong context" >&2; exit 1; }
-helm list -A
-kubectl get crd
-kubectl get deploy,sts,job,pdb -A
+: "${KUBE_FILE:?}" "${EXPECTED_KUBE_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${EXPECTED_USER:?}" "${EXPECTED_FILE_SHA256:?}"
+[[ "$KUBE_FILE" == /* && -f "$KUBE_FILE" && "$EXPECTED_SERVER" == https://* ]] || exit 2
+python3 - "$KUBE_FILE" "$EXPECTED_FILE_SHA256" <<'PY'
+import hashlib, pathlib, sys
+if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
+    sys.exit("Unapproved kubeconfig")
+PY
+k=(kubectl --kubeconfig="$KUBE_FILE" --context="$EXPECTED_KUBE_CONTEXT" --request-timeout=75s)
+server=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.server}')
+skip=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.insecure-skip-tls-verify}')
+[[ "$server" == "$EXPECTED_SERVER" && ( -z "$skip" || "$skip" == false ) ]] || exit 1
+user=$("${k[@]}" auth whoami -o 'jsonpath={.status.userInfo.username}')
+[[ "$user" == "$EXPECTED_USER" ]] || exit 1
+ready=$("${k[@]}" get --raw=/readyz)
+[[ "$ready" == ok ]] || exit 1
+ns=platform-sandbox
+"${k[@]}" get configmap platform-review-marker -n "$ns" -o name
+# Run only with approved Helm history access. Reject target/identity overrides.
+for setting in ${!HELM_KUBE@}; do
+  [[ -z ${!setting} ]] || exit 2
+done
+[[ ${HELM_DRIVER:-secret} == secret ]] || exit 2
+helm --kubeconfig "$KUBE_FILE" --kube-context "$EXPECTED_KUBE_CONTEXT" --namespace "$ns" history platform-review --output json |
+python3 -c '
+import sys,json
+rows=json.load(sys.stdin)
+if not isinstance(rows,list) or not rows: sys.exit(1)
+for row in rows:
+    if row["chart"] not in ("platform-marker-1.0.0","platform-marker-1.1.0"): sys.exit(1)
+    print(int(row["revision"]),row["chart"],row["status"])
+if rows[-1]["status"]!="deployed": sys.exit(1)
+'

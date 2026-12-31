@@ -7,7 +7,7 @@ class ArchitectureGateTests(unittest.TestCase):
         self.e=ArchitectureEvidence("ARCH-116","prod",True,True,True,True,True,
             True,True,True,True,True,True,True,True,True,False)
     def test_full_acceptance(self):
-        self.assertEqual(assess(self.e),{"decision":"REVIEW_READY","score":100,"failed_controls":[]})
+        self.assertEqual(assess(self.e),{"decision":"REVIEW_READY","score":100,"earned":100,"possible":100,"failed_controls":[]})
     def test_mandatory_fail_closed(self):
         for field in ("tenant_isolation","identity_least_privilege","state_backup_and_locking",
                       "policy_and_supply_chain","observability_and_slos","recovery_drill","dbre_integrity"):
@@ -23,7 +23,7 @@ class ArchitectureGateTests(unittest.TestCase):
         e=replace(self.e,architecture_review=False,multi_cloud_boundaries=False)
         self.assertEqual(assess(e)["decision"],"NO_GO")
     def test_no_db_scope(self):
-        e=replace(self.e,databases_in_scope=False,dbre_integrity=False,dbre_signoff=False)
+        e=replace(self.e,assessment_id="EDGE-116",environment="stage",databases_in_scope=False,dbre_integrity=False,dbre_signoff=False)
         self.assertEqual(assess(e)["decision"],"REVIEW_READY")
     def test_invalid_environment(self):
         with self.assertRaises(ValueError):

@@ -12,3 +12,9 @@
 | SRE/DBRE incidents, runbooks and recovery | 15 | Pending | Pending |
 
 Pass >=85/100 and zero critical findings. Attach inventory proof, test output, credential rotation drill, backup verification and reviewer signatures.
+
+## Required evidence
+
+Run `bash run-preflight.sh` in the reviewed disposable checkout. Retain redacted versions, target names, snapshot digest, per-host change counts and denial results. Require an unchanged second apply and a cross-tenant rejection before the first write. Retain only pass/fail evidence for the Vault round trip, strict label check, rekey and rejection of the previous password.
+
+Keep live discovery, runner trust, external secret rotation, independent approvals, database recovery and reviewer signatures pending until separately demonstrated.

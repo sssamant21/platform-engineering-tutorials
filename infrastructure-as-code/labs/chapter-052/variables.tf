@@ -1,93 +1,128 @@
 variable "environment" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "cluster_name" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "namespace" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "owner" {
-  type = string
+  nullable = false
+  type     = string
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$", var.owner))
+    error_message = "Use a valid ASCII owner label."
+  }
 }
 variable "change_ticket" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "namespace_owner_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "quota_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "limitrange_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "psa_restricted" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "namespace_deletion_protected" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dedicated_service_accounts" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rbac_least_privilege" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rbac_scoped_rolebindings" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "effective_permissions_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "token_automount_disabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "wildcard_cluster_admin" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "default_service_account_used" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "default_deny_ingress" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "default_deny_egress" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dns_egress_explicit" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "database_egress_scoped" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "cni_enforcement_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "broad_egress" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "audit_logs_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "monitoring_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "tenant_cost_labels" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "backup_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dbre_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "security_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "change_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "unapproved_destroy" {
-  type = bool
+  nullable = false
+  type     = bool
 }

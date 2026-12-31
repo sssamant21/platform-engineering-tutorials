@@ -3,13 +3,7 @@
     "s3",
     "azurerm",
     "gcs",
-    "remote"
-  ],
-  "allowed_identity_prefixes": [
-    "oidc://",
-    "role://",
-    "managed-identity://",
-    "workload-identity://"
+    "hcp"
   ],
   "required_controls": [
     "encryption",
@@ -21,5 +15,68 @@
   ],
   "require_private": true,
   "require_prod_remote": true,
-  "forbid_wildcard_permissions": true
+  "forbid_wildcard_permissions": true,
+  "profiles": {
+    "s3": {
+      "environment": "prod",
+      "storage": "replace-approved-s3-state-bucket",
+      "state_key": "iac/prod/database/terraform.tfstate",
+      "identity_ref": "oidc://platform/prod",
+      "lock_method": "s3-lockfile",
+      "permissions": {
+        "bucket": [
+          "s3:ListBucket"
+        ],
+        "state": [
+          "s3:GetObject",
+          "s3:PutObject"
+        ],
+        "lock": [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject"
+        ]
+      },
+      "lock_key": "iac/prod/database/terraform.tfstate.tflock"
+    },
+    "azurerm": {
+      "environment": "dev",
+      "storage": "replacestateaccount/tfstate",
+      "state_key": "iac/dev/app/terraform.tfstate",
+      "identity_ref": "managed-identity://platform/dev",
+      "lock_method": "blob-lease",
+      "permissions": {
+        "container": [
+          "Storage Blob Data Contributor"
+        ]
+      }
+    },
+    "gcs": {
+      "environment": "staging",
+      "storage": "replace-approved-gcs-state-bucket",
+      "state_key": "iac/staging/search/default.tfstate",
+      "identity_ref": "workload-identity://platform/staging",
+      "lock_method": "gcs-lock-object",
+      "permissions": {
+        "bucket": [
+          "roles/storage.objectAdmin"
+        ]
+      },
+      "lock_key": "iac/staging/search/default.tflock"
+    },
+    "hcp": {
+      "environment": "prod",
+      "storage": "REPLACE-approved-organization",
+      "state_key": "iac-prod-platform",
+      "identity_ref": "team://platform/prod",
+      "lock_method": "workspace",
+      "permissions": {
+        "workspace": [
+          "state-read",
+          "state-write",
+          "run-apply"
+        ]
+      }
+    }
+  }
 }

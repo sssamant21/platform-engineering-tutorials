@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -54,5 +53,8 @@
   "deny_prod_targets": true,
   "require_idempotence": true,
   "require_approval": true,
-  "require_backup": true
+  "require_backup": true,
+  "allowed_connections": [
+    "local"
+  ]
 }

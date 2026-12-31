@@ -1,13 +1,47 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
   "resource_changes": [
     {
       "address": "terraform_data.database_contract",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
-          "delete",
-          "create"
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.object_storage_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.recovery_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "update"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.volume_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "create",
+          "delete"
         ]
       }
     }

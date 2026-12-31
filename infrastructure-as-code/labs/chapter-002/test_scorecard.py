@@ -20,5 +20,31 @@ class ScorecardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             weighted_score({k: (6 if k == "coverage" else 3) for k in WEIGHTS})
 
+    def test_example_profiles(self):
+        for values, expected in [
+            ([5,4,4,4,4,5,4,4], 4.30),
+            ([4,5,4,4,4,4,5,2], 4.15),
+            ([2,4,4,4,5,4,5,3], 3.75),
+        ]:
+            self.assertEqual(weighted_score(dict(zip(WEIGHTS, values))), expected)
+
+    def test_invalid_weights(self):
+        for value in ("100", None, True, -1, float("inf"), float("nan")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                weighted_score({"a": 4, "b": 3}, {"a": value, "b": 99})
+
+    def test_invalid_scores(self):
+        for value in (True, None, "4", float("inf"), float("nan"), 0):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                weighted_score({"a": value}, {"a": 100})
+
+    def test_wrong_containers(self):
+        for scores, weights in [(None, {"a": 100}), ({"a": 2}, [100])]:
+            with self.assertRaises(ValueError):
+                weighted_score(scores, weights)
+
+    def test_zero_weight_and_fraction(self):
+        self.assertEqual(weighted_score({"a": 1, "b": 4.5}, {"a": 0, "b": 100}), 4.5)
+
 if __name__ == "__main__":
     unittest.main()

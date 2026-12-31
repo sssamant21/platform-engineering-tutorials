@@ -3,6 +3,8 @@
 *.tfstate.*
 *.tfplan
 *-plan.json
+!sample-safe-plan.json
+!sample-replace-plan.json
 crash.log
 crash.*.log
 __pycache__/
@@ -10,3 +12,5 @@ __pycache__/
 *.tfvars
 !environments/dev.tfvars
 !environments/prod.tfvars
+
+*.tfvars.json

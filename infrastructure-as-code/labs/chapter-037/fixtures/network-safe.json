@@ -59,7 +59,14 @@
     "database_public_ingress": false,
     "flow_logs_enabled": true,
     "s3_endpoint_enabled": true,
-    "least_privilege_reviewed": true
+    "least_privilege_reviewed": true,
+    "database_ingress": [
+      {
+        "source_group": "application",
+        "protocol": "tcp",
+        "port": 5432
+      }
+    ]
   },
   "tags": {
     "Environment": "prod",

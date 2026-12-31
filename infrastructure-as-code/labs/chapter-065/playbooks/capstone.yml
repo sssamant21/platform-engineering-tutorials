@@ -6,6 +6,9 @@
   become: false
   strategy: linear
   serial: 1
+  order: sorted
+  vars:
+    sandbox_root: "{{ playbook_dir }}/../sandbox"
   any_errors_fatal: true
   roles:
     - role: capstone_config

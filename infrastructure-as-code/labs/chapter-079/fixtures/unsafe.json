@@ -8,7 +8,7 @@
   "promotion_branch": "release/lab",
   "owner": "platform-sre-dbre",
   "change_ticket": "CHG-079-LAB",
-  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_digest": "sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
   "controls": {
     "signed_source": true,
     "pinned_collections": true,

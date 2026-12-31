@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+command -v terragrunt >/dev/null || { echo "Terragrunt CLI missing" >&2; exit 1; }
+command -v tofu >/dev/null || { echo "OpenTofu CLI missing" >&2; exit 1; }
 terragrunt --version
 tofu version
+terraform version
+terraform fmt -check -recursive
 tofu fmt -check -recursive
-tofu init -backend=false -input=false
-tofu validate
-tofu providers
-echo "Review state keys, graph and provider/module pins without applying."
+echo "Version and formatting checks only. No backend or dependency inspection."

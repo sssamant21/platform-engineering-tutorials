@@ -32,6 +32,14 @@
           "Outputs.Environment"
         ]
       }
+    },
+    "ChildProfileName": {
+      "Value": {
+        "Fn::GetAtt": [
+          "NestedDemo",
+          "Outputs.ProfileName"
+        ]
+      }
     }
   }
 }

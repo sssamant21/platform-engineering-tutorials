@@ -56,5 +56,6 @@
     "slo_reviewed": true,
     "rollback_documented": true,
     "unapproved_restart": true
-  }
+  },
+  "inventory_file": "inventory/dynamic_inventory.py"
 }

@@ -1,9 +1,93 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
   "resource_changes": [
+    {
+      "address": "terraform_data.vpc_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.routing_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "update"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.security_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.subnet_contract[\"public_a\"]",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.subnet_contract[\"public_b\"]",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.subnet_contract[\"app_a\"]",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.subnet_contract[\"app_b\"]",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
     {
       "address": "terraform_data.subnet_contract[\"db_a\"]",
       "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.subnet_contract[\"db_b\"]",
+      "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
           "delete",

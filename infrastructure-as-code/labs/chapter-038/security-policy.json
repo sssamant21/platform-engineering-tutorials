@@ -32,5 +32,15 @@
   "require_secret_rotation": true,
   "deny_public_secret_policy": true,
   "require_cloudtrail": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "accounts": {
+    "dev": "111122223333",
+    "staging": "777788889999",
+    "prod": "444455556666"
+  },
+  "subjects": {
+    "dev": "repo:example-org/platform-infra:environment:dev",
+    "staging": "repo:example-org/platform-infra:environment:staging",
+    "prod": "repo:example-org/platform-infra:environment:prod"
+  }
 }

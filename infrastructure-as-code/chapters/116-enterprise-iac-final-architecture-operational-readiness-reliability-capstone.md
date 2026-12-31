@@ -1,5 +1,7 @@
 # Chapter 116 — Enterprise IaC Final Architecture, Operational Readiness and Reliability Capstone
 
+[← 115](115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.md) · [Part 24](../README.md#part-24) · [Contents](../README.md) · [Lab 116](../labs/chapter-116/) · [117 →](117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.md)
+
 **Part 24 — Final Enterprise Capstone · Chapter 116/120 · Enterprise SRE/DBRE**
 
 > **Publication is not production certification.** This chapter defines a reference architecture and offline readiness assessment. Cloud, cluster and database exercises require isolated staging execution, native evidence and independent review.
@@ -11,27 +13,26 @@ Integrate the entire enterprise IaC curriculum into a multi-cloud reference arch
 
 ## 2. Enterprise reference architecture
 
-```text
-                Protected Git + module registry
-                            |
-          PR review + SAST/SCA + signed provenance
-                            |
-        CI plan -> policy -> approval -> scoped apply
-                            |
-             Terraform/OpenTofu orchestration
-                    /       |       \\
-                 AWS      Azure      GCP
-                  |          |         |
-             Network/IAM/compute/storage/DB services
-                            |
-                Kubernetes + GitOps platform
-                            |
-          Observability + SLOs + incident command
-                            |
-            Backup/PITR + multi-region recovery
-                            |
-            Audit, FinOps and governance evidence
+The worked example is an Orders API with one writable PostgreSQL primary. Its active and recovery regions are inside one cloud. Other tenants can use the design on AWS, Azure or Google Cloud. Validate regional failover separately for each deployment.
+
+```mermaid
+flowchart TD
+  G[Protected Git] --> P[Plan and policy]
+  P --> R[Independent review]
+  R --> E[Scoped runner]
+  E --> S[Isolated IaC state]
+  E --> I[Regional infrastructure]
+  G --> C[GitOps controller]
+  I --> K[Workload cluster]
+  C --> K
+  K --> D[Orders primary]
+  D --> B[Protected recovery copies]
+  B --> F[Isolated restore]
+  K --> M[Service probes]
+  F --> M
 ```
+
+Give each resource one reconciler. IaC owns cluster infrastructure, GitOps owns application manifests and DBRE controls database promotion. Keep a recovery route to identity, keys, backups and audit records outside the primary failure domain. An inaccessible key can render an intact backup unusable.
 
 **Trust boundaries:** separate tenant accounts/projects/subscriptions; isolate Terraform/OpenTofu state and encryption keys; use OIDC workload federation; prohibit shared long-lived admin credentials; apply organization-level guardrails and Kubernetes admission controls.
 
@@ -52,6 +53,17 @@ Document region selection, availability zones, tenancy model, blast-radius bound
 
 Create architecture decision records (ADRs) for contentious tradeoffs, including shared versus per-tenant clusters, centralized versus federated state, managed versus self-managed databases, and active-active versus active-passive recovery.
 
+### Worked decision record — Orders recovery
+
+| Decision | Rationale | Acceptance evidence |
+|---|---|---|
+| One writable region | The order ledger requires a single authority for new transactions | Direct writes to the previous endpoint are denied before promotion |
+| Separate recovery credentials and keys | Loss of the primary runner must leave a path to recovery | Restore using the recovery identity with the primary path unavailable |
+| Separate state per tenant and environment | Operators need independent change and recovery boundaries | Same-tenant reads succeed and cross-tenant state and key use are denied |
+| Reserve capacity in the surviving region | Other workloads can consume quota during an outage | Redirect peak traffic and measure latency and error rates |
+
+Record the owner, decision date, constraints and alternatives. Revisit this choice if zero data loss is required or measured restore time exceeds the objective. Asynchronous recovery can lose recent acknowledged writes.
+
 ## 5. Reliability and DR requirements
 - Define service SLOs, error budgets and change freeze rules.
 - Map infrastructure dependencies to application critical paths.
@@ -61,130 +73,85 @@ Create architecture decision records (ADRs) for contentious tradeoffs, including
 - Preserve audit, plan hashes, state snapshots and change approvals.
 - Ensure DBRE recovery maintains transactional integrity and does not reintroduce stale writers.
 
+### Define the recovery clock
+
+The example uses a recovery point objective (RPO) of 60 seconds and a recovery time objective (RTO) of 600 seconds. Obtain business approval for actual targets. Use a common clock and capture detection, decision, fencing, promotion, routing and client recovery times.
+
+- **Recovery point.** Measure from the latest recovered, independently confirmed pre-disruption commit to disruption. Check the entire commit sequence for gaps. Sparse markers and clock uncertainty limit precision.
+- **Recovery time.** Start at service disruption and stop when the application meets its recovery criteria. Include client reconnection, routing and transaction verification.
+- **Writer safety.** Block writes to the previous primary independently. Prove that old credentials and existing connections cannot commit. If fencing is uncertain, halt promotion and escalate. DNS changes alone cannot fence writers.
+- **Capacity.** Compare redirected peak traffic with sustainable throughput after failure at the required latency. Repeat for compute, storage, network, quota and database bottlenecks.
+
+See [AWS recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html), [Azure disaster recovery](https://learn.microsoft.com/en-us/azure/well-architected/reliability/disaster-recovery) and [Google Cloud recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide).
+
 ## 6. Security and policy
 Enforce least-privilege OIDC federation, short-lived credentials, protected state, supply-chain attestations, branch protections, policy-as-code, secret scanning and human approval of privileged production changes. Test explicit deny rules and fail-closed behavior. AI-assisted operations remain advisory; no unrestricted production executor access.
 
+### Review the implementation boundaries
+
+Confirm that the selected [Terraform](https://developer.hashicorp.com/terraform/language/state/locking) or [OpenTofu](https://opentofu.org/docs/language/state/locking/) backend supports locking. Verify contention with two isolated jobs and preserve the lock owner during recovery. The [Terraform dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock) tracks provider selections. Pin remote module versions or immutable source revisions separately.
+
+Check effective permissions at namespace and cluster scope. Constrain GitOps project sources, destinations and resource kinds. Use both an allowed request and a denied cross-tenant request. A timeout cannot prove authorization denial. See [Kubernetes multi-tenancy](https://kubernetes.io/docs/concepts/security/multi-tenancy/) and [Argo CD projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/).
+
 ## 7. Lab A — Offline architecture acceptance gate
 
-Create `infrastructure-as-code/labs/chapter-116/architecture_gate.py`:
-
-```python
-"""Offline final architecture readiness evidence gate. No infrastructure operations."""
-from dataclasses import dataclass
-
-WEIGHTS={
- "architecture_review":10,"multi_cloud_boundaries":10,
- "tenant_isolation":10,"identity_least_privilege":10,
- "state_backup_and_locking":10,"policy_and_supply_chain":10,
- "gitops_reconciliation":10,"observability_and_slos":10,
- "recovery_drill":10,"dbre_integrity":10,
-}
-MANDATORY=("tenant_isolation","identity_least_privilege","state_backup_and_locking",
- "policy_and_supply_chain","observability_and_slos","recovery_drill")
-
-@dataclass(frozen=True)
-class ArchitectureEvidence:
-    assessment_id:str
-    environment:str
-    architecture_review:bool
-    multi_cloud_boundaries:bool
-    tenant_isolation:bool
-    identity_least_privilege:bool
-    state_backup_and_locking:bool
-    policy_and_supply_chain:bool
-    gitops_reconciliation:bool
-    observability_and_slos:bool
-    recovery_drill:bool
-    dbre_integrity:bool
-    databases_in_scope:bool
-    security_signoff:bool
-    sre_signoff:bool
-    dbre_signoff:bool
-    critical_exception_open:bool
-
-def assess(e:ArchitectureEvidence):
-    if not e.assessment_id.strip():
-        raise ValueError("assessment ID required")
-    if e.environment not in ("dev","stage","prod"):
-        raise ValueError("invalid environment")
-    score=sum(weight for key,weight in WEIGHTS.items() if getattr(e,key))
-    required=list(MANDATORY)
-    if e.databases_in_scope:
-        required.append("dbre_integrity")
-    failed=[key for key in required if not getattr(e,key)]
-    if not e.security_signoff: failed.append("security_signoff")
-    if not e.sre_signoff: failed.append("sre_signoff")
-    if e.databases_in_scope and not e.dbre_signoff: failed.append("dbre_signoff")
-    if e.critical_exception_open: failed.append("critical_exception")
-    return {"decision":"REVIEW_READY" if score>=90 and not failed else "NO_GO",
-            "score":score,"failed_controls":failed}
-```
-
-The evaluator treats evidence as synthetic booleans; it does not verify their authenticity. `REVIEW_READY` means eligible for independent review, not permission to deploy.
-
-## 8. Lab B — Negative unit tests
-
-Create `infrastructure-as-code/labs/chapter-116/test_architecture_gate.py`:
-
-```python
-import unittest
-from dataclasses import replace
-from architecture_gate import ArchitectureEvidence,assess
-
-class ArchitectureGateTests(unittest.TestCase):
-    def setUp(self):
-        self.e=ArchitectureEvidence("ARCH-116","prod",True,True,True,True,True,
-            True,True,True,True,True,True,True,True,True,False)
-    def test_full_acceptance(self):
-        self.assertEqual(assess(self.e),{"decision":"REVIEW_READY","score":100,"failed_controls":[]})
-    def test_mandatory_fail_closed(self):
-        for field in ("tenant_isolation","identity_least_privilege","state_backup_and_locking",
-                      "policy_and_supply_chain","observability_and_slos","recovery_drill","dbre_integrity"):
-            with self.subTest(field=field):
-                self.assertEqual(assess(replace(self.e,**{field:False}))["decision"],"NO_GO")
-    def test_critical_exception(self):
-        self.assertIn("critical_exception",assess(replace(self.e,critical_exception_open=True))["failed_controls"])
-    def test_signoffs(self):
-        for field in ("security_signoff","sre_signoff","dbre_signoff"):
-            with self.subTest(field=field):
-                self.assertEqual(assess(replace(self.e,**{field:False}))["decision"],"NO_GO")
-    def test_low_score(self):
-        e=replace(self.e,architecture_review=False,multi_cloud_boundaries=False)
-        self.assertEqual(assess(e)["decision"],"NO_GO")
-    def test_no_db_scope(self):
-        e=replace(self.e,databases_in_scope=False,dbre_integrity=False,dbre_signoff=False)
-        self.assertEqual(assess(e)["decision"],"REVIEW_READY")
-    def test_invalid_environment(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,environment="unknown"))
-if __name__=="__main__":
-    unittest.main()
-```
-
-Run from repository root:
+Run from the repository root with Python 3.10+ and SQLite support. The [scorecard](../labs/chapter-116/architecture_gate.py) uses two training profiles. ARCH-116 models a production design for Orders. EDGE-116 models a stateless staging service. Only the latter excludes database integrity and DBRE sign-off.
 
 ```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-116 -p 'test_*.py' -v
+cd infrastructure-as-code/labs/chapter-116
+python3 readiness.py
 ```
+
+The [readiness exercise](../labs/chapter-116/readiness.py) evaluates five reports for Orders. All five start with identical positive scorecard assertions. Measurements can still block the review.
+
+| Case | Calculation | Expected result |
+|---|---|---|
+| Baseline | Disruption at second 1000, recovered commit at 970, service verified at 1480 | REVIEW_READY with a 30-second marker gap and 480-second recovery |
+| Reduced capacity | 800 requests/s divided by 900 requests/s ≈ 88.9% | NO_GO above the lab’s 80% ceiling |
+| Late fencing | Promotion at 1300, fencing at 1310 | NO_GO even if the application recovers |
+| Budget depleted | 100 bad requests out of 100,000 | NO_GO for routine changes even though the 99.9% objective is met exactly |
+| Missed objectives | 61-second marker gap and 601-second recovery | NO_GO for both recovery targets |
+
+The baseline has 99,980 good requests out of 100,000 over 30 days. Availability is 99.98% and 80 failures remain in the budget. The surviving region sustains 1,000 requests/s. At 800 requests/s the service has 20% spare capacity. These are illustrative thresholds. The evaluator also requires complete telemetry, state restoration, audit evidence and cost review. Consult [Google SRE on SLO design](https://sre.google/workbook/implementing-slos/) before choosing real indicators.
+
+The example assumes trusted inputs and hard-coded sign-offs. A live review must independently bind each result to the tenant, environment, release digest, policy revision and observation window. A successful script exit means the demonstration ran. It cannot approve a deployment.
+
+## 8. Lab B — Negative tests and isolated recovery
+
+Stay in the lab directory and run the [local restore exercise](../labs/chapter-116/restore.py).
+
+```bash
+python3 restore.py
+```
+
+The exercise starts with two balances of 100. It commits a transfer of 25, takes a backup and commits a further transfer of 10 on the source. The restored database must contain only the first transfer and balances of 75 and 125. The second transfer marks the far side of the backup boundary.
+
+Next the exercise adds one unit to the restored balance. SQLite still reports structural integrity, but the ledger comparison rejects the result. Expect two PASS messages. The temporary databases are removed on exit. PostgreSQL WAL replay, replication, fencing and regional recovery require a separate drill. See the [Python SQLite backup API](https://docs.python.org/3/library/sqlite3.html) and [SQLite integrity checks](https://www.sqlite.org/pragma.html).
+
+```bash
+python3 -m unittest discover -p 'test_*.py' -v
+```
+
+Expect 18 tests across [the scorecard](../labs/chapter-116/test_architecture_gate.py) and [readiness scenarios](../labs/chapter-116/test_readiness.py). The matrix covers both profiles and every combination of 15 Boolean inputs. Invalid types raise ValueError. Stop promotion on any exception. A perfect score cannot override a critical exception, missed target or unsafe writer sequence.
 
 ## 9. Lab C — Enterprise staging architecture deployment (manual)
 1. Create an ADR and architecture diagram for a disposable staging environment.
 2. Define separate cloud identities and tenant-scoped state backends with encryption, locking and versioning.
 3. Pin Terraform/OpenTofu providers and modules; enable CI security and policy checks.
-4. Execute read-only plans, review diffs and bind approvals to exact immutable artifacts.
+4. Run reviewed planning code with restricted provider access. Protect saved plans as sensitive material and bind approval to the exact artifact. Planning can read external data and acquire locks. See [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan) and [OpenTofu plan](https://opentofu.org/docs/cli/commands/plan/).
 5. Deploy only approved disposable resources using scoped staging identities.
 6. Configure Kubernetes namespaces, RBAC, admission policies and GitOps reconciliation.
 7. Instrument SLOs, OpenTelemetry traces, cloud audit and cost/capacity dashboards.
 8. Exercise drift detection and a reviewed correction through Git.
-9. Inject one staging fault and validate alert, incident command, rollback and SLO recovery.
+9. Drain a disposable worker after checking remaining capacity and disruption limits. Stop if service health deteriorates beyond the agreed limit. Restore capacity and verify alert resolution and user-facing recovery.
 10. Preserve sanitized native evidence and clean up approved staging resources.
 
 ## 10. Lab D — DBRE reliability and multi-region recovery (manual)
 1. Define a synthetic database-backed service with explicit data correctness criteria.
 2. Establish backup retention, PITR coverage, restore credentials and RPO/RTO targets.
-3. Restore a staging backup into an isolated region or fault domain.
+3. Restore into an isolated region with no production routes. For [PostgreSQL PITR](https://www.postgresql.org/docs/current/continuous-archiving.html), restore a base backup and replay archived WAL to the agreed target. Verify markers on both sides of the cutoff. Test latest recovery separately for the RPO measurement.
 4. Validate data integrity, transaction ordering, application queries and read/write access.
-5. Test old-writer fencing and verify that failback cannot create split brain.
+5. In a separate staging failover rehearsal, fence the old primary before enabling the replacement. Verify rejection of stale writes. Before failback, synchronize and validate the returning node, fence the current writer and confirm single-writer authority again.
 6. Confirm Kubernetes/GitOps controllers do not undo intentional recovery actions.
 7. Record measured RPO/RTO, replication lag, recovery dependencies and cloud costs.
 8. Obtain independent DBRE/SRE/security acceptance before any production rehearsal.
@@ -252,9 +219,13 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-116 -p 'test_
 | DBRE integrity | 10 |
 | **Total** | **100** |
 
-**Acceptance:** at least 90/100 with all mandatory controls, independent security and SRE sign-off, and DBRE sign-off when databases are in scope. Any unresolved critical exception is **NO-GO**.
+**Acceptance rule.** Divide earned points by applicable points. The stated minimum is 90%. For this multi-cloud GitOps capstone, every applicable domain is mandatory, including architecture review, cloud trust boundaries and reconciliation. Consequently, only full applicable credit qualifies for review. Orders needs 100/100 and the stateless staging profile needs 90/90.
+
+Require independent Security and SRE sign-off plus DBRE for database scope. A critical exception, failed measurement or missing mandatory proof blocks promotion regardless of score. Use the [operational readiness record](../labs/chapter-116/acceptance.md) for independent evidence.
 
 ## 14. Completion and next chapter
-Publish ADRs, dependency maps, runbooks, native staging logs, policy decisions, state recovery results, SLO measurements and DBRE data-integrity evidence. Separate authored controls from actually tested controls.
+Store native evidence in a restricted repository. Share sanitized ADRs, dependency maps, runbooks and review outcomes. Keep raw plans, state, sensitive logs and database records out of public documentation.
 
-**Next:** Chapter 117 — Enterprise IaC Production Deployment, Multi-Cloud Integration and Platform Validation.
+> **Operational check.** Derive RTO and RPO from business impact. Verify the elapsed restoration time and recoverable data point independently. [AWS recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html).
+
+[← 115](115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.md) · [Part 24](../README.md#part-24) · [Contents](../README.md) · [Lab 116](../labs/chapter-116/) · [117 →](117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.md)

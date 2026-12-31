@@ -1,6 +1,6 @@
 # Chapter 041 — Azure foundations acceptance evidence
 
-**Status: NOT ACCEPTED.** Authored files do not establish executed Terraform, Azure integration or security approval.
+**Status: NOT ACCEPTED.** Offline Terraform 1.12.2 and Python checks cover local contracts and mocked CLI responses. AzureRM 4.50.0 installed, but the test host blocked its plugin socket. Provider schema validation, live federation, authorization, remote state, recovery and operational approval remain pending.
 
 | Gate | Points | Evidence / CI run | Reviewer | Status |
 |---|---:|---|---|---|

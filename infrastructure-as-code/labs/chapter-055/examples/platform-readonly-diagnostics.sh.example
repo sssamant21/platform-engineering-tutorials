@@ -1,10 +1,40 @@
 #!/usr/bin/env bash
+# Observer profile for an existing sandbox, separate from provisioning.
 set -euo pipefail
-: "${EXPECTED_KUBE_CONTEXT:?set approved context}"
-actual="$(kubectl config current-context)"
-[[ "$actual" == "$EXPECTED_KUBE_CONTEXT" ]] || { echo "DENY: wrong context" >&2; exit 1; }
-kubectl get nodes -o wide
-kubectl get ns --show-labels
-kubectl get deploy,sts,pdb,hpa -A
-kubectl get pvc,pv,storageclass
-helm list -A
+: "${KUBE_FILE:?}" "${EXPECTED_KUBE_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${EXPECTED_USER:?}" "${EXPECTED_FILE_SHA256:?}"
+[[ "$KUBE_FILE" == /* && -f "$KUBE_FILE" && "$EXPECTED_SERVER" == https://* ]] || exit 2
+python3 - "$KUBE_FILE" "$EXPECTED_FILE_SHA256" <<'PY'
+import hashlib, pathlib, sys
+if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
+    sys.exit("Unapproved kubeconfig")
+PY
+k=(kubectl --kubeconfig="$KUBE_FILE" --context="$EXPECTED_KUBE_CONTEXT" --request-timeout=75s)
+server=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.server}')
+skip=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.insecure-skip-tls-verify}')
+[[ "$server" == "$EXPECTED_SERVER" && ( -z "$skip" || "$skip" == false ) ]] || exit 1
+user=$("${k[@]}" auth whoami -o 'jsonpath={.status.userInfo.username}')
+[[ "$user" == "$EXPECTED_USER" ]] || exit 1
+ready=$("${k[@]}" get --raw=/readyz)
+[[ "$ready" == ok ]] || exit 1
+ns=capstone-sandbox
+"${k[@]}" get deployments.apps,statefulsets.apps,pods,poddisruptionbudgets,services,persistentvolumeclaims -n "$ns" -o name
+"${k[@]}" rollout status deployment/api -n "$ns" --timeout=60s
+"${k[@]}" get service api -n "$ns" -o json | python3 -c '
+import json, sys
+spec = json.load(sys.stdin)["spec"]
+if spec.get("publishNotReadyAddresses", False) is not False:
+    sys.exit("API Service publishes unready addresses")
+'
+"${k[@]}" get endpointslices.discovery.k8s.io -l kubernetes.io/service-name=api -n "$ns" -o json | python3 -c '
+import json, sys
+slices = json.load(sys.stdin)["items"]
+for item in slices:
+    for endpoint in item["endpoints"]:
+        status = endpoint.get("conditions", {})
+        if (endpoint.get("addresses") and status.get("ready") is True
+                and status.get("serving") is True
+                and status.get("terminating") is False):
+            print("Found a ready, serving API endpoint")
+            sys.exit(0)
+sys.exit("No explicitly ready, serving, non-terminating API endpoint")
+'

@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "event_id": "evt-2026-0001",
+  "correlation_id": "INC-1234",
+  "tenant": "payments",
+  "source": "iac-plan-controller",
+  "environment": "stage",
+  "action": "retry_readonly_plan",
+  "resource": "staging-workspace",
+  "artifact": "revision-7",
+  "observed_at": 1000,
+  "trace_id": "trace-17"
+}

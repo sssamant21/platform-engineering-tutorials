@@ -47,5 +47,53 @@ class PreflightTests(unittest.TestCase):
             (Path(d) / ".gitignore").write_text(".terraform/\n*.tfstate\n*.tfplan\n", encoding="utf-8")
             self.assertEqual(check_gitignore(d), [])
 
+    def check(self, **fields):
+        d = copy.deepcopy(BASE)
+        d["stacks"][1].update(fields)
+        return validate(d)
+
+    def test_identity(self):
+        for value in ("oidc-staging-platform", "oidc-dev-other", "admin", None):
+            self.assertTrue(self.check(ci_identity=value))
+
+    def test_relabel(self):
+        self.assertTrue(self.check(environment="dev", approvals=[], auto_apply=True))
+        self.assertTrue(self.check(backend_key="iac/aws/staging/rds.tfstate"))
+
+    def test_database_alias(self):
+        self.assertFalse(self.check(service="rds"))
+        self.assertTrue(self.check(service="rds", approvals=["service-owner"]))
+        self.assertTrue(self.check(service="database", data_bearing=False))
+
+    def test_approval_matrix(self):
+        for data in (False, True):
+            for auto in (False, True):
+                for roles in ([], ["dbre"], ["service-owner"], ["service-owner", "dbre"]):
+                    allowed = not auto and "service-owner" in roles and (not data or "dbre" in roles)
+                    errors = self.check(service="kubernetes", data_bearing=data,
+                                        approvals=roles, auto_apply=auto)
+                    self.assertEqual(not errors, allowed)
+
+    def test_invalid_types(self):
+        for change in (dict(service=[]), dict(data_bearing=1), dict(approvals=[None]),
+                       dict(environment={}), dict(cloud=[]), dict(id=None)):
+            self.assertTrue(self.check(**change))
+
+    def test_version_format(self):
+        for v in ("01.9.8", "1.9.8-rc", "v1.9.8", None):
+            self.assertTrue(validate(dict(BASE, cli_version=v)))
+
+    def test_nested_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "nested"
+            folder.mkdir()
+            for name in ("test.tfstate.backup", "x.tfplan", "x.pem", "x.key",
+                         "x.auto.tfvars.json", "x.tfvars", ".env", "credentials.tfrc.json"):
+                path = folder / name
+                path.touch()
+                self.assertTrue(forbidden_artifacts(tmp), name)
+                path.unlink()
+            self.assertFalse(forbidden_artifacts(tmp))
+
 if __name__ == "__main__":
     unittest.main()

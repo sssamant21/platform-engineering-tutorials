@@ -35,5 +35,12 @@
   "require_autoscaling": true,
   "require_private_database": true,
   "require_monitoring": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "subscriptions": {
+    "dev": "22222222-2222-4222-8222-222222222222",
+    "staging": "44444444-4444-4444-8444-444444444444",
+    "prod": "33333333-3333-4333-8333-333333333333"
+  },
+  "exercise_minor": "1.35",
+  "db_budget": 300
 }

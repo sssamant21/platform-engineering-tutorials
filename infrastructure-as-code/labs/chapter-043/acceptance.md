@@ -1,6 +1,6 @@
 # Chapter 043 — Azure security acceptance evidence
 
-**Status: NOT ACCEPTED.** Authored labs and tests do not constitute Azure integration or production recovery evidence.
+**Status: NOT ACCEPTED.** Local Terraform and Python checks use synthetic contracts and mocked CLI calls. The host blocked the provider socket. AzureRM schema validation, live RBAC, private networking, rotation and recovery drills remain pending.
 
 | Gate | Points | Evidence / CI run | Reviewer | Status |
 |---|---:|---|---|---|

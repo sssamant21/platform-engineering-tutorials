@@ -1,0 +1,37 @@
+{
+  "subject": {
+    "run_id": "run-095",
+    "service": "payments",
+    "environment": "staging",
+    "ticket": "CHG-095-LAB",
+    "source_commit": "0123456789abcdef",
+    "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "data": {
+    "desired": {
+      "app": {
+        "replicas": 2
+      },
+      "db": {
+        "class": "small"
+      }
+    },
+    "managed": {
+      "app": {
+        "replicas": 2
+      },
+      "db": {
+        "class": "small"
+      }
+    },
+    "actual": {
+      "app": {
+        "replicas": 2
+      },
+      "db": {
+        "class": "small"
+      }
+    },
+    "complete": true
+  }
+}

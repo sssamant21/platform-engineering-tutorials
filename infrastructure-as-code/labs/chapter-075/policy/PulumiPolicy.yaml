@@ -1,0 +1,3 @@
+name: chapter075
+runtime: python
+description: Bind each synthetic delivery target to its lab stack

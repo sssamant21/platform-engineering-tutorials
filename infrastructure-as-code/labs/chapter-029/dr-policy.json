@@ -16,5 +16,15 @@
   "max_rpo_minutes": 60,
   "max_rto_minutes": 240,
   "require_prod_ticket": true,
-  "require_distinct_backends": true
+  "require_distinct_backends": true,
+  "approved": {
+    "change_ticket": "CHG-DEMO-029",
+    "environment": "prod",
+    "source_backend": "s3://iac-primary/prod/db",
+    "destination_backend": "s3://iac-dr/prod/db",
+    "snapshot_id": "snapshot-20261017-001",
+    "snapshot_lineage": "5db6c8c3-35cb-4a61-9b0d-7cfba02f7a4d",
+    "snapshot_serial": 7,
+    "snapshot_sha256": "c4a4f8e92a32c242b9bb44ffcdf3f9569a12fdfc182b4802399a3625bcde233a"
+  }
 }

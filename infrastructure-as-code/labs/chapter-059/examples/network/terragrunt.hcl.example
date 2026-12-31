@@ -1,11 +1,12 @@
-# REVIEW ONLY — pin immutable module revision.
+# REVIEW ONLY — pin immutable module revision before use.
 include "root" {
-  path = find_in_parent_folders("root.hcl")
+  path   = find_in_parent_folders("root.hcl")
+  expose = true
 }
 terraform {
-  source = "git::https://example.invalid/platform/modules.git//network?ref=REPLACE-WITH-SHA"
+  source = "git::https://example.invalid/platform/modules.git//network?ref=REPLACE-WITH-IMMUTABLE-SHA"
 }
 inputs = {
-  environment = "dev"
-  cidr_block = "10.42.0.0/16"
+  environment = split("/", include.root.locals.unit_path)[0]
+  cidr_block  = "10.42.0.0/16"
 }

@@ -1,6 +1,6 @@
 # Chapter 046 — GCP foundation acceptance
 
-**Status: NOT ACCEPTED.** Authored labs/tests are not GCP deployment evidence.
+**Status: NOT ACCEPTED.** Local contracts and CLI mocks are offline checks. Google 6.50.0 installed but the host blocked its plugin socket. Schema validation, live identity, quota, API and state recovery checks remain pending.
 
 | Gate | Points | Evidence | Reviewer | Status |
 |---|---:|---|---|---|

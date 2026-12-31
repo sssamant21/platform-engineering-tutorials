@@ -1,206 +1,162 @@
 # Chapter 105 — Enterprise IaC Disaster Recovery, Multi-Region Resilience and Operational Acceptance Capstone
 
+[← 104](104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.md) · [Part 21](../README.md#part-21) · [Contents](../README.md) · [Lab 105](../labs/chapter-105/) · [106 →](106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.md)
+
 **Part 21 — Disaster Recovery · Chapter 105/120 · Enterprise SRE/DBRE**
 
-> **Scope:** This is a capstone specification and offline validation model, not evidence of production DR readiness. The included code does not call cloud APIs, restore real databases, alter infrastructure, inject faults, promote writers or execute failover. Native drills, test execution and independent acceptance remain pending.
+The payments API is down during a regional outage. The recovery database opens successfully, but one acknowledged payment is missing and a downstream consumer has already processed an earlier event. Can the team restore service without losing or duplicating a payment?
+
+**Acceptance requires three separate decisions.** Establish who may write, reconcile the payment ledger before routing customers, then review whether the full exercise met the recovery contract. A fast restore alone cannot answer any of these questions.
 
 ## 1. Capstone outcomes
-Integrate Chapters 101–104 into a measurable disaster recovery program spanning AWS, Azure, GCP, Terraform/OpenTofu, Kubernetes/GitOps, PostgreSQL, MongoDB, Redis, Kafka and Elasticsearch. Demonstrate a recoverable IaC control plane, isolated immutable backups, application-consistent data restoration, single-writer fencing, regional recovery, measured RPO/RTO, rollback/failback and signed SRE/DBRE acceptance.
 
-## 2. Enterprise scenario
-An organization operates a Tier-1 payment API on Kubernetes, backed by PostgreSQL and Kafka, with Terraform-managed infrastructure, GitOps deployment, centralized secrets and multi-region cloud dependencies. A primary-region outage occurs during a planned backup window. The response team must decide whether to fail over, restore a point-in-time database, fence the old primary and reroute traffic without double writes.
+Combine Chapter 101's recovery measurements, Chapter 102's destination-copy verification, Chapter 103's single-writer handoff and Chapter 104's abort rules. Produce an evidence record, a reproducible recovery test and a decision with named reviewers.
 
-**Recovery objectives (illustrative, not provider guarantees):** payment API RPO 15 minutes, RTO 60 minutes; noncritical analytics RPO 4 hours, RTO 24 hours. Teams must replace these with approved business impact analysis values and verify them under timed drills.
+The [standalone lab](../labs/chapter-105/README.md) uses one synthetic incident. It restores a local SQLite database and simulates repeated event delivery. Cloud resources, Kubernetes, PostgreSQL, Kafka, approvals and UTC incident times are represented by training data. The four preceding labs have independent scenarios. Do not merge their timestamps or scores into this incident.
 
-## 3. Recovery control plane architecture
-```text
-BIA + service catalog + owners + SLO/RPO/RTO
-                    |
-    GitOps / IaC plans / pinned provider artifacts
-                    |
-    Independent recovery identity and KMS access
-                    |
- Immutable cross-account and cross-region backups
-                    |
-  Recovery region network + Kubernetes + DNS + PVs
-                    |
-  Database PITR + replication lag + quorum + fencing
-                    |
-  Service cutover + synthetic business transaction
-                    |
- Timed RPO/RTO + data integrity + rollback/failback
-                    |
- Independent evidence review + acceptance decision
-```
+## 2. Enterprise scenario and recovery contract
 
-An independent recovery region is insufficient if it depends on a failed source-region state backend, registry, KMS key, identity provider or DNS control plane. Map all dependencies before the exercise.
+The Tier-1 service uses Kubernetes, PostgreSQL, Kafka and GitOps. Its infrastructure is managed in code. East normally handles writes. West must recover without relying on East's identity service, state backend, registry, network or encryption key access.
+
+| Service | Recovery point objective | Recovery time objective | Scope |
+|---|---:|---:|---|
+| Payments API | 15 minutes | 60 minutes | This exercise |
+| Analytics | 4 hours | 24 hours | Illustrative separate tier |
+
+The RPO limits potential data loss measured in time. The RTO limits interruption of the agreed business capability. Obtain business approval for real targets. For payments, account for every acknowledged transaction even when the time gap is within the objective. If an external charge is uncertain, withhold automated retry until the payment processor and internal ledger agree.
+
+## 3. Recovery control plane
+
+| Layer | Recovery task | Stop condition |
+|---|---|---|
+| Incident command | Authorize the staging drill, assign owners and verify independent monitoring | Scope expands or the stop path fails |
+| Identity and backups | Prove independent decryption, protected retention and a usable destination point | Key unavailable, incomplete copy or broken recovery chain |
+| IaC and GitOps | Recover the backend, inspect the plan and establish one controller per resource | Unknown lock owner, unexpected replacement or conflicting reconciliation |
+| Kubernetes | Recover network, storage, RBAC, secrets, operators and ingress | Wrong volume, missing dependencies or insufficient capacity |
+| Database | Confirm authority, fence East, verify quorum and recover West | Ambiguous writer ownership or inconsistent data |
+| Payments and events | Reconcile IDs, amounts and consumer effects before user traffic | Missing event, conflicting amount or unresolved external effect |
+| Return and review | Resynchronize East, fence West, validate the return and obtain independent reviews | Divergent histories, missing rollback proof or changed evidence |
+
+### Provider-specific checks
+
+- **AWS.** Verify support for the exact resource, account and Region combination. An AWS Backup copy of a continuous backup across accounts or Regions becomes a snapshot. Verify that the destination supports the intended recovery point.
+- **Azure.** Confirm target service availability, quota, identity, key access and tested recovery paths. Record the selected secondary region and dependencies requiring manual recovery.
+- **Google Cloud.** Check project isolation, regional placement, quotas and the ability to restore without the primary site's control path. Exercise the complete application dependency chain.
+
+Terraform and OpenTofu state locks depend on backend support. They govern operations on the associated state. Database fencing and GitOps controller ownership need independent controls. A volume snapshot also requires a compatible restore path and workload-level consistency checks.
 
 ## 4. Required artifacts
-- Approved business impact analysis and per-service RPO/RTO.
-- Source/target region and account/subscription/project architecture.
-- Versioned Terraform/OpenTofu state backup and backend bootstrap runbook.
-- Backup manifest with immutable retention, verified keys, recovery points, checksum/integrity evidence and copy isolation.
-- Kubernetes dependency graph, CRDs/operators, RBAC, secrets, PV and ingress recovery plan.
-- Database-specific consistent backup/PITR and quorum/fencing procedures.
-- Fault experiment plan with authorization, blast radius, abort thresholds and stop switch.
-- End-to-end service transaction probes and telemetry dashboards.
-- Timed incident and recovery evidence with approvers, audit trail and remediation backlog.
 
-## 5. End-to-end recovery sequence
-1. **Declare incident:** record UTC start, scope, customer impact, commander, change freeze and service tiers.
-2. **Protect evidence:** retain logs, WAL/oplog/offsets, replication positions, backup manifests, state versions and audit trails.
-3. **Check recoverability:** validate independent immutable copies, encryption keys, credentials, destination capacity and last known-good restore point.
-4. **Establish authority:** inspect quorum/lease; fence the old writer before promoting a new one. Network unreachability is not fencing.
-5. **Rebuild IaC bootstrap:** restore an isolated backend, pinned modules/providers and recovery identity; review Terraform/OpenTofu plan before applying.
-6. **Restore Kubernetes:** provision recovery networking, cluster, CRDs/operators, RBAC, secrets, storage, workloads and ingress in dependency order.
-7. **Recover databases:** validate PostgreSQL PITR/WAL, MongoDB replica/shard consistency, Redis durability, Kafka quorum/offsets and Elasticsearch snapshots as relevant.
-8. **Switch staging traffic:** verify the sole writer and use isolated DNS/edge routes for a rehearsal.
-9. **Validate business recovery:** run read/write transactions, checksums, idempotency, authentication, p99 and error-budget checks.
-10. **Measure objectives:** calculate observed RPO from last recoverable acknowledged write and observed RTO from customer impact to successful business transaction.
-11. **Rollback/failback:** reconcile divergent data, fence obsolete writers and switch back only after separate authorization.
-12. **Close and improve:** archive evidence, score controls, record failures, assign remediation owners and schedule a repeat drill.
+1. **Before the drill**, preserve the business impact analysis, approved service objectives, target inventory, change record, rollback procedure and tested emergency stop.
+2. **During recovery**, capture UTC milestones, the manifest and destination copy ID, key-access evidence, state lineage, reviewed plan, replica positions, writer generation and quorum evidence.
+3. **Before routing**, compare the source acknowledgement journal with restored IDs and amounts. Check outbox rows, consumer positions and downstream results. Preserve any unresolved conflicts.
+4. **After recovery**, record service-level objective measurements, read/write probes, rollback and return evidence, cleanup, reviewer identities and remediation owners. Keep secrets, payment details and raw state out of Git.
 
-## 6. Lab A — Offline 100-point enterprise acceptance gate
+## 5. Work the incident
 
-Create `infrastructure-as-code/labs/chapter-105/acceptance_gate.py`:
+| UTC on October 19, 2026 | Event | Decision |
+|---|---|---|
+| 11:55 | Recovery point includes p1 and p2 | Preserve the exact application marker |
+| 11:58 | Copy completes and p3 is acknowledged separately | The copied snapshot still ends at 11:55 |
+| 12:00 | Customer impact begins | Start the recovery clock |
+| 12:02 | Alert received | Include detection time in the outage |
+| 12:08–12:10 | East fenced, independent confirmation received, West promoted | Keep customer routing closed |
+| 12:16 | Missing p3 reconciled from the training journal | Verify matching amounts and events |
+| 12:18 | Staging traffic directed to West | Check existing and new sessions |
+| 12:24–12:25 | Synthetic payment succeeds and service validation finishes | Stop the recovery clock |
+| 13:30–13:45 | Return data reconciled, West fenced and East restored as sole writer | Reject stale generations |
+| 14:00–14:10 | Drill closes and two reviewers record decisions | Check that both reviewed the same evidence |
 
-```python
-"""Offline enterprise DR capstone evidence gate. Never initiates failover."""
-from dataclasses import dataclass
+**Recovery point gap** = 12:00 − 11:55 = **5 minutes**. The copy completion time would incorrectly give two minutes. Preserve the original gap even after later journal repair. Report the remaining unreconciled payments separately.
 
-@dataclass(frozen=True)
-class Acceptance:
-    service: str
-    rpo_target_minutes: int
-    rpo_observed_minutes: int
-    rto_target_minutes: int
-    rto_observed_minutes: int
-    immutable_copy_verified: bool
-    independent_keys_verified: bool
-    state_restore_verified: bool
-    kubernetes_restore_verified: bool
-    database_integrity_verified: bool
-    old_primary_fenced: bool
-    quorum_verified: bool
-    business_transaction_verified: bool
-    rollback_verified: bool
-    evidence_complete: bool
-    sre_signed: bool
-    dbre_signed: bool
+**Recovery duration** = 12:25 − 12:00 = **25 minutes**. Promotion occurred after ten minutes, while business validation required another fifteen. Record any separate disruption during failback independently.
 
-WEIGHTS = {
-    "rpo":10, "rto":10, "immutable_copy":10, "independent_keys":5,
-    "state_restore":10, "kubernetes_restore":10, "database_integrity":15,
-    "fencing":10, "quorum":5, "business_transaction":5,
-    "rollback":5, "evidence":3, "sre_signoff":1, "dbre_signoff":1,
-}
-assert sum(WEIGHTS.values()) == 100
+The local scenario checks a writer sequence of East generation 1, no writer, West generation 2, no writer, East generation 3. It compares a supplied record with that sequence. A live drill must demonstrate that both stale sessions and obsolete writers are actually denied.
 
-def assess(e: Acceptance):
-    if not e.service or any(v < 0 for v in (
-        e.rpo_target_minutes,e.rpo_observed_minutes,
-        e.rto_target_minutes,e.rto_observed_minutes)):
-        raise ValueError("invalid service or recovery objective")
-    checks = {
-        "rpo": e.rpo_observed_minutes <= e.rpo_target_minutes,
-        "rto": e.rto_observed_minutes <= e.rto_target_minutes,
-        "immutable_copy": e.immutable_copy_verified,
-        "independent_keys": e.independent_keys_verified,
-        "state_restore": e.state_restore_verified,
-        "kubernetes_restore": e.kubernetes_restore_verified,
-        "database_integrity": e.database_integrity_verified,
-        "fencing": e.old_primary_fenced,
-        "quorum": e.quorum_verified,
-        "business_transaction": e.business_transaction_verified,
-        "rollback": e.rollback_verified,
-        "evidence": e.evidence_complete,
-        "sre_signoff": e.sre_signed,
-        "dbre_signoff": e.dbre_signed,
-    }
-    score = sum(WEIGHTS[k] for k, ok in checks.items() if ok)
-    mandatory = ("rpo","rto","immutable_copy","independent_keys","state_restore",
-                 "database_integrity","fencing","quorum","business_transaction",
-                 "evidence","sre_signoff","dbre_signoff")
-    failed = [k for k,v in checks.items() if not v]
-    return {"score":score,
-            "decision":"REVIEW_READY" if score >= 90 and all(checks[k] for k in mandatory) else "NO_GO",
-            "failed":failed}
-```
+## 6. Lab A — Restore and reconcile payments
 
-A result of `REVIEW_READY` means the **synthetic** evidence meets the modeled threshold. It never constitutes production approval.
+Use Bash and Python 3.10+ with SQLite. Begin at the repository root and keep the same shell for all exercises.
 
-## 7. Lab B — Negative tests
+~~~bash
+cd infrastructure-as-code/labs/chapter-105
+python3 payments.py
+python3 capstone.py fixtures/safe.json
+~~~
 
-Create `infrastructure-as-code/labs/chapter-105/test_acceptance_gate.py`:
+[payments.py](../labs/chapter-105/payments.py) commits the payment and its pending event in one transaction. This is a transactional outbox. It restores a copied backup to a separate database, checks integrity, compares the recovered rows with the training journal and replays the one missing payment.
 
-```python
-import unittest
-from dataclasses import replace
-from acceptance_gate import Acceptance, assess
+| Payment | Amount | In initial restore | Final result |
+|---|---:|---|---|
+| p1 | $10.00 | Yes | Previously delivered effect retained once |
+| p2 | $25.00 | Yes | One effect |
+| p3 | $7.00 | No | Recovered and delivered once |
+| Synthetic probe | $0.01 | No | Separate test effect |
 
-class AcceptanceTests(unittest.TestCase):
-    def setUp(self):
-        self.good=Acceptance("payments",15,5,60,25,
-            True,True,True,True,True,True,True,True,True,True,True,True)
-    def test_valid(self):
-        self.assertEqual(assess(self.good)["score"],100)
-        self.assertEqual(assess(self.good)["decision"],"REVIEW_READY")
-    def test_all_mandatory_fail_closed(self):
-        mandatory=("immutable_copy_verified","independent_keys_verified",
-                   "state_restore_verified","database_integrity_verified",
-                   "old_primary_fenced","quorum_verified","business_transaction_verified",
-                   "evidence_complete","sre_signed","dbre_signed")
-        for field in mandatory:
-            with self.subTest(field=field):
-                self.assertEqual(assess(replace(self.good,**{field:False}))["decision"],"NO_GO")
-    def test_rpo_breach(self):
-        self.assertIn("rpo",assess(replace(self.good,rpo_observed_minutes=16))["failed"])
-    def test_rto_breach(self):
-        self.assertIn("rto",assess(replace(self.good,rto_observed_minutes=61))["failed"])
-    def test_score_threshold(self):
-        e=replace(self.good,kubernetes_restore_verified=False,rollback_verified=False)
-        self.assertEqual(assess(e)["score"],85)
-        self.assertEqual(assess(e)["decision"],"NO_GO")
-    def test_negative_time(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.good,rpo_target_minutes=-1))
-if __name__=="__main__":
-    unittest.main()
-```
+The three payments total **$42.00**. The consumer starts with p1, then receives the four events twice. The final ledger must contain four effects including the probe. A repeated ID with a different amount must fail. The exercise assumes an available authoritative journal and permission to repair synthetic data. Real payments require an independent processor reconciliation. Kafka offsets alone cannot verify an external charge.
 
-Run from the repository root:
+The [integrated review](../labs/chapter-105/capstone.py) expects 100 points, REVIEW_READY, a 300-second gap and 1,500 seconds to validated recovery. It compares canonical evidence digests with two simulated review records. A matching digest detects a changed record relative to the supplied reference. It cannot authenticate either reviewer.
 
-```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-105 -p 'test_*.py' -v
-```
+## 7. Lab B — Reject unsafe recovery
 
-These tests check mandatory-control failures, RPO/RTO breaches, score threshold and invalid inputs. Tests are authored; successful execution must be separately recorded.
+~~~bash
+bash run-preflight.sh
+~~~
 
-## 8. Lab C — Isolated multi-region disaster recovery capstone (manual)
-1. Establish a disposable staging primary region and recovery region using approved quotas and budgets.
-2. Seed synthetic PostgreSQL and Kafka data with immutable record IDs and checksums; capture acknowledged writes and offsets.
-3. Verify backup isolation, immutability, restore key availability, recovery identity, IaC state and container artifacts.
-4. Capture baseline application SLO, database replication lag, quorum state, Kubernetes capacity and backup freshness.
-5. Simulate primary-region unavailability only in staging; trigger incident communications and stop-condition checks.
-6. Confirm old-primary fencing and quorum independently before any write promotion.
-7. Recover IaC backend and region infrastructure; restore or promote databases using platform-supported procedures.
-8. Recover Kubernetes resources and application secrets in dependency order.
-9. Cut over staging traffic; verify exactly one writer and execute representative payment-like idempotent transactions.
-10. Compare checksums, Kafka offsets, WAL positions and business invariants; measure RPO/RTO with UTC timestamps.
-11. Exercise controlled rollback and failback after data reconciliation.
-12. Preserve logs, plans, change IDs, approvals, screenshots and signed acceptance evidence; destroy only authorized staging resources.
+The unsafe fixture includes both reviewer records and a failed rollback. It must produce **95 points and NO_GO**. The CLI returns 0 for review readiness, 1 for denial and 2 for input parsing or invocation errors. The preflight expects that precise denial.
+
+~~~bash
+python3 - <<'LAB'
+from capstone import read, review
+from payments import exercise
+d = read("fixtures/safe.json")
+d["timeline"]["detected"] = "2026-10-19T12:03:00Z"
+assert set(review(d)["failed"]) == {"sre_signoff", "dbre_signoff"}
+for fault in ("corrupt", "omit_event", "conflict", "skip_repair"):
+    try:
+        exercise(**{fault: True})
+    except ValueError as error:
+        print(fault, error)
+    else:
+        raise RuntimeError("Unsafe recovery accepted")
+LAB
+~~~
+
+The four cases cover a damaged destination copy, a missing event in an otherwise readable database, an amount conflict at the consumer and an unrepaired payment. A parsing or local restore failure leaves the score unverified. The test suite also checks every combination of the 12 binary fields in the [component scorecard](../labs/chapter-105/acceptance_gate.py).
+
+With Terraform and OpenTofu available, test the [provider-free design](../labs/chapter-105/native/main.tf).
+
+~~~bash
+bash run-plan.sh terraform
+bash run-plan.sh tofu
+~~~
+
+Both engines check 14 cases. The boundary design assumes captures every ten minutes and up to five minutes of copy delay. A missed run invalidates the 15-minute bound. The sequential recovery estimate allows ten minutes for detection and fencing, ten for bootstrap, 25 for restore and 15 for validation. These sum to 60 minutes and leave no retry margin. These estimates describe a proposed design. The incident record uses measured intervals from a synthetic timeline.
+
+## 8. Lab C — Isolated multi-region drill (manual)
+
+1. Authorize a disposable staging topology. Confirm targets, budget, service objectives, alert delivery, stop mechanism and recovery capacity.
+2. Seed synthetic transactions and events. Retain independent acknowledgement and consumer records. Validate the backup, protected copy, decryption keys and recently tested restore procedure.
+3. Record the baseline, simulate the approved outage and start an independent clock. Abort on missing monitoring, uncontrolled scope, integrity failure or ambiguous authority.
+4. Recover bootstrap identity, backend and network. Inspect state lineage and the exact plan before any application. Restore Kubernetes dependencies with traffic closed and conflicting controllers scoped.
+5. Verify fencing and quorum before granting any new write authority. Use the platform's supported promotion or isolated restore procedure. For PostgreSQL PITR, prove base backup compatibility and uninterrupted required WAL. Verify the target timeline.
+6. Compare acknowledged payments, outbox rows, Kafka records, consumer positions and downstream effects. Resolve discrepancies under DBRE and business-owner direction. Validate sole-writer enforcement before opening the staging route.
+7. Run an idempotent transaction, check authentication, latency and errors, then calculate both recovery intervals. If rollback is required after West accepted writes, preserve and reconcile those writes before changing ownership.
+8. Rebuild East as a synchronized return target. Obtain separate failback approval, fence West, return traffic under the tested procedure and verify redundancy. Archive the signed decision and assign follow-up actions.
+
+For additional stores, validate consistent shard metadata and recovery coverage for MongoDB, persistence and acceptable write loss for Redis, and compatible repository snapshots, shard health and representative queries for Elasticsearch.
 
 ## 9. Failure injection and troubleshooting matrix
+
 | Failure | Key signal | Safe action |
 |---|---|---|
 | Regional outage | failed regional probes | declare DR, verify recovery dependencies |
 | Split-brain risk | two writable primaries | stop promotion, fence |
 | Quorum loss | election/member state | restore majority |
-| Stale replica | lag exceeds RPO | select valid recovery point |
+| Stale replica | stale replay position | compare acknowledged records and verify a usable point |
 | WAL/PITR gap | missing archive segment | reject target point |
 | MongoDB inconsistent shard restore | integrity mismatch | restore consistent set |
 | Redis stale AOF/RDB | persistence age | classify lost writes |
-| Kafka ISR loss | under-replicated partitions | restore replicas |
+| Kafka ISR shrink | partition and broker health | verify in-sync replicas and safe write policy |
 | Elasticsearch snapshot error | restore failure | choose compatible snapshot |
 | IaC backend unavailable | state API errors | isolated state recovery |
 | Terraform state conflict | unexpected plan drift | halt apply and review |
@@ -215,25 +171,26 @@ These tests check mandatory-control failures, RPO/RTO breaches, score threshold 
 | Rollback cannot complete | divergence or missing plan | preserve writer and escalate |
 
 ## 10. Production runbooks
-**RB-01 DR declaration:** establish incident command, communications, service tiers, freeze and change authority.
 
-**RB-02 Backup recovery:** validate isolated immutable copies, recovery point, key access and restore integrity.
+**RB-01 DR declaration** — establish incident command, communications, service tiers, freeze and change authority.
 
-**RB-03 IaC state bootstrap:** recover state into separate backend, pin artifacts and review plan.
+**RB-02 Backup recovery** — validate isolated immutable copies, recovery point, key access and restore integrity.
 
-**RB-04 Kubernetes recovery:** restore cluster services, CRDs/operators, secrets, PVs, workloads and ingress.
+**RB-03 IaC state bootstrap** — recover state into separate backend, pin artifacts and review plan.
 
-**RB-05 DBRE PITR:** choose consistent point, validate replay/log chain and transaction correctness.
+**RB-04 Kubernetes recovery** — restore cluster services, CRDs/operators, secrets, PVs, workloads and ingress.
 
-**RB-06 Writer fencing:** verify authoritative lease/quorum, disable old writer and record evidence.
+**RB-05 DBRE PITR** — choose consistent point, validate replay/log chain and transaction correctness.
 
-**RB-07 Regional traffic cutover:** switch approved routes, validate authentication, SLO and transactions.
+**RB-06 Writer fencing** — verify authoritative lease/quorum, disable old writer and record evidence.
 
-**RB-08 Emergency rollback:** stop unsafe writes, preserve logs, restore known-good single writer.
+**RB-07 Regional traffic cutover** — switch approved routes, validate authentication, SLO and transactions.
 
-**RB-09 Failback:** reconcile divergence, obtain separate approval and validate recovery after return.
+**RB-08 Emergency rollback** — stop unsafe writes, preserve logs, restore known-good single writer.
 
-**RB-10 Enterprise acceptance:** calculate RPO/RTO, score controls, archive audit trail and sign decision.
+**RB-09 Failback** — reconcile divergence, obtain separate approval and validate recovery after return.
+
+**RB-10 Enterprise acceptance** — calculate RPO/RTO, score controls, archive audit trail and sign decision.
 
 ## 11. 100-point acceptance and hard gates
 
@@ -254,11 +211,34 @@ These tests check mandatory-control failures, RPO/RTO breaches, score threshold 
 | SRE and DBRE sign-off | 2 |
 | **Total** | **100** |
 
-**Score threshold:** 90/100. **Mandatory gates:** RPO, RTO, immutable copy, independent keys, state recovery, database integrity, fencing, quorum, business transaction, evidence and both sign-offs. A missing mandatory gate produces **NO-GO** regardless of score. The offline gate omits live evidence authenticity; reviewers must independently verify source artifacts.
+The original minimum score is 90. **Every scored control is mandatory for this Kubernetes payments exercise**, so only 100 points can reach REVIEW_READY. The score shows where evidence is missing. A failed Kubernetes restore earns at most 90 points, a failed rollback at most 95 and one missing reviewer at most 99. All three outcomes are NO_GO. The integrated review also withholds evidence credit for any missing supporting control or incorrect writer sequence.
+
+The scorecard uses whole minutes. The integrated review retains exact seconds and rounds each observed duration up when passing it to the whole-minute comparison. A one-second overrun fails. Never round a breach down.
 
 ## 12. Security, cleanup and final acceptance
-Never run destructive chaos experiments against production without a separate approved change, tested stop mechanism and on-call coverage. Never delete production backups, manually overwrite live Terraform state, force database elections or bypass KMS controls as a tutorial exercise. Clean only disposable staging resources and retain legally required backup and audit artifacts.
 
-**Part 21 publication completion does not imply production DR certification.** Real cloud provider restore tests, data correctness, timed failover/failback, security review and independent SRE/DBRE acceptance are outstanding until evidenced.
+Review the [live evidence checklist](../labs/chapter-105/acceptance.md). Preserve sanitized references and protected originals according to the approved retention policy. Remove only authorized disposable staging resources. Verify that no fault, temporary access, route or conflicting controller remains. Do not delete production backups, overwrite live state or force a database election in this exercise.
 
-**Next:** Chapter 106 — Enterprise IaC Platform Architecture, Multi-Team Operating Models and Golden Paths.
+The local tests cannot grant production acceptance. Live multi-region recovery, failback, security review and independent operational sign-off require separate evidence.
+
+> **Operational check.** A Terraform state lock serializes supported state writes. It cannot fence an application database writer. [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking).
+
+## 13. Official references
+
+- [AWS disaster recovery testing](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html)
+- [Azure disaster recovery design](https://learn.microsoft.com/en-us/azure/well-architected/reliability/disaster-recovery)
+- [Google Cloud disaster recovery planning](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu state locking](https://opentofu.org/docs/language/state/locking/)
+- [Kubernetes volume snapshots](https://kubernetes.io/docs/concepts/storage/volume-snapshots/)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [PostgreSQL failover](https://www.postgresql.org/docs/current/warm-standby-failover.html)
+- [Apache Kafka delivery semantics](https://kafka.apache.org/41/design/design/)
+- [AWS transactional outbox pattern](https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html)
+- [Python SQLite backup and transactions](https://docs.python.org/3/library/sqlite3.html)
+- [AWS Backup feature availability](https://docs.aws.amazon.com/aws-backup/latest/devguide/backup-feature-availability.html)
+- [MongoDB backups](https://www.mongodb.com/docs/manual/core/backups/)
+- [Redis persistence](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)
+- [Elasticsearch snapshot and restore](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore)
+
+[← 104](104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.md) · [Part 21](../README.md#part-21) · [Contents](../README.md) · [Lab 105](../labs/chapter-105/) · [106 →](106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.md)

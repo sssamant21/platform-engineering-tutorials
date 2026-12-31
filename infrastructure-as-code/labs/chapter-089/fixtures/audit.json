@@ -1,0 +1,21 @@
+[
+  {
+    "previous_digest": "GENESIS",
+    "payload": {
+      "event": "baseline",
+      "ticket": "CHG-089-LAB",
+      "artifact": "sha256:87be36e1ffcdac0619f2ae5abac12f58328417ff9ac0c4ff832dfe6088d8ccd6"
+    },
+    "digest": "24410a9d98b6c9b81e5e856c4927dac34505452453d1a0bdfdaff53e8be7e574"
+  },
+  {
+    "previous_digest": "24410a9d98b6c9b81e5e856c4927dac34505452453d1a0bdfdaff53e8be7e574",
+    "payload": {
+      "event": "observed",
+      "observation": "962d8a3e0bcf8a7d440b57300992e01e80eb9d253d77066b82d818c478e69fb7",
+      "risk": "2c490ef5a023a897f4ef98faa2dad40a38c9e68a260cf91b7f23bdb9c103b88e",
+      "score": 20
+    },
+    "digest": "a816c6d253b9b3fceaabfd8eea2cd1ac3b675f409b3ad8c89b3e2b57c11045c2"
+  }
+]

@@ -1,16 +1,19 @@
-# REVIEW ONLY — replace bucket and credentials with approved sandbox.
+# REVIEW ONLY. This root is shared across environment/account/region/unit paths.
+# Example path below root.hcl is dev/sandbox/us-east-1/network.
 locals {
-  environment = "dev"
-  account = "sandbox"
-  region = "us-east-1"
+  unit_path = path_relative_to_include()
 }
 remote_state {
   backend = "s3"
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite_terragrunt"
+  }
   config = {
-    bucket = "REPLACE-WITH-APPROVED-BUCKET"
-    key = "iac/${local.environment}/${local.account}/${local.region}/network.tfstate"
-    region = local.region
-    encrypt = true
+    bucket       = "replace-with-approved-state-bucket"
+    key          = "iac/${local.unit_path}/terraform.tfstate"
+    region       = "us-east-1" # Backend bucket region, independent of workload region.
+    encrypt      = true
     use_lockfile = true
   }
 }

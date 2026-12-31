@@ -1,0 +1,682 @@
+rule_files:
+- rules.yml
+evaluation_interval: 1m
+tests:
+- name: healthy
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: fast
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 14.4
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 14.4
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: page
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: slow
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 6
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 6
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: page
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: short only
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 1
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: crossed
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 1
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 6
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: ticket
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 1
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 1
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: ticket
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: six hours alone
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 2
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: page priority
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 7
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 7
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 2
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: page
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: missing
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: low volume
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 99
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: partial page
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: page
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: stale
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 299
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 299
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 299
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 299
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 299
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: future
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 601
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 601
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 601
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 601
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 20
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 601
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: freshness boundary
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 300
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 300
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 300
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 300
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 300
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts: []
+- name: no source
+  input_series: []
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry
+- name: unaligned windows
+  input_series:
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="5m"}
+    values: _x10 599
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="30m"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 15
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="1h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="6h"}
+    values: _x10 600
+  - series: iac_burn{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 0
+  - series: iac_requests{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 50000
+  - series: iac_window_end_seconds{job="ledger",service="payments",environment="staging",window="3d"}
+    values: _x10 600
+  alert_rule_test:
+  - alertname: PaymentsBurn
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsBudgetTicket
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: PaymentsInputsUnknown
+    eval_time: 10m
+    exp_alerts:
+    - exp_labels:
+        service: payments
+        environment: staging
+        severity: telemetry

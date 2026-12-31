@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# READ-ONLY reference. Do not run against production without approval.
+# Pre-rename lab only. Use a private terminal and the verified local backend.
+set -euo pipefail
 terraform state list
 terraform state show terraform_data.database
-terraform plan -refresh-only
-# Mutating commands require backup, exclusive lock, reviewed plan and owner approval:
-# terraform state mv terraform_data.database terraform_data.primary_database
-# terraform state rm terraform_data.database
-# terraform import aws_s3_bucket.existing approved-existing-bucket
+terraform plan -refresh-only -input=false -var-file=environments/dev.tfvars
+# These previews do not change bindings.
+terraform state mv -dry-run terraform_data.database terraform_data.primary_database
+terraform state rm -dry-run terraform_data.database
+# The real commands act immediately. Review and approve the exact scope first.

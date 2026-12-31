@@ -1,10 +1,23 @@
 ---
-- name: Chapter 079 local syntax-only lab
+- name: Verify a disposable local release
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+  serial: 1
+  any_errors_fatal: true
   tasks:
-    - name: Show safe lab marker
-      ansible.builtin.debug:
-        msg: "No host mutation or cloud access"
+    - name: Require the lab runner and only its local target
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == ['localhost']
+          - inventory_hostname == 'localhost'
+          - ansible_connection == 'local'
+          - lookup('ansible.builtin.env', 'CH079_WORK') == playbook_dir
+          - release_environment | default('') == 'lab'
+
+    - name: Write a nonsecret marker inside the temporary project
+      ansible.builtin.copy:
+        content: "chapter079 lab\n"
+        dest: "{{ playbook_dir }}/release.txt"
+        mode: '0600'

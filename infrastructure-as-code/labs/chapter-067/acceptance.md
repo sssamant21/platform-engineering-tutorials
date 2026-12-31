@@ -1,6 +1,6 @@
 # Chapter 067 — CloudFormation Advanced StackSets Acceptance
 
-**Status: NOT ACCEPTED.** Offline tests and templates authored; execution evidence pending.
+**Independent acceptance pending.** Keep local verification separate from AWS deployment evidence.
 
 | Domain | Max | Evidence | Reviewer |
 |---|---:|---|---|
@@ -12,3 +12,7 @@
 | SRE/DBRE incidents and runbooks | 15 | Pending | Pending |
 
 Pass >=85/100 with zero critical findings. Attach offline test logs, AWS-native template validation, approved StackSet matrix, operation evidence and DBRE restore sign-off.
+
+## Reproduction evidence
+
+Retain the lint versions and Regions, unit results, both declaration decisions and the complete and partial rollout reports. Require four unique synthetic targets in the successful run and explicit identification of the failed pair in the partial run. Record mocked identity tests separately. The example child URL cannot establish artifact availability. Live nested change sets, IAM trust, OU scope, drift, recovery and reviewer signatures remain independent requirements.

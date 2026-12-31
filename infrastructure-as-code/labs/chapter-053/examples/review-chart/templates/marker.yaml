@@ -1,0 +1,11 @@
+{{- if ne .Values.stage "sandbox" }}
+{{- fail "The stage must be sandbox" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-marker
+  namespace: {{ .Release.Namespace | quote }}
+data:
+  stage: {{ .Values.stage | quote }}
+  version: {{ .Chart.Version | quote }}

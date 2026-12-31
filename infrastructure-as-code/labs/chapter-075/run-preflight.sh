@@ -2,15 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 enterprise_gate.py fixtures/safe.json policy.json
-if python3 enterprise_gate.py fixtures/unsafe.json policy.json; then
-  echo "ERROR: unsafe fixture passed" >&2
-  exit 1
-fi
+rc=0
+python3 enterprise_gate.py fixtures/unsafe.json policy.json || rc=$?
+[[ $rc == 1 ]] || { echo "Expected an explicit policy denial" >&2; exit 1; }
 python3 -m unittest -v test_enterprise_gate.py test_orchestrator.py
-python3 -m py_compile components.py __main__.py enterprise_gate.py test_enterprise_gate.py orchestrator.py test_orchestrator.py
-if python3 -c 'import pulumi' >/dev/null 2>&1; then
+python3 -m py_compile *.py policy/__main__.py
+if [[ $# == 0 ]]; then
+  echo "PASS offline tests. Mocks and native previews skipped."
+elif [[ $# == 1 && ( $1 == --mocks || $1 == --native ) ]]; then
   python3 -m unittest -v test_components.py
+  if [[ $1 == --native ]]; then python3 automation_preview.py; fi
 else
-  echo "Pulumi SDK not installed; mocked component tests skipped"
+  echo "Usage: bash run-preflight.sh [--mocks|--native]" >&2
+  exit 2
 fi
-echo "Offline preflight complete; no cloud resources changed"

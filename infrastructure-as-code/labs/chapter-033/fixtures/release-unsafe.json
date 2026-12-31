@@ -41,5 +41,6 @@
     "replicas": 1,
     "backup_enabled": false,
     "encryption_enabled": false
-  }
+  },
+  "identity": "runner-dev"
 }

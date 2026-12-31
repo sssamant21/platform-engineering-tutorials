@@ -27,6 +27,9 @@ def parse(text):
             continue
         if m.group(2) is not None:
             value = m.group(2)
+            if any(token in value for token in (chr(92), "${", "%{")):
+                errors.append(f"line {lineno}: unsupported template or escape")
+                continue
         elif m.group(3) is not None:
             value = int(m.group(3))
         else:
@@ -34,7 +37,23 @@ def parse(text):
         values[key] = value
     return values, errors
 
+def unique(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("duplicate policy key")
+        result[key] = value
+    return result
+
+
 def validate(values, policy):
+    if (type(policy) is not dict or
+            set(policy) != {"environments", "production_min_db_replicas", "require_owner", "require_change_ticket"} or
+            policy["environments"] != ["dev", "staging", "prod"] or
+            type(policy["production_min_db_replicas"]) is not int or
+            policy["production_min_db_replicas"] < 2 or
+            policy["require_owner"] is not True or policy["require_change_ticket"] is not True):
+        return ["invalid lab policy"]
     errors = []
     if values.get("environment") not in policy.get("environments", []):
         errors.append("invalid environment")
@@ -44,10 +63,16 @@ def validate(values, policy):
     for key in ("replicas", "db_replicas"):
         if type(values.get(key)) is not int or values[key] < 0:
             errors.append(f"invalid {key}")
+    if type(values.get("replicas")) is int and not 1 <= values["replicas"] <= 12:
+        errors.append("replicas outside 1..12")
+    if not re.fullmatch("[a-z][a-z0-9-]*", str(values.get("service", ""))):
+        errors.append("invalid service")
     for key in ("db_encrypted", "db_backup_enabled"):
         if type(values.get(key)) is not bool:
             errors.append(f"invalid {key}")
     if values.get("environment") == "prod":
+        if str(values.get("change_ticket")).strip() == "CHG-DEMO-DEFAULT":
+            errors.append("default production ticket")
         if type(values.get("db_replicas")) is not int or values["db_replicas"] < policy.get("production_min_db_replicas", 2):
             errors.append("production database replica minimum not met")
         if values.get("db_encrypted") is not True:
@@ -62,7 +87,9 @@ def main(argv):
         return 1
     try:
         values, errors = parse(Path(argv[1]).read_text(encoding="utf-8"))
-        policy = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+        policy = json.loads(Path(argv[2]).read_text(encoding="utf-8"), object_pairs_hook=unique)
+        if values.get("environment") != Path(argv[1]).stem:
+            errors.append("environment must match the fixture filename")
         errors += validate(values, policy)
     except (OSError, ValueError, TypeError) as exc:
         print("DENY:", type(exc).__name__)

@@ -1,17 +1,26 @@
 ---
-# REVIEW ONLY — no real database mutation.
-- name: DBRE-approved rolling service maintenance
+# REVIEW ONLY — production inventory, health checks and approvals required.
+- name: Review local canary declarations
   hosts: database
+  gather_facts: false
   serial: 1
+  strategy: linear
+  any_errors_fatal: true
   become: false
   tasks:
-    - name: Require change, DBRE and backup approval
+    - name: Validate approvals and backups
       ansible.builtin.assert:
         that:
-          - change_approved | default(false) | bool
-          - dbre_approved | default(false) | bool
-          - backup_verified | default(false) | bool
-          - quorum_verified | default(false) | bool
-    - name: Report review-only gate
+          - ansible_play_hosts_all == ['a']
+          - inventory_hostname == 'a'
+          - ansible_connection == 'local'
+          - ansible_host | default('a') == 'a'
+          - ansible_become | default(false) is sameas false
+          - change_approved | default(false) is sameas true
+          - dbre_approved | default(false) is sameas true
+          - backup_verified | default(false) is sameas true
+          - quorum_verified | default(false) is sameas true
+        fail_msg: REVIEW_DENIED
+    - name: Report gate only
       ansible.builtin.debug:
-        msg: "No database modification performed"
+        msg: "No database changes performed"

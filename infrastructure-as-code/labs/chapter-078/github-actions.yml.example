@@ -1,12 +1,13 @@
-name: iac-078-offline-validation
-on:
-  pull_request:
+name: IaC chapter 078 offline checks
+"on": [pull_request]
+permissions:
+  contents: read
 jobs:
-  validate:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4 # pin by immutable commit in production
-      - name: Offline multi-tool policy tests
-        run: bash infrastructure-as-code/labs/chapter-078/run-preflight.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash infrastructure-as-code/labs/chapter-078/run-preflight.sh

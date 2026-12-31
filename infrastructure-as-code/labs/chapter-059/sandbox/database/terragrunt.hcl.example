@@ -1,0 +1,15 @@
+include "root" {
+  path   = find_in_parent_folders("root.hcl")
+  expose = true
+}
+dependency "network" {
+  config_path = "../network"
+}
+inputs = {
+  unit_path           = include.root.locals.unit_path
+  owner               = "dbre"
+  contract_version    = dependency.network.outputs.contract_version
+  network_environment = dependency.network.outputs.network_environment
+  network_id          = dependency.network.outputs.network_id
+  ready               = false
+}

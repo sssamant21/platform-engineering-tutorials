@@ -1,0 +1,13 @@
+{
+  "target": {
+    "environment": "offline-capstone-lab",
+    "cloud_account": "offline",
+    "kube_context": "offline-kind",
+    "repository": "sssamant21/platform-engineering-tutorials",
+    "source_commit": "0123456789abcdef0123456789abcdef01234567",
+    "run_id": "iac090-run-0001",
+    "owner": "sre-dbre-lab"
+  },
+  "ticket": "CHG-090-LAB",
+  "operation": "review"
+}

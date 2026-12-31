@@ -1,0 +1,26 @@
+{
+  "principal": "billing-stage-reader",
+  "resource": "billing/stage/web",
+  "action": "read",
+  "plan": {
+    "resource": {
+      "tenant": "billing",
+      "environment": "stage",
+      "kind": "web",
+      "namespace": "billing-stage",
+      "state_key": "billing/stage/web/terraform.tfstate",
+      "key_alias": "billing-stage-key"
+    },
+    "action": "read",
+    "release": "v1.2.3"
+  },
+  "emergency": null,
+  "workload_identity": true,
+  "policy": {
+    "version": "tenant-policy-v1",
+    "result": "allow",
+    "digest": "6760b5b2cb926801b1897944b42f59bd0c9c67b96707f44cb6b9ff18f15dcbfb",
+    "evaluated": "2026-10-19T11:57:00Z"
+  },
+  "reviews": {}
+}

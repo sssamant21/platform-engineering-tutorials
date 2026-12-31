@@ -1,22 +1,10 @@
-stages: [validate, plan, approve, apply]
+stages: [validate]
 validate:
   stage: validate
-  image: python:3.12
+  image: python:3.12-bookworm
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
-    - cd infrastructure-as-code/labs/chapter-076
-    - bash run-preflight.sh
-plan:
-  stage: plan
-  when: manual
-  script:
-    - echo 'Placeholder: generate signed immutable environment-scoped plan'
-approve:
-  stage: approve
-  when: manual
-  script:
-    - echo 'Placeholder: protected environment and signed approval'
-apply:
-  stage: apply
-  when: manual
-  script:
-    - echo 'NO DEPLOYMENT: implement short-lived identity and revalidation first'
+    - bash infrastructure-as-code/labs/chapter-076/run-preflight.sh

@@ -1,0 +1,59 @@
+{
+  "request": {
+    "team": "discovery",
+    "service": "search-ui",
+    "environment": "stage",
+    "region": "us-west-2",
+    "tier": "standard",
+    "module_version_pinned": true,
+    "workload_identity_enabled": true,
+    "secrets_externalized": true,
+    "state_encrypted": true,
+    "state_locked": true,
+    "policy_checks_passed": true,
+    "plan_reviewed": true,
+    "cost_estimate_usd": 1200,
+    "budget_approved": true,
+    "sre_approved": true,
+    "dbre_approved": false,
+    "contains_database": false
+  },
+  "requester": "dev-22",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy": "training-v1",
+  "module_digest": "884882a6097aa66fd6cd4fd75239542d4d83b45113f572a2b0c03d85be1c0361",
+  "proposal": {
+    "namespace": "discovery-search-ui-stage",
+    "state_key": "stage/discovery/search-ui/us-west-2/terraform.tfstate",
+    "identity": "plan-stage-discovery-search-ui",
+    "cost_center": "cc-510",
+    "dbre_required": false,
+    "monthly_usd": 1200,
+    "module_version": "1.4.0"
+  },
+  "actions": [
+    "create"
+  ],
+  "database": null,
+  "service_level": {
+    "slo_basis_points": 9990,
+    "on_call": "discovery-oncall",
+    "rollback_tested": true
+  },
+  "reviews": {
+    "platform": {
+      "actor": "reviewer-1",
+      "approved": true,
+      "digest": "8e22be6758748e19698d982ec932a12e546b7aa37789ca5dcd20685751f7e050",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    },
+    "sre": {
+      "actor": "reviewer-2",
+      "approved": true,
+      "digest": "8e22be6758748e19698d982ec932a12e546b7aa37789ca5dcd20685751f7e050",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    }
+  }
+}

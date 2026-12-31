@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "environment": "lab",
-  "commit": "0123456789abcdef",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
   "ticket": "CHG-078-LAB",
   "owner": "sre-dbre",
-  "preview_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "preview_digest": "sha256:e4eadaa26a8073b0720acf8d188d6afb07607c90811532fc1ab1eb659eef327a",
   "targets": {
     "pulumi": "offline-dev-stack",
     "cloudformation": "offline-aws-stack",

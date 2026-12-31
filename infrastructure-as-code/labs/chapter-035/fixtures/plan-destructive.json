@@ -1,13 +1,47 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
   "resource_changes": [
+    {
+      "address": "module.network.terraform_data.network",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
     {
       "address": "module.database.terraform_data.database",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
           "delete",
           "create"
+        ]
+      }
+    },
+    {
+      "address": "module.application.terraform_data.application",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.audit",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
         ]
       }
     }

@@ -54,5 +54,14 @@
     "rollback_documented": true,
     "cross_cloud_consistency_reviewed": true,
     "incident_commander_defined": true
+  },
+  "aws_region": "lab-aws-region",
+  "azure_tenant": "lab-tenant",
+  "azure_region": "lab-azure-region",
+  "gcp_region": "lab-gcp-region",
+  "preview_stacks": {
+    "aws": "dev-aws",
+    "azure": "dev-azure",
+    "gcp": "dev-gcp"
   }
 }

@@ -1,56 +1,80 @@
 """Offline IaC change-risk assessment. No model inference or infrastructure changes."""
 from dataclasses import dataclass
+from fractions import Fraction
+from math import isfinite
 
 @dataclass(frozen=True)
 class ChangeEvidence:
-    change_id:str
-    tenant:str
-    authorized_tenant:str
-    environment:str
-    drift_resources:int
-    destructive_changes:int
-    privileged_changes:int
-    estimated_capacity_utilization_pct:float
-    projected_capacity_utilization_pct:float
-    telemetry_fresh:bool
-    drift_plan_reviewed:bool
-    policy_passed:bool
-    plan_hash_approved:bool
-    audit_available:bool
-    rollback_tested:bool
-    security_approved:bool
-    sre_approved:bool
-    dbre_approved:bool
-    database_affected:bool
+    change_id: str
+    tenant: str
+    authorized_tenant: str
+    environment: str
+    drift_resources: int
+    destructive_changes: int
+    privileged_changes: int
+    estimated_capacity_utilization_pct: float
+    projected_capacity_utilization_pct: float
+    telemetry_fresh: bool
+    drift_plan_reviewed: bool
+    policy_passed: bool
+    plan_hash_approved: bool
+    audit_available: bool
+    rollback_tested: bool
+    security_approved: bool
+    sre_approved: bool
+    dbre_approved: bool
+    database_affected: bool
 
-def assess(e:ChangeEvidence):
-    if not e.change_id.strip() or not e.tenant.strip():
-        raise ValueError("change and tenant required")
-    if any(v<0 for v in (e.drift_resources,e.destructive_changes,e.privileged_changes)):
-        raise ValueError("change counts cannot be negative")
-    if not all(0<=v<=100 for v in (e.estimated_capacity_utilization_pct,
-                                  e.projected_capacity_utilization_pct)):
-        raise ValueError("capacity percentage outside 0..100")
-    score=min(100, e.drift_resources*3+e.destructive_changes*25+
-              e.privileged_changes*20+
-              max(0,e.projected_capacity_utilization_pct-75)*2)
-    checks={
-        "tenant_scope":e.tenant==e.authorized_tenant,
-        "environment":e.environment in {"dev","stage","prod"},
-        "telemetry":e.telemetry_fresh,
-        "plan_review":e.drift_plan_reviewed,
-        "policy":e.policy_passed,
-        "plan_binding":e.plan_hash_approved,
-        "audit":e.audit_available,
-        "rollback":e.rollback_tested,
-        "capacity":e.projected_capacity_utilization_pct<=85,
-        "destructive_change":e.destructive_changes==0,
-        "privileged_change":e.privileged_changes==0,
-        "security_signoff":e.environment!="prod" or e.security_approved,
-        "sre_signoff":e.environment!="prod" or e.sre_approved,
-        "dbre_signoff":not e.database_affected or e.dbre_approved,
-        "risk_threshold":score<=25,
+    plan_age_minutes: int
+    telemetry_age_minutes: int
+    backup_verified: bool
+    restore_verified: bool
+    budget_available: bool
+
+
+def assess(e: ChangeEvidence):
+    for name, kind in ChangeEvidence.__annotations__.items():
+        value = getattr(e, name)
+        if kind is float:
+            if type(value) not in (int, float) or not 0 <= value <= 10**9 or not isfinite(value):
+                raise ValueError(name)
+        elif type(value) is not kind or (kind is str and not value.strip()):
+            raise ValueError(name)
+        elif kind is int and value < 0:
+            raise ValueError(name)
+    if e.estimated_capacity_utilization_pct > 100:
+        raise ValueError("current utilization exceeds installed capacity")
+    # Forecast demand as a percentage of surviving capacity can exceed 100.
+    peak = Fraction(str(max(e.estimated_capacity_utilization_pct,
+                            e.projected_capacity_utilization_pct)))
+    points = {
+        "drift": 3 * e.drift_resources,
+        "destructive": 25 * e.destructive_changes,
+        "privileged": 20 * e.privileged_changes,
+        "capacity": 2 * max(0, peak - 75),
     }
-    failed=[name for name,ok in checks.items() if not ok]
-    return {"decision":"REVIEW_READY" if not failed else "NO_GO",
-            "risk_score":score,"failed_controls":failed}
+    score = min(100, sum(points.values()))
+    checks = {
+        "tenant_scope": e.tenant == e.authorized_tenant and e.tenant in {"team-a", "team-b"},
+        "environment": e.environment in {"dev", "stage", "prod"},
+        "telemetry": e.telemetry_fresh and e.telemetry_age_minutes <= 5,
+        "plan_review": e.drift_plan_reviewed and e.plan_age_minutes <= 30,
+        "policy": e.policy_passed,
+        "plan_binding": e.plan_hash_approved,
+        "audit": e.audit_available,
+        "rollback": e.rollback_tested,
+        "budget": e.budget_available,
+        "capacity": peak <= 85,
+        "destructive_change": e.destructive_changes == 0,
+        "privileged_change": e.privileged_changes == 0,
+        "security_signoff": e.environment != "prod" or e.security_approved,
+        "sre_signoff": e.environment != "prod" or e.sre_approved,
+        "dbre_signoff": not e.database_affected or e.dbre_approved,
+        "backup": not e.database_affected or e.backup_verified,
+        "restore": not e.database_affected or e.restore_verified,
+        "risk_threshold": score <= 25,
+    }
+    failed = [name for name, ok in checks.items() if not ok]
+    return {"decision": "NO_GO" if failed else "REVIEW_READY",
+            "risk_score": float(score), "failed_controls": failed,
+            "points": {k: float(v) if isinstance(v, Fraction) else v for k, v in points.items()}}

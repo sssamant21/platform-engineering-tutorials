@@ -1,23 +1,27 @@
-# Example only: copy to .github/workflows/iac-ch035.yml after review.
-name: iac-chapter-035-capstone
+# Copy to .github/workflows/iac-ch035.yml after review.
+name: iac-chapter-035-quality
 on:
   pull_request:
     paths:
+      - '.github/workflows/iac-ch035.yml'
       - 'infrastructure-as-code/labs/chapter-035/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  acceptance:
-    runs-on: ubuntu-latest
+  quality:
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: infrastructure-as-code/labs/chapter-035
     steps:
-      - uses: actions/checkout@v4
-      # Pin all third-party actions to reviewed full commit SHAs before production.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # Pin actions to reviewed commit SHAs before production use.
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.7.5'
-      - name: Offline capstone gates
+          terraform_wrapper: false
+      - name: Offline quality gates
         run: bash run-preflight.sh

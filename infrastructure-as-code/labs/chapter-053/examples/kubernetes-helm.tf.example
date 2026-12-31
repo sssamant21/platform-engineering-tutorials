@@ -1,46 +1,95 @@
 # REVIEW ONLY: separate root and approved disposable cluster; inspect provider/chart schema.
 terraform {
   required_providers {
-    kubernetes = { source = "hashicorp/kubernetes", version = "~> 2.0" }
-    helm = { source = "hashicorp/helm", version = "~> 2.0" }
+    kubernetes = { source = "hashicorp/kubernetes", version = "= 2.38.0" }
+    helm       = { source = "hashicorp/helm", version = "= 2.17.0" }
   }
 }
 variable "kubeconfig_path" { type = string }
 variable "kube_context" { type = string }
+variable "web_image" {
+  type = string
+  validation {
+    condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$", var.web_image))
+    error_message = "Supply an approved registry/repository@sha256 digest for a non-root web app listening on 8080."
+  }
+}
 provider "kubernetes" {
-  config_path = var.kubeconfig_path
+  config_path    = var.kubeconfig_path
   config_context = var.kube_context
 }
 provider "helm" {
   kubernetes {
-    config_path = var.kubeconfig_path
+    config_path    = var.kubeconfig_path
     config_context = var.kube_context
   }
 }
 resource "kubernetes_namespace_v1" "sandbox" {
-  metadata { name = "iac-helm-sandbox" }
+  lifecycle { prevent_destroy = true }
+  metadata {
+    name   = "iac-helm-sandbox"
+    labels = { "pod-security.kubernetes.io/enforce" = "restricted" }
+  }
 }
 resource "kubernetes_deployment_v1" "web" {
   metadata {
-    name = "web"
+    name      = "web"
     namespace = kubernetes_namespace_v1.sandbox.metadata[0].name
   }
   spec {
-    replicas = 2
+    replicas          = 2
+    min_ready_seconds = 5
+    strategy {
+      type = "RollingUpdate"
+      rolling_update {
+        max_surge       = "1"
+        max_unavailable = "0"
+      }
+    }
     selector { match_labels = { app = "web" } }
     template {
       metadata { labels = { app = "web" } }
       spec {
+        service_account_name             = kubernetes_service_account_v1.web.metadata[0].name
+        automount_service_account_token  = false
+        termination_grace_period_seconds = 30
+        security_context {
+          run_as_non_root = true
+          seccomp_profile { type = "RuntimeDefault" }
+        }
         container {
-          name = "web"
-          image = "nginx@sha256:REPLACE_WITH_VERIFIED_DIGEST"
-          port { container_port = 80 }
+          security_context {
+            allow_privilege_escalation = false
+            capabilities { drop = ["ALL"] }
+          }
+          name  = "web"
+          image = var.web_image
+          port { container_port = 8080 }
           resources {
             requests = { cpu = "100m", memory = "128Mi" }
-            limits = { cpu = "500m", memory = "256Mi" }
+            limits   = { cpu = "500m", memory = "256Mi" }
+          }
+          startup_probe {
+            http_get {
+              path = "/live"
+              port = 8080
+            }
+            period_seconds    = 5
+            failure_threshold = 30
+          }
+          liveness_probe {
+            http_get {
+              path = "/live"
+              port = 8080
+            }
+            period_seconds    = 10
+            failure_threshold = 3
           }
           readiness_probe {
-            http_get { path = "/", port = 80 }
+            http_get {
+              path = "/ready"
+              port = 8080
+            }
             initial_delay_seconds = 2
           }
         }
@@ -48,5 +97,49 @@ resource "kubernetes_deployment_v1" "web" {
     }
   }
 }
-# Add PDB, NetworkPolicy, Service, approved chart repository/version and tested
-# helm_release in a separate platform-addons root. Never apply placeholder digest.
+resource "kubernetes_service_account_v1" "web" {
+  metadata {
+    name      = "web"
+    namespace = kubernetes_namespace_v1.sandbox.metadata[0].name
+  }
+  automount_service_account_token = false
+}
+resource "kubernetes_service_v1" "web" {
+  metadata {
+    name      = "web"
+    namespace = kubernetes_namespace_v1.sandbox.metadata[0].name
+  }
+  spec {
+    selector = { app = "web" }
+    port {
+      port        = 80
+      target_port = "8080"
+    }
+  }
+}
+resource "kubernetes_pod_disruption_budget_v1" "web" {
+  metadata {
+    name      = "web"
+    namespace = kubernetes_namespace_v1.sandbox.metadata[0].name
+  }
+  spec {
+    min_available = "1"
+    selector { match_labels = { app = "web" } }
+  }
+}
+resource "helm_release" "marker" {
+  name            = "review"
+  namespace       = kubernetes_namespace_v1.sandbox.metadata[0].name
+  chart           = "${path.module}/review-chart"
+  version         = "0.1.0"
+  wait            = true
+  atomic          = true
+  cleanup_on_fail = true
+  timeout         = 300
+  lifecycle {
+    precondition {
+      condition     = yamldecode(file("${path.module}/review-chart/Chart.yaml")).version == "0.1.0"
+      error_message = "Review chart changes and update the approved version."
+    }
+  }
+}

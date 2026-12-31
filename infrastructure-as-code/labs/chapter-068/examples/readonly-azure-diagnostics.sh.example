@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
+# Optional Azure CLI diagnostics for an approved, existing resource group.
 set -euo pipefail
-# REVIEW ONLY: authorized read-only Azure account required.
-az account show --output json
-az group show --name APPROVED_RESOURCE_GROUP --output json
-az deployment group list --resource-group APPROVED_RESOURCE_GROUP --output json
-az bicep build --file main.bicep --outfile /tmp/ch068-main.json
+: "${REVIEW_TENANT:?Approved tenant ID required}"
+: "${REVIEW_SUBSCRIPTION:?Approved subscription ID required}"
+: "${REVIEW_PRINCIPAL:?Expected Azure CLI user.name required}"
+: "${REVIEW_GROUP:?Approved resource group required}"
+uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+[[ $REVIEW_SUBSCRIPTION =~ $uuid && $REVIEW_TENANT =~ $uuid ]] || exit 2
+[[ $REVIEW_GROUP =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,89}$ && $REVIEW_GROUP != *. ]] || exit 2
+scope=(--subscription "$REVIEW_SUBSCRIPTION" --only-show-errors -o tsv)
+actual=$(az account show "${scope[@]}" --query '[[tenantId,id,user.name,state]]')
+expected="$REVIEW_TENANT"$'\t'"$REVIEW_SUBSCRIPTION"$'\t'"$REVIEW_PRINCIPAL"$'\tEnabled'
+[[ $actual == "$expected" ]] || { echo 'Account context mismatch' >&2; exit 1; }
+group=$(az group show "${scope[@]}" --name "$REVIEW_GROUP" --query id)
+[[ $group == "/subscriptions/$REVIEW_SUBSCRIPTION/resourceGroups/$REVIEW_GROUP" ]] || exit 1
+az deployment group list "${scope[@]}" --resource-group "$REVIEW_GROUP" --query '[].[name,properties.provisioningState]'

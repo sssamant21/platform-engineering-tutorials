@@ -25,5 +25,5 @@
     }
   ],
   "deny_deletes": true,
-  "max_nodes": 30
+  "max_nodes": 5
 }

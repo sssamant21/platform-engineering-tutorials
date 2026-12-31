@@ -12,5 +12,20 @@
   "owner": "sre-dbre",
   "runbook": "runbook.md",
   "freshness_minutes": 2,
-  "unknown_when_missing": true
+  "unknown_when_missing": true,
+  "environment": "offline-observability-lab",
+  "ticket": "CHG-091-LAB",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_commit": "0123456789abcdef",
+  "panel_minutes": {
+    "pipeline": 98,
+    "state": 98,
+    "policy": 98,
+    "drift": 98,
+    "gitops": 98,
+    "dbre": 98,
+    "slo": 98,
+    "audit": 98
+  },
+  "evaluated_minute": 100
 }

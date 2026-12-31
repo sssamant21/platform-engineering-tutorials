@@ -1,5 +1,7 @@
 # Chapter 004 — IaC Lifecycle, Version Control, Git Workflows and Change Management
 
+[← 003](003-declarative-imperative-desired-state-drift-idempotence.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 004](../labs/chapter-004/) · [005 →](005-enterprise-iac-architecture-operating-models-governance.md)
+
 **Part 01:** Fundamentals and Architecture | **Audience:** DevOps, SRE, DBRE, Cloud and Platform Engineering | **Level:** Intermediate | **Lab cost:** $0
 
 ## Learning objectives
@@ -38,13 +40,13 @@ Ticket -> feature branch -> PR -> fmt/validate/tests/scan
 
 ### Git strategies
 - **Trunk-based with short-lived branches:** small PRs and fast feedback; often preferable to long-lived environment branches.
-- **Environment promotion:** promote a reviewed artifact/configuration through dev, staging, then production with environment-specific variables and independent state.
+- **Environment promotion:** promote the reviewed source revision. Generate and approve a separate plan for each target with its own inputs, credentials and state. Never promote a staging plan into production.
 - **Protected main:** no direct push; require checks and reviews; restrict who can approve production deployments.
-- **CODEOWNERS:** require review by infrastructure and service owners where applicable; CODEOWNERS is not itself an approval system without branch protection.
+- **CODEOWNERS:** enable required code-owner review on the protected branch. If a matching rule lists two owners, either can satisfy that requirement. If both teams must approve, enforce each team separately with a required check that verifies reviewer identities and the reviewed revision.
 - **Secrets:** never commit credentials, state snapshots or binary plan artifacts. Saved plans may contain sensitive values.
 
 ### Plan/apply integrity
-A saved Terraform plan is tied to the configuration, variables, provider selection and state snapshot used when created. The plan can become stale if state changes; it must not be treated as a universal rollback artifact. Keep plan and apply in the same trusted execution context where feasible. A production pipeline should check commit SHA, environment, plan age, policy decision and approval. Do not auto-apply unexpected deletions or replacements.
+A saved Terraform plan is tied to the configuration, variables, provider selection and state snapshot used when created. The plan can become stale if state changes; it must not be treated as a universal rollback artifact. Keep plan and apply in the same trusted execution context where feasible. A production pipeline should check commit SHA, environment, plan age, policy decision and approval. Record a digest of the saved plan in the protected approval record. Before applying, verify the digest, reviewed revision, target account, backend, workspace and change window against that record. If any differ, stop. Replan and obtain fresh approval after a changed merge result, changed inputs, a state update or suspected external changes. A state lock coordinates writers during operations. It does not reserve the target between planning and applying.
 
 ### Rollback vs recovery
 Reverting a Git commit changes **desired configuration**; it does not restore deleted data or undo every provider-side effect. Re-plan and review actions. Stateful databases require backups, point-in-time recovery, schema migration strategy and service cutover procedures. Terraform has no general-purpose undo command.
@@ -62,16 +64,19 @@ infrastructure-as-code/
   README.md
   STATUS.md
 ```
-In a larger organization, separate reusable modules from live environment configuration. Keep production state, credentials and approval boundaries separate from development. Use module versions and provider lockfiles. Avoid making one giant state file the single failure domain for all environments.
+In a larger organization, separate reusable modules from live environment configuration. Keep production state, credentials and approval boundaries separate from development. Pin module versions or immutable source revisions separately. Commit `.terraform.lock.hcl` for provider selections and checksums. Ignore rules do not remove files already tracked by Git. Avoid making one giant state file the single failure domain for all environments.
 
 ## 3. Prerequisites
-Git, Terraform >=1.5 (or compatible OpenTofu), Python 3.9+, and a scratch directory. No cloud account or network credentials required. Windows PowerShell is supported for Terraform/Python; use Git Bash or PowerShell for Git examples. Check `git --version`, `terraform version`, and `python --version`. Never run this lab against existing production state.
+Use Git 2.28+ for `git init -b`, Terraform 1.5+ and Python 3.9+ in a fresh disposable checkout. The commands below use Bash. If using a compatible OpenTofu version, substitute `tofu` throughout Lab B in a separate clean directory. No cloud account or network credentials required. Windows PowerShell is supported for Terraform/Python; use Git Bash or PowerShell for Git examples. Check `git --version`, `terraform version`, and `python3 --version`. Never run this lab against existing production state.
 
 ## 4. Lab A — Local Git branch and PR simulation
 Use a disposable clone or new local repository; do not change your repository's real main branch during this exercise.
 ```bash
-mkdir iac-ch004-git-lab
-cd iac-ch004-git-lab
+(
+set -e
+work=$(mktemp -d)
+cd "$work"
+printf 'Temporary Git repository: %s\n' "$work"
 git init -b main
 git config user.name "IaC Lab"
 git config user.email "iac-lab@example.invalid"
@@ -79,32 +84,45 @@ printf '# IaC change lab\n' > README.md
 git add README.md
 git commit -m "docs: initialize IaC lab"
 git switch -c feat/CHG-004-lab-metadata
-printf 'environment=staging\nowner=sre-platform\n' > metadata.txt
+printf 'environment=staging\nowner=platform-sre\n' > metadata.txt
 git add metadata.txt
 git commit -m "feat(iac): add reviewed staging metadata"
+# Three dots compare the common ancestor with the feature branch tip.
 git diff main...HEAD
 git log --oneline --decorate -3
+git branch --show-current
+)
 ```
-Expected: a feature branch with a scoped commit; `git diff main...HEAD` displays only the proposed metadata change. Open a real PR only in an approved remote test repository. Git alone cannot enforce production approvals; configure branch protection and required checks in the hosting service.
+The subshell returns you to your starting directory. Inspect the printed temporary repository before discarding it. The three-dot diff compares the merge base with HEAD and excludes uncommitted work. Expected: a feature branch with a scoped commit; `git diff main...HEAD` displays only the proposed metadata change. Open a real PR only in an approved remote test repository. Git alone cannot enforce production approvals; configure branch protection and required checks in the hosting service.
 
 ## 5. Lab B — Terraform plan, apply, change review and cleanup
-Use the supplied `labs/chapter-004/main.tf`. Work from that directory:
+From the checkout root, enter `infrastructure-as-code/labs/chapter-004` for Labs B and C. Confirm there is no existing state, remote backend or input override. Run commands individually. This lab simulates human review. Lab C is a separate exercise and cannot authorize Lab B.
 ```bash
 terraform init
 terraform fmt -check
 terraform validate
 terraform plan -out=change.tfplan
 terraform show -no-color change.tfplan
+```
+
+Expect one create for `terraform_data.change` and no destroys. Stop on any discrepancy. Applying a saved plan executes without another confirmation. After review, run the next block. Use JSON output only with synthetic data.
+
+```bash
 terraform apply change.tfplan
 terraform output -json
 terraform plan -detailed-exitcode
 ```
-Expected: one `terraform_data.change` resource created and second plan exits 0. `-detailed-exitcode` exit 0 means no changes, 2 means changes, 1 means error.
+Read each detailed exit status immediately with `echo $?` or PowerShell `$LASTEXITCODE`. Expected: one `terraform_data.change` resource created and second plan exits 0. `-detailed-exitcode` exit 0 means no changes, 2 means changes, 1 means error.
 
 ### Review a staged change
 ```bash
 terraform plan -var='environment=staging' -out=staging.tfplan
 terraform show -no-color staging.tfplan
+```
+
+Expect one update in place to `terraform_data.change` with environment `staging` and no destroys. Stop on any discrepancy. Applying a saved plan executes without another confirmation. After review, run the next block. Use JSON output only with synthetic data.
+
+```bash
 terraform apply staging.tfplan
 terraform plan -var='environment=staging' -detailed-exitcode
 ```
@@ -117,6 +135,7 @@ terraform plan -var='environment=production'
 Expected: validation failure (the lab permits only lab/staging). Do not apply.
 
 ### Cleanup
+Approve only the removal of the single lab resource. After verifying cleanup, remove both saved plans from the disposable directory.
 ```bash
 terraform destroy -var='environment=staging'
 terraform state list
@@ -130,7 +149,17 @@ The included `change_policy.py` checks a JSON change request for ticket, environ
 python3 change_policy.py change_request.json
 python3 -m unittest -v test_change_policy.py
 ```
-Expected: the supplied staging change is approved and all tests pass. Try changing the environment to `prod` without approval, or adding a `delete` action; expect a nonzero exit and a clear denial. The validator fails closed for unknown actions.
+Expected result is PASS for the supplied staging request. Exit 0 means the synthetic document meets the example rules. Exit 1 indicates denial or invalid input.
+
+| Target | Required labels in this exercise |
+|---|---|
+| lab | Empty approvals list allowed |
+| staging | `platform-reviewer` for every action |
+| prod | `production-owner` plus `destructive-change` if any action is delete or replace |
+
+Try these cases on a copy. A staging delete with the reviewer label passes this simplified policy. Changing only the environment to prod fails. Adding only the production owner to a production delete still fails. An unknown action fails in every environment.
+
+**Trust boundary.** Anyone editing the JSON can type approval labels. The script checks formatting, including a 7–40 character lowercase hexadecimal identifier, without looking up a commit, authenticating reviewers or checking that two distinct people approved. In production, resolve the full reviewed commit and obtain independent approvals from trusted systems. Derive actions from the approved plan. Terraform JSON represents replacement with either `["delete","create"]` or `["create","delete"]`. The lab's single `replace` label is a teaching shorthand. Block unsupported actions and keep raw plan JSON restricted.
 
 ## 7. Lab D — Pull-request quality and audit checklist
 In an approved sandbox repository:
@@ -138,7 +167,7 @@ In an approved sandbox repository:
 2. Commit Terraform code and tests; avoid `*.tfstate`, `*.tfplan`, `*.tfvars` with secrets.
 3. Open PR referencing change ticket, owner, blast radius and verification.
 4. Require formatting, validation, unit tests, secret scanning and plan summary checks.
-5. Review actual plan actions and confirm no unintended `delete` or `replace`.
+5. Inspect `resource_changes[].change.actions` in the [Terraform plan JSON](https://developer.hashicorp.com/terraform/internals/json-format). Review standalone `["delete"]` and both replacement orders, `["delete","create"]` and `["create","delete"]`. The lab uses `replace` as a simplified request label. Searching the real array for that literal would miss replacements.
 6. Approve and merge; production deployment uses environment-specific authorization.
 7. Record commit SHA, plan summary, approvals, deployment run and post-change checks.
 
@@ -171,7 +200,7 @@ Assess IOPS, throughput, node evacuation, shard allocation, disk watermarks and 
 Require security review and least-privilege diff; do not merge wildcard actions/resources solely to unblock CI. Prefer OIDC federation and scoped deploy roles.
 
 ### Case E — Stale plan during concurrent changes
-A second pipeline modifies state after plan generation. Stop applying old plan, regenerate against current state and request renewed approval if diff changes. Use concurrency controls and backend locking.
+A second pipeline modifies state after plan generation. Stop applying old plan, regenerate against current state and request renewed approval for the new plan. Use concurrency controls and backend locking.
 
 ### Case F — Emergency production hotfix
 Use break-glass access with ticket, incident commander, audit trail and time-bound permissions. After stabilization, reconcile emergency drift through a reviewed PR; do not let automated GitOps immediately revert the fix.
@@ -206,9 +235,9 @@ Protect remote state with encryption, versioning, locking and least privilege. U
 | Git branch | `git branch --show-current` | feature branch |
 | Git diff | `git diff main...HEAD` | only scoped change |
 | Terraform syntax | `terraform validate` | success |
-| Terraform idempotence | `terraform plan -detailed-exitcode` | exit 0 after apply with same inputs |
+| Terraform idempotence | `terraform plan -detailed-exitcode` | exit 0 after initial apply. After staging include `-var=environment=staging` |
 | Terraform input guard | plan with production | fails |
-| Policy happy path | `python3 change_policy.py change_request.json` | approved |
+| Policy happy path | `python3 change_policy.py change_request.json` | PASS, simulation only |
 | Policy negative cases | `python3 -m unittest -v test_change_policy.py` | all pass |
 | Cleanup | `terraform state list` after destroy | empty |
 
@@ -223,4 +252,19 @@ Protect remote state with encryption, versioning, locking and least privilege. U
 8. How should emergency console drift be reconciled?
 
 ## 14. Completion and next
-Publish all labs, tests, troubleshooting and runbooks. Record live execution evidence separately; committing code does not prove it has run. **Next: Chapter 005 — Enterprise IaC Architecture, Operating Models and Governance.**
+Record the feature branch and diff, review decisions, policy tests, plan summaries, no-change result and cleanup. Track hosted PR checks and deployment evidence separately from the local simulation.
+
+### Official references
+
+- [Git diff](https://git-scm.com/docs/git-diff)
+- [Git ignore rules](https://git-scm.com/docs/gitignore)
+- [GitHub code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- [Branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+- [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Saved plan execution](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Plan JSON actions](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Dependency lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock)
+
+> **Operational check.** Ignore rules do not remove files already tracked in Git. Inspect the index separately. [Git ignore rules](https://git-scm.com/docs/gitignore).
+
+[← 003](003-declarative-imperative-desired-state-drift-idempotence.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 004](../labs/chapter-004/) · [005 →](005-enterprise-iac-architecture-operating-models-governance.md)

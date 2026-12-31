@@ -1,16 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")"
-python3 azure_gate.py fixtures/azure-safe.json fixtures/plan-safe.json azure-policy.json
-if python3 azure_gate.py fixtures/azure-unsafe.json fixtures/plan-destructive.json azure-policy.json; then
-  echo "ERROR: unsafe Azure fixture passed" >&2
-  exit 1
-fi
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then exit 2; fi
+fixture() {
+  python3 azure_gate.py "fixtures/azure-$1.json" "fixtures/plan-$2.json" azure-policy.json
+}
+reject() {
+  if fixture "$@"; then echo "Unexpected acceptance" >&2; exit 1
+  else [[ $? == 1 ]] || exit 2
+  fi
+}
+fixture safe safe
+reject unsafe safe
+reject safe destructive
 python3 -m unittest -v test_azure_gate.py
-if ! command -v terraform >/dev/null 2>&1; then
-  echo "ERROR: Terraform >=1.7 required for full lab acceptance" >&2
-  exit 1
-fi
+if [[ ${1:-} == --policy-only ]]; then echo "Python only"; exit 0; fi
 terraform fmt -check -recursive
-terraform init -backend=false -input=false
+gate="$PWD/azure_gate.py"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cp main.tf variables.tf outputs.tf versions.tf environments/dev.tfvars "$tmp/"
+cd "$tmp"
+terraform init -input=false
 terraform validate
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan >/dev/null
+terraform show -json dev.tfplan > dev-plan.json
+python3 "$gate" --initial-dev dev-plan.json

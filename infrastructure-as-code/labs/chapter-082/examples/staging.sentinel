@@ -1,0 +1,18 @@
+import "types"
+
+param candidate
+
+main = rule {
+	types.type_of(candidate) is "map" and
+	length(candidate) is 6 and
+	(candidate.environment else "") is "staging" and
+	(candidate.source_signed else false) is true and
+	(candidate.plan_digest_verified else false) is true and
+	(candidate.state_encrypted else false) is true and
+	(candidate.destructive_changes else -1) is 0 and
+	types.type_of(candidate.actions else null) is "list" and
+	length(candidate.actions) > 0 and
+	all candidate.actions as action {
+		action in [["create"], ["update"], ["read"], ["no-op"]]
+	}
+}

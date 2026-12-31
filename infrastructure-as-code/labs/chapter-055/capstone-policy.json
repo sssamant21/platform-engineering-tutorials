@@ -29,5 +29,25 @@
   "require_rpo_rto": true,
   "require_game_day": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "targets": {
+    "dev": [
+      "sample-iac-dev-055",
+      "capstone-dev"
+    ],
+    "staging": [
+      "sample-iac-staging-055",
+      "capstone-staging"
+    ],
+    "prod": [
+      "sample-iac-prod-055",
+      "capstone-prod"
+    ]
+  },
+  "min_zones": 2,
+  "db_app_limit": 300,
+  "max_loss_seconds": 900,
+  "max_outage_seconds": 3600,
+  "min_availability_per_mille": 999,
+  "min_fast_percent": 95
 }

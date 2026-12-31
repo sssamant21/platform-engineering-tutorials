@@ -1,0 +1,11 @@
+---
+- name: Converge synthetic configuration
+  hosts: lab-local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Create the local marker
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/marker.txt"
+        content: "chapter-087"
+        mode: "0600"

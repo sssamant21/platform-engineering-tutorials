@@ -1,6 +1,8 @@
 # Chapter 015 — Terraform Language, Lifecycle, State and Change Management Capstone
 
-**Part 03 — Terraform Language and Workflow (final capstone)** · **Audience:** SRE / DBRE / Platform Engineering · **Cost:** $0 core lab · **Status:** Published materials; execution evidence pending.
+[← 014](014-terraform-state-inspection-drift-detection-resource-address-management.md) · [Part 03](../README.md#part-03) · [Contents](../README.md) · [Lab 015](../labs/chapter-015/) · [016 →](016-terraform-input-variables-type-constraints-defaults-validation.md)
+
+**Part 03 — Terraform Language and Workflow (final capstone)** · **Audience:** SRE / DBRE / Platform Engineering · **Cost:** $0 core lab · **Status:** [See course evidence](../STATUS.md).
 
 ## Outcomes and assessment
 Build, validate, plan, apply, inspect, audit, migrate, and destroy a local Terraform/OpenTofu workload. Demonstrate safe resource addressing, typed HCL, dependencies, drift triage, plan JSON policy, state protection, approval gates, and recovery. Passing requires an evidence package and a production change go/no-go assessment; publication alone is not execution.
@@ -43,6 +45,8 @@ HCL expresses desired configuration. Providers perform reads/writes. State binds
 
 ## 3. Repository and prerequisites
 
+An address move can carry `actions = ["no-op"]` and a `previous_address` in the same plan record. Inspect both fields before approving a refactor. The initial creation policy in this lab should reject the move preview.
+
 ~~~text
 labs/chapter-015/
   versions.tf          CLI constraint
@@ -53,49 +57,72 @@ labs/chapter-015/
   sample-plan.json     synthetic plan for offline testing
   capstone_policy.py   fail-closed plan and change-ticket validator
   test_capstone_policy.py automated unit tests
-  run-preflight.sh     read-only preflight
+  run-preflight.sh     fixture tests and optional local CLI initialization
   .gitignore           state/plan/secrets exclusions
 ~~~
 
-Prerequisites: Terraform >=1.5 or approved compatible OpenTofu, Python 3.9+, Git; Windows/WSL2, Linux or macOS. Core lab uses only built-in terraform_data; no cloud account or provider downloads. Use one engine consistently.
+Prerequisites: Terraform >=1.5 or approved compatible OpenTofu, Python 3.9+, Git; Windows/WSL2, Linux or macOS. Core lab uses only built-in terraform_data; no cloud account or provider downloads. Start at the repository root in a fresh disposable checkout without existing state or variable overrides. The commands use Bash. Run them individually and stop on unexpected results. For OpenTofu, replace the executable name throughout and set `export IAC_CLI=tofu` for the wrapper. Verify plan JSON compatibility before proceeding.
 
 ## 4. Lab A — Build and validate a typed HCL workload
-Review the supplied HCL. A seed resource holds non-sensitive environment metadata; a keyed service map creates stable resource addresses; an audit resource consumes service outputs. All inputs have explicit types and validations.
+The seed stores the environment, replica count and owner. Both service instances read the seed environment. The audit reads that environment and the service keys. It also declares `depends_on` for the service collection. This ordering does not test application health.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-015
-terraform fmt -check
+umask 077
+set -o pipefail
+bash run-preflight.sh
 terraform init -input=false
 terraform validate
 terraform plan -out=chapter015.tfplan
 terraform show -no-color chapter015.tfplan
-terraform apply chapter015.tfplan
-terraform output -json
-terraform state list
-terraform plan -detailed-exitcode
-echo "exit=$?"
 ~~~
 
-Expected: four managed objects (seed, two services and audit); second plan exits 0. Exit 2 means changes are proposed, not an error. In PowerShell use $LASTEXITCODE. Saved plans are sensitive and must remain uncommitted.
+The wrapper runs synthetic checks, formatting, backend-disabled initialization and validation. Normal initialization then prepares the local backend. The wrapper exits nonzero if the selected engine is absent. Use `bash run-preflight.sh --policy-only` to run just the offline tests. Keep the saved plan private and wait for Lab B before applying.
 
-## 5. Lab B — Automated change-control policy
-The Python validator inspects Terraform plan JSON actions and a fictional change ticket. It rejects deletions/replacements, missing ticket/owner, unapproved production changes, missing production DBRE approval, wrong environment, and malformed action data. It does not verify a real ticketing system, cloud account, backup or restore evidence.
+## 5. Lab B — Policy review, approved apply and verification
+
+The synthetic sample represents the first create plan. These checks can also run independently without the CLI.
 
 ~~~bash
 python3 capstone_policy.py sample-plan.json change-policy.json
 python3 -m unittest -v test_capstone_policy.py
-bash run-preflight.sh
-terraform plan -out=policy.tfplan
-terraform show -json policy.tfplan > local-plan.json
-python3 capstone_policy.py local-plan.json change-policy.json
 ~~~
 
-Expected: fixture PASS; unit tests pass. Real local plan passes if it has only creates/updates and the lab ticket is valid. Never publish plan JSON or state.
+Expect PASS and successful tests. Next, evaluate the actual Lab A plan. The dash reads JSON from standard input so no separate plaintext copy is needed. Keep pipefail enabled and stop on a nonzero pipeline status, even if the checker printed PASS.
+
+~~~bash
+set -o pipefail
+terraform show -json chapter015.tfplan | python3 capstone_policy.py - change-policy.json
+~~~
+
+| Gate | Expected evidence |
+|---|---|
+| Initial scope | Four creates and no updates or deletes. Expect `terraform_data.seed`, `terraform_data.service["api"]`, `terraform_data.service["worker"]` and `terraform_data.audit` |
+| Target | The plan environment input matches the staging ticket. Verify the workspace and backend independently |
+| Changes | The exercise accepts single create, update or no-op actions for the four resources and both outputs. Reject both replacement orders and deletes |
+| Approval | Production changes, including output-only changes, require approval. Database and RDS changes in production also require DBRE approval |
+| Status | Reject reported errors, incomplete plans and unexpected address changes. A no-op plan can be inapplicable |
+
+The policy supports a narrow subset of 1.x plan JSON. Optional status fields vary by engine version. It does not query live state, authenticate approvers, inspect every changed attribute or verify recovery evidence. The service classification and approval flags are fictional declarations. Production controls must independently bind the target, trusted service inventory, approvers and reviewed plan to the deployment. A policy pass alone cannot authorize execution.
+
+Review the human-readable plan, verify staging and two replicas, and confirm the four expected creates. A saved plan executes immediately without a second prompt. After review, apply only the same approved file. Use JSON output only with the synthetic lab values.
+
+~~~bash
+terraform apply chapter015.tfplan
+terraform output -json
+terraform state list
+status=0
+terraform plan -detailed-exitcode || status=$?
+echo "baseline_exit=$status"
+~~~
+
+Expect the four planned addresses, service names api and worker in lexical order and a staging audit record. Compare the state list manually with the approved inventory. The baseline status must be 0. Stop and investigate 1 for an error or 2 for unexpected changes.
 
 ## 6. Lab C — Change and drift investigation
 ~~~bash
-terraform plan -var='replicas=4' -detailed-exitcode
-echo "exit=$?"
+status=0
+terraform plan -var='replicas=4' -detailed-exitcode || status=$?
+echo "changed_input_exit=$status"
 terraform plan -refresh-only
 terraform state show 'terraform_data.service["api"]'
 ~~~
@@ -103,7 +130,7 @@ terraform state show 'terraform_data.service["api"]'
 Expected: changed input yields exit 2; refresh-only normally yields no remote drift because terraform_data is local. This exercise tests configuration difference and state inspection, **not true cloud drift**. Real drift requires authorized remote observation in an isolated environment.
 
 ## 7. Lab D — Address migration without replacement
-In a disposable copy with its own local state, rename terraform_data.seed to terraform_data.foundation and update all references. Add:
+Use the same disposable directory and baseline state from Lab B. Save copies of the original HCL outside this directory. Rename the seed resource label to `foundation` and update the references in the service and audit blocks. Then add the following block without changing its old address.
 
 ~~~hcl
 moved {
@@ -112,29 +139,37 @@ moved {
 }
 ~~~
 
-Run terraform plan. Verify a moved-address action rather than a delete/create replacement. Do not manually edit state JSON or use state mv as the default approach. Record before/after addresses and plan evidence.
+Run `terraform validate`, `terraform plan` and `terraform state list`. Expect the plan to propose moving the binding without replacing the object. The state listing must still show seed because no migration has been applied. The baseline policy intentionally rejects a moved address. Keep this drill preview-only. Restore the original HCL, remove the temporary move and verify exit 0 with `terraform plan -detailed-exitcode`.
+
+For an actual migration, use a separately reviewed migration policy covering the exact address transition. Test it in staging, apply the approved plan, compare object IDs and addresses before and after, and update the expected inventory. Do not edit raw state.
 
 ## 8. Lab E — Failure injection and recovery
 Run negative tests only against synthetic JSON or a disposable copy:
-1. Set production environment without approval -> DENY.
-2. Set service kind database in production without DBRE approval -> DENY.
+1. Set both the synthetic plan environment and policy environment to `prod` without approval. Expect DENY. Changing only one should instead report a target mismatch.
+2. Keep both targets at `prod`, set `service_kind` to `database` and `production_approved` to true. Leave DBRE approval false and expect DENY.
 3. Add delete/create replacement action -> DENY.
 4. Remove ticket ID or owner -> DENY.
 5. Insert malformed plan action -> DENY.
-6. Rename for_each key in a disposable Terraform copy -> inspect proposed address churn.
+6. Temporarily rename the worker key in the disposable initialized root. Inspect the proposed delete and create without applying. Restore the original key.
 7. Simulate state lock contention by explaining how to identify the active writer; **do not** force-unlock a live backend.
 
 Recovery: restore the fixture/configuration, rerun tests, inspect plan and record the root cause. Never treat a policy bypass as remediation.
 
 ## 9. Lab F — Destroy and verify cleanup
 ~~~bash
-terraform plan -destroy
-terraform destroy
-terraform state list
-git status --short
+terraform plan -destroy -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
 ~~~
 
-Expected: empty managed resource list. Remove saved plans and local JSON; verify ignored state files are not staged.
+The normal change policy blocks deletion. Keep it unchanged. This separate cleanup is authorized only for the four disposable lab records after verifying the root, workspace, local state and exact destroy scope. If anything differs, stop. After review, execute the saved cleanup plan.
+
+~~~bash
+terraform apply cleanup.tfplan
+terraform state list
+git status --short --ignored
+~~~
+
+Expect an empty resource list. Remove both saved plans, protect any remaining state and backups and check that no generated artifacts are staged.
 
 ## 10. Production SRE/DBRE scenarios
 **RDS/Aurora storage migration:** Replacement or instance-size change requires snapshot/PITR, maintenance, data integrity, cost and DBRE approval.
@@ -197,6 +232,21 @@ Capture sanitized CLI versions, Git commit, test summary, fmt/validate results, 
 ## 15. Final knowledge assessment
 Explain HCL references vs depends_on; count vs for_each; saved-plan trust; plan exit codes; state vs backup; refresh-only; moved blocks; state rm risks; DB replacement go/no-go; partial apply recovery.
 
-**Part 03 complete on publication of Chapters 011–015; live lab acceptance evidence remains a separate requirement.**
+**Worked decision.** With 90 points but no tested restore strategy for a proposed database replacement, the outcome is NO-GO. Record the blocking condition, assign a recovery owner and require fresh evidence before reassessment. An unexecuted exercise is pending. Record documentation review separately from hands-on acceptance.
 
-**Next:** Chapter 016 — Terraform Input Variables, Type Constraints, Defaults and Validation.
+### Official references
+
+- [Planning modes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Saved plan execution](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Plan JSON structure](https://developer.hashicorp.com/terraform/internals/json-format)
+- [JSON export](https://developer.hashicorp.com/terraform/cli/commands/show)
+- [Explicit dependencies](https://developer.hashicorp.com/terraform/language/meta-arguments/depends_on)
+- [Map key ordering](https://developer.hashicorp.com/terraform/language/functions/keys)
+- [Moving addresses](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Validation scope](https://developer.hashicorp.com/terraform/cli/commands/validate)
+- [OpenTofu planning](https://opentofu.org/docs/cli/commands/plan/)
+
+> **Operational check.** Terraform returns map keys in lexical order. Do not infer deployment order from that list. [Map key ordering](https://developer.hashicorp.com/terraform/language/functions/keys).
+
+[← 014](014-terraform-state-inspection-drift-detection-resource-address-management.md) · [Part 03](../README.md#part-03) · [Contents](../README.md) · [Lab 015](../labs/chapter-015/) · [016 →](016-terraform-input-variables-type-constraints-defaults-validation.md)

@@ -9,7 +9,13 @@
     "ansible_inventory": "localhost",
     "pulumi_stack": "dev",
     "terraform_workspace": "lab",
-    "gitops_branch": "release/lab"
+    "gitops_branch": "release/lab",
+    "azure_tenant": "lab-tenant",
+    "aws_region": "lab-aws-region",
+    "gcp_region": "lab-gcp-region",
+    "namespace": "iac-lab",
+    "opentofu_workspace": "lab-tofu",
+    "azure_region": "lab-azure-region"
   },
   "required_controls": [
     "source_signed",
@@ -50,6 +56,7 @@
     "bicep",
     "ansible",
     "kubernetes",
+    "helm",
     "argocd",
     "flux"
   ]

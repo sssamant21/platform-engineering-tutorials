@@ -1,0 +1,11 @@
+{
+  "version": "budget-v1",
+  "account": "offline-098",
+  "month": "2026-10",
+  "recipient": "platform-sre",
+  "signal": "projected",
+  "state": "BREACH",
+  "sent_at": "2026-10-08T03:50:00Z",
+  "received_at": "2026-10-08T03:53:00Z",
+  "export_id": "b2000d6737d961202a83aeba7fdab4c08e831cb52ce10c8abff0ed26b5cf1cf2"
+}

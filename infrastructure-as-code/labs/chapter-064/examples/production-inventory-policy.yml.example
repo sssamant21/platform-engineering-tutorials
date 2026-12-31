@@ -2,16 +2,24 @@
 # REVIEW ONLY: production requires approved dynamic inventory and tenant verification.
 - name: Governed DBRE canary
   hosts: database
+  gather_facts: false
+  any_errors_fatal: true
   serial: 1
   become: false
   tasks:
     - name: Require independent approvals and backup
       ansible.builtin.assert:
         that:
-          - change_approved | default(false) | bool
-          - dbre_approved | default(false) | bool
-          - backup_verified | default(false) | bool
-          - inventory_approved | default(false) | bool
+          - ansible_play_hosts_all == ['a']
+          - inventory_hostname == 'a'
+          - ansible_connection == 'local'
+          - ansible_host | default('a') == 'a'
+          - ansible_become | default(false) is sameas false
+          - change_approved | default(false) is sameas true
+          - dbre_approved | default(false) is sameas true
+          - backup_verified | default(false) is sameas true
+          - inventory_approved | default(false) is sameas true
+        fail_msg: REVIEW_DENIED
     - name: No production mutation in example
       ansible.builtin.debug:
         msg: "Policy gate only"

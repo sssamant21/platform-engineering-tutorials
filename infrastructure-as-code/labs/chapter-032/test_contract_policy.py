@@ -46,4 +46,117 @@ class ContractPolicyTests(unittest.TestCase):
         p=copy.deepcopy(POLICY);p["deny_destructive_actions"]=False;self.assertTrue(validate(SAFE,PLAN,p))
     def test_noop_allowed(self):
         p=copy.deepcopy(PLAN);p["resource_changes"][0]["change"]["actions"]=["no-op"];self.assertEqual(validate(SAFE,p,POLICY),[])
-if __name__=="__main__":unittest.main()
+    def test_malformed_edges(self):
+        for value in (None, [{}], ["network", "network"], 1):
+            self.bad(lambda m: m["modules"][1].update(depends_on=value))
+
+    def test_missing_policy_contract(self):
+        self.assertTrue(validate(SAFE, PLAN, dict(POLICY, required_inputs={})))
+
+    def test_changed_contract(self):
+        self.bad(lambda m: m["modules"][1]["inputs"].append("new_required_argument"))
+
+    def test_duplicate_field(self):
+        self.bad(lambda m: m["modules"][0]["outputs"].append("owner"))
+
+    def test_dev_replicas(self):
+        for value in (True, 0, 1.5):
+            m = copy.deepcopy(SAFE)
+            m["environment"] = "dev"
+            m["database"]["replicas"] = value
+            self.assertTrue(validate(m, PLAN, POLICY))
+
+    def test_dev_flags(self):
+        m = copy.deepcopy(SAFE)
+        m["environment"] = "dev"
+        m["database"].update(replicas=1, backup_enabled=False)
+        self.assertFalse(validate(m, PLAN, POLICY))
+        m["database"]["backup_enabled"] = 1
+        self.assertTrue(validate(m, PLAN, POLICY))
+
+    def test_empty(self):
+        self.bad_plan(lambda p: p.update(resource_changes=[]))
+
+    def test_incomplete(self):
+        self.bad_plan(lambda p: p["resource_changes"].pop())
+
+    def test_duplicate_address(self):
+        self.bad_plan(lambda p: p["resource_changes"].__setitem__(2, p["resource_changes"][0]))
+
+    def test_unexpected_action(self):
+        for actions in (["forget"], ["read", "update"], ["create"], ["update"]):
+            self.bad_plan(lambda p: p["resource_changes"][0]["change"].update(actions=actions))
+
+    def test_flags(self):
+        for k,v in (("complete", False), ("errored", True), ("applyable", 1), ("format_version", "2.0")):
+            self.bad_plan(lambda p: p.update({k:v}))
+
+    def test_duplicate_keys(self):
+        from contract_policy import unique
+        with self.assertRaises(ValueError):
+            json.loads('{"modules":[],"modules":[]}', object_pairs_hook=unique)
+
+    def test_modules_match_fixtures(self):
+        # Source consistency check for the simple blocks in this exercise.
+        import re
+        for module in SAFE["modules"]:
+            folder = ROOT / "modules" / module["name"]
+            inputs = re.findall(r'^variable "([^"]+)"', (folder/"variables.tf").read_text(), re.M)
+            outputs = re.findall(r"^    (\w+) +=", (folder/"outputs.tf").read_text(), re.M)
+            self.assertCountEqual(inputs, module["inputs"])
+            self.assertCountEqual(outputs, module["outputs"])
+
+    def test_inventory_matches_sources(self):
+        import re
+        actual = []
+        for name in [""] + POLICY["required_modules"]:
+            prefix = f"module.{name}." if name else ""
+            path = ROOT/"modules"/name if name else ROOT
+            for kind, label in re.findall(r'^resource "(\w+)" "(\w+)"', (path/"main.tf").read_text(), re.M):
+                actual.append(prefix + kind + "." + label)
+        self.assertCountEqual(actual, [item["address"] for item in PLAN["resource_changes"]])
+
+
+
+    def test_dev_missing_controls(self):
+        self.assertTrue(validate(dict(SAFE, environment="dev", database={}), PLAN, POLICY))
+
+    def test_optional_interface_removed(self):
+        self.bad(lambda m: m["modules"][0]["inputs"].remove("labels"))
+
+    def test_unreviewed_output(self):
+        self.bad(lambda m: m["modules"][1]["outputs"].append("password"))
+
+    def test_unknown_module(self):
+        self.bad(lambda m: m["modules"][2].update(name="other"))
+
+    def test_invalid_policy(self):
+        for k,v in (("required_inputs", {"network": None}), ("required_outputs", {}),
+                    ("optional_inputs", []), ("supported_schema_version", True)):
+            self.assertTrue(validate(SAFE, PLAN, dict(POLICY, **{k:v})))
+
+    def test_declarations(self):
+        import re
+        for name in POLICY["required_modules"]:
+            child = ROOT/"modules"/name
+            raw = (child/"variables.tf").read_text()
+            blocks = re.findall(r'^variable "(\w+)" \{(.*?)^\}', raw, re.S | re.M)
+            defaults = []
+            for field, body in blocks:
+                self.assertRegex(body, r"\n  nullable += false")
+                if re.search(r"\n  default +=", body):
+                    defaults.append(field)
+            self.assertCountEqual(defaults, POLICY["optional_inputs"][name])
+            self.assertRegex((child/"outputs.tf").read_text(), r"schema_version += 1\n")
+
+    def test_consumer_interface(self):
+        import re
+        for producer, consumer in (("network", "database"), ("database", "application")):
+            raw = (ROOT/"modules"/consumer/"variables.tf").read_text()
+            obj = raw.split(f'variable "{producer}"')[1].split("})")[0]
+            self.assertCountEqual(re.findall(r"^    (\w+) +=", obj, re.M),
+                                  POLICY["required_outputs"][producer])
+
+
+if __name__ == "__main__":
+    unittest.main()

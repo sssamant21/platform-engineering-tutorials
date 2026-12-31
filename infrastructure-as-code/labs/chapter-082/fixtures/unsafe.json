@@ -7,7 +7,7 @@
   "kube_context": "offline-kind",
   "policy_version": "v1.0.0",
   "ticket": "CHG-082-LAB",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "artifact_digest": "sha256:f0c741ea76804fe2ab42e15c5a0f2ae51ce68d0e14aba7bfd0b29ffadcca9236",
   "destroy_count": 1,
   "replace_count": 0,
   "exceptions": [],

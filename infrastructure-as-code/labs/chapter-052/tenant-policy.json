@@ -26,5 +26,19 @@
   "require_db_review": true,
   "require_audit": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "targets": {
+    "dev": [
+      "sample-iac-dev-052",
+      "payments-dev"
+    ],
+    "staging": [
+      "sample-iac-staging-052",
+      "payments-staging"
+    ],
+    "prod": [
+      "sample-iac-prod-052",
+      "payments-prod"
+    ]
+  }
 }

@@ -1,14 +1,49 @@
-# Chapter 093 — IaC incident correlation and RCA runbooks
+# Chapter 093 — Incident response
 
-1. **Incident command:** severity, affected service, commander, owner and blast radius.
-2. **Change correlation:** protected Git, CI, immutable plan, actor and cloud audit.
-3. **State:** preserve Terraform/OpenTofu backend version, lock, provider and safe rollback.
-4. **Other IaC:** Pulumi, CloudFormation, Bicep and Ansible native evidence.
-5. **Telemetry:** OTel context, Prometheus freshness, dropped events and UTC ordering.
-6. **SLO:** burn rate, error budget, paging route, suppression and escalation.
-7. **Kubernetes/GitOps:** admission, RBAC, Argo CD/Flux, storage and networking.
-8. **Cloud IAM:** AWS/Azure/GCP permissions, OIDC, policy mode and logs.
-9. **PostgreSQL/Aurora:** PITR, WAL, KMS, replication, measured RPO/RTO.
-10. **MongoDB/Redis/Kafka/OpenSearch/Snowflake:** quorum, ACL, ISR, snapshot, grants, CDC and recovery.
-11. **Change failure:** alternatives, causal uncertainty, mitigation, canary and rollback.
-12. **Postmortem:** verified timeline, independent evidence, corrective owners and sign-off.
+**R1 — Incident command**
+
+Declare severity and name the commander, operations lead and communications lead. Publish affected services and the next update time.
+
+**R2 — Change identity**
+
+Match ticket, run, digest and target with provider audit. Hold any release whose identity cannot be established.
+
+**R3 — State integrity**
+
+Preserve backend versions and identify active writers. Check lineage and serial before reviewing a fresh plan.
+
+**R4 — Partial deployment**
+
+Compare completed stack operations or changed hosts with intended scope. Resume only after identifying a safe restart boundary.
+
+**R5 — Telemetry loss**
+
+Compare source and observation times. Restore the collector and reconcile gaps against independent records.
+
+**R6 — User impact**
+
+Confirm traffic, errors, saturation and remaining budget. Verify the responder receives the alert and subsequent resolution.
+
+**R7 — GitOps conflict**
+
+Identify the controller and source revision. Coordinate changes through the owner and verify stable convergence and readiness.
+
+**R8 — Identity incident**
+
+Limit affected access with security. Verify authorized access and negative checks after containment.
+
+**R9 — Database recovery**
+
+Restore to isolation. Reconcile transaction boundaries and balances, then verify application reads and writes before declaring readiness.
+
+**R10 — Data services**
+
+Validate MongoDB majority, Redis client access, Kafka replication, search completeness or Snowflake watermarks as applicable. Reconcile downstream consumers.
+
+**R11 — Mitigation**
+
+Record competing explanations and an expected measurable effect. Canary the approved intervention and halt expansion on regression.
+
+**R12 — Closure**
+
+Verify sustained recovery and record residual risks. Schedule an independent review and track corrective actions through their verification tests.

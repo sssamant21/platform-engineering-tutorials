@@ -1,104 +1,144 @@
 # Chapter 075 — Pulumi Enterprise Platform Automation, Multi-Cloud SRE/DBRE Reliability Capstone
 
+[← 074](074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.md) · [Part 15](../README.md#part-15) · [Contents](../README.md) · [Lab 075](../labs/chapter-075/) · [076 →](076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.md)
+
 **Part 15 — Pulumi · Chapter 075/120 · Final enterprise capstone**
 
 ## Outcomes
 
-Design and assess a governed multi-cloud Pulumi platform: component architecture, AWS/Azure/GCP provider isolation, encrypted stack state, Automation API orchestration, CI/CD, policy-as-code, observability, backup, disaster recovery and SRE/DBRE incident response. This chapter integrates Chapters 071–074 and completes Part 15. The executable lab is **offline and non-provisioning**; it does not demonstrate real cloud failover, backup restoration or production readiness.
+AWS has completed promotion. An Azure canary now reports 45 seconds of replica lag, and the GCP job has not started. What should the release controller stop, and what has already changed? This capstone combines Chapters 071–074 to answer that question with a rollout simulation, Pulumi mocks and isolated Automation API previews.
+
+Use Python 3.12 and Bash. Optional native validation needs Linux x86-64, venv, curl, tar, sha256sum and installation network access. All cloud names are synthetic labels. No cloud account is required.
 
 ## 1. Reference architecture
 
-~~~text
-   Git / signed release / protected PR
-                 |
-  test + dependency scan + policy gate
-                 |
-  approved account / subscription matrix
-                 |
-       CI workload identity (OIDC)
-                 |
-  Pulumi Automation API orchestrator
-                 |
- stack selection / encrypted config / state
-                 |
-  component resources / dependency graph
-         /            |             \
-   AWS provider   Azure provider   GCP provider
-   EKS / RDS      AKS / PG Flex    GKE / Cloud SQL
-         \            |             /
-       unified audit / SLO / FinOps
-                 |
-       canary -> health -> promotion
-                 |
-   DR plan / PITR / RPO-RTO / handover
-~~~
+Use a release controller to coordinate independently authorized targets. Each target has its own stack, provider configuration, access scope and approval. The controller records which operations completed. A successful update in one stack remains in effect if another fails.
 
-Pulumi resource graphs are scoped by project, stack and provider. AWS accounts/regions, Azure tenants/subscriptions and GCP projects must be independently verified. A Pulumi component is an abstraction, not a security boundary. Provider identities, encrypted state and audit records are separate controls.
+| Layer | Responsibility | Evidence |
+|---|---|---|
+| CI | Check source, dependencies, policy and release identity | Immutable revision, verified artifacts and policy version |
+| Identity | Obtain short-lived credentials on a protected runner | Actual principal, token audience and allowed scope |
+| Automation API | Select the authorized stack and obtain a fresh preview | Backend URL, stack identity, operations and URNs |
+| DBRE | Assess replacement risk and recoverability | Restore test, write ownership, lag and recovery objectives |
+| SRE | Evaluate canary health and stop conditions | Timestamped metrics, operation IDs and decision history |
+| Release owner | Reconcile partial success before retry | Per-target inventory and an approved recovery plan |
+
+A component groups resources. A provider instance directs operations to a particular service or account. Neither substitutes for access control. A Pulumi dependency expresses ordering within a graph. Cross-stack ordering, shared-service readiness and promotion require explicit coordination.
 
 ## 2. Multi-cloud governance contract
 
-Production delivery requires:
-1. Signed source, pinned SDK/CLI/plugins and reviewed component/provider versions.
-2. Verified AWS account/region, Azure tenant/subscription and GCP project/region.
-3. Short-lived workload identities, least privilege, no plaintext secrets and audited state access.
-4. Encrypted/versioned state with restore-tested backup, lock ownership and checkpoint recovery.
-5. Fresh preview, signed security/SRE/DBRE approvals, explicit replacement/deletion review.
-6. Stateful backup/PITR, replica quorum, recovery objective and restore-drill evidence.
-7. Canary deployment, SLO/error-budget checks, bounded concurrency and abort conditions.
-8. Cross-cloud consistency design; **never assume automatic provider-to-provider database failover**.
-9. FinOps budgets, ownership, resource retention, monitoring and handover.
+| Lab stack | Required real-world identity checks | Example failure |
+|---|---|---|
+| dev-aws | Effective role, AWS account and region | Role resolves to an unexpected account |
+| dev-azure | Principal, tenant, subscription and resource location | Correct tenant but wrong subscription |
+| dev-gcp | Principal, project and resource region or zone | Default project overrides the intended target |
 
-A declared JSON evidence manifest is useful for a learning exercise but is not a trustworthy production attestation. Real pipelines must obtain verified evidence from identity providers, Pulumi previews, cloud APIs, backup systems, monitoring and signed change approvals.
+Verify identity before preview and again before update. Separate credentials for the backend, secrets provider and infrastructure providers. Restrict state exports and history because ordinary metadata can remain visible. Serialize operations per stack and coordinate shared resources across stacks. Preserve lock ownership and stop on an uncertain operation status.
 
-## 3. Architecture: stateful data across clouds
+Bind approvals to the reviewed source, configuration, target, policy and preview. Require fresh authorization when any of them changes. Collect backup, restore, cost, retention and error-budget evidence from independent systems. The lab's review strings and JSON flags simulate those records.
 
-| Service | AWS | Azure | GCP | DBRE focus |
-|---|---|---|---|---|
-| Managed PostgreSQL | RDS/Aurora | PostgreSQL Flexible Server | Cloud SQL | PITR, lag, endpoints, failover |
-| Kubernetes | EKS | AKS | GKE | PDBs, quotas, identity, storage |
-| Cache | ElastiCache | Azure Managed Redis offerings | Memorystore | TTL, client reconnect, data loss |
-| Streaming | MSK | Event Hubs / managed Kafka alternatives | Managed Kafka / Pub/Sub alternatives | ISR, ordering, delivery semantics |
-| Search | OpenSearch | Managed search alternatives | Managed search alternatives | shard size, IOPS, consistency |
+## 3. Stateful recovery across clouds
 
-These are **architectural comparisons**, not interchangeable APIs or a deployable cross-cloud DR implementation. Explicitly design CDC, replication, identity, networking, conflict resolution and application cutover before claiming any multi-cloud recovery target.
+In the local exercise, each cloud name identifies a synthetic target. The policy rejects a mismatched stack and target. A successful preview leaves the checkpoint empty. Verify the effective cloud identity and database recovery point independently before any real deployment.
 
-## 4. Lab A — Offline enterprise deployment contract
+A service that can start in three clouds still needs a data recovery design. For this exercise, assume one authoritative PostgreSQL writer per dataset. Identify every consumer of that writer, including workers outside the request path.
+
+| Platform | Recovery fact | DBRE verification |
+|---|---|---|
+| Amazon RDS for PostgreSQL | A DB instance point-in-time restore creates a new instance | Validate endpoint, security settings, transaction history and application connectivity |
+| Azure Database for PostgreSQL Flexible Server | Read replicas receive changes asynchronously | Measure replay progress and check for missing acknowledged writes before promotion |
+| Cloud SQL for PostgreSQL | Point-in-time recovery can create a new instance | Verify recovery window, target location, access and client cutover |
+
+These are separate recovery mechanisms. A cross-cloud design must specify how initial copies, change capture, schema changes, transaction ordering, duplicates and failed delivery are handled. Before enabling a replacement writer, fence the former writer and prove that only the intended destination accepts writes. If fencing or consistency is uncertain, keep writes paused and escalate.
+
+Exercise the surrounding services too. Confirm Kubernetes capacity and disruption budgets, rebuild disposable caches from authoritative data, validate stream offsets and replay semantics, and compare search results with source records after reindexing. Recovering a Pulumi checkpoint alone cannot restore any of those datasets.
+
+## 4. Lab A — Review the deployment contract
+
+From the repository root, run the standard-library suite.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-075
-python3 enterprise_gate.py fixtures/safe.json policy.json
-python3 enterprise_gate.py fixtures/unsafe.json policy.json
-python3 -m unittest -v test_enterprise_gate.py test_orchestrator.py
 bash run-preflight.sh
 ~~~
 
-The safe fixture must pass; the unsafe fixture must fail. The gate checks declared account/subscription/project, policy, approval, backup, DR and SLO evidence. It does not parse Pulumi state, verify cloud IAM, evaluate CrossGuard or call providers.
+Expect a safe fixture pass, an intentional unsafe fixture denial and 80 passing policy tests. Full Python discovery also includes six SDK mock tests, for 86 in total. The [enterprise gate](../labs/chapter-075/enterprise_gate.py) checks synthetic target identifiers, required fields, Boolean controls, a fixed policy baseline and reviewed file hashes. A denial returns 1. Invalid JSON returns 2. Review hash changes independently. A contributor who can rewrite the gate can also rewrite its baseline.
 
-## 5. Lab B — Orchestrator failure injection
+The fixture's dev stack models the mock exercise. The preview stack map names the three independent targets used in Lab C. Neither verifies real cloud identity.
 
-The offline state machine enforces:
-\`validate -> preview -> approve -> backup -> canary -> health -> promote -> audit\`.
+## 5. Lab B — Inject a partial rollout failure
 
-Inject failed preview, unapproved replacement, missing backup, failed canary, SLO regression and missing audit. Every failure must stop promotion. A failed deployment is **not** proof that state was rolled back; preserve checkpoints and assess resources.
+The [rollout simulator](../labs/chapter-075/orchestrator.py) visits AWS, Azure and GCP in that order for this exercise. Each target goes through validation, preview, approval, backup verification, canary, health, audit readiness, promotion and final audit. This ordering is a teaching choice. In a real release, assess recovery evidence during approval and reconfirm it before the canary.
 
-## 6. Lab C — Mocked multi-cloud resource graph
-
-Review \`components.py\`, which defines a Pulumi component with three synthetic child resources representing AWS, Azure and GCP targets. Tests use Pulumi runtime mocks; no provider credentials or cloud API calls are used. These mocked resources do not provision real infrastructure or validate provider-specific schemas.
+Stay in the lab directory for the remaining commands.
 
 ~~~bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-python3 -m unittest -v test_components.py
+python3 - <<'PY'
+from orchestrator import Rollout, ORDER, TARGETS, healthy
+rollout = Rollout()
+try:
+    for cloud in TARGETS:
+        for stage in ORDER:
+            lag = 45 if cloud == "azure" else 3
+            decision = healthy(1800, 0.002, 190, lag) if stage == "health" else True
+            rollout.advance(cloud, stage, passed=decision, review=cloud+"-r1")
+except PermissionError as error:
+    print(error)
+print("Promoted", rollout.promoted)
+if not rollout.stopped or rollout.promoted != ("aws",):
+    raise SystemExit("Unexpected rollout outcome")
+PY
 ~~~
 
-## 7. Lab D — Disaster recovery and incident tabletop
+The example assumes 1,000 or more requests over five minutes, error fraction below 1%, p99 at most 250 ms and replica lag at most 30 seconds. These are illustrative release thresholds. Use fresh, target-specific telemetry in production. The simulator checks numeric values and cannot establish when they were collected.
 
-Simulate a region outage during a three-cloud rollout with an RDS primary replacement preview, Azure PostgreSQL replica lag and a GCP provider identity mismatch. Freeze updates, preserve checkpoints, verify backups and encryption-key access, inspect replication consistency, decide RPO/RTO feasibility, and obtain DBRE/SRE approval before recovery. **Do not execute failover, import state or destroy production resources.**
+**Expected decision.** Stop at Azure health. AWS remains promoted. Azure may have canary changes and needs inspection. GCP remains untouched. A stopped run cannot resume. Check operation IDs, live resources and checkpoints before approving a new run. Reconcile completed targets first to avoid duplicating work.
 
-## 8. Lab E — Enterprise acceptance evidence
+The tests inject a denial at each of 27 target-stage combinations. Missing audit readiness blocks promotion. A failed final audit occurs after promotion, so the simulator records the change and halts subsequent work. A new approval cannot erase that history.
 
-Produce: target matrix; signed approvals; pinned dependency manifest; policy-test logs; native Pulumi preview evidence; verified backup/restore logs; SLO dashboard; incident timeline; DR drill; FinOps report; post-change review. Missing any critical evidence blocks acceptance.
+## 6. Lab C — Compare mocks and native previews
+
+Review the [installer](../labs/chapter-075/run-native.sh) and [preview runner](../labs/chapter-075/automation_preview.py) before executing trusted code. The installer verifies the CLI archive and pins direct SDK versions. Production builds also need transitive dependency locks and provenance verification.
+
+~~~bash
+bash run-native.sh
+~~~
+
+The command reruns the 80 offline tests, runs six SDK mock tests and then exercises three disposable stacks. To use only the mocks with the pinned packages already installed, run `bash run-preflight.sh --mocks`.
+
+- The [mock component](../labs/chapter-075/components.py) models three protected synthetic children in one stack. Tests check synthetic IDs, qualified URNs and inputs. An encryption request in a mock cannot prove storage encryption.
+- The native program registers one synthetic component in each fresh stack. A [mandatory policy](../labs/chapter-075/policy/__main__.py) checks its name against the stack URN. Each wrong target must fail with the expected diagnostic.
+- For each matching target, the runner checks two proposed creates, the stack root and component. It checks exact URNs and an empty checkpoint. Stack creation and configuration write local files. No update or destroy runs.
+
+| Stack | Must reject | Must accept |
+|---|---|---|
+| dev-aws | azure | aws |
+| dev-azure | gcp | azure |
+| dev-gcp | aws | gcp |
+
+The CLI home, file backend and passphrase are disposable. The test does not install cloud providers or validate their schemas. Local policy enforcement must be independently required on production updates.
+
+## 7. Lab D — Recovery decision
+
+A region outage begins at 10:00 UTC. The last verified recoverable transaction is from 09:56. Service passes application checks at 10:32. The exercise allows five minutes of data loss and 30 minutes of downtime. Express timestamps as seconds since 09:55.
+
+~~~bash
+python3 - <<'PY'
+from orchestrator import recovery
+result = recovery(60, 300, 2220)
+print(result)
+if result != dict(loss_s=240, elapsed_s=1920, rpo_met=True, rto_met=False):
+    raise SystemExit("Review the recovery timeline")
+PY
+~~~
+
+The four-minute recovery-point gap meets the RPO. The 32-minute recovery misses the RTO by two minutes. The gap measures potential loss in time. Reconcile acknowledged transactions to establish actual missing records. Replica lag by itself cannot establish the recoverable point.
+
+Now add an RDS replacement proposal, elevated Azure lag and a GCP identity mismatch. Freeze the rollout. Block the replacement, verify backups and key access, inspect replay progress and isolate the unexpected identity. Assign an incident commander and enlist DBRE and security owners. Resume only after fencing, consistency checks, fresh previews, approval and a recovery decision. Record any missed objective for follow-up.
+
+## 8. Lab E — Acceptance evidence
+
+Submit a target matrix, pinned dependency inventory, signed approvals, policy results, redacted previews and a per-target decision log. Include a restore timeline, application consistency checks, SLO dashboard, cost and retention review, incident actions and named owners. Keep raw checkpoints and credentials out of the report. Use the [acceptance record](../labs/chapter-075/acceptance.md) to separate local results from outstanding operational evidence.
 
 ## 9. Production incident simulations
 
@@ -108,7 +148,7 @@ Produce: target matrix; signed approvals; pinned dependency manifest; policy-tes
 | Wrong Azure subscription | subscription mismatch | stop |
 | Wrong GCP project | project mismatch | stop |
 | Stack/backend mismatch | URN or backend mismatch | abort |
-| OIDC audience error | claims mismatch | revoke |
+| OIDC audience error | claims mismatch | deny federation and inspect trust |
 | CI token leak | audit finding | rotate |
 | Tampered provider plugin | digest mismatch | quarantine |
 | SDK/CLI incompatibility | runtime error | pin |
@@ -139,25 +179,25 @@ Produce: target matrix; signed approvals; pinned dependency manifest; policy-tes
 
 ## 10. Production runbooks
 
-**R1 Preflight:** verify project/stack/backend, AWS/Azure/GCP targets, approvals, pins and policy.
+**R1 Preflight** — verify project/stack/backend, AWS/Azure/GCP targets, approvals, pins and policy.
 
-**R2 Identity:** check federated token audience/subject, account scopes, RBAC/IAM and token expiry.
+**R2 Identity** — check federated token audience/subject, account scopes, RBAC/IAM and token expiry.
 
-**R3 Supply chain:** verify CLI/SDK/provider digests and component provenance.
+**R3 Supply chain** — verify CLI/SDK/provider digests and component provenance.
 
-**R4 Preview:** inspect creates, replacements, deletes, aliases, stateful protections and policy failures.
+**R4 Preview** — inspect creates, replacements, deletes, aliases, stateful protections and policy failures.
 
-**R5 Canary:** halt promotion on SLO regression, capture telemetry and decide recovery with owners.
+**R5 Canary** — halt promotion on SLO regression, capture telemetry and decide recovery with owners.
 
-**R6 Stateful recovery:** validate PITR, snapshots, replica lag/quorum, RPO/RTO and restore drills.
+**R6 Stateful recovery** — validate PITR, snapshots, replica lag/quorum, RPO/RTO and restore drills.
 
-**R7 State outage:** preserve checkpoints, confirm lock owner, restore only under change control.
+**R7 State outage** — preserve checkpoints, confirm lock owner, restore only under change control.
 
-**R8 Cross-cloud incident:** freeze rollouts, evaluate data consistency, network and identity, coordinate DBRE.
+**R8 Cross-cloud incident** — freeze rollouts, evaluate data consistency, network and identity, coordinate DBRE.
 
-**R9 FinOps:** audit retained resources, orphaned storage, tags, budgets and owner.
+**R9 FinOps** — audit retained resources, orphaned storage, tags, budgets and owner.
 
-**R10 Post-change:** verify backups, SLO, state protection, drift, audit and handover.
+**R10 Post-change** — verify backups, SLO, state protection, drift, audit and handover.
 
 ## 11. Final 100-point assessment
 
@@ -172,10 +212,27 @@ Produce: target matrix; signed approvals; pinned dependency manifest; policy-tes
 | Runbooks, audit, FinOps and handover | 10 |
 | **Total** | **100** |
 
-**Pass:** >=85/100 and zero critical findings with signed SRE/DBRE/security acceptance. Critical failures include wrong target, unauthorized destroy/replacement, leaked secret, missing backup, compromised state, missing approvals, failed SLO or unverified DR.
+**Pass** — at least 85/100 and zero critical findings with signed SRE/DBRE/security acceptance. Critical failures include wrong target, unauthorized destroy/replacement, leaked secret, missing backup, compromised state, missing approvals, failed SLO or unverified DR.
 
 ## 12. Part 15 completion
 
-Chapters 071–075 cover Pulumi fundamentals, resource models/components, stack state/secrets, Automation API/CI delivery and this enterprise multi-cloud capstone. **Publication is complete; actual runtime validation and production acceptance remain pending.**
+Chapters 071–075 cover Pulumi foundations, components, configuration and recovery, Automation API delivery and the multi-cloud capstone. Local validation closes this part of the tutorial review. Production acceptance remains open.
 
-**Next proposed:** Chapter 076 — Infrastructure as Code CI/CD Foundations, Pipeline Architecture and GitOps Integration (Part 16).
+> **Operational check.** Mocked unit tests avoid provisioning real infrastructure. They cannot establish service-side permissions or availability. [Pulumi unit testing](https://www.pulumi.com/docs/iac/guides/testing/unit/).
+
+## 13. Official references
+
+- [Pulumi stacks](https://www.pulumi.com/docs/iac/concepts/stacks/)
+- [Components](https://www.pulumi.com/docs/iac/concepts/components/)
+- [Resource providers](https://www.pulumi.com/docs/iac/concepts/providers/)
+- [State and backends](https://www.pulumi.com/docs/iac/concepts/state-and-backends/)
+- [Pulumi unit testing](https://www.pulumi.com/docs/iac/guides/testing/unit/)
+- [Pulumi Python SDK](https://www.pulumi.com/docs/reference/pkg/python/pulumi/)
+- [Automation API](https://www.pulumi.com/docs/iac/concepts/automation-api/)
+- [Secrets handling](https://www.pulumi.com/docs/iac/concepts/secrets/)
+- [Amazon RDS point-in-time restore](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html)
+- [Azure PostgreSQL read replicas](https://learn.microsoft.com/en-us/azure/postgresql/read-replica/concepts-read-replicas)
+- [Cloud SQL for PostgreSQL point-in-time recovery](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/pitr)
+- [Recovery objectives for downtime and data loss](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
+
+[← 074](074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.md) · [Part 15](../README.md#part-15) · [Contents](../README.md) · [Lab 075](../labs/chapter-075/) · [076 →](076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.md)

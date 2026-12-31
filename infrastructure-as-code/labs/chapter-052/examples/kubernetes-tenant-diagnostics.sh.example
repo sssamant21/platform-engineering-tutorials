@@ -1,7 +1,37 @@
 #!/usr/bin/env bash
+# Observer profile for an existing sandbox, separate from provisioning.
 set -euo pipefail
-: "${EXPECTED_KUBE_CONTEXT:?set approved context}"
-actual="$(kubectl config current-context)"
-[[ "$actual" == "$EXPECTED_KUBE_CONTEXT" ]] || { echo "DENY: wrong context" >&2; exit 1; }
-kubectl get ns --show-labels
-kubectl get role,rolebinding,serviceaccount,networkpolicy,resourcequota,limitrange -n payments-sandbox
+: "${KUBE_FILE:?}" "${EXPECTED_KUBE_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${EXPECTED_USER:?}" "${EXPECTED_FILE_SHA256:?}"
+[[ "$KUBE_FILE" == /* && -f "$KUBE_FILE" && "$EXPECTED_SERVER" == https://* ]] || exit 2
+python3 - "$KUBE_FILE" "$EXPECTED_FILE_SHA256" <<'PY'
+import hashlib, pathlib, sys
+if hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2]:
+    sys.exit("Unapproved kubeconfig")
+PY
+k=(kubectl --kubeconfig="$KUBE_FILE" --context="$EXPECTED_KUBE_CONTEXT" --request-timeout=10s)
+server=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.server}')
+skip=$("${k[@]}" config view --minify -o 'jsonpath={.clusters[0].cluster.insecure-skip-tls-verify}')
+[[ "$server" == "$EXPECTED_SERVER" && ( -z "$skip" || "$skip" == false ) ]] || exit 1
+user=$("${k[@]}" auth whoami -o 'jsonpath={.status.userInfo.username}')
+[[ "$user" == "$EXPECTED_USER" ]] || exit 1
+ready=$("${k[@]}" get --raw=/readyz)
+[[ "$ready" == ok ]] || exit 1
+ns=payments-sandbox
+[[ "$user" == "system:serviceaccount:$ns:app-observer" ]] || exit 1
+check_access() {
+  local want=$1 answer rc=0
+  shift
+  answer=$("${k[@]}" auth can-i "$@") || rc=$?
+  [[ "$want" == yes && "$answer" == yes && $rc == 0 ]] ||
+    [[ "$want" == no && "$answer" == no && $rc == 1 ]]
+}
+for verb in get list watch; do
+  check_access yes "$verb" deployments.apps -n "$ns"
+  check_access no "$verb" deployments.apps -n orders-sandbox
+  check_access no "$verb" secrets -n "$ns"
+done
+check_access no create pods -n "$ns"
+check_access no create rolebindings.rbac.authorization.k8s.io -n "$ns"
+check_access no delete namespaces
+check_access no create clusterrolebindings.rbac.authorization.k8s.io
+echo "Observer authorization probes passed."

@@ -1,6 +1,6 @@
 # Chapter 039 — Compute/EKS acceptance evidence
 
-**Status: NOT ACCEPTED.** Chapter and tests authored; live execution and production sign-off pending.
+**Status — Production acceptance pending.** Terraform 1.12.2 on Linux passed offline preflight, local apply, an unchanged second plan and cleanup. 79 Python tests passed. The STS checks used a mock. Live AWS testing and sign-off remain pending.
 
 | Gate | Points | Evidence / CI run | Reviewer | Status |
 |---|---:|---|---|---|

@@ -1,4 +1,9 @@
 locals {
+  accounts = {
+    dev     = "111122223333"
+    staging = "777788889999"
+    prod    = "444455556666"
+  }
   tags = {
     Environment = var.environment
     ManagedBy   = "terraform"
@@ -13,6 +18,12 @@ resource "terraform_data" "aws_identity_contract" {
     environment   = var.environment
     change_ticket = var.change_ticket
     tags          = local.tags
+  }
+  lifecycle {
+    precondition {
+      condition     = lookup(local.accounts, var.environment, "") == var.aws_account_id
+      error_message = "Account does not match the offline environment."
+    }
   }
 }
 
@@ -40,8 +51,8 @@ resource "terraform_data" "workload_contract" {
   }
   lifecycle {
     precondition {
-      condition = var.environment != "prod" || (var.database_replicas >= 3 && var.backup_enabled && var.encryption_enabled && var.multi_az_enabled)
-      error_message = "production requires three replicas, backup, encryption and Multi-AZ"
+      condition     = var.environment != "prod" || (var.database_replicas >= 3 && var.backup_enabled && var.encryption_enabled && var.multi_az_enabled)
+      error_message = "production requires at least three replicas, backup, encryption and Multi-AZ"
     }
   }
 }

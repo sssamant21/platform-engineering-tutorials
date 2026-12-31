@@ -12,3 +12,7 @@
 | SRE/DBRE incident and audit evidence | 10 | Pending | Pending | Pending |
 
 **Pass:** >=85/100 and zero critical failures. Attach sanitized plan summary, IAM Access Analyzer review, KMS decrypt/backup restore test, rotation integration run, CloudTrail checks, CI run IDs, change ticket and approvals. Fixture attestations are not live evidence.
+
+## Evidence boundaries
+
+Link restricted records by ID. Record the caller role, account, region, reviewed trust subject, backend identity, revision and approved plan identifier. Include negative authorization results, the recovery role, observed restore duration and consumer authentication after rotation. Exclude tokens, plaintext, raw plans, state and secret values. Keep unexecuted checks pending regardless of the numerical score.

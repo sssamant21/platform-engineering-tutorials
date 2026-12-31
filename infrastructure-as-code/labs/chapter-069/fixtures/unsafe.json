@@ -48,5 +48,28 @@
     "activity_log_enabled": true,
     "cost_reviewed": true,
     "drift_reviewed": true
+  },
+  "plan": {
+    "actionOnUnmanage": "deleteAll",
+    "denySettingsMode": "denyDelete",
+    "maxConcurrency": 1,
+    "targets": [
+      {
+        "stage": "canary",
+        "subscription": "offline-sandbox",
+        "group": "rg-ch069-lab",
+        "location": "eastus",
+        "storage": "ch069labstorage001",
+        "parameters": "lab"
+      },
+      {
+        "stage": "wave",
+        "subscription": "offline-wave",
+        "group": "rg-ch069-wave",
+        "location": "westus2",
+        "storage": "ch069wavestorage002",
+        "parameters": "wave"
+      }
+    ]
   }
 }

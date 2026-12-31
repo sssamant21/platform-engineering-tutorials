@@ -1,11 +1,13 @@
-# Chapter 089 — IaC Continuous Compliance, Drift and Audit Automation
+# Chapter 089 — Continuous compliance and drift
 
-Python 3.10+ and Bash. Run `bash run-preflight.sh`. **92 Python unit tests authored; execution not verified.**
+Use Bash and Python 3.10+. CI runs the Python preflight only. The two optional native exercises use Terraform 1.11.4 and OpenTofu 1.9.1.
 
-- `drift_gate.py`: exact synthetic target, 30 declared controls, observation age, critical findings, RPO/RTO
-- `risk_engine.py`: deterministic synthetic exposure/data/destructive risk scoring
-- `remediation.py`: quarantine, approval and closure state machine; no mutation
-- `audit_chain.py`: SHA-256 canonical JSON hash-chain verification; NOT signer authentication
-- `fixtures/`: synthetic safe/unsafe and risk examples
+~~~bash
+bash run-preflight.sh
+bash run-local.sh terraform
+bash run-local.sh tofu
+~~~
 
-Native Terraform/OpenTofu plans, Pulumi/CloudFormation/Bicep, AWS/Azure/GCP audit, OPA/Sentinel, Kubernetes, GitOps, DBRE restore and remediation **are not executed**. Passing synthetic tests is not proof of runtime compliance.
+The local runner applies and destroys a built-in terraform_data record in temporary state. It changes a local input, checks output-only and normal plan differences, restores the input and verifies teardown. No remote provider is exercised.
+
+The Python fixtures compare one synthetic database, validate observation age, check a two-event audit chain and simulate approval withdrawal. They do not authenticate identities, verify external signatures or remediate infrastructure.

@@ -1,162 +1,203 @@
 variable "environment" {
-  type = string
+  nullable = false
+  type     = string
 }
 
 variable "root_name" {
-  type = string
+  nullable = false
+  type     = string
 }
 
 variable "backend_key" {
-  type = string
+  nullable = false
+  type     = string
 }
 
 variable "owner" {
-  type = string
+  nullable = false
+  type     = string
 }
 
 variable "change_ticket" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "tofu_version_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "terraform_baseline_recorded" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "provider_versions_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "module_revisions_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "schema_compatibility_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "migration_rehearsed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "rollback_documented" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "backend_keys_unique" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "backend_encrypted" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "backend_lock_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "lineage_serial_recorded" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "state_backup_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "isolated_restore_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "exclusive_writer" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "concurrent_writers" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "dag_acyclic" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "dependency_outputs_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "prod_mock_outputs_disabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "bounded_parallelism" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "partial_failure_runbook" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "gitops_single_writer" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "competing_orchestrators" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "oidc_short_lived" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "native_plan_adapter_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "plan_policy_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "immutable_artifacts" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "environment_approvals" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "untrusted_pr_prod_access" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "dbre_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "security_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "change_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "pitr_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "rpo_rto_measured" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "slo_monitored" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "incident_game_day" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 
 variable "unapproved_destroy" {
-  type = bool
+  nullable = false
+  type     = bool
 }

@@ -7,3 +7,6 @@ graph.svg
 __pycache__/
 *.tfvars
 !*.tfvars.example
+*.tfvars.json
+crash.log
+crash.*.log

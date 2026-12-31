@@ -6,7 +6,7 @@
     {
       "source": "hashicorp/aws",
       "constraint": "~> 5.0",
-      "alias": "primary",
+      "alias": null,
       "region": "us-east-1",
       "identity_ref": "oidc://ci/platform-prod"
     },
@@ -15,7 +15,7 @@
       "constraint": "~> 5.0",
       "alias": "dr",
       "region": "us-west-2",
-      "identity_ref": "role://platform-dr"
+      "identity_ref": "oidc://ci/platform-prod"
     }
   ]
 }

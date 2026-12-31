@@ -1,0 +1,81 @@
+{
+  "request": {
+    "team": "checkout",
+    "service": "payments-api",
+    "environment": "stage",
+    "region": "us-east-1",
+    "tier": "critical",
+    "module_version_pinned": true,
+    "workload_identity_enabled": true,
+    "secrets_externalized": true,
+    "state_encrypted": true,
+    "state_locked": true,
+    "policy_checks_passed": true,
+    "plan_reviewed": true,
+    "cost_estimate_usd": 5000,
+    "budget_approved": true,
+    "sre_approved": true,
+    "dbre_approved": true,
+    "contains_database": true
+  },
+  "requester": "dev-11",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy": "training-v1",
+  "module_digest": "884882a6097aa66fd6cd4fd75239542d4d83b45113f572a2b0c03d85be1c0361",
+  "proposal": {
+    "namespace": "checkout-payments-api-stage",
+    "state_key": "stage/checkout/payments-api/us-east-1/terraform.tfstate",
+    "identity": "plan-stage-checkout-payments-api",
+    "cost_center": "cc-410",
+    "dbre_required": true,
+    "monthly_usd": 5000,
+    "module_version": "2.3.1"
+  },
+  "actions": [
+    "create"
+  ],
+  "database": {
+    "engine": "postgresql",
+    "rpo_minutes": 15,
+    "rto_minutes": 60,
+    "pitr_days": 14,
+    "restore_tested": true,
+    "classification": "restricted",
+    "retention_owner": "payments-data"
+  },
+  "service_level": {
+    "slo_basis_points": 9995,
+    "on_call": "checkout-oncall",
+    "rollback_tested": true
+  },
+  "reviews": {
+    "dbre": {
+      "actor": "reviewer-4",
+      "approved": true,
+      "digest": "d4421d4e910565227edfaf73b8f4baac9ed4c770278758489a8428cf57ac56c7",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    },
+    "platform": {
+      "actor": "reviewer-1",
+      "approved": true,
+      "digest": "d4421d4e910565227edfaf73b8f4baac9ed4c770278758489a8428cf57ac56c7",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    },
+    "security": {
+      "actor": "reviewer-3",
+      "approved": true,
+      "digest": "d4421d4e910565227edfaf73b8f4baac9ed4c770278758489a8428cf57ac56c7",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    },
+    "sre": {
+      "actor": "reviewer-2",
+      "approved": true,
+      "digest": "d4421d4e910565227edfaf73b8f4baac9ed4c770278758489a8428cf57ac56c7",
+      "at": "2026-10-19T11:50:00Z",
+      "expires": "2026-10-19T13:00:00Z"
+    }
+  }
+}

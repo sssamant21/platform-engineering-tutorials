@@ -1,6 +1,6 @@
 {
   "environment": "lab",
-  "backend": "file://local-lab",
+  "backend": "local-file-simulation",
   "project": "iac-ch071-pulumi",
   "stack": "dev",
   "account": "offline-local",

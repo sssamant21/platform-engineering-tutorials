@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # REFERENCE ONLY: no production execution without approved change.
 # Verify backend identity, IAM, encryption, versioning, locks.
-# Freeze writers; capture protected source state.
-# Rehearse in disposable sandbox; then under approval:
+# Rehearse first in a disposable sandbox. Reject occupied destinations.
+# Freeze writers and capture protected source versions for all workspaces.
+# Edit the backend in the initialized source directory. Preserve .terraform.
+# Review each copy prompt. Substitute approved per-workspace inputs below.
 # terraform init -migrate-state
 # terraform state list
-# terraform plan -detailed-exitcode
+# terraform plan -var-file=environments/dev.tfvars -detailed-exitcode
 # Verify lineage, serial, addresses and real resources.
+# Keep the source read-only. Halt on unexpected changes or errors.

@@ -1,12 +1,11 @@
 import unittest
 from dataclasses import replace
-from final_gate import FinalEvidence,assess
+from final_gate import assess
+from examples import BASE
 
 class FinalGateTests(unittest.TestCase):
     def setUp(self):
-        self.e=FinalEvidence("FINAL-120","tenant-a","tenant-a","stage",
-            True,True,True,True,True,True,True,True,True,True,True,True,
-            True,True,True,True,True,0,0)
+        self.e = BASE
     def test_ready(self):
         self.assertEqual(assess(self.e)["decision"],"ELIGIBLE_FOR_INDEPENDENT_REVIEW")
         self.assertEqual(assess(self.e)["score"],100)
@@ -29,7 +28,7 @@ class FinalGateTests(unittest.TestCase):
         self.assertIn("tenant_scope",assess(replace(self.e,authorized_tenant="tenant-b"))["failed_controls"])
     def test_no_database(self):
         e=replace(self.e,databases_in_scope=False,dbre_integrity=False,dbre_signoff=False)
-        self.assertEqual(assess(e)["decision"],"ELIGIBLE_FOR_INDEPENDENT_REVIEW")
+        self.assertEqual(assess(e)["decision"],"NO_GO")
     def test_low_score(self):
         e=replace(self.e,architecture=False,delivery_and_gitops=False)
         self.assertEqual(assess(e)["decision"],"NO_GO")

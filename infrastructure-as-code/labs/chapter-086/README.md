@@ -1,10 +1,14 @@
-# Chapter 086 — IaC Testing Strategy and Policy Test Automation
+# Chapter 086 — IaC testing
 
-Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`. **90 Python unit tests authored; execution not verified.**
+Run from this directory in Bash with Python 3.10+. The CI examples execute only the first command.
 
-- `test_gate.py`: exact target, 30 declared testing controls, destructive-change and RPO/RTO checks
-- `coverage_gate.py`: synthetic required test layers, negative tests, skipped critical and age
-- `pipeline.py`: fail-closed source/format/static/unit/policy/plan/integration/restore/canary/evidence/approval sequence
-- `fixtures/`: synthetic safe/unsafe evidence
+~~~bash
+bash run-preflight.sh
+bash run-native.sh terraform
+bash run-native.sh tofu
+bash mutation-check.sh
+~~~
 
-No Terraform, OpenTofu, Pulumi, OPA, Sentinel, Kubernetes, cloud or DB test is actually invoked. A passing fixture does **not** establish native policy, test coverage, backup restorability or production acceptance.
+The first command runs 111 Python tests with synthetic evidence. The next two use Terraform 1.11.4 or OpenTofu 1.9.1 with OPA 1.23.3. Each runs four plan-only cases and the same 12 Rego tests, then evaluates a fresh plan. The final command expects the six-day denial test to fail against a temporarily weakened rule.
+
+The module uses only terraform_data and creates no cloud resources. The fictional matrix counts are independent of actual test results. The matrix does not measure code coverage or certify live controls.

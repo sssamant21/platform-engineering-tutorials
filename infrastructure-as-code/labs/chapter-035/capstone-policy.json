@@ -32,5 +32,39 @@
   "require_pinned_sources": true,
   "require_approved_major": true,
   "require_state_isolation": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "catalog": {
+    "network": {
+      "version": "1.4.2",
+      "approved_major": 1,
+      "owner": "platform-sre",
+      "source": "git::https://github.com/example/platform-modules.git//network?ref=0123456789abcdef0123456789abcdef01234567"
+    },
+    "database": {
+      "version": "2.3.1",
+      "approved_major": 2,
+      "owner": "dbre-team",
+      "source": "app.terraform.io/example-org/database/aws"
+    },
+    "application": {
+      "version": "1.7.0",
+      "approved_major": 1,
+      "owner": "platform-sre",
+      "source": "git::https://github.com/example/platform-modules.git//application?ref=abcdef0123456789abcdef0123456789abcdef01"
+    }
+  },
+  "targets": {
+    "dev": {
+      "state_namespace": "iac-dev",
+      "identity": "runner-dev"
+    },
+    "staging": {
+      "state_namespace": "iac-staging",
+      "identity": "runner-staging"
+    },
+    "prod": {
+      "state_namespace": "iac-prod",
+      "identity": "runner-prod"
+    }
+  }
 }

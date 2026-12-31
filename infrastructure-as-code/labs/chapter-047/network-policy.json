@@ -31,5 +31,29 @@
   "require_hybrid_review": true,
   "require_flow_logs": true,
   "require_dbre_approval": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "projects": {
+    "dev": "sample-iac-dev-047",
+    "staging": "sample-iac-staging-047",
+    "prod": "sample-iac-prod-047"
+  },
+  "allocations": {
+    "dev": [
+      "10.64.0.0/20",
+      "10.68.0.0/16",
+      "10.69.0.0/20"
+    ],
+    "staging": [
+      "10.74.0.0/20",
+      "10.78.0.0/16",
+      "10.79.0.0/20"
+    ],
+    "prod": [
+      "10.84.0.0/20",
+      "10.88.0.0/16",
+      "10.89.0.0/20"
+    ]
+  },
+  "hybrid": "10.200.0.0/16",
+  "psa": "10.100.0.0/16"
 }

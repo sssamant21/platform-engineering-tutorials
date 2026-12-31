@@ -2,7 +2,7 @@
   "environment": "lab",
   "stack": "prod",
   "project": "iac-ch074-pulumi",
-  "backend": "file://local-lab",
+  "backend": "local-file-simulation",
   "provider_target": "offline-local",
   "owner": "platform-sre-dbre",
   "change_ticket": "LAB-PULUMI-074",

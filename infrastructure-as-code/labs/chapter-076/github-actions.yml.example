@@ -1,12 +1,15 @@
-name: iac-ch076-offline-validate
-on:
+name: IaC chapter 076 offline validation
+"on":
   pull_request:
+permissions:
+  contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Offline governance tests
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test synthetic evidence and rollout decisions
         run: bash infrastructure-as-code/labs/chapter-076/run-preflight.sh

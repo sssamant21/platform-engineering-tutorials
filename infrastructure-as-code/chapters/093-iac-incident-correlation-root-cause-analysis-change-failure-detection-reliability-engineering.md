@@ -1,215 +1,278 @@
 # Chapter 093 — IaC Incident Correlation, Root Cause Analysis, Change Failure Detection and Reliability Engineering
 
-**Part 19 — Observability and Drift · Chapter 093/120 · SRE / DevOps / DBRE**
+[← 092](092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.md) · [Part 19](../README.md#part-19) · [Contents](../README.md) · [Lab 093](../labs/chapter-093/) · [094 →](094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.md)
 
-> **Validation boundary:** accompanying Python 3 labs are offline and operate on synthetic, self-declared events. They do not query GitHub/GitLab, Terraform/OpenTofu, cloud audit APIs, Kubernetes, OpenTelemetry backends or databases. Correlation is not proof of causation; production readiness requires native evidence and independent incident review.
+**Part 19 — Observability and Drift · Chapter 093/120 · SRE / DevOps / DBRE**
 
 ## 1. Learning objectives
 
-Build an incident intelligence system connecting infrastructure changes to application and database reliability signals. Learn to collect protected Git revision, pipeline run, reviewed plan digest, target account, resource inventory, deployment outcome, cloud actor, OpenTelemetry trace, Prometheus SLO, drift observation, database health and recovery evidence. Detect change failures, rank plausible hypotheses, preserve a timeline, mitigate safely and write blameless, evidence-backed postmortems.
+At 20:00 UTC, payments start failing in staging. A payments rollout finished five minutes earlier. A billing change touched the same PostgreSQL dependency one minute earlier. An unrelated Redis change landed between them. Which investigation should start first, and what would justify a rollback?
+
+In the [offline lab](../labs/chapter-093/README.md), reconstruct the timeline, rank competing explanations and check recovery against application and data evidence. Then calculate the change failure rate for an earlier, closed cohort. The current incident remains unattributed.
 
 ## 2. Enterprise reference architecture
 
-~~~text
-Git / change ticket / CODEOWNERS / artifact provenance
-                     |
-  Terraform/OpenTofu / Pulumi / CFN / Bicep / Ansible
-                     |
-  CI/CD events ---- immutable change identity
-        |                  |
-  provider audit     OTel trace/span context
-        |                  |
-  AWS/Azure/GCP inventory + K8s/GitOps controllers
-        |                  |
-        +---- event normalization / UTC ordering ----+
-                           |
-      SLO/error budget + DBRE telemetry + drift findings
-                           |
-     temporal correlation + topology + blast radius
-                           |
-     ranked hypotheses (NOT causal proof)
-                           |
-  incident commander / DBRE / security triage
-                           |
- approved rollback / safe reconciliation / DR restore
-                           |
- measured SLO + RPO/RTO + evidence + postmortem
-~~~
+| Source | Evidence to retain | Question |
+|---|---|---|
+| Protected Git and CI | Revision, run, ticket, approved plan digest, target | Which change was authorized? |
+| Deployment and provider audit | Principal, operation, affected resource, result | What actually changed? |
+| IaC backend and GitOps | State version, controller revision, reconciliation status | Did another writer modify the same object? |
+| OpenTelemetry and service probes | Trace context, errors, latency, observed time | Where did requests start failing? |
+| Database and recovery logs | Locks, replication, recovered commits, readiness probes | Was data consistent when service resumed? |
 
-**Trust boundaries:** telemetry is untrusted until provenance, scope, timestamps, and collector health are checked. Plan/apply identity must be immutable and target-specific. High-impact changes require separate approval. Never auto-rollback a stateful database, PVC, KMS key, IAM boundary, or cross-region failover based only on temporal correlation.
+Use stable incident, deployment and event IDs. Record UTC event time separately from collector observation time. Retain original timestamps, offsets and source identity before normalizing. An event can arrive late or out of sequence. Preserve the raw stream and build a separate ordered view.
 
-## 3. Detailed theory
+Restrict raw plans, state, logs and traces. Keep credentials, SQL text and sensitive payloads out of incident summaries. Use bounded service and environment labels for metrics. Verify audit sources independently because an upstream correlation ID can be supplied by an untrusted caller.
 
-### 3.1 Change identity and normalized event schema
+## 3. From correlation to an incident finding
 
-Use a stable `change_id` and `run_id`, plus `source_revision`, `artifact_digest`, `target`, `service`, `environment`, `actor_class`, `resource_scope`, `event_type`, `outcome`, `timestamp_utc`, `trace_id`, `evidence_uri`, `policy_version`, and `ticket`. Protect sensitive data; keep high-cardinality resource IDs and trace IDs out of metric labels. Distinguish *event time* from *ingestion time* and track source clock skew.
+### 3.1 Establish impact first
 
-### 3.2 Correlation versus root cause
+The incident commander assigns operations and communications leads. Record the first affected request, error fraction, affected users, region and current mitigation. Compare an affected cohort with a healthy cohort under similar load. Pause rollout expansion if impact is growing. Scope any controller suspension to the affected resources and assign an owner and restart condition.
 
-A deployment preceding an outage is a **hypothesis**, not proof. Require multiple independent signals: affected dependency/topology, failure onset, provider audit, plan action, observed configuration, rollback or controlled counterfactual, and symptom recovery. Consider unrelated concurrent deploys, capacity changes, traffic shifts, data-plane failures and telemetry gaps. Record confidence, contradictory evidence, alternative hypotheses, and the evidence needed to confirm or reject each one.
+### 3.2 Test competing explanations
 
-### 3.3 Change failure detection
+| Hypothesis | Discriminating check | Evidence that would weaken it |
+|---|---|---|
+| Payments rollout changed connection behavior | Compare pool settings, connection errors and traces by revision | Old and new revisions fail equally before the rollout reaches them |
+| Billing change caused database contention | Match billing sessions to PostgreSQL blockers and payment waits | Billing uses a different cluster or waits began after the payment errors |
+| Traffic surge exhausted capacity | Compare request mix, queue depth and saturation across revisions | Stable demand and spare capacity during the failure |
+| Telemetry failed | Compare independent synthetic probes with exporter health | Probes and application records independently confirm failed payments |
 
-Change failure rate = production changes causing rollback, incident or hotfix / eligible production changes in a defined window. Define eligibility and deduplicate repeated pipeline attempts. Monitor deployment success, time to restore service, p95 plan/apply latency, drift age, error-budget burn, GitOps reconciliation and DBRE replication/restore readiness. Alert on missing evidence and delayed cloud audit, not just observed errors.
+The ranking exercise matches a dependency name. Confirm the actual cluster, tenant and network path before treating it as shared infrastructure. Trace a mechanism from an observed change through the dependency to affected requests. A recovery following rollback is stronger evidence when no other intervention occurred. Record concurrent actions and residual uncertainty.
 
-### 3.4 Reliability guardrails
+### 3.3 Decide on mitigation
 
-Use staged rollout, canary SLO gates, immutable plan promotion, break-glass with expiry, independent approvals and reversible changes. Freeze automated reconciliation during an active critical incident unless incident command explicitly authorizes it. Preserve Terraform state snapshots and cloud audit; do not force-unlock or destroy resources reflexively.
+For a reversible application change, verify the previous version against the current schema and use a limited rollout with stop conditions. If a rollback could replace storage, invalidate credentials or introduce a second writer, escalate to the relevant owner. Preserve state versions and recovery evidence. A ranking score never grants permission to mutate resources.
 
-### 3.5 Database and stateful dependency RCA
+### 3.4 Separate deployment failures from request failures
 
-PostgreSQL/Aurora/RDS: WAL/PITR, lock waits, replication lag, IOPS, KMS, failover and actual RPO/RTO. MongoDB: replica quorum, elections, oplog, restore. Redis: ACL, persistence, eviction, failover. Kafka/MSK: ISR, ACL, consumer lag, broker replacement. Elasticsearch/OpenSearch: snapshots, shards, disk watermarks and query rejection. Snowflake: warehouse queue, grants, CDC task correctness. A green infrastructure deployment does not establish data correctness.
+Calculate availability by dividing successful requests by eligible requests. Subtract the integer failure count before dividing to preserve a rare success at high volume.
+
+For a production DORA-style measure, count eligible production deployments requiring immediate intervention, such as a hotfix or rollback, divided by all eligible production deployments. Record the service, reporting window, attribution policy and review cutoff. Exclude pre-deployment failures. Collapse repeated notifications for the same deployment upstream. A distinct production deployment gets its own identity. Mark unresolved classifications as pending and report the incomplete cohort.
+
+In this exercise, the staging deployment ledger covers 19 September through 18 October 2026 UTC, ending at midnight on 19 October. One of 50 deployments required intervention, giving **2%**. The 20:00 incident on 19 October falls outside this cohort. It cannot change that result. The staging value illustrates the calculation and carries no production performance claim.
+
+The same period has 5 failed requests out of 10,000. Availability is 99.95%. At a 99.9% request objective the allowance is 10 failures, so 5 remain. A deployment can affect thousands of requests. Keep these denominators separate.
+
+### 3.5 Measure recovery
+
+| UTC | Event | Interpretation |
+|---|---|---|
+| 19:55 | Payments deployment recorded | Candidate A. The restored transaction watermark independently has this timestamp |
+| 20:00 | First impact | Start the outage clock |
+| 20:02 | Detection | Two minutes to detect |
+| 20:09 | Mitigation recorded | Nine minutes elapsed. Recovery remains unconfirmed |
+| 20:22 | Data verified | Reconcile transaction IDs and balances |
+| 20:30 | Application ready | Thirty minutes to restore service |
+| 20:40 | Stability verified | Ten further minutes of observation |
+
+The simulated recovered point is five minutes before impact, inside the 15-minute recovery point objective. Application recovery took 30 minutes against a 60-minute recovery time objective. The fixture fields `rpo_minutes` and `rto_minutes` contain observed gaps. The policy holds the objectives. A successful restore job alone cannot establish transaction completeness or application readiness.
 
 ## 4. Practical SLO and incident signals
 
-| Signal | Diagnostic purpose |
-|---|---|
-| `iac_change_failures_total` | change failure rate by service/tool |
-| `iac_change_to_incident_seconds` | time from change to symptom |
-| `iac_rollback_duration_seconds` | mitigation time |
-| `iac_incident_evidence_gaps` | missing native evidence |
-| `iac_provider_api_errors_total` | provider throttling and auth |
-| `iac_state_lock_wait_seconds` | backend contention |
-| `iac_gitops_reconcile_failures_total` | desired/observed divergence |
-| `iac_drift_detection_age_seconds` | stale detection |
-| `iac_dbre_restore_duration_seconds` | measured recovery |
-| `iac_service_slo_burn_rate` | user-impacting failure |
+Track deployment outcomes, request errors, latency, database wait time, replication lag, controller revision, collector freshness and missing audit sources. Link dashboards to restricted incident records through the run ID. Use multi-window request burn alerts for user impact and a separate signal for missing telemetry.
 
-Instrument CI, provider wrappers and GitOps with OTel spans; propagate correlation IDs without logging secrets. Example PromQL for a *custom* metric, not an exporter default:
+The [recording rule](../labs/chapter-093/rules.yml) assumes one stable ledger exporter per environment and service, one-minute scrapes and two initialized counters. Increment the total once for each finalized deployment and the failed counter once for each failed member of the same cohort. Use the recorded series to inspect the rolling one-hour fraction.
 
 ~~~promql
-sum(rate(iac_change_failures_total[1h]))
-/
-clamp_min(sum(rate(iac_change_attempts_total[1h])), 0.000001)
+iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
 ~~~
 
-Prefer multi-window SLO alerts with real denominators; an absent metric is UNKNOWN, not zero incidents.
+The rule calculates rates before aggregation, checks scrape freshness and requires 60 samples per counter and positive activity. With no result, check the exporter, source heartbeat, sample coverage and deployment volume before classifying the period as idle. A fresh scrape can still expose stale source data. Investigate ratios outside zero to one as instrumentation errors. Use the finalized ledger for exact historical counts because rates extrapolate across scrape boundaries.
 
 ## 5. Hands-on labs
 
-### Lab A — Synthetic event intake and provenance
+### Lab A — Run the incident gate
+
+Start at the repository root with Python 3.10+ and Bash. Keep the same shell for subsequent steps.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-093
-python3 incident_gate.py fixtures/safe.json policy.json
-python3 incident_gate.py fixtures/unsafe.json policy.json  # expected nonzero
 bash run-preflight.sh
 ~~~
 
-The gate enforces exact synthetic target, event freshness, 32 claimed controls, zero unapproved destructive changes, evidence completeness, measured-SLO claims and DBRE RPO/RTO thresholds.
+Expect a synthetic pass, deliberate rejection of the unsafe fixture and 131 passing tests. Exit 1 means rejection. Exit 2 means invalid invocation or unreadable primary input and fails the negative check. The gate checks 32 declarations and cross-checks the timeline, candidates, recovery report and period. The offline wrapper describes a simulated staging target. The fixed evaluation time is 20:42 UTC.
 
-### Lab B — Correlation candidate ranking
+### Lab B — Rank competing changes
 
-`correlate.py` ranks **candidate** changes by service, environment, topology overlap, UTC time window, evidence completeness and incident onset. It deliberately returns hypotheses rather than claiming causation.
+~~~bash
+python3 - <<'LAB'
+from incident_gate import ROOT, read
+from correlate import rank
+data = read(ROOT / 'correlation.json')
+errors, candidates = rank(**data)
+assert not errors
+print([(c['change_id'], c['score']) for c in candidates])
+assert all(c['causal_proof'] is False for c in candidates)
+LAB
+~~~
 
-### Lab C — Timeline validation
+The default window includes onset and the previous 60 minutes. Candidates must match the environment and either service or an explicitly named dependency. The lab gives three baseline points for eligibility, three for service, two for dependency and one for complete evidence. Ties use proximity and then change ID. A scores 9. C scores 5 and warrants further investigation. B is unrelated. The weights are illustrative and have no probabilistic interpretation.
 
-`timeline.py` rejects invalid UTC timestamps, unordered events, duplicate IDs, missing change identifiers and impossible onset sequences. Native clock synchronization remains out of scope.
+### Lab C — Challenge recovery evidence
 
-### Lab D — Change failure rate and error budget
+~~~bash
+python3 - <<'LAB'
+from incident_gate import ROOT, read, validate, POLICY
+summary = read(ROOT / 'safe.json')
+assert validate(summary, POLICY) == []
+assert 'recovery timeline mismatch' in validate(dict(summary, rto_minutes=22), POLICY)
+print('Database-only recovery claim rejected')
+LAB
+python3 -m unittest test_integration.Gate.test_clock_overlap test_integration.Gate.test_short_stability
+~~~
 
-`reliability.py` calculates change failure rate and request-based error budget with strict numeric validation. Avoid mixing pipeline retries and production changes in the denominator.
+The seven-stage timeline models this specific exercise. The change ID on each event identifies the investigation thread. With source errors bounded by five seconds each, two events up to ten seconds apart can have ambiguous order. The gate checks that separation for the primary deployment and onset. It also checks a two-minute ingestion limit. Production systems should preserve late events for replay and flag uncertainty.
 
-### Lab E — Authorized staging incident game day (manual, not executed)
+### Lab D — Verify the two denominators
 
-1. Provision isolated staging with a protected OIDC identity, unique test lease and bounded budget.
-2. Deploy a reversible IaC change; capture immutable plan, Git commit, pipeline and cloud audit events.
-3. Inject a controlled non-destructive failure and observe application SLO, OTel trace, cloud audit and GitOps health.
-4. Create competing change candidates to validate correlation uncertainty and clock-skew handling.
-5. Practice rollback with incident-command approval and verify SLO restoration.
-6. Restore an isolated database from a real backup; measure RPO, RTO and consistency.
-7. Preserve trusted native evidence and publish a blameless postmortem with owners and due dates.
+~~~bash
+python3 - <<'LAB'
+from incident_gate import ROOT, read
+from reliability import assess
+p = read(ROOT / 'period.json')
+errors, metrics = assess(p['changes'], p['total_requests'], p['failed_requests'])
+assert not errors
+assert metrics['change_failure_rate'] == 0.02
+assert metrics['error_budget_remaining'] == 5
+print(metrics)
+LAB
+~~~
+
+The calculator rejects duplicate deployment IDs and empty denominators. Resolve duplicates at the source before re-running it.
+
+### Lab E — Exercise Prometheus locally
+
+With promtool available on PATH, run the following separately from the Python preflight.
+
+~~~bash
+promtool check rules rules.yml
+promtool test rules rules.test.yml
+~~~
+
+Expect one valid rule and eight passing scenarios. Compare the no-deployment case with successful deployments and an initialized failure counter. Only the latter returns zero.
+
+### Lab F — Staging game day and postmortem
+
+In an authorized isolated environment, record a baseline, deploy a reversible canary and a separate unrelated change, then inject a bounded failure into the canary. Verify trace continuity, independent probes, page delivery and recovery. Stop on unexpected scope or data impact. For a database exercise use a separate restore target, compare committed transactions and time application readiness. Remove owned test resources and verify the final inventory.
+
+Write a short postmortem. Start with impact and the evidence-backed UTC timeline. State which hypotheses remain open, what mitigated impact and which controls failed to detect it. For this fixture, the defensible conclusion is that A and C merit investigation and the causal mechanism remains unknown. Assign a named owner, deadline and verification test to each corrective action.
 
 ## 6. Production SRE/DBRE incident simulations
 
 | # | Scenario | First investigation |
 |---|---|---|
-| 1 | Terraform apply changes a production subnet route | Correlate immutable change, native audit, dependency and SLO |
-| 2 | OpenTofu provider update causes unintended replacement | Correlate immutable change, native audit, dependency and SLO |
-| 3 | Remote state backend loses locking | Correlate immutable change, native audit, dependency and SLO |
-| 4 | Terraform plan is approved for wrong AWS account | Correlate immutable change, native audit, dependency and SLO |
-| 5 | Pulumi stack refresh reports deleted resources | Correlate immutable change, native audit, dependency and SLO |
-| 6 | CloudFormation rollback gets stuck | Correlate immutable change, native audit, dependency and SLO |
-| 7 | Azure Bicep deployment removes NSG rule | Correlate immutable change, native audit, dependency and SLO |
-| 8 | GCP IAM policy binding expands permissions | Correlate immutable change, native audit, dependency and SLO |
-| 9 | Ansible playbook changes fleet DNS settings | Correlate immutable change, native audit, dependency and SLO |
-| 10 | Terratest teardown deletes a shared resource | Correlate immutable change, native audit, dependency and SLO |
-| 11 | Molecule test misses privilege escalation | Correlate immutable change, native audit, dependency and SLO |
-| 12 | GitLab runner credentials expire mid-deploy | Correlate immutable change, native audit, dependency and SLO |
-| 13 | GitHub Actions OIDC subject is too broad | Correlate immutable change, native audit, dependency and SLO |
-| 14 | CI artifact digest differs from reviewed plan | Correlate immutable change, native audit, dependency and SLO |
-| 15 | Policy bundle changed between plan and apply | Correlate immutable change, native audit, dependency and SLO |
-| 16 | OPA admission webhook fails open | Correlate immutable change, native audit, dependency and SLO |
-| 17 | Sentinel policy runs in advisory mode | Correlate immutable change, native audit, dependency and SLO |
-| 18 | AWS Config recorder stops reporting drift | Correlate immutable change, native audit, dependency and SLO |
-| 19 | Azure Activity Log exporter loses access | Correlate immutable change, native audit, dependency and SLO |
-| 20 | GCP audit log sink stops delivering | Correlate immutable change, native audit, dependency and SLO |
-| 21 | OpenTelemetry traces lack change ID | Check event provenance, freshness and alternate hypotheses |
-| 22 | Prometheus cardinality spike obscures incident | Check event provenance, freshness and alternate hypotheses |
-| 23 | Alertmanager routes DBRE alerts to wrong team | Check event provenance, freshness and alternate hypotheses |
-| 24 | Grafana dashboard shows stale green panels | Check event provenance, freshness and alternate hypotheses |
-| 25 | Argo CD sync overwrites emergency fix | Correlate immutable change, native audit, dependency and SLO |
-| 26 | Flux reconciliation loops after invalid commit | Correlate immutable change, native audit, dependency and SLO |
-| 27 | Kubernetes admission rejects valid rollout | Correlate immutable change, native audit, dependency and SLO |
-| 28 | EKS node drain stalls on PodDisruptionBudget | Correlate immutable change, native audit, dependency and SLO |
-| 29 | AKS CNI update breaks pod networking | Correlate immutable change, native audit, dependency and SLO |
-| 30 | GKE service account permissions regress | Correlate immutable change, native audit, dependency and SLO |
-| 31 | PostgreSQL WAL archive fails after IaC change | DBRE validates data-plane evidence and recovery |
-| 32 | Aurora failover exceeds RTO | DBRE validates data-plane evidence and recovery |
-| 33 | RDS storage IOPS throttles after resizing | DBRE validates data-plane evidence and recovery |
-| 34 | MongoDB replica election stalls | DBRE validates data-plane evidence and recovery |
-| 35 | MongoDB backup restore has missing oplog entries | DBRE validates data-plane evidence and recovery |
-| 36 | Redis ACL rotation disconnects clients | DBRE validates data-plane evidence and recovery |
-| 37 | Redis maxmemory eviction policy changes | DBRE validates data-plane evidence and recovery |
-| 38 | Kafka ISR falls below minimum | DBRE validates data-plane evidence and recovery |
-| 39 | MSK broker replacement increases consumer lag | DBRE validates data-plane evidence and recovery |
-| 40 | OpenSearch snapshot repository is inaccessible | DBRE validates data-plane evidence and recovery |
-| 41 | Elasticsearch shard relocation saturates disks | DBRE validates data-plane evidence and recovery |
-| 42 | Snowflake warehouse queue grows after downsizing | DBRE validates data-plane evidence and recovery |
-| 43 | Snowflake CDC task silently stops | DBRE validates data-plane evidence and recovery |
-| 44 | Cross-region failover creates dual primaries | Correlate immutable change, native audit, dependency and SLO |
-| 45 | KMS key permissions block DR restore | DBRE validates data-plane evidence and recovery |
-| 46 | Unmanaged security group allows public database ingress | DBRE validates data-plane evidence and recovery |
-| 47 | IAM role trust policy changes outside Git | Correlate immutable change, native audit, dependency and SLO |
-| 48 | Drift detector misses resource pagination | Correlate immutable change, native audit, dependency and SLO |
-| 49 | Remediation controller retries destructive action | Correlate immutable change, native audit, dependency and SLO |
-| 50 | Deployment failure rate increases after provider upgrade | Correlate immutable change, native audit, dependency and SLO |
-| 51 | SLO burn rate alert is suppressed | Check event provenance, freshness and alternate hypotheses |
-| 52 | Incident timeline uses inconsistent clock offsets | Check event provenance, freshness and alternate hypotheses |
-| 53 | Correlation engine joins unrelated changes | Check event provenance, freshness and alternate hypotheses |
-| 54 | Causal attribution assumes temporal coincidence | Correlate immutable change, native audit, dependency and SLO |
-| 55 | Change ticket links to wrong Git commit | Correlate immutable change, native audit, dependency and SLO |
-| 56 | Backup RPO calculated from stale metadata | DBRE validates data-plane evidence and recovery |
-| 57 | RTO excludes application readiness | DBRE validates data-plane evidence and recovery |
-| 58 | Ephemeral test environment exceeds budget | Correlate immutable change, native audit, dependency and SLO |
-| 59 | Evidence signature verification is skipped | Check event provenance, freshness and alternate hypotheses |
-| 60 | Post-incident corrective action lacks owner | Correlate immutable change, native audit, dependency and SLO |
+| 1 | Terraform apply changes a production subnet route | Compare effective route tables and reachability from affected and unaffected subnets. |
+| 2 | OpenTofu provider update causes unintended replacement | Hold rollout and compare provider locks, replacement paths and pre-change plans. |
+| 3 | Remote state backend loses locking | Stop concurrent writers and preserve backend versions before restoring serialization. |
+| 4 | Terraform plan is approved for wrong AWS account | Invalidate the plan and independently verify account, role and workspace. |
+| 5 | Pulumi stack refresh reports deleted resources | Confirm object IDs and provider scope before accepting any refresh. |
+| 6 | CloudFormation rollback gets stuck | Identify the failing logical resource in stack events and verify rollback permissions. |
+| 7 | Azure Bicep deployment removes NSG rule | Inspect effective subnet and NIC rules against the approved deployment. |
+| 8 | GCP IAM policy binding expands permissions | Determine inherited access and investigate activity by newly authorized principals. |
+| 9 | Ansible playbook changes fleet DNS settings | Pause the next batch and compare resolver configuration and DNS probes by host. |
+| 10 | Terratest teardown deletes a shared resource | Halt teardown and map missing resources to consumers and lease ownership. |
+| 11 | Molecule test misses privilege escalation | Check the driver identity and add a negative privilege assertion. |
+| 12 | GitLab runner credentials expire mid-deploy | Reconcile completed operations with provider audit before retrying the job. |
+| 13 | GitHub Actions OIDC subject is too broad | Review subject restrictions and sessions issued to unexpected workflows. |
+| 14 | CI artifact digest differs from reviewed plan | Stop promotion and compare the build artifact with the signed approval record. |
+| 15 | Policy bundle changed between plan and apply | Require policy reevaluation and approval against the deployed bundle digest. |
+| 16 | OPA admission webhook fails open | Check the webhook failure policy and test a known denial in isolation. |
+| 17 | Sentinel policy runs in advisory mode | Verify the active policy set and whether a violating run could proceed. |
+| 18 | AWS Config recorder stops reporting drift | Identify recorder gaps and compare live inventory with the last successful scan. |
+| 19 | Azure Activity Log exporter loses access | Restore the destination grant and confirm a fresh exported event. |
+| 20 | GCP audit log sink stops delivering | Check sink filters, writer identity and delivery errors for the affected project. |
+| 21 | OpenTelemetry traces lack change ID | Use deployment logs to locate the lost propagation boundary. |
+| 22 | Prometheus cardinality spike obscures incident | Identify high-growth labels and verify scrape coverage before interpreting gaps. |
+| 23 | Alertmanager routes DBRE alerts to wrong team | Trace the label match and verify a test notification reaches DBRE. |
+| 24 | Grafana dashboard shows stale green panels | Compare source timestamps with current time and mark stale panels unknown. |
+| 25 | Argo CD sync overwrites emergency fix | Identify the controlling revision and coordinate a reviewed emergency change in Git. |
+| 26 | Flux reconciliation loops after invalid commit | Inspect source status and correct the invalid revision before resuming reconciliation. |
+| 27 | Kubernetes admission rejects valid rollout | Identify the rejecting policy and reproduce with a safe server-side dry run. |
+| 28 | EKS node drain stalls on PodDisruptionBudget | Check healthy replicas and allowed disruptions before attempting another drain. |
+| 29 | AKS CNI update breaks pod networking | Compare network paths by node pool and test DNS and service connectivity. |
+| 30 | GKE service account permissions regress | Identify the workload principal and compare effective grants before and after rollout. |
+| 31 | PostgreSQL WAL archive fails after IaC change | Check archive errors, last successful WAL segment and available disk headroom. |
+| 32 | Aurora failover exceeds RTO | Separate promotion time from DNS convergence, client reconnect and successful requests. |
+| 33 | RDS storage IOPS throttles after resizing | Compare latency and queue depth against provisioned IOPS and throughput. |
+| 34 | MongoDB replica election stalls | Check voter reachability, election logs and majority availability. |
+| 35 | MongoDB backup restore has missing oplog entries | Find the first missing operation and verify the latest consistent recovery point. |
+| 36 | Redis ACL rotation disconnects clients | Compare client credential versions and reconnect failures by rollout group. |
+| 37 | Redis maxmemory eviction policy changes | Check memory pressure, evictions and hit ratio against the prior configuration. |
+| 38 | Kafka ISR falls below minimum | Identify under-replicated partitions and affected producers before changing durability settings. |
+| 39 | MSK broker replacement increases consumer lag | Compare partition leadership changes, fetch errors and consumer throughput. |
+| 40 | OpenSearch snapshot repository is inaccessible | Check repository permissions and verify the last independently usable snapshot. |
+| 41 | Elasticsearch shard relocation saturates disks | Compare recovery throughput, disk latency and search rejections across nodes. |
+| 42 | Snowflake warehouse queue grows after downsizing | Separate provisioning delay from workload queueing and compare credits consumed. |
+| 43 | Snowflake CDC task silently stops | Check task history, source watermarks and target row reconciliation. |
+| 44 | Cross-region failover creates dual primaries | Fence competing writers and preserve divergent transactions before rerouting clients. |
+| 45 | KMS key permissions block DR restore | Verify the restore identity and key grants against the intended recovery region. |
+| 46 | Unmanaged security group allows public database ingress | Contain exposure and review connection records for the affected database. |
+| 47 | IAM role trust policy changes outside Git | Record effective trust and investigate newly permitted sessions. |
+| 48 | Drift detector misses resource pagination | Recollect the complete scope and validate the final continuation token. |
+| 49 | Remediation controller retries destructive action | Suspend the affected action and inspect the plan before permitting any retry. |
+| 50 | Deployment failure rate increases after provider upgrade | Compare matched deployment cohorts by provider version, service and traffic. |
+| 51 | SLO burn rate alert is suppressed | Inspect silences, inhibition and notification routes and verify with a test page. |
+| 52 | Incident timeline uses inconsistent clock offsets | Keep original offsets and mark any overlapping uncertainty intervals. |
+| 53 | Correlation engine joins unrelated changes | Recheck environment, service identity and actual dependency topology. |
+| 54 | Causal attribution assumes temporal coincidence | Document a competing mechanism and seek independent evidence that discriminates between them. |
+| 55 | Change ticket links to wrong Git commit | Invalidate approval and match the deployment to its actual protected revision. |
+| 56 | Backup RPO calculated from stale metadata | Reconcile restored transactions against an independent commit watermark. |
+| 57 | RTO excludes application readiness | Restart the calculation from first impact through successful application requests. |
+| 58 | Ephemeral test environment exceeds budget | Stop provisioning and reconcile billed resources with lease owners. |
+| 59 | Evidence signature verification is skipped | Quarantine unverified artifacts and retrieve the trusted verification record. |
+| 60 | Post-incident corrective action lacks owner | Assign an accountable owner, due date and reproducible acceptance check. |
 
 ## 7. Production runbooks
 
-**R1 — Declare and scope change-linked incident:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R1 — Incident command**
 
-**R2 — Correlate CI, Git, plan and cloud audit:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Declare severity and name the commander, operations lead and communications lead. Publish affected services and the next update time.
 
-**R3 — Terraform/OpenTofu state and rollback safety:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R2 — Change identity**
 
-**R4 — Pulumi/CloudFormation/Bicep and Ansible:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Match ticket, run, digest and target with provider audit. Hold any release whose identity cannot be established.
 
-**R5 — OpenTelemetry, metrics and evidence gaps:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R3 — State integrity**
 
-**R6 — SLO burn rate, alert routing and escalation:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Preserve backend versions and identify active writers. Check lineage and serial before reviewing a fresh plan.
 
-**R7 — Kubernetes/Argo CD/Flux incident:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R4 — Partial deployment**
 
-**R8 — AWS/Azure/GCP identity and policy incident:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Compare completed stack operations or changed hosts with intended scope. Resume only after identifying a safe restart boundary.
 
-**R9 — PostgreSQL/RDS/Aurora recovery:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R5 — Telemetry loss**
 
-**R10 — MongoDB/Redis/Kafka/OpenSearch/Snowflake recovery:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Compare source and observation times. Restore the collector and reconcile gaps against independent records.
 
-**R11 — Change failure analysis and safe mitigation:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+**R6 — User impact**
 
-**R12 — Postmortem, corrective action and acceptance:** Declare severity, incident commander, owner, impacted services and blast radius. Freeze unsafe automation and preserve immutable plan, Git revision, cloud/K8s audit, trace, SLO and database telemetry. Normalize UTC timestamps; compare multiple candidate changes and alternative causes. Obtain independent approval before rollback, state repair, identity changes or DR. Verify recovered application SLO and, when applicable, actual DBRE RPO/RTO and data integrity. Document confidence, contradictory evidence, corrective actions, audit retention and independent closure.
+Confirm traffic, errors, saturation and remaining budget. Verify the responder receives the alert and subsequent resolution.
+
+**R7 — GitOps conflict**
+
+Identify the controller and source revision. Coordinate changes through the owner and verify stable convergence and readiness.
+
+**R8 — Identity incident**
+
+Limit affected access with security. Verify authorized access and negative checks after containment.
+
+**R9 — Database recovery**
+
+Restore to isolation. Reconcile transaction boundaries and balances, then verify application reads and writes before declaring readiness.
+
+**R10 — Data services**
+
+Validate MongoDB majority, Redis client access, Kafka replication, search completeness or Snowflake watermarks as applicable. Reconcile downstream consumers.
+
+**R11 — Mitigation**
+
+Record competing explanations and an expected measurable effect. Canary the approved intervention and halt expansion on regression.
+
+**R12 — Closure**
+
+Verify sustained recovery and record residual risks. Schedule an independent review and track corrective actions through their verification tests.
 
 ## 8. Troubleshooting decision table
 
@@ -238,4 +301,21 @@ The gate enforces exact synthetic target, event freshness, 32 claimed controls, 
 
 **Pass >=85 with zero critical failures.** Critical: unsupported causal certainty, unapproved destructive rollback, wrong target, tampered evidence, hidden telemetry gap, failed DBRE restore, or SLO/RPO/RTO breach. Operational acceptance requires executed native integrations, measured recovery and SRE/DBRE/security sign-off.
 
-**Next:** Chapter 094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls.
+> **Operational check.** Use the incident review to document contributing conditions and concrete preventive actions. Avoid attributing the incident to an individual. [Blameless postmortems](https://sre.google/sre-book/postmortem-culture/).
+
+## Official references
+
+- [DORA delivery metrics](https://dora.dev/guides/dora-metrics/)
+- [Google SRE troubleshooting](https://sre.google/sre-book/effective-troubleshooting/)
+- [Incident command](https://sre.google/sre-book/managing-incidents/)
+- [Blameless postmortems](https://sre.google/sre-book/postmortem-culture/)
+- [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+- [OpenTelemetry timestamps](https://opentelemetry.io/docs/specs/otel/logs/data-model/)
+- [Context propagation](https://opentelemetry.io/docs/concepts/context-propagation/)
+- [PromQL functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [PromQL operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
+- [Prometheus rule tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
+- [AWS recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
+- [AWS restore validation](https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html)
+
+[← 092](092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.md) · [Part 19](../README.md#part-19) · [Contents](../README.md) · [Lab 093](../labs/chapter-093/) · [094 →](094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.md)

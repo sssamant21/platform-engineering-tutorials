@@ -1,14 +1,49 @@
-# Chapter 096 — FinOps production runbooks
+# Chapter 096 — FinOps response
 
-1. **Billing freshness:** validate export source, usage day, ingestion lag, gaps and replay.
-2. **AWS:** CUR 2.0, payer/linked account, tag activation and savings plan allocation.
-3. **Azure:** Cost Management scope, export schedule, actual/amortized basis and reservation.
-4. **GCP:** BigQuery billing export, project labels, credits and source completeness.
-5. **IaC tags:** Terraform/OpenTofu/Pulumi ownership, module propagation and drift.
-6. **CloudFormation/Bicep/Ansible:** tag propagation, resource owner and inventory.
-7. **Kubernetes:** EKS/AKS/GKE shared node, PV, NAT, LB and namespace allocation.
-8. **Network/storage:** egress, lifecycle, orphaned volumes, snapshots and NAT charges.
-9. **PostgreSQL/Aurora/MongoDB:** IOPS, backup, retention, data integrity and RPO/RTO.
-10. **Redis/Kafka/Elasticsearch/OpenSearch:** capacity, tiering, replication and durability.
-11. **Snowflake:** credits, warehouse auto-suspend, queue, CDC and retention.
-12. **Closure:** finance reconciliation, owner, savings verification, SLO and audit evidence.
+**R1 — Export gap**
+
+Mark the period incomplete. Compare expected partitions and revisions, replay missing files and confirm totals before release.
+
+**R2 — Duplicate charge**
+
+Preserve both source rows. Resolve identity and supersession with the producer and verify replay stability.
+
+**R3 — Ownership gap**
+
+Retain the amount in the unallocated bucket. Ask the accountable team to confirm the effective mapping and check the next export.
+
+**R4 — Basis mismatch**
+
+Separate billed and amortized views. Recompute using one scope and reconcile commitment timing explicitly.
+
+**R5 — Currency discrepancy**
+
+Preserve original currency and amount. Apply only an approved rate and date and report conversion differences separately.
+
+**R6 — Shared infrastructure**
+
+Identify direct costs, idle capacity and the shared pool. Check weight coverage and prove that distributions conserve the pool.
+
+**R7 — Spend anomaly**
+
+Validate freshness and compare quantity and rate separately. Route confirmed changes to the service owner and verify receipt.
+
+**R8 — Orphan candidate**
+
+Confirm resource identity, owner and dependencies. Require authorization and recovery evidence before retirement.
+
+**R9 — Commitment review**
+
+Compare utilization and coverage over a representative period. Model downside demand before asking Finance to approve additional commitments.
+
+**R10 — DBRE rightsizing**
+
+Measure peak throughput and N-1 headroom. Stop on latency, durability or recovery regression and verify rollback readiness.
+
+**R11 — Invoice close**
+
+Reconcile provider totals and adjustments in the same billing period. Retain the variance explanation and independent Finance decision.
+
+**R12 — Savings verification**
+
+Compare realized spend with a demand-adjusted baseline. Record service impact, accountable owner and next review date.

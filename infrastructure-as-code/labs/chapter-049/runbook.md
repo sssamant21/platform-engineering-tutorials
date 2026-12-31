@@ -20,3 +20,9 @@ Inspect release channel, maintenance window, surge, PDBs, Pod disruption and con
 
 ## Region failure
 Restore private networking, IAM/KMS, compute/GKE and data in dependency order. Measure actual RPO/RTO, app SLO and DB integrity.
+
+## Recovery verification
+
+Compare serving capacity and healthy backend counts per zone with the pre-change baseline. Stop rollout if error budget burn exceeds the approved threshold. Check that autohealing does not recycle instances because of a shared dependency. For GKE, examine eviction events, allowed disruptions, pending Pods and spare quota before retrying. Avoid forced drain as a routine fix.
+
+During a database incident include overlapping revisions, terminating Pods, jobs and retries in session counts. Throttle arrivals first. Verify connection wait times, an approved synthetic transaction and replica health before gradually restoring traffic. For regional failover fence the former writer, verify replication lag against RPO and confirm one writable primary before routing writes. Record timestamps and sanitized evidence.

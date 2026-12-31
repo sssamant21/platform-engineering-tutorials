@@ -1,16 +1,49 @@
-# Chapter 099 — Twelve production runbooks
+# Chapter 099 — Operational response
 
-1. **AWS EC2/EKS:** CPU/memory/IOPS, Spot and node capacity, SLO and rollback.
-2. **AWS RDS/Aurora:** replication, backups, storage IOPS, RPO/RTO and PITR.
-3. **AWS commitments:** Savings Plans/RI eligibility, utilization and term approvals.
-4. **Azure VM/AKS:** rightsizing, reservations, savings plans and regional capacity.
-5. **GCP Compute/GKE:** CUD eligibility, utilization, fallback and discounts.
-6. **Kubernetes:** requests, limits, VPA/HPA, Karpenter, PV and PDB constraints.
-7. **GPU/Spot:** interruption risk, on-demand fallback and reservation.
-8. **PostgreSQL/MongoDB/Redis:** data integrity, replication, memory and restore.
-9. **Kafka/MSK/Elasticsearch/OpenSearch:** replicas, shards, retention and storage.
-10. **Snowflake:** warehouses, auto-suspend, credits, CDC and query performance.
-11. **Network/storage:** egress, NAT, snapshots, legal retention and telemetry.
-12. **Acceptance:** FinOps/SRE/DBRE/Finance sign-off, measured savings, SLO and audit.
+### R01 — AWS EC2/EKS rightsizing and capacity
 
-For every runbook: identify exact scope, baseline, change and owner; freeze unsafe optimization; preserve evidence and backups; diagnose capacity and cost basis; use separately approved rollback; verify SLO/RPO/RTO; reconcile realized billed savings.
+Service SRE compares peak demand with surviving node capacity. Stop consolidation on rising queues, restore the approved pool size and repeat load and drain tests.
+
+### R02 — AWS RDS/Aurora storage and DBRE safety
+
+DBRE checks storage latency and restore throughput. Suspend tier changes when recovery targets fail. Retain the source and validate a restored copy before cutover. Do not assume an in-place storage decrease is available.
+
+### R03 — AWS Savings Plans and RI utilization
+
+FinOps pauses renewal, reconciles eligible hourly usage with benefits and models the remaining term. Finance reviews unused fees and signs off on the revised forecast.
+
+### R04 — Azure VM/AKS reservations and savings plans
+
+The Azure owner maps each VM and node pool to region, SKU and benefit scope. Replay a move or shutdown, then compare effective rates before selecting a commitment.
+
+### R05 — GCP Compute/GKE committed-use discounts
+
+The billing owner checks the discount model and project sharing. Reconstruct covered usage after GKE scaling and reconcile the benefit to the export before renewal.
+
+### R06 — Kubernetes autoscaling, requests and limits
+
+Platform SRE checks pending pods, CPU throttling and HPA metrics. Restore prior requests if scaling regresses. Repeat a node drain with topology constraints in place.
+
+### R07 — GPU, Spot and capacity reservations
+
+The batch owner measures interruption cost and checkpoint age. Redirect critical work to approved stable capacity and verify restart time and job deadlines.
+
+### R08 — PostgreSQL/MongoDB/Redis stateful rightsizing
+
+DBRE checks write lag, working set, eviction and memory pressure. Stop downsizing on saturation and restore capacity. Verify failover, data integrity and recovery from backup.
+
+### R09 — Kafka/MSK/Elasticsearch/OpenSearch retention and storage
+
+Streaming and search owners inspect in-sync replicas, shard placement and disk growth. Freeze lifecycle changes until the data owner confirms retention. Test replay and query completeness.
+
+### R10 — Snowflake warehouse credits and query economics
+
+Analytics engineering compares completed queries, credits, queue time and resume frequency. Include the 60-second minimum each time compute is provisioned. Reverse scheduling changes if freshness suffers.
+
+### R11 — Network, storage, backup and observability lifecycle
+
+Storage and security owners inventory required copies and audit windows. Suspend expiration on a gap, test retrieval and confirm that savings include transfer and recovery charges.
+
+### R12 — FinOps change approval, rollback, audit and acceptance
+
+The change owner binds evidence to the reviewed revision. Incident command coordinates rollback for regressions. Finance reconciles normalized outcomes after billing closes and records residual risks.

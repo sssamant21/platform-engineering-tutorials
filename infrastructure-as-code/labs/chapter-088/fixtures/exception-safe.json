@@ -3,8 +3,10 @@
   "resource": "test/account-001",
   "owner": "sre",
   "approver": "security",
-  "reason": "temporary migration",
-  "compensating_control": "restricted access and alert",
+  "reason": "temporary parallel policy evaluation",
+  "compensating_control": "independent manual review of every plan",
   "expiry_day": 110,
-  "approved": true
+  "approved": true,
+  "issued_day": 95,
+  "ticket": "CHG-088-LAB"
 }

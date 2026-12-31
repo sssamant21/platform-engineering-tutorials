@@ -1,0 +1,15 @@
+{
+  "target": {
+    "environment": "lab",
+    "stack": "dev",
+    "cloud_account": "offline-sandbox",
+    "backend": "local-fixture"
+  },
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "changes": [
+    {
+      "resource": "lab/network",
+      "action": "update"
+    }
+  ]
+}

@@ -13,3 +13,7 @@
 | **Total** | **100** | | | |
 
 **Pass:** >=85/100 and no critical failures. Mandatory proof: reviewed plan, real restore with data integrity checks, measured RPO/RTO, KMS/private connectivity validation, CI test evidence and Security/DBRE approval.
+
+## Drill record
+
+For each scenario attach a sanitized evidence reference, drill ID, target environment, resource identity, backup type and UTC timestamps. Record the last verified transaction, reconciliation results, former-writer isolation, application read/write check, measured loss interval and outage duration. Include owners, approvers, rollback or failback outcome and residual risks. Keep unknown or missing results pending. Require separate proof for zone failure, corruption recovery, regional cutover and key access.

@@ -19,5 +19,9 @@
   "rto_healthy": true,
   "rollback_tested": true,
   "resource_id": "offline-099-ec2",
-  "source_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  "current_nodes": 10,
+  "target_nodes": 9,
+  "exported_at": "2026-10-08T02:00:00Z",
+  "workload": "staging",
+  "source_digest": "sha256:f3c4e20724c3c66de426d8c4ab07f2c1ab28d43ee7647a8a09d9341987cd4346"
 }

@@ -1,0 +1,14 @@
+{
+  "environment": "dev",
+  "change_ticket": "CHG-DEMO-DEV",
+  "state_backup_verified": false,
+  "exclusive_lock_verified": false,
+  "operations": [
+    {
+      "operation": "move",
+      "from": "terraform_data.database",
+      "to": "terraform_data.primary_database",
+      "owner": "platform-sre"
+    }
+  ]
+}

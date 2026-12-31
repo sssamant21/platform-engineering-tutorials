@@ -1,48 +1,30 @@
 # Chapter 090 — Enterprise IaC Testing, Compliance, Drift and Audit Reliability Capstone
 
-**Part 18 — Testing and Compliance · Chapter 090/120 · SRE / DevOps / DBRE**
+[← 089](089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.md) · [Part 18](../README.md#part-18) · [Contents](../README.md) · [Lab 090](../labs/chapter-090/) · [091 →](091-iac-observability-architecture-telemetry-slos-operational-dashboards.md)
 
-> **Publication is not certification.** This capstone integrates Chapters 086–089. Its Python standard-library labs run entirely offline against synthetic fixtures. They do not execute Terraform/OpenTofu, Terratest, Molecule, OPA/Sentinel, cloud APIs, Kubernetes, database restores, or cryptographic signature verification. Live production readiness requires separately approved native validation and independent SRE/DBRE/security acceptance.
+**Part 18 — Testing and Compliance · Chapter 090/120 · SRE / DevOps / DBRE**
 
 ## 1. Objectives and acceptance contract
 
-At completion, design and demonstrate: (1) layered IaC test coverage; (2) isolated, bounded integration environments; (3) independently enforced policy controls; (4) continuous drift detection with safe, non-destructive reconciliation; (5) audit evidence provenance and retention; (6) measured data-plane RPO/RTO and SLO; (7) incident response, exception governance and operational handover.
+A pipeline reports all checks green. The recovery summary says service returned in 29 minutes. The incident log records an outage at minute 60 and recovery at minute 90. Would you promote the release?
 
-**Acceptance requires:** exact target and immutable source, protected CI identities, no skipped critical tests, reproducible policy deny tests, reviewed native plans, isolated Terratest/Molecule runs, live Kubernetes admission tests, real database restore and measured RPO/RTO, cloud inventory verification after cleanup, tamper-evident evidence independently sourced, and written approvals. A simulated PASS does not satisfy these conditions.
+**Hold promotion.** Both durations fit the exercise's 60-minute limit, but the records disagree. Ask the recovery lead to reconcile the timestamps and provide a fresh, independently reviewed report. In this [offline lab](../labs/chapter-090/README.md) you will reproduce that denial, classify drift, verify a restore and decide which evidence still needs an operator.
 
 ## 2. Enterprise reference architecture
 
-~~~text
-PR + CODEOWNERS + ticket + immutable commit
-        |
- static tests: fmt/validate, SAST, secrets, SBOM, provenance
-        |
- unit/policy: terraform test, OPA/Rego, Sentinel, mocks
-        |
- protected OIDC -> isolated cloud account + unique lease/state
-        |
- Terratest / Molecule / Pulumi / CloudFormation / Bicep
-        |
- Kubernetes admission + GitOps + cloud IAM + native inventory
-        |
- DBRE: PostgreSQL/MongoDB/Redis/Kafka/OpenSearch/Snowflake
-        |              |
-     backup restore    SLO/error budget and failover
-        |
- drift discovery: desired vs actual vs policy vs telemetry
-        |
- risk classifier -> notify / protected PR / quarantine
-        |
- independent approvals -> safe reconciliation -> verify
-        |
- signed evidence + object-lock retention + exception expiry
-        |
- SRE/DBRE/Security/Audit 100-point production acceptance
-~~~
+| Boundary | Producer | Independent check |
+|---|---|---|
+| Release | Build runner records source, target, run and artifact digest | Release controller verifies provenance against protected policy |
+| Test | Isolated runner emits named results and deny cases | Reviewer checks required layers, failures, skips and target |
+| Reconciliation | Platform owner records observed drift and proposed action | Security reviewer authorizes scope before mutation. SRE checks service health afterwards |
+| Recovery | DBRE records transaction boundary and service probes | Application owner reconciles balances and successful requests |
+| Closure | Cleanup worker inventories owned resources and revokes access | Auditor verifies signed records, archive retention and remaining resources |
 
-**Trust boundaries:** pull-request runners have read-only permissions; cloud integration identities are limited to disposable test accounts/projects/subscriptions; production apply is a separate protected process; drift discovery is read-only; stateful destructive changes require DBRE and security approval; evidence writers cannot rewrite retained archives.
+The exercise pins a release digest and a three-event audit checkpoint in the same repository as the fixtures. Anyone who can replace the verifier can replace those pins. For deployment, keep the verifier and policy under separate change control, verify authenticated producer identities and obtain a trusted checkpoint outside the job. Treat missing evidence as a blocked decision.
 
 ## 3. Detailed theory — four layers of assurance
+
+Reconcile the restore against the recovery point before measuring loss. The two restored rows total 350. The source has one later commit worth 75. A restore that includes that third row would violate this exercise’s expected snapshot boundary. Record its ID separately and evaluate the time gap against the recovery objective using independent timestamps.
 
 ### 3.1 Test correctness (Chapter 086)
 
@@ -50,7 +32,7 @@ Static lint, syntax and schema validation catch malformed configuration but not 
 
 ### 3.2 Integration isolation (Chapter 087)
 
-Each test run must use a unique ID, separate state key, dedicated identity, tagged cloud resources, cost cap, TTL, approved region and teardown owner. Terratest exercises provider outputs and APIs; Molecule verifies converge, idempotence and role behavior. Testcontainers or disposable VMs may validate local services but cannot substitute for managed-cloud identity, KMS, replication or provider behavior. On test failure, preserve evidence and quarantine the lease; never delete unowned resources.
+Each test run must use a unique ID, separate state key, dedicated identity, tagged cloud resources, cost cap, TTL, approved region and teardown owner. Terratest exercises provider outputs and APIs. Molecule verifies converge, idempotence and role behavior. Testcontainers or disposable VMs may validate local services but cannot substitute for managed-cloud identity, KMS, replication or provider behavior. On test failure, preserve evidence and quarantine the lease. Never delete unowned resources.
 
 ### 3.3 Compliance and evidence (Chapter 088)
 
@@ -58,7 +40,7 @@ Map each internal control to risk, framework, native enforcement, owner, observa
 
 ### 3.4 Drift and remediation (Chapter 089)
 
-Distinguish configuration drift, policy drift, identity drift, data-plane drift and evidence drift. Terraform/OpenTofu refresh-only and normal plans answer different questions. CloudFormation drift and Azure what-if have resource/property limitations. GitOps controllers may overwrite emergency hotfixes. Classify exposure, data sensitivity, production impact and destructive actions; use low-risk automation only with an explicit allowlist. Never automatically delete databases, PVCs, state or keys.
+Distinguish configuration drift, policy drift, identity drift, data-plane drift and evidence drift. A refresh-only plan proposes updating state and outputs to match observed changes. A normal plan proposes actions to converge toward configuration. CloudFormation drift and Azure what-if have resource/property limitations. GitOps controllers may overwrite emergency hotfixes. Classify exposure, data sensitivity, production impact and destructive actions. Use low-risk automation only with an explicit allowlist. Never automatically delete databases, PVCs, state or keys.
 
 ## 4. Cross-platform validation matrix
 
@@ -80,139 +62,179 @@ Distinguish configuration drift, policy drift, identity drift, data-plane drift 
 
 ## 5. Hands-on capstone labs
 
-### Lab 1 — Fail-closed integrated assurance gate
+### 5.1 Run both decisions
+
+Start at the repository root with Bash and Python 3.10+ including SQLite. Keep the same shell for all steps. No cloud credentials are needed.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-090
-python3 capstone_gate.py fixtures/safe.json policy.json
-python3 capstone_gate.py fixtures/unsafe.json policy.json # expected nonzero
 bash run-preflight.sh
 ~~~
 
-Checks an exact synthetic target, immutable digest, 40 declared controls, zero critical failures, test counts, evidence age, lease/cost, zero orphans and DBRE RPO/RTO. **It checks claims, not native operations.**
+Expect a synthetic pass, deliberate REJECT lines for the unsafe example, 146 passing tests and a restore summary. Exit 0 from the gate accepts the sample. Exit 1 denies the submission. Exit 2 indicates a usage or input-read problem. Only 1 satisfies the negative fixture check.
 
-### Lab 2 — Coverage matrix and negative tests
+### 5.2 Trace the evidence
 
-`coverage_gate.py` checks required test layers, distinct test IDs, non-skipped critical tests, policy negative cases and explicit DBRE restore evidence claims. Missing layers or duplicate IDs fail closed.
+Inspect the 40 control claims in fixtures/safe.json. The coverage report models 12 unique assertion IDs across 11 layers and 20 negative tests. Those are fixture values. The local suite tests the verifier itself. A declared layer needs a passing result, and each supporting record must match the same run and artifact. The ordered audit events cover coverage, operations and the drift case.
 
-### Lab 3 — Risk-based drift decision
+~~~bash
+python3 - <<'LAB'
+from capstone_gate import ROOT, read, validate, POLICY
+e = read((ROOT / 'safe.json').read_bytes())
+assert validate(e, POLICY) == []
+assert validate(dict(e, rto_minutes=29), POLICY) == ['operations mismatch']
+assert validate(e, POLICY, now=125)
+print('Duration mismatch and stale evidence blocked')
+LAB
+~~~
 
-`drift_decision.py` categorizes synthetic findings as `notify`, `review` or `quarantine`; destructive, critical, unknown and production database findings cannot auto-remediate.
+The fixture uses a fixed clock at hour 100. Collection at hour 99 gives age 1. At hour 125 the report is 26 hours old, beyond the 24-hour limit. Separately, the lease spans minutes 10–55 and costs USD 10. The exercise permits 120 minutes and USD 25. In a real run, use a trusted clock and confirm inventory completeness even when the remaining resource list is empty.
 
-### Lab 4 — Approval and rollback state machine
+### 5.3 Decide whether to reconcile
 
-`reconciliation.py` models `detected -> classified -> approved -> reconciled -> verified -> closed`, enforcing independent approval and verified post-change SLO. No infrastructure mutation.
+~~~bash
+python3 - <<'LAB'
+from capstone_gate import ROOT, read
+from drift_decision import decide
+from reconciliation import Case, STAGES
+f = read((ROOT / 'case.json').read_bytes())['finding']
+assert decide(f) == 'review'
+assert decide(dict(f, environment='production', database=True)) == 'quarantine'
+case = Case()
+for stage in STAGES[:2]:
+    case.advance(stage, passed=True)
+try:
+    case.advance('approved', passed=True)
+except PermissionError:
+    assert case.quarantined
+else:
+    raise AssertionError('missing approval accepted')
+LAB
+~~~
 
-### Lab 5 — Evidence integrity
+Quarantine stops automation. Preserve the observation, identify the owner and open a new reviewed case. For an approved action, compare fresh state with desired state and check service indicators before closure. The local state machine models these transitions. A recorded reviewer name alone cannot establish identity.
 
-`audit_chain.py` verifies canonical JSON SHA-256 digests and linked records. A hash chain is tamper-evident only against an independently trusted anchor; this lab does not verify a signer or trusted timestamp.
+### 5.4 Restore and reconcile a ledger
 
-### Lab 6 — Real staging game day (manual, not executed)
+~~~bash
+python3 restore_lab.py
+python3 -m unittest test_integration.Integration.test_wrong_balance
+~~~
 
-1. Obtain approved isolated AWS/Azure/GCP account and budget, protected workload identity and TTL lease.
-2. Deploy a disposable module using Terraform/OpenTofu, then run native plan, Terratest and Molecule.
-3. Deliberately introduce a low-risk tagged drift; confirm detection, exception check, approval and protected PR reconciliation.
-4. Test deny rules for wildcard IAM, public ingress, disabled logging and destructive database replacement using native OPA/Sentinel/cloud/K8s controls.
-5. Restore PostgreSQL or MongoDB from a real encrypted backup into an isolated target; measure data consistency, RPO and RTO; perform failover and SLO checks.
-6. Exercise one negative security incident, preserve signed native evidence, validate object-lock retention, and independently verify cleanup.
-7. Have SRE, DBRE, security and audit owners review the acceptance score and sign off. **Do not run on production.**
+Rows 1 and 2 total 350. The source commits row 3 for 75 after the backup, bringing its total to 425. The separate restored database passes SQLite integrity checks and returns exactly 350. Row 3 is outside the snapshot. A structurally valid database with a wrong balance still fails reconciliation.
+
+The operations fixture uses a **separate simulated timeline**. The recovered point at minute 55 precedes the outage at minute 60 by five minutes. Service returns 30 minutes after the outage. Compare those gaps with the recovery point objective (15 minutes) and recovery time objective (60 minutes). The SQLite run measures neither production objective.
+
+### 5.5 Challenge the audit trail
+
+~~~bash
+python3 -m unittest test_integration.Integration.test_truncation test_integration.Integration.test_record_hash
+~~~
+
+The first test removes the last event. The second moves both lease timestamps by one minute, preserving duration. The gate rejects both. Preserve the original records and request a fresh collection if this occurs during review.
+
+### 5.6 Prepare the live assessment
+
+Use an approved isolated target. Record account, region, state key, revision and lease before provisioning. Capture native plan and policy decisions, including a known denial. Verify a canary against baseline latency and errors. Stop expansion on regression and follow the service rollback plan. Restore to a separate endpoint, check transaction IDs against the source and time the first sustained successful application probes. Inventory residual resources and revoke the lease. Attach redacted evidence to the [assessment](../labs/chapter-090/acceptance.md).
 
 ## 6. Production incident simulation catalog
 
 | # | Scenario | First response |
 |---|---|---|
-| 1 | OIDC trust grants production account access | Quarantine unsafe promotion and verify identity, source and policy |
-| 2 | Terraform plan replaces PostgreSQL cluster | Freeze unsafe changes; DBRE verifies recovery |
-| 3 | OpenTofu remote state backend loses encryption | Quarantine unsafe promotion and verify identity, source and policy |
-| 4 | Pulumi stack drifts after manual cloud change | Quarantine unsafe promotion and verify identity, source and policy |
-| 5 | CloudFormation stack drift skips unsupported property | Quarantine unsafe promotion and verify identity, source and policy |
-| 6 | Bicep what-if underreports RBAC impact | Quarantine unsafe promotion and verify identity, source and policy |
-| 7 | Ansible inventory points to production | Quarantine unsafe promotion and verify identity, source and policy |
-| 8 | Terratest destroys shared VPC | Quarantine unsafe promotion and verify identity, source and policy |
-| 9 | Molecule converge changes privileged host | Quarantine unsafe promotion and verify identity, source and policy |
-| 10 | Kubernetes admission policy set to audit | Preserve source, validate chain of custody |
-| 11 | Gatekeeper webhook fails open | Quarantine unsafe promotion and verify identity, source and policy |
-| 12 | Kyverno exception wildcard expands | Quarantine unsafe promotion and verify identity, source and policy |
-| 13 | Argo CD Application targets wrong cluster | Quarantine unsafe promotion and verify identity, source and policy |
-| 14 | Flux controller reconciles stale source | Quarantine unsafe promotion and verify identity, source and policy |
-| 15 | AWS Config recorder disabled | Quarantine unsafe promotion and verify identity, source and policy |
-| 16 | Azure Policy exemption expires | Quarantine unsafe promotion and verify identity, source and policy |
-| 17 | GCP org policy inheritance changes | Quarantine unsafe promotion and verify identity, source and policy |
-| 18 | CloudTrail evidence delivery fails | Preserve source, validate chain of custody |
-| 19 | Azure Activity Log sink permissions revoked | Preserve source, validate chain of custody |
-| 20 | GCP audit log retention reduced | Preserve source, validate chain of custody |
-| 21 | IAM permission boundary removed | Quarantine unsafe promotion and verify identity, source and policy |
-| 22 | Workload identity audience wildcard | Quarantine unsafe promotion and verify identity, source and policy |
-| 23 | Secrets appear in Terraform state | Quarantine unsafe promotion and verify identity, source and policy |
-| 24 | CI logs leak ephemeral credentials | Preserve source, validate chain of custody |
-| 25 | Unsigned artifact promoted to production | Quarantine unsafe promotion and verify identity, source and policy |
-| 26 | SBOM excludes vulnerable provider | Quarantine unsafe promotion and verify identity, source and policy |
-| 27 | Policy bundle digest changes after approval | Quarantine unsafe promotion and verify identity, source and policy |
-| 28 | OPA negative test is skipped | Quarantine unsafe promotion and verify identity, source and policy |
-| 29 | Sentinel policy advisory rather than enforced | Quarantine unsafe promotion and verify identity, source and policy |
-| 30 | Drift scanner observes stale inventory | Quarantine unsafe promotion and verify identity, source and policy |
-| 31 | Alert suppression hides critical drift | Quarantine unsafe promotion and verify identity, source and policy |
-| 32 | Auto-remediation deletes persistent volume | Quarantine unsafe promotion and verify identity, source and policy |
-| 33 | Break-glass role remains enabled | Quarantine unsafe promotion and verify identity, source and policy |
-| 34 | Evidence hash chain mismatch | Preserve source, validate chain of custody |
-| 35 | Evidence timestamp outside audit period | Preserve source, validate chain of custody |
-| 36 | Audit archive becomes publicly accessible | Preserve source, validate chain of custody |
-| 37 | Exception approved by same owner | Quarantine unsafe promotion and verify identity, source and policy |
-| 38 | Expired exception stays marked accepted | Quarantine unsafe promotion and verify identity, source and policy |
-| 39 | SLO regression after network reconciliation | Quarantine unsafe promotion and verify identity, source and policy |
-| 40 | Kubernetes DNS denied by NetworkPolicy | Quarantine unsafe promotion and verify identity, source and policy |
-| 41 | PVC snapshot exists but cannot restore | Freeze unsafe changes; DBRE verifies recovery |
-| 42 | RDS PITR misses required WAL | Freeze unsafe changes; DBRE verifies recovery |
-| 43 | Aurora failover exceeds RTO | Freeze unsafe changes; DBRE verifies recovery |
-| 44 | PostgreSQL migration lock exceeds SLO | Freeze unsafe changes; DBRE verifies recovery |
-| 45 | MongoDB replica set loses quorum | Freeze unsafe changes; DBRE verifies recovery |
-| 46 | MongoDB backup lacks consistent snapshot | Freeze unsafe changes; DBRE verifies recovery |
-| 47 | Redis ACL rotation disconnects workers | Freeze unsafe changes; DBRE verifies recovery |
-| 48 | Redis persistence disabled by drift | Freeze unsafe changes; DBRE verifies recovery |
-| 49 | Kafka ISR below required minimum | Freeze unsafe changes; DBRE verifies recovery |
-| 50 | MSK IAM ACL mismatch | Freeze unsafe changes; DBRE verifies recovery |
-| 51 | OpenSearch snapshot repository unavailable | Freeze unsafe changes; DBRE verifies recovery |
-| 52 | Elasticsearch shard count exceeds capacity | Freeze unsafe changes; DBRE verifies recovery |
-| 53 | Snowflake role becomes ACCOUNTADMIN | Freeze unsafe changes; DBRE verifies recovery |
-| 54 | Snowflake CDC pipeline misses rows | Freeze unsafe changes; DBRE verifies recovery |
-| 55 | Multi-region failover creates split brain | Quarantine unsafe promotion and verify identity, source and policy |
-| 56 | KMS key revoked before restore | Freeze unsafe changes; DBRE verifies recovery |
-| 57 | Cloud API throttling hides drift | Quarantine unsafe promotion and verify identity, source and policy |
-| 58 | Ephemeral test account exceeds cost budget | Quarantine unsafe promotion and verify identity, source and policy |
-| 59 | Cleanup removes resources outside lease | Quarantine unsafe promotion and verify identity, source and policy |
-| 60 | Recovery acceptance signed without live restore | Quarantine unsafe promotion and verify identity, source and policy |
+| 1 | OIDC trust grants production account access | Suspend the job and restrict trust to the approved subject and audience. Review issued sessions. |
+| 2 | Terraform plan replaces PostgreSQL cluster | Block apply and compare replacement attributes with the state address and recovery plan. |
+| 3 | OpenTofu remote state backend loses encryption | Pause writers and verify encryption, key access and historical state exposure. |
+| 4 | Pulumi stack drifts after manual cloud change | Capture the live diff and establish whether the manual change was authorized before refresh. |
+| 5 | CloudFormation stack drift skips unsupported property | Mark the property unknown and compare the service API response with the template. |
+| 6 | Bicep what-if underreports RBAC impact | Enumerate effective role assignments and inherited scope before approval. |
+| 7 | Ansible inventory points to production | Stop execution and inspect resolved inventory against the lab allowlist. |
+| 8 | Terratest destroys shared VPC | Halt teardown and inventory affected routes, attachments and service dependencies. |
+| 9 | Molecule converge changes privileged host | Isolate the driver and inspect privileged changes against the host baseline. |
+| 10 | Kubernetes admission policy set to audit | Verify enforcement mode using an authorized negative admission test. |
+| 11 | Gatekeeper webhook fails open | Inspect webhook availability and failure policy before testing a denied request. |
+| 12 | Kyverno exception wildcard expands | Suspend the exception and enumerate affected namespaces and rules. |
+| 13 | Argo CD Application targets wrong cluster | Pause sync and verify destination server, namespace and project permissions. |
+| 14 | Flux controller reconciles stale source | Check observed source revision and artifact digest before resuming reconciliation. |
+| 15 | AWS Config recorder disabled | Restore recording and identify resource types missing during the gap. |
+| 16 | Azure Policy exemption expires | Review affected resources and require a new decision before extending the exemption. |
+| 17 | GCP org policy inheritance changes | Compare effective policy at parent and project scopes. |
+| 18 | CloudTrail evidence delivery fails | Check trail delivery status and reconcile missing time intervals against independent logs. |
+| 19 | Azure Activity Log sink permissions revoked | Restore least-privilege sink access and verify a fresh event arrives. |
+| 20 | GCP audit log retention reduced | Preserve remaining logs and compare bucket retention with the approved schedule. |
+| 21 | IAM permission boundary removed | Suspend affected automation and evaluate effective grants before restoring the boundary. |
+| 22 | Workload identity audience wildcard | Restrict token audience and review workloads that obtained sessions. |
+| 23 | Secrets appear in Terraform state | Restrict state versions and rotate exposed secrets with their owners. |
+| 24 | CI logs leak ephemeral credentials | Restrict log access, invalidate sessions and check for credential use. |
+| 25 | Unsigned artifact promoted to production | Stop rollout and verify the deployed digest against trusted signed provenance. |
+| 26 | SBOM excludes vulnerable provider | Rebuild the inventory from locked dependencies and rescan the provider. |
+| 27 | Policy bundle digest changes after approval | Invalidate approval and review the new bundle digest and rule diff. |
+| 28 | OPA negative test is skipped | Require the named deny case to execute and assert the expected reason. |
+| 29 | Sentinel policy advisory rather than enforced | Check enforcement level and verify a violating run cannot proceed. |
+| 30 | Drift scanner observes stale inventory | Reject stale results and collect a complete timestamped inventory. |
+| 31 | Alert suppression hides critical drift | Review silence scope and replay a test alert to the on-call route. |
+| 32 | Auto-remediation deletes persistent volume | Stop deletion and inspect reclaim policy, volume identity and recovery points. |
+| 33 | Break-glass role remains enabled | Expire emergency grants and review active sessions and actions. |
+| 34 | Evidence hash chain mismatch | Preserve both copies and compare against the external checkpoint. |
+| 35 | Evidence timestamp outside audit period | Check clock skew and recollect records within the review interval. |
+| 36 | Audit archive becomes publicly accessible | Restrict archive access and investigate object reads and integrity. |
+| 37 | Exception approved by same owner | Route the case to a reviewer outside the ownership group. |
+| 38 | Expired exception stays marked accepted | Revoke the stale waiver and reevaluate affected workloads. |
+| 39 | SLO regression after network reconciliation | Pause rollout and compare latency and errors with the previous network revision. |
+| 40 | Kubernetes DNS denied by NetworkPolicy | Inspect DNS endpoints and test permitted UDP and TCP resolution from the affected namespace. |
+| 41 | PVC snapshot exists but cannot restore | Check snapshot readiness, driver events and storage class on a separate restore target. |
+| 42 | RDS PITR misses required WAL | Check the latest restorable time and test an available point in isolation. |
+| 43 | Aurora failover exceeds RTO | Break down detection, endpoint recovery and client reconnect delays. |
+| 44 | PostgreSQL migration lock exceeds SLO | Pause migration and inspect blockers with the database owner before intervention. |
+| 45 | MongoDB replica set loses quorum | Preserve surviving members and restore connectivity before considering reconfiguration. |
+| 46 | MongoDB backup lacks consistent snapshot | Verify snapshot coordination and replay boundaries across members or shards. |
+| 47 | Redis ACL rotation disconnects workers | Check client reconnect failures and stage overlapping credentials under the rotation plan. |
+| 48 | Redis persistence disabled by drift | Protect the current dataset and validate persistence settings before restarting. |
+| 49 | Kafka ISR below required minimum | Check replica lag and broker health before changing write guarantees. |
+| 50 | MSK IAM ACL mismatch | Identify the authentication method and verify its corresponding authorization mechanism. |
+| 51 | OpenSearch snapshot repository unavailable | Check repository permissions, connectivity and the latest usable snapshot. |
+| 52 | Elasticsearch shard count exceeds capacity | Pause shard growth and review allocation, disk headroom and recovery load. |
+| 53 | Snowflake role becomes ACCOUNTADMIN | Restrict unexpected grants and review inherited roles and query history. |
+| 54 | Snowflake CDC pipeline misses rows | Compare source offsets with target keys before an idempotent replay. |
+| 55 | Multi-region failover creates split brain | Fence competing writers and reconcile divergent transactions before reopening writes. |
+| 56 | KMS key revoked before restore | Check key status and authorized restore grants, then repeat isolated decryption. |
+| 57 | Cloud API throttling hides drift | Mark inventory incomplete and retry with bounded backoff and pagination. |
+| 58 | Ephemeral test account exceeds cost budget | Stop provisioning and reconcile billed resources with the lease owner. |
+| 59 | Cleanup removes resources outside lease | Disable the cleanup job and compare deleted IDs with the ownership manifest. |
+| 60 | Recovery acceptance signed without live restore | Withdraw acceptance and request a witnessed restore with transaction and timing evidence. |
 
 ## 7. Production runbooks
 
-**R1 — Incident command, blast radius and containment:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+Record the trigger, owner, affected IDs, containment action and verification result. Keep the release on hold until the relevant owner confirms recovery.
 
-**R2 — Source integrity, provenance and OIDC:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R1 — Incident command** — severity, blast radius, owner and containment.
 
-**R3 — Terraform/OpenTofu state and plan recovery:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R2 — Supply chain/OIDC** — freeze promotion, revoke identities, verify provenance.
 
-**R4 — Pulumi, CloudFormation and Bicep reconciliation:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R3 — Terraform/OpenTofu** — preserve state, inspect plan/delete/replace and backup.
 
-**R5 — Terratest and Molecule test isolation:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R4 — Pulumi/CFN/Bicep** — validate preview, change sets and actual cloud attributes.
 
-**R6 — Kubernetes admission, RBAC and GitOps:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R5 — Terratest/Molecule** — isolate account, driver, credentials and teardown.
 
-**R7 — Cloud IAM and policy enforcement drift:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R6 — Kubernetes/GitOps** — admission, RBAC, DNS, AppProject/Flux source and rollback.
 
-**R8 — Audit evidence, chain of custody and retention:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R7 — Cloud IAM/policy** — verify AWS/Azure/GCP org controls, deny paths and audit.
 
-**R9 — PostgreSQL/RDS/Aurora PITR and RTO:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R8 — Audit** — hash, trusted signer, timestamp, retention and independent recollection.
 
-**R10 — MongoDB, Redis, Kafka and OpenSearch recovery:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R9 — PostgreSQL/RDS/Aurora** — PITR, WAL, KMS, consistency, measured RPO/RTO.
 
-**R11 — FinOps, TTL and orphan cleanup:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R10 — MongoDB/Redis/Kafka/OpenSearch** — quorum, ACL, ISR, snapshot and failover.
 
-**R12 — Final acceptance, exception closure and handoff:** Declare incident, identify owner and blast radius; halt unsafe automation; preserve source, native logs and immutable evidence; validate exact cloud account, policy, state, GitOps and data-plane impact; revoke compromised identity where applicable; obtain independent approvals; execute bounded rollback/recovery in an authorized environment; verify native tests, DBRE RPO/RTO and SLO; audit cleanup and exceptions; document corrective actions and closure.
+**R11 — Cost/cleanup** — TTL, owner tags, orphans and zero-owned-resource proof.
+
+**R12 — Acceptance** — SLO, independent approvals, exceptions and corrective action.
 
 ## 8. Troubleshooting
 
 | Failure | Investigation | Recovery |
 |---|---|---|
-| Tests green but production insecure | scanner scope, policy mode, native resource attributes | block promotion; verify real deny path |
+| Tests green but production insecure | scanner scope, policy mode, native resource attributes | block promotion and verify real deny path |
 | Terratest/Molecule flakiness | isolation, driver, eventual consistency, quotas | unique lease, bounded retries, evidence |
 | Terraform replacement unexpected | state/provider/plan diff | halt, review backup and DBRE impact |
 | Drift scan empty | read-only identity, inventory coverage, stale observation | restore recorder, scope and freshness |
@@ -237,6 +259,25 @@ Checks an exact synthetic target, immutable digest, 40 declared controls, zero c
 
 ## 10. Part 18 completion and next chapter
 
-This publication completes the **five-chapter Part 18 sequence (086–090)**, not live-lab or security certification. Update curriculum index and STATUS; keep native cloud integration, automated test execution, real DBRE restore and independent acceptance explicitly pending.
+Part 18 covers Chapters 086–090. Local exercises demonstrate selected controls. Live integration, managed recovery and independent acceptance remain open.
 
-**Next:** Chapter 091 — IaC Observability Architecture, Telemetry, SLOs and Operational Dashboards (Part 19 — Observability and Drift).
+> **Operational check.** Make an empty policy test suite a failing outcome. Require discovery evidence before promotion. [OPA testing](https://www.openpolicyagent.org/docs/policy-testing).
+
+## Official references
+
+- [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [OpenTofu plan](https://opentofu.org/docs/cli/commands/plan/)
+- [Terratest cleanup](https://terratest.gruntwork.io/docs/testing-best-practices/cleanup/)
+- [Molecule workflow](https://docs.ansible.com/projects/molecule/workflow/)
+- [OPA testing](https://www.openpolicyagent.org/docs/policy-testing)
+- [Sentinel enforcement](https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement/manage-policy-sets)
+- [CloudFormation drift](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html)
+- [Bicep what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- [Kubernetes dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/)
+- [NIST control assessment](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final)
+- [AWS recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
+- [Python SQLite backups](https://docs.python.org/3/library/sqlite3.html)
+- [SQLite integrity checks](https://www.sqlite.org/pragma.html)
+- [Google SRE canaries](https://sre.google/workbook/canarying-releases/)
+
+[← 089](089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.md) · [Part 18](../README.md#part-18) · [Contents](../README.md) · [Lab 090](../labs/chapter-090/) · [091 →](091-iac-observability-architecture-telemetry-slos-operational-dashboards.md)

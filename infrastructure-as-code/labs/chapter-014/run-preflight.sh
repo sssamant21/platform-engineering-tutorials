@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then
+  echo "Usage: bash run-preflight.sh [--policy-only]" >&2
+  exit 2
+fi
 python3 state_policy.py sample-state.json state-policy.json
 python3 -m unittest -v test_state_policy.py
-CLI="${IAC_CLI:-terraform}"
-if command -v "$CLI" >/dev/null 2>&1; then
-  "$CLI" fmt -check
-  "$CLI" init -backend=false -input=false
-  "$CLI" validate
-else
-  echo "WARN: $CLI unavailable; Terraform syntax validation skipped" >&2
+if [[ ${1:-} == --policy-only ]]; then
+  echo "POLICY ONLY: fixture checks, no engine validation"
+  exit 0
 fi
+CLI="${IAC_CLI:-terraform}"
+case "$CLI" in
+  terraform|tofu) ;;
+  *) echo "Expected terraform or tofu" >&2; exit 1 ;;
+esac
+command -v "$CLI" >/dev/null || { echo "Missing $CLI" >&2; exit 1; }
+"$CLI" fmt -check
+"$CLI" init -backend=false -input=false
+"$CLI" validate

@@ -1,0 +1,23 @@
+---
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: default
+platforms:
+  - name: lab-local
+provisioner:
+  name: ansible
+  inventory:
+    host_vars:
+      lab-local:
+        ansible_connection: local
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - syntax
+    - converge
+    - idempotence
+    - verify

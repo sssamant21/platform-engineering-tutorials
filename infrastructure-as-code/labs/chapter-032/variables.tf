@@ -1,48 +1,48 @@
 variable "environment" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = contains(["dev", "staging", "prod"], var.environment)
+    condition     = contains(["dev", "staging", "prod"], var.environment)
     error_message = "environment must be dev, staging or prod"
   }
 }
 variable "owner" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = length(trimspace(var.owner)) > 0
+    condition     = length(trimspace(var.owner)) > 0
     error_message = "owner required"
   }
 }
 variable "network_cidr" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = can(cidrhost(var.network_cidr, 0))
+    condition     = can(cidrhost(var.network_cidr, 0))
     error_message = "network_cidr must be valid CIDR"
   }
 }
 variable "database_replicas" {
-  type = number
+  type     = number
   nullable = false
   validation {
-    condition = var.database_replicas >= 1 && floor(var.database_replicas) == var.database_replicas
+    condition     = var.database_replicas >= 1 && floor(var.database_replicas) == var.database_replicas
     error_message = "database_replicas must be a positive integer"
   }
 }
 variable "backup_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "encryption_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "change_ticket" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = length(trimspace(var.change_ticket)) > 0
+    condition     = length(trimspace(var.change_ticket)) > 0
     error_message = "change ticket required"
   }
 }

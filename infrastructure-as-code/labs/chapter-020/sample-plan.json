@@ -1,27 +1,205 @@
 {
   "format_version": "1.2",
+  "applyable": true,
+  "complete": true,
+  "errored": false,
+  "variables": {
+    "environment": {
+      "value": "dev"
+    },
+    "owner": {
+      "value": "platform-sre"
+    },
+    "change_ticket": {
+      "value": "CHG-DEMO-DEV"
+    },
+    "zones": {
+      "value": [
+        "a",
+        "b"
+      ]
+    },
+    "services": {
+      "value": {
+        "api": {
+          "replicas": 2,
+          "enabled": true,
+          "tier": "frontend"
+        },
+        "worker": {
+          "replicas": 2,
+          "enabled": true,
+          "tier": "backend"
+        }
+      }
+    },
+    "database": {
+      "value": {
+        "replicas": 2,
+        "backup_enabled": true,
+        "encrypted": true,
+        "deletion_protection": true
+      }
+    },
+    "tags": {
+      "value": {
+        "cost_center": "lab",
+        "managed_by": "terraform"
+      }
+    }
+  },
   "resource_changes": [
     {
       "address": "terraform_data.workload[\"api@a\"]",
-      "mode": "managed",
-      "type": "terraform_data",
       "name": "workload",
+      "index": "api@a",
       "change": {
         "actions": [
           "create"
-        ]
-      }
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "api@a",
+            "name": "api",
+            "zone": "a",
+            "tier": "frontend",
+            "replicas": 2,
+            "environment": "dev",
+            "tags": {
+              "cost_center": "lab",
+              "managed_by": "terraform",
+              "owner": "platform-sre",
+              "environment": "dev"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"api@b\"]",
+      "name": "workload",
+      "index": "api@b",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "api@b",
+            "name": "api",
+            "zone": "b",
+            "tier": "frontend",
+            "replicas": 2,
+            "environment": "dev",
+            "tags": {
+              "cost_center": "lab",
+              "managed_by": "terraform",
+              "owner": "platform-sre",
+              "environment": "dev"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"worker@a\"]",
+      "name": "workload",
+      "index": "worker@a",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "worker@a",
+            "name": "worker",
+            "zone": "a",
+            "tier": "backend",
+            "replicas": 2,
+            "environment": "dev",
+            "tags": {
+              "cost_center": "lab",
+              "managed_by": "terraform",
+              "owner": "platform-sre",
+              "environment": "dev"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"worker@b\"]",
+      "name": "workload",
+      "index": "worker@b",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "worker@b",
+            "name": "worker",
+            "zone": "b",
+            "tier": "backend",
+            "replicas": 2,
+            "environment": "dev",
+            "tags": {
+              "cost_center": "lab",
+              "managed_by": "terraform",
+              "owner": "platform-sre",
+              "environment": "dev"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.audit",
-      "mode": "managed",
-      "type": "terraform_data",
       "name": "audit",
       "change": {
         "actions": [
           "create"
-        ]
-      }
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "environment": "dev",
+            "owner": "platform-sre",
+            "change_ticket": "CHG-DEMO-DEV",
+            "database": {
+              "replicas": 2,
+              "backup_enabled": true,
+              "encrypted": true,
+              "deletion_protection": true
+            },
+            "workload_keys": [
+              "api@a",
+              "api@b",
+              "worker@a",
+              "worker@b"
+            ]
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
     }
   ]
 }

@@ -1,0 +1,45 @@
+{
+  "scope": {
+    "workload": "payments",
+    "source_account": "app-102",
+    "destination_account": "vault-102",
+    "source_region": "us-east-1",
+    "replica_region": "us-west-2"
+  },
+  "approvers": {
+    "owner": "payments-owner",
+    "dbre": "recovery-dbre",
+    "sre": "service-sre"
+  },
+  "points": 100,
+  "controls": {
+    "application_verified": true,
+    "fenced": true,
+    "independent_key": true,
+    "isolated_identity": true,
+    "locked": true,
+    "log_chain": true,
+    "retention_reviewed": true,
+    "state_recovered": true
+  },
+  "restored": "2026-10-19T12:35:00Z",
+  "tested_id": "vault-102/rp-1145",
+  "jobs": [
+    {
+      "id": "rp-1130",
+      "point": "2026-10-19T11:30:00Z",
+      "destination_id": "vault-102/rp-1130",
+      "status": "COMPLETE",
+      "finished": "2026-10-19T11:35:00Z",
+      "locked_until": "2026-11-19T12:00:00Z"
+    },
+    {
+      "id": "rp-1145",
+      "point": "2026-10-19T11:45:00Z",
+      "destination_id": "vault-102/rp-1145",
+      "status": "PARTIAL",
+      "finished": "2026-10-19T11:50:00Z",
+      "locked_until": "2026-11-19T12:00:00Z"
+    }
+  ]
+}

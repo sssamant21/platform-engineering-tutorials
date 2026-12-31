@@ -1,14 +1,11 @@
 import unittest
 from dataclasses import replace
-from deployment_gate import DeploymentEvidence,assess
+from deployment_gate import assess
+from rollout import fixture, PLAN
 
 class DeploymentTests(unittest.TestCase):
     def setUp(self):
-        self.e=DeploymentEvidence("CHG-117","prod","team-a","team-a",
-          "sha256:abc","sha256:abc","requester","approver",
-          "2026-11-01T00:00:00Z","2026-10-20T12:00:00Z",
-          True,True,True,True,True,True,True,True,True,True,
-          True,True,True,True,False)
+        self.e=fixture("CHG-117", PLAN)
     def test_ready(self):
         self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
         self.assertEqual(assess(self.e)["score"],100)
@@ -30,7 +27,7 @@ class DeploymentTests(unittest.TestCase):
     def test_exception(self):
         self.assertIn("critical_exception",assess(replace(self.e,critical_exception_open=True))["failed_controls"])
     def test_no_database(self):
-        e=replace(self.e,database_in_scope=False,dbre_approved=False,database_recovery_ready=False)
+        e=fixture("CHG-118", b"edge")
         self.assertEqual(assess(e)["decision"],"REVIEW_READY")
     def test_naive_time(self):
         with self.assertRaises(ValueError):

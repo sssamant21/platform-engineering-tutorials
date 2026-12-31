@@ -1,0 +1,15 @@
+{
+  "scenario": "synthetic-postgresql",
+  "recovered_through": "2026-11-16T09:50:00Z",
+  "interruption": "2026-11-16T10:00:00Z",
+  "service_verified": "2026-11-16T10:45:00Z",
+  "wal_continuous": true,
+  "writer_fenced": true,
+  "integrity_verified": true,
+  "client_verified": true,
+  "telemetry_complete": true,
+  "monthly_eligible": 1000000,
+  "monthly_failed": 750,
+  "recent_eligible": 10000,
+  "recent_failed": 30
+}

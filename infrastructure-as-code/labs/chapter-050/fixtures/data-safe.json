@@ -2,13 +2,13 @@
   "environment": "prod",
   "project_id": "sample-iac-prod-050",
   "region": "us-east4",
-  "owner": "production-dbre",
-  "change_ticket": "CHG-GCP-DATA-050",
+  "owner": "platform-dbre",
+  "change_ticket": "CHG-GCP-DATA-PROD",
   "state_namespace": "iac-prod-sample-iac-prod-050-data",
   "labels": {
     "environment": "prod",
     "managed-by": "terraform",
-    "owner": "production-dbre"
+    "owner": "platform-dbre"
   },
   "database": {
     "db_ha": true,
@@ -46,5 +46,14 @@
     "dbre_approved": true,
     "security_approved": true,
     "change_approved": true
+  },
+  "project_number": "222222222222",
+  "drill": {
+    "recovered_through": 1735725000,
+    "interrupted_at": 1735725600,
+    "service_verified_at": 1735728300,
+    "writer_fenced": true,
+    "integrity_passed": true,
+    "application_passed": true
   }
 }

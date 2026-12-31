@@ -1,3 +1,5 @@
-# GCP authentication review checklist
+# Google Cloud authentication review
 
-Prefer Workload Identity Federation or approved service-account impersonation. Verify the effective project, service account, scopes and permissions. Avoid JSON service-account keys. Confirm that the Terraform state backend is authorized separately from provider operations. Use read-only verification first; no cloud apply is part of this offline lab.
+Prefer workload identity federation or approved service account impersonation. Trace Application Default Credentials and any provider impersonation to the effective principal. The active gcloud CLI login can differ from the credentials used by Terraform.
+
+Verify the target project, permissions and backend access separately. Avoid service account key files. Keep tokens out of logs and stop on a mismatch. This is a review exercise only.

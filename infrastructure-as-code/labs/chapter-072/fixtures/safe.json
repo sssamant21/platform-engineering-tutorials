@@ -2,7 +2,7 @@
   "environment": "lab",
   "stack": "dev",
   "project": "iac-ch072-pulumi",
-  "provider_target": "offline-mock",
+  "provider_target": "local-command",
   "region": "local",
   "owner": "platform-sre-dbre",
   "change_ticket": "LAB-PULUMI-072",

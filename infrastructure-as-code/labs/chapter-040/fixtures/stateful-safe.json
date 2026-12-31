@@ -14,7 +14,8 @@
     "backup_retention_days": 14,
     "pitr_enabled": true,
     "private_subnets": true,
-    "backup_restore_tested": true
+    "backup_restore_tested": true,
+    "publicly_accessible": false
   },
   "s3": {
     "versioning": true,
@@ -35,7 +36,9 @@
     "cross_region_backup": true,
     "writer_fencing_tested": true,
     "kms_decrypt_tested": true,
-    "dr_drill_passed": true
+    "dr_drill_passed": true,
+    "observed_rpo_minutes": 8,
+    "observed_rto_minutes": 47
   },
   "audit": {
     "cloudwatch_enabled": true,

@@ -6,7 +6,7 @@ resource "terraform_data" "application" {
   }
   lifecycle {
     precondition {
-      condition = var.database.schema_version == 1 && var.database.environment == var.environment
+      condition     = var.database.schema_version == 1 && var.database.environment == var.environment
       error_message = "database contract mismatch"
     }
   }

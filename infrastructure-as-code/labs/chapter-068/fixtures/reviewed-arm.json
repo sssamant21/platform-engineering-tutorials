@@ -1,0 +1,155 @@
+{
+  "template": {
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "environment": {
+        "type": "string",
+        "defaultValue": "lab",
+        "allowedValues": [
+          "lab",
+          "dev"
+        ],
+        "metadata": {
+          "description": "Deployment environment"
+        }
+      },
+      "location": {
+        "type": "string",
+        "defaultValue": "[resourceGroup().location]",
+        "metadata": {
+          "description": "Storage region. Defaults to the resource group location."
+        }
+      },
+      "storageAccountName": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 24,
+        "metadata": {
+          "description": "Candidate name. Global availability requires Azure verification."
+        }
+      }
+    },
+    "resources": [
+      {
+        "type": "Microsoft.Resources/deployments",
+        "apiVersion": "2025-04-01",
+        "name": "[format('storage-{0}', uniqueString(deployment().name))]",
+        "properties": {
+          "expressionEvaluationOptions": {
+            "scope": "inner"
+          },
+          "mode": "Incremental",
+          "parameters": {
+            "environment": {
+              "value": "[parameters('environment')]"
+            },
+            "location": {
+              "value": "[parameters('location')]"
+            },
+            "storageAccountName": {
+              "value": "[parameters('storageAccountName')]"
+            }
+          },
+          "template": {
+            "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+            "contentVersion": "1.0.0.0",
+            "parameters": {
+              "environment": {
+                "type": "string",
+                "allowedValues": [
+                  "lab",
+                  "dev"
+                ]
+              },
+              "location": {
+                "type": "string"
+              },
+              "storageAccountName": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 24
+              }
+            },
+            "resources": [
+              {
+                "type": "Microsoft.Storage/storageAccounts",
+                "apiVersion": "2023-05-01",
+                "name": "[parameters('storageAccountName')]",
+                "location": "[parameters('location')]",
+                "kind": "StorageV2",
+                "tags": {
+                  "environment": "[parameters('environment')]",
+                  "managedBy": "bicep"
+                },
+                "sku": {
+                  "name": "Standard_LRS"
+                },
+                "properties": {
+                  "supportsHttpsTrafficOnly": true,
+                  "minimumTlsVersion": "TLS1_2",
+                  "allowBlobPublicAccess": false,
+                  "allowSharedKeyAccess": false,
+                  "publicNetworkAccess": "Disabled"
+                }
+              },
+              {
+                "type": "Microsoft.Storage/storageAccounts/blobServices",
+                "apiVersion": "2023-05-01",
+                "name": "[format('{0}/{1}', parameters('storageAccountName'), 'default')]",
+                "properties": {
+                  "deleteRetentionPolicy": {
+                    "enabled": true,
+                    "days": 7
+                  }
+                },
+                "dependsOn": [
+                  "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+                ]
+              },
+              {
+                "type": "Microsoft.Storage/storageAccounts/blobServices/containers",
+                "apiVersion": "2023-05-01",
+                "name": "[format('{0}/{1}/{2}', parameters('storageAccountName'), 'default', 'private')]",
+                "properties": {
+                  "publicAccess": "None"
+                },
+                "dependsOn": [
+                  "[resourceId('Microsoft.Storage/storageAccounts/blobServices', parameters('storageAccountName'), 'default')]"
+                ]
+              }
+            ],
+            "outputs": {
+              "storageResourceId": {
+                "type": "string",
+                "value": "[resourceId('Microsoft.Storage/storageAccounts', parameters('storageAccountName'))]"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "environmentName": {
+        "type": "string",
+        "value": "[parameters('environment')]"
+      },
+      "storageResourceId": {
+        "type": "string",
+        "value": "[reference(resourceId('Microsoft.Resources/deployments', format('storage-{0}', uniqueString(deployment().name))), '2025-04-01').outputs.storageResourceId.value]"
+      }
+    }
+  },
+  "inputs": {
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "environment": {
+        "value": "lab"
+      },
+      "storageAccountName": {
+        "value": "ch068labstorage001"
+      }
+    }
+  }
+}

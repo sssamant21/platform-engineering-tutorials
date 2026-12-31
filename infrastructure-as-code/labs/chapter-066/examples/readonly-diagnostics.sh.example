@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
+# Optional AWS CLI v2 calls. Never invoked against AWS by the offline suite.
 set -euo pipefail
-# REVIEW ONLY: approved read-only AWS profile and known stack required.
-aws sts get-caller-identity --profile approved-readonly
-aws cloudformation validate-template --template-body file://template.json --profile approved-readonly
-aws cloudformation list-stacks --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --profile approved-readonly
+cd "$(dirname "$0")/.."
+: "${REVIEW_PROFILE:?Set the approved read-only profile}"
+: "${REVIEW_CALLER_ARN:?Set the independently approved caller ARN}"
+: "${REVIEW_STACK_ARN:?Set the complete approved stack ARN}"
+[[ $REVIEW_STACK_ARN =~ ^arn:aws:cloudformation:([a-z0-9-]+):([0-9]{12}):stack/[a-zA-Z][a-zA-Z0-9-]*/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || exit 2
+region=${BASH_REMATCH[1]}
+account=${BASH_REMATCH[2]}
+cli=(aws --no-cli-pager --profile "$REVIEW_PROFILE" --region "$region")
+identity=$("${cli[@]}" sts get-caller-identity --query '[Account,Arn]' --output text)
+[[ "$identity" == "$account"$'\t'"$REVIEW_CALLER_ARN" ]] || { echo 'Identity mismatch' >&2; exit 1; }
+"${cli[@]}" cloudformation validate-template --template-body file://template.json --query 'Parameters[].ParameterKey'
+"${cli[@]}" cloudformation describe-stacks --stack-name "$REVIEW_STACK_ARN" --query 'Stacks[].StackStatus'
+"${cli[@]}" cloudformation describe-stack-events --stack-name "$REVIEW_STACK_ARN" --max-items 10 --query 'StackEvents[].[Timestamp,LogicalResourceId,ResourceStatus]'

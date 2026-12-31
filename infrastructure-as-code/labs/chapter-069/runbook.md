@@ -29,3 +29,12 @@ Review retained resources, tags, budgets, quotas and owner.
 
 ## R10 Post-change
 Verify Azure Monitor, deployments, backup, policy and handover.
+
+## Failure decision record
+
+Preserve the release revision, stack ID, managed resource IDs, reviewed lifecycle settings, preview result ID, caller, tenant, target subscription, group, deployment names and operation IDs. Track approval and recovery evidence per target.
+
+- For a successful canary deployment with failed health, freeze promotion. Check private DNS, routing, data permissions and client authentication before changing access controls.
+- For a failed second target, preserve the healthy first target. Identify partially created resources in both root and module operations. Reconcile live state and outstanding writes before authorizing repair.
+- For a detach, assign ownership, backup, monitoring and cost responsibility. For a proposed deletion, stop the lab workflow and require service-specific recovery evidence and a new review.
+- After repair, capture fresh preview and health evidence. Reconcile each target with its own operation ID before closure.

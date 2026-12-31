@@ -1,8 +1,18 @@
 variable "environment" {
-  type = string
+  type     = string
+  nullable = false
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging or prod"
+  }
 }
 variable "owner" {
-  type = string
+  type     = string
+  nullable = false
+  validation {
+    condition     = length(trimspace(var.owner)) > 0
+    error_message = "owner is required"
+  }
 }
 variable "network" {
   type = object({
@@ -11,16 +21,25 @@ variable "network" {
     primary        = string
     secondary      = string
   })
+  nullable = false
 }
 variable "replicas" {
-  type = number
+  type     = number
+  nullable = false
+  validation {
+    condition     = var.replicas >= 1 && var.replicas <= 12 && floor(var.replicas) == var.replicas
+    error_message = "replicas must be an integer from 1 through 12"
+  }
 }
 variable "backup_enabled" {
-  type = bool
+  type     = bool
+  nullable = false
 }
 variable "encryption_enabled" {
-  type = bool
+  type     = bool
+  nullable = false
 }
 variable "deletion_protection" {
-  type = bool
+  type     = bool
+  nullable = false
 }

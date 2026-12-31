@@ -9,11 +9,13 @@ permissions:
   contents: read
 jobs:
   preflight:
+    timeout-minutes: 10
     runs-on: ubuntu-latest # Replace with approved pinned runner image in production.
     steps:
-      - uses: actions/checkout@v4 # Pin to a reviewed full commit SHA in production.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Python policy and unit tests (no cloud credentials)
         working-directory: infrastructure-as-code/labs/chapter-010
         run: |
-          python3 preflight.py readiness.json
-          python3 -m unittest -v test_preflight.py
+          bash run-preflight.sh --policy-only

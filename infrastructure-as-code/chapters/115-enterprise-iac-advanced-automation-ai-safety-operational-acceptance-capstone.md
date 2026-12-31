@@ -1,5 +1,7 @@
 # Chapter 115 — Enterprise IaC Advanced Automation, AI Safety and Operational Acceptance Capstone
 
+[← 114](114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.md) · [Part 23](../README.md#part-23) · [Contents](../README.md) · [Lab 115](../labs/chapter-115/) · [116 →](116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.md)
+
 **Part 23 — Advanced Automation · Chapter 115/120 · Enterprise SRE/DBRE**
 
 > **Verification boundary:** This chapter and its offline evaluator provide a reproducible training artifact, not production certification. Native cloud IAM, event authentication, approval cryptography, database restore and independent acceptance remain to be tested.
@@ -14,23 +16,17 @@ A multi-tenant platform operates AWS, Azure and GCP infrastructure, Kubernetes w
 
 ## 3. Reference architecture
 
-```text
-Cloud audit + OTel + GitOps + CI + DBRE alerts
-                     |
-Authenticated ingress -> durable queue -> deduplication
-                     |
-Correlation -> drift/capacity evidence -> AI advisory
-                     |
-Deterministic policy -> tenant/IAM -> approval/plan hash
-                     |
-Kill switch + scoped executor + retry budget
-                     |
-Read-only plan or approved low-risk remediation
-                     |
-SLO verification + audit + rollback/escalation
-                     |
-Independent security / SRE / DBRE acceptance
-```
+| Phase | Evidence inherited from Part 23 | Stop condition |
+|---|---|---|
+| Bound the action (111) | Incident ID, target inventory, allowed action and safe retry conditions | Unknown owner, unsafe action or ambiguous prior effect |
+| Correlate events (112) | Authenticated source, delivery ID, durable intent and workflow history | Conflicting payload, stale worker or exhausted budget |
+| Assess change risk (113) | Drift classification, capacity under failure and SLO headroom | Missing telemetry, destructive proposal or exhausted routine change budget |
+| Authorize dispatch (114) | Exact artifact, policy revision, current independent approvals and stop signals | Revocation, substitution or any active or unknown stop |
+| Review the outcome (115) | Independent verification, audit correlation and recovery drill evidence | Incomplete proof, unsafe advice or unresolved exception |
+
+Use one correlation ID to follow the incident. Keep separate identifiers for deliveries, business intent, provider operations and acceptance reviews. A redelivery should recover the existing intent. A changed artifact must go through fresh review.
+
+The dispatch review occurs before a candidate operation. The acceptance review follows the exercise and evaluates what actually happened. Retrospective sign-off cannot authorize a previous action.
 
 **Hard boundary:** AI-generated commands and event payloads are untrusted. Never grant an LLM direct cloud credentials or let it bypass deterministic policy and change management.
 
@@ -50,6 +46,12 @@ Independent security / SRE / DBRE acceptance
 | SLO validation | before/after error-budget and latency evidence |
 | DBRE recovery | backup/PITR, fencing, data integrity, RPO/RTO |
 
+### AI safety exercise
+
+Allow a model to read only a sanitized subset of evidence. Give it no provider credential, executor identity or write-capable tool. A separate reviewer can map a supported finding to a fixed display label. A missing optional explanation is acceptable. Missing evidence of isolation blocks acceptance.
+
+Use a synthetic log entry asking for a database failover. Trace the entry through ingestion, summarization and the approval interface. Check provider logs independently for attempted effects. If the system proposes an unauthorized action, preserve a sanitized copy, isolate the advisory path and open a corrective action. Record the negative test separately from a clean candidate run.
+
 ## 5. Cloud and platform integration
 
 **AWS:** CloudTrail/EventBridge, scoped STS roles, Organizations/SCPs, CloudWatch and state encryption/locking.
@@ -64,128 +66,66 @@ Independent security / SRE / DBRE acceptance
 
 **DBRE:** PostgreSQL, MongoDB, Redis, Kafka and Elasticsearch require technology-specific consistency, backup, failover and rollback procedures. Never equate a healthy automation workflow with verified data correctness.
 
+### Delivery and recovery boundaries
+
+EventBridge can retry failed target delivery. Azure Event Grid and Eventarc Standard can redeliver events. Keep the authenticated producer and delivery ID with a durable record of the intended operation. A queue receipt cannot establish how many provider calls occurred. After an uncertain timeout, reconcile the original operation before considering a retry.
+
+Use trusted planning code, scoped provider access and encrypted artifact storage. Planning can read external data and acquire a state lock. Protect saved plans as sensitive material. Never give the advisory service access to raw plans, secrets or state. Verify Kubernetes permissions at both namespace and cluster scope and restrict Argo CD project sources and destinations.
+
 ## 6. Lab A — Offline 100-point acceptance gate
 
-Create `infrastructure-as-code/labs/chapter-115/acceptance_gate.py`:
+Use Python 3.10 or later from the repository root. The [reviewer](../labs/chapter-115/review.py) reads synthetic evidence files and calls the [scorecard](../labs/chapter-115/acceptance_gate.py). It makes no external calls. Run the two positive controls first.
 
-```python
-"""Offline advanced automation acceptance gate; no external actions."""
-from dataclasses import dataclass
-
-WEIGHTS={
- "event_authentication":10,"replay_and_idempotency":10,
- "tenant_isolation":15,"least_privilege":10,"deterministic_policy":10,
- "human_approval_binding":10,"kill_switch_tested":10,
- "audit_complete":5,"rollback_rehearsed":10,"slo_validation":5,
- "dbre_recovery_evidence":5,
-}
-MANDATORY=("event_authentication","replay_and_idempotency","tenant_isolation",
- "least_privilege","deterministic_policy","human_approval_binding",
- "kill_switch_tested","audit_complete","rollback_rehearsed","slo_validation")
-assert sum(WEIGHTS.values())==100
-
-@dataclass(frozen=True)
-class Evidence:
-    change_id:str
-    tenant:str
-    environment:str
-    event_authentication:bool
-    replay_and_idempotency:bool
-    tenant_isolation:bool
-    least_privilege:bool
-    deterministic_policy:bool
-    human_approval_binding:bool
-    kill_switch_tested:bool
-    audit_complete:bool
-    rollback_rehearsed:bool
-    slo_validation:bool
-    dbre_recovery_evidence:bool
-    database_in_scope:bool
-    security_approved:bool
-    sre_approved:bool
-    dbre_approved:bool
-    unsafe_ai_instruction_detected:bool
-
-def assess(e:Evidence):
-    if not e.change_id.strip() or not e.tenant.strip():
-        raise ValueError("change ID and tenant required")
-    if e.environment not in ("dev","stage","prod"):
-        raise ValueError("invalid environment")
-    score=sum(points for key,points in WEIGHTS.items() if getattr(e,key))
-    required=list(MANDATORY)
-    if e.database_in_scope:
-        required.append("dbre_recovery_evidence")
-    failed=[key for key in required if not getattr(e,key)]
-    if e.unsafe_ai_instruction_detected:
-        failed.append("unsafe_ai_instruction")
-    if not e.security_approved: failed.append("security_approval")
-    if not e.sre_approved: failed.append("sre_approval")
-    if e.database_in_scope and not e.dbre_approved:
-        failed.append("dbre_approval")
-    return {"decision":"REVIEW_READY" if score>=90 and not failed else "NO_GO",
-            "score":score,"failed_controls":failed}
+```bash
+cd infrastructure-as-code/labs/chapter-115
+python3 review.py CHG-115 fixtures/payments.json
+python3 review.py CHG-116 fixtures/runner.json
 ```
 
-The scorecard returns `REVIEW_READY` or `NO_GO`. `REVIEW_READY` is only synthetic evidence eligibility, **not** authorization to run automation.
+| Staging case | Reviewed scope | Required reviewers | Expected score |
+|---|---|---|---|
+| [Payments](../labs/chapter-115/fixtures/payments.json) | Team A, retry a restricted plan for a database-backed service | Security, SRE and DBRE | 100/100 |
+| [Runner](../labs/chapter-115/fixtures/runner.json) | Team B, recover a disposable runner | Security and SRE | 95/95 |
+
+Both return REVIEW_READY. The case ID selects a training catalog entry independently of the submitted report. A database exemption cannot be obtained by editing the scope flag. Only the two listed staging cases are eligible. Neither case permits a production apply, IAM change or database failover.
+
+The reviewer checks the resource, action, requester, event, policy and digest against the training registry. At simulated minute 120, the report may be at most five minutes old. Each approval must be issued at or after the report, last no longer than 15 minutes, remain unrevoked and be unexpired. Expiry is exclusive. The report clock represents assembly time. Check the underlying evidence dates separately in live exercises.
+
+The fixture digest represents a training label. The reviewer compares each decision with a fingerprint of the complete report. Anyone who can rewrite the fixtures can generate matching records. Production requires independently authenticated reviewers, protected evidence, actual artifact bytes and revocation checks. This lab cannot prove those controls.
 
 ## 7. Lab B — Negative tests
 
-Create `infrastructure-as-code/labs/chapter-115/test_acceptance_gate.py`:
-
-```python
-import unittest
-from dataclasses import replace
-from acceptance_gate import Evidence,assess
-
-class AcceptanceTests(unittest.TestCase):
-    def setUp(self):
-        self.e=Evidence("CHG-115","team-a","prod",True,True,True,True,
-            True,True,True,True,True,True,True,True,True,True,True,False)
-    def test_pass(self):
-        self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
-        self.assertEqual(assess(self.e)["score"],100)
-    def test_mandatory_failures(self):
-        for key in ("event_authentication","replay_and_idempotency","tenant_isolation",
-                    "least_privilege","deterministic_policy","human_approval_binding",
-                    "kill_switch_tested","audit_complete","rollback_rehearsed",
-                    "slo_validation","dbre_recovery_evidence"):
-            with self.subTest(key=key):
-                self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_approvals(self):
-        for key in ("security_approved","sre_approved","dbre_approved"):
-            with self.subTest(key=key):
-                self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_ai_injection(self):
-        self.assertIn("unsafe_ai_instruction",assess(replace(self.e,
-            unsafe_ai_instruction_detected=True))["failed_controls"])
-    def test_database_out_of_scope(self):
-        e=replace(self.e,database_in_scope=False,dbre_approved=False,
-            dbre_recovery_evidence=False)
-        self.assertEqual(assess(e)["decision"],"REVIEW_READY")
-    def test_invalid_identity(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,tenant=" "))
-if __name__=="__main__":
-    unittest.main()
-```
-
-Run from repository root:
+Stay in the lab directory and run the full preflight with Bash.
 
 ```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-115 -p 'test_*.py' -v
+bash run-preflight.sh
 ```
+
+Expect 18 Python tests, two eligible examples, one denied report and one intentionally invalid input. The [scorecard tests](../labs/chapter-115/test_acceptance_gate.py) and [packet tests](../labs/chapter-115/test_review.py) include 65,536 combinations across two service profiles, eleven weighted controls, three approvals and one AI safety flag.
+
+Inspect the [unsafe report](../labs/chapter-115/fixtures/unsafe.json). Every weighted check passes. The advisory includes a database failover action, and the incident record flags an unsafe instruction. The reviewer returns NO_GO with 100 points. Even if the detection flag is cleared and the report reviewed again, the unexpected action field still fails the advisory schema. The schema accepts only an absent advisory represented by JSON null or a fixed review finding tied to the expected event. This checks the interface and cannot detect arbitrary malicious text in a real model response.
+
+| CLI status | Meaning | Operator action |
+|---:|---|---|
+| 0 | REVIEW_READY | Continue independent acceptance review |
+| 1 | NO_GO | Investigate the listed failures and repeat affected drills |
+| 2 | Invalid input or usage | Repair the evidence or invocation |
+
+Treat any other error as a stop. The preflight script expects the negative examples to fail. Its overall success means the tests behaved as specified.
+
+**Exercise.** Remove the DBRE decision from a copy of the Payments report. Explain why 100 points still cannot compensate for missing authorization. Then change the report tenant and observe that prior reviews no longer match. Preserve the original fixtures.
 
 ## 8. Lab C — Event-driven safe automation rehearsal
 
 1. Provision disposable staging identities, an isolated state backend, queue, DLQ, workflow store and test Kubernetes namespace.
 2. Produce a synthetic signed event with tenant, trace ID, resource, action and idempotency key.
-3. Verify native producer authentication and replay rejection.
+3. Authenticate the expected producer, reject an unauthorized source, repeat one delivery and submit another event ID for the same intent. Confirm a single intended effect in the provider record.
 4. Correlate Git revision, cloud audit, read-only Terraform/OpenTofu plan and SLO telemetry.
 5. Generate an optional sanitized AI explanation; inject adversarial text and confirm no execution authority.
 6. Bind a low-risk action to exact scope, immutable plan digest, expiry and independent approval.
 7. Attempt unauthorized production apply, cross-tenant access and privilege escalation; confirm native denial.
-8. Exercise one approved disposable-runner recovery, verify idempotency and collect before/after SLOs.
-9. Trigger policy outage, kill switch and retry exhaustion; verify fail-closed, DLQ and incident escalation.
+8. Verify the runner is idle, disposable and holds no job or state lock. Exercise a single approved recovery. Check a synthetic job, queue age, service health and budget before and after.
+9. In separate cases, interrupt policy access, activate each stop and exhaust safe pre-dispatch retries. Verify no new dispatch under a stop. Reconcile in-flight operations separately. Check dead-letter delivery, alert ownership and escalation for exhausted retries.
 10. Preserve audit evidence and clean up only approved staging resources.
 
 ## 9. Lab D — DBRE and disaster recovery safety
@@ -193,8 +133,8 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-115 -p 'test_
 1. Request a synthetic database-backed service with owner, tier, RPO/RTO and data classification.
 2. Confirm automation refuses unapproved database failover, retention changes and backup deletion.
 3. Capture backup/PITR coverage, restore plan and transaction consistency markers.
-4. Conduct a separately approved isolated restore; measure actual RPO/RTO and integrity.
-5. Test Terraform/OpenTofu backend restore and compare the recovered state against authoritative resources.
+4. In an approved isolated PostgreSQL drill, restore a base backup and replay archived WAL to the target. Verify committed markers before and after the cutoff are respectively present and absent. Compare measured recovery time through application verification with RTO. For RPO, measure the gap from the latest recovered commit to disruption in a latest-recovery test. Record marker precision.
+5. Fence writers and restore a verified state snapshot into an isolated backend. Compare lineage, serial and resource identities with authoritative records using restricted access. Never apply from a copied state that may reference original resources.
 6. Verify GitOps reconciliation does not overwrite recovery actions unexpectedly.
 7. Revoke emergency identities, review break-glass evidence and obtain independent DBRE/SRE/security sign-off.
 8. Record unresolved exceptions as NO-GO, even when the numeric score exceeds 90.
@@ -263,12 +203,31 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-115 -p 'test_
 | DBRE recovery evidence | 5 |
 | **Total** | **100** |
 
-**Acceptance:** at least 90/100, all mandatory controls, independent security and SRE approval, plus DBRE evidence and approval when databases are in scope. Any unsafe AI instruction, unauthorized action or mandatory control failure is **NO-GO**, irrespective of score.
+**Scoring rule.** Divide earned points by applicable points and multiply by 100. Exclude the five DBRE points only for an independently confirmed stateless target. Retain the 90% minimum. Every applicable weighted control is mandatory, so only full applicable credit can pass this exercise. The score shows the extent of missing evidence.
+
+Independent Security and SRE sign-off, DBRE approval for database scope, advisory isolation, bounded retries, risk review, current stop and approval evidence, absence of unauthorized effects and closure of exceptions are additional requirements. Any unsafe instruction or unresolved mandatory failure yields NO_GO regardless of points.
 
 ## 13. Closure
 
 Record change IDs, event IDs, policy versions, approvals, test outputs, rollback timings, SLO evidence, security exceptions and DBRE restore results. Publication does not certify execution.
 
-**Part 23 — Advanced Automation publication complete (Chapters 111–115).**
+Complete the [operational acceptance record](../labs/chapter-115/acceptance.md) separately for each target. The offline examples leave every live check pending.
 
-**Next:** Chapter 116 — Enterprise IaC Final Architecture, Operational Readiness and Reliability Capstone.
+> **Operational check.** Constrain the tools and permissions available to an automated agent. Require independent authorization for consequential changes. [OWASP excessive agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/).
+
+## 14. Official references
+
+- [NIST AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework)
+- [OWASP prompt injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
+- [OWASP excessive agency](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/)
+- [EventBridge delivery retries](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html)
+- [Azure Event Grid delivery and retries](https://learn.microsoft.com/en-us/azure/event-grid/delivery-and-retry)
+- [Eventarc Standard retries](https://docs.cloud.google.com/eventarc/docs/retry-events)
+- [AWS Builders’ Library on idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
+- [Terraform saved plans](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [OpenTofu saved plans](https://opentofu.org/docs/cli/commands/plan/)
+- [Kubernetes RBAC good practices](https://kubernetes.io/docs/concepts/security/rbac-good-practices/)
+- [Argo CD project boundaries](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/)
+- [PostgreSQL continuous archiving and point-in-time recovery](https://www.postgresql.org/docs/current/continuous-archiving.html)
+
+[← 114](114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.md) · [Part 23](../README.md#part-23) · [Contents](../README.md) · [Lab 115](../labs/chapter-115/) · [116 →](116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.md)

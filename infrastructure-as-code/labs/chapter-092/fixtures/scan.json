@@ -1,0 +1,45 @@
+{
+  "environment": "offline-drift-observability-lab",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ticket": "CHG-092-LAB",
+  "source_commit": "0123456789abcdef",
+  "scan_id": "scan-092",
+  "observed": 98,
+  "changed": 94,
+  "desired": {
+    "db": {
+      "class": "small"
+    },
+    "app": {
+      "replicas": 2
+    }
+  },
+  "managed": {
+    "db": {
+      "class": "small"
+    },
+    "app": {
+      "replicas": 2
+    }
+  },
+  "pages": [
+    {
+      "number": 1,
+      "more": true,
+      "resources": {
+        "app": {
+          "replicas": 2
+        }
+      }
+    },
+    {
+      "number": 2,
+      "more": false,
+      "resources": {
+        "db": {
+          "class": "small"
+        }
+      }
+    }
+  ]
+}

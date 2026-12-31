@@ -1,0 +1,17 @@
+{
+  "run_id": "iac090-run-0001",
+  "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+  "collected_hour": 99,
+  "lease_start": 10,
+  "lease_end": 55,
+  "cost_usd": 10,
+  "inventory_complete": true,
+  "remaining_ids": [],
+  "credentials_revoked": true,
+  "last_recovered": 55,
+  "outage": 60,
+  "service_return": 90,
+  "decryption_verified": true,
+  "consistent": true,
+  "probes_passed": true
+}

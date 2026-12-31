@@ -36,5 +36,10 @@
   "require_kms_recovery": true,
   "require_dr_drill": true,
   "require_audit": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "accounts": {
+    "dev": "111122223333",
+    "staging": "777788889999",
+    "prod": "444455556666"
+  }
 }

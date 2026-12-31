@@ -13,7 +13,8 @@
         "versioning": true
       },
       "auto_apply": true,
-      "approvals": []
+      "approvals": [],
+      "data_bearing": false
     },
     {
       "name": "aws-prod-database",
@@ -31,7 +32,8 @@
       "approvals": [
         "service-owner",
         "dbre"
-      ]
+      ],
+      "data_bearing": true
     },
     {
       "name": "azure-prod-platform",
@@ -49,7 +51,8 @@
       "approvals": [
         "service-owner",
         "platform-owner"
-      ]
+      ],
+      "data_bearing": false
     }
   ]
 }

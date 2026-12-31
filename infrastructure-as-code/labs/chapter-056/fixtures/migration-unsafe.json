@@ -36,7 +36,7 @@
     "drift_reviewed": true,
     "secret_state_prohibited": true,
     "environment_isolated": true,
-    "destructive_plan_approved": true
+    "destructive_actions_blocked": true
   },
   "operations": {
     "dbre_approved": false,

@@ -1,12 +1,11 @@
 import unittest
 from dataclasses import replace
-from recovery_gate import DrillEvidence,assess
+from recovery_gate import assess
+from drill import EVIDENCE
 
 class RecoveryGateTests(unittest.TestCase):
     def setUp(self):
-        self.e=DrillEvidence("DR-118","stage","team-a","team-a","pod_termination",
-            "pod_termination",240,300,15,60,True,True,True,True,True,True,
-            True,True,True,True,True,True,False,False)
+        self.e=EVIDENCE
     def test_ready(self):
         self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
         self.assertEqual(assess(self.e)["score"],100)
@@ -30,8 +29,8 @@ class RecoveryGateTests(unittest.TestCase):
     def test_approvals(self):
         for key in ("sre_approved","security_approved","dbre_approved"):
             self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_invalid_rpo(self):
+    def test_negative_rpo(self):
         with self.assertRaises(ValueError):
-            assess(replace(self.e,target_rpo_seconds=0))
+            assess(replace(self.e,target_rpo_seconds=-1))
 if __name__=="__main__":
     unittest.main()

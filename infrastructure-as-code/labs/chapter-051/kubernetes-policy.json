@@ -25,5 +25,19 @@
   "deny_secret_state": true,
   "require_monitoring": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "targets": {
+    "dev": [
+      "sample-iac-dev-051",
+      "app-dev"
+    ],
+    "staging": [
+      "sample-iac-staging-051",
+      "app-staging"
+    ],
+    "prod": [
+      "sample-iac-prod-051",
+      "app-prod"
+    ]
+  }
 }

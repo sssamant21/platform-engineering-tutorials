@@ -1,64 +1,64 @@
 variable "environment" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = contains(["dev", "staging", "prod"], var.environment)
-    error_message = "environment must be dev, staging or prod"
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Use dev, staging or prod."
   }
 }
 variable "owner" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = length(trimspace(var.owner)) > 0
+    condition     = length(trimspace(var.owner)) > 0
     error_message = "owner required"
   }
 }
 variable "change_ticket" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = length(trimspace(var.change_ticket)) > 0
+    condition     = length(trimspace(var.change_ticket)) > 0
     error_message = "change ticket required"
   }
 }
 variable "vpc_cidr" {
-  type = string
+  type     = string
   nullable = false
   validation {
-    condition = can(cidrhost(var.vpc_cidr, 0))
-    error_message = "valid VPC CIDR required"
+    condition     = contains(["10.80.0.0/16", "10.85.0.0/16", "10.90.0.0/16"], var.vpc_cidr)
+    error_message = "Use a reviewed lab VPC allocation."
   }
 }
 variable "az_names" {
-  type = list(string)
+  type     = list(string)
   nullable = false
   validation {
-    condition = length(var.az_names) >= 2 && length(distinct(var.az_names)) == length(var.az_names)
-    error_message = "at least two distinct AZs required"
+    condition     = var.az_names == tolist(["us-east-1a", "us-east-1b"])
+    error_message = "Use the ordered lab AZ pair."
   }
 }
 variable "subnets" {
   type = map(object({
     cidr = string
-    az = string
+    az   = string
     tier = string
   }))
   nullable = false
   validation {
-    condition = alltrue([for s in values(var.subnets) : can(cidrhost(s.cidr, 0)) && contains(["public", "application", "database"], s.tier)])
+    condition     = try(alltrue([for s in values(var.subnets) : can(cidrhost(s.cidr, 0)) && contains(["public", "application", "database"], s.tier)]), false)
     error_message = "valid subnet CIDRs and tiers required"
   }
 }
 variable "flow_logs_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "s3_endpoint_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "database_public_ingress" {
-  type = bool
+  type     = bool
   nullable = false
 }

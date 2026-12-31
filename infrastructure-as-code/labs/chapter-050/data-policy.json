@@ -32,5 +32,21 @@
   "require_dr_test": true,
   "require_rpo_rto_evidence": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "max_loss_seconds": 900,
+  "max_outage_seconds": 3600,
+  "projects": {
+    "dev": [
+      "sample-iac-dev-050",
+      "111111111111"
+    ],
+    "prod": [
+      "sample-iac-prod-050",
+      "222222222222"
+    ],
+    "staging": [
+      "sample-iac-staging-050",
+      "333333333333"
+    ]
+  }
 }

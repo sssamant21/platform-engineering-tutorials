@@ -1,29 +1,13 @@
 {
   "allowed_sources": [
-    "hashicorp/aws",
-    "hashicorp/azurerm",
-    "hashicorp/google",
-    "hashicorp/kubernetes",
-    "hashicorp/helm",
-    "snowflakedb/snowflake"
+    "hashicorp/aws"
   ],
   "allowed_environments": [
-    "dev",
-    "staging",
     "prod"
   ],
-  "allowed_regions": [
-    "us-east-1",
-    "us-west-2",
-    "eastus",
-    "westus2",
-    "us-central1"
-  ],
-  "identity_prefixes": [
-    "oidc://",
-    "role://",
-    "managed-identity://",
-    "workload-identity://"
-  ],
+  "constraint": "~> 5.0",
+  "default_region": "us-east-1",
+  "dr_region": "us-west-2",
+  "identity_ref": "oidc://ci/platform-prod",
   "require_prod_ticket": true
 }

@@ -30,5 +30,22 @@
   "require_secure_state": true,
   "require_audit": true,
   "require_budgets": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "projects": {
+    "dev": [
+      "sample-iac-dev-046",
+      "111111111111"
+    ],
+    "staging": [
+      "sample-iac-staging-046",
+      "333333333333"
+    ],
+    "prod": [
+      "sample-iac-prod-046",
+      "222222222222"
+    ]
+  },
+  "pool_project_number": "444444444444",
+  "repository_id": "7654321",
+  "repository_owner_id": "1234567"
 }

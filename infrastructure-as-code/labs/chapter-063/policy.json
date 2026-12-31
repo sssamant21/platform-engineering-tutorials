@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "allowed_connections": [
     "local"
@@ -53,8 +52,7 @@
       "dbre_approved",
       "quorum_reviewed",
       "slo_reviewed",
-      "rollback_documented",
-      "unapproved_restart"
+      "rollback_documented"
     ]
   },
   "forbidden_controls": {

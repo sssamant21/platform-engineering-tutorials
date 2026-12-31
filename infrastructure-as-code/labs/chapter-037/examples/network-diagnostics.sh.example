@@ -1,9 +1,36 @@
 #!/usr/bin/env bash
+# Optional commercial AWS sandbox only. No provisioning.
 set -euo pipefail
-: "${VPC_ID:?set approved VPC_ID}"
-aws sts get-caller-identity
-aws ec2 describe-vpcs --vpc-ids "$VPC_ID" --query 'Vpcs[].{VpcId:VpcId,Cidr:CidrBlock}'
-aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$VPC_ID" --query 'RouteTables[].{Id:RouteTableId,Routes:Routes,Associations:Associations}'
-aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$VPC_ID" --query 'SecurityGroups[].{Id:GroupId,Ingress:IpPermissions}'
-aws ec2 describe-flow-logs --filter "Name=resource-id,Values=$VPC_ID"
-# Read-only diagnostics; sanitize outputs before sharing.
+: "${AWS_PROFILE:?choose an approved IAM Identity Center profile}"
+: "${EXPECTED_AWS_ACCOUNT_ID:?supply the approved sandbox account}"
+: "${EXPECTED_AWS_ROLE:?supply the exact assumed role name}"
+[[ $EXPECTED_AWS_ACCOUNT_ID =~ ^[0-9]{12}$ && $EXPECTED_AWS_ROLE =~ ^[A-Za-z0-9+=,.@_-]{1,64}$ ]] || exit 2
+for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ENDPOINT_URL AWS_ENDPOINT_URL_STS AWS_ENDPOINT_URL_EC2; do
+  if [[ -n ${!key:-} ]]; then
+    echo "Use a clean profile-only session" >&2
+    exit 2
+  fi
+done
+: "${VPC_ID:?set the approved sandbox VPC ID}"
+[[ $VPC_ID =~ ^vpc-([a-f0-9]{8}|[a-f0-9]{17})$ ]] || exit 2
+for region in us-east-1; do
+  result=$(aws sts get-caller-identity --profile "$AWS_PROFILE" --region "$region" \
+    --query '[Account,Arn]' --output text --no-cli-pager)
+  prefix="arn:aws:sts::${EXPECTED_AWS_ACCOUNT_ID}:assumed-role/${EXPECTED_AWS_ROLE}/"
+  expected="$EXPECTED_AWS_ACCOUNT_ID"$'\t'"$prefix"
+  session=${result#"$expected"}
+  if [[ $result != "$expected"* || ! $session =~ ^[A-Za-z0-9+=,.@_-]{2,64}$ ]]; then
+    echo "Unexpected AWS account or assumed role" >&2
+    exit 1
+  fi
+done
+# Read-only, scoped to the approved sandbox VPC. Protect all output.
+ec2_read() {
+  aws ec2 "$@" --profile "$AWS_PROFILE" --region us-east-1 --no-cli-pager
+}
+owner=$(ec2_read describe-vpcs --vpc-ids "$VPC_ID" --query 'Vpcs[0].OwnerId' --output text)
+[[ $owner == "$EXPECTED_AWS_ACCOUNT_ID" ]] || exit 1
+for resource in subnets route-tables security-groups network-acls vpc-endpoints; do
+  ec2_read "describe-$resource" --filters "Name=vpc-id,Values=$VPC_ID"
+done
+ec2_read describe-flow-logs --filter "Name=resource-id,Values=$VPC_ID"

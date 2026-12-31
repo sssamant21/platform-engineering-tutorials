@@ -20,3 +20,9 @@ Restrict backend, rotate credentials, review audit logs and CI output.
 
 ## Post-cutover
 Verify drift, SLOs, database connectivity, state owner, backup, alerts and rollback record.
+
+## Handoff decision
+
+Keep a single change owner through the entire freeze. Confirm every alternative writer is disabled even between CLI operations. Record a protected backend version before the switch. Stop if the baseline has drift, the target differs or the lock mechanism cannot exclude other writers.
+
+Before the first candidate write, verify the original state and infrastructure still match, then restore the original runner under approval if needed. After a candidate write, preserve both versions and test recovery away from the active backend. Reconcile real resource IDs and downstream consumers before approving forward repair or restoration. A state snapshot is separate from a database backup. Require DBRE verification of data integrity when resources changed.

@@ -10,7 +10,7 @@
   "oidc_audience": "sts.amazonaws.com",
   "oidc_subject": "repo:*",
   "ticket": "CHG-084-LAB",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "artifact_digest": "sha256:ab135772a520c73ac0bb14d13c9646de9f97abed508a7674e3476d74c64e48fc",
   "controls": {
     "signed_source": true,
     "protected_branch": true,
@@ -44,5 +44,9 @@
     "slo_healthy": true,
     "audit_immutable": true,
     "break_glass_timeboxed": true
-  }
+  },
+  "iam_digest": "sha256:6b9b68604346662cf4baca502021b010419a5467d4656e04236a0c900054de58",
+  "rbac_digest": "sha256:7246fc316abf10c0c58debb4b55af8c2d2a730f57171886891c03957902c0133",
+  "issued_at": 1000,
+  "expires_at": 1900
 }

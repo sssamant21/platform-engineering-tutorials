@@ -1,9 +1,11 @@
 # Chapter 001 — Infrastructure as Code Fundamentals, Architecture and Enterprise Use Cases
 
+[Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 001](../labs/chapter-001/) · [002 →](002-iac-tooling-landscape-selection-criteria.md)
+
 **Track:** Enterprise Infrastructure as Code | **Audience:** DevOps, SRE, DBRE, Platform Engineering | **Difficulty:** Beginner → operational | **Cloud cost:** $0
 
 ## Learning outcomes
-Explain IaC, declarative vs imperative models, reconciliation, idempotence, desired vs actual state, drift, state, providers, modules, plan/apply lifecycle, approvals, and recovery. Run a safe local lab, test changes, investigate drift, and clean up.
+Explain IaC, declarative vs imperative models, reconciliation, idempotence, desired vs actual state, drift, state, providers, modules, plan/apply lifecycle, approvals, and recovery. Run a safe local lab, test changes, distinguish changed inputs from drift, and clean up.
 
 ## 1. Why Infrastructure as Code?
 Manual console changes are difficult to review, reproduce and audit. IaC expresses infrastructure intent in version-controlled configuration. A reviewed change can be validated, planned, approved, applied, monitored, and rolled back or remediated. IaC is **not** inherently safe: poor state handling, overly broad IAM, concurrent applies, destructive plans, and secrets in state remain serious risks.
@@ -11,6 +13,8 @@ Manual console changes are difficult to review, reproduce and audit. IaC express
 **Declarative:** describe desired outcome (Terraform/OpenTofu, CloudFormation, Bicep). **Imperative:** describe steps (shell scripts, procedural automation). Ansible is commonly task-oriented and can converge systems when modules are idempotent. Git is a source of intent; state records managed object bindings; provider APIs operate on real infrastructure.
 
 **Idempotence:** repeated application of the same configuration should converge without unnecessary changes, assuming stable providers and no external changes. **Drift:** actual infrastructure changes outside the reviewed IaC workflow. **Immutable patterns:** replace instances or images rather than mutating long-lived hosts. **Reconciliation:** compare desired and observed conditions and take corrective actions.
+
+During a [normal plan](https://developer.hashicorp.com/terraform/cli/commands/plan), Terraform refreshes managed objects by default and compares the proposed configuration with prior state and observed values. Skipping refresh can hide remote changes. Applying a saved plan does not produce a fresh plan. It does not continuously watch the infrastructure. A scheduled plan can detect differences in managed attributes. Separate changes in code or inputs from changes made outside Terraform.
 
 ## 2. Architecture and lifecycle
 
@@ -35,19 +39,21 @@ A production deployment separates **code repository**, **remote state backend**,
 
 ### Terraform primitives
 - `terraform` block: CLI and provider requirements.
-- `provider`: API integration (not needed for built-in `terraform_data`).
+- `provider`: integration that implements resource types and data sources. Terraform includes the provider for `terraform_data`, so this lab needs no external provider.
 - `resource`: managed object.
-- `data`: reads an existing object.
+- `data`: queries a data source, for example to look up an existing network.
 - `variable`: configurable input with type and validation.
 - `locals`: reusable expressions.
 - `output`: exposed result.
-- **State:** records bindings between configuration and managed objects; treat it as sensitive operational data.
+- **[State](https://developer.hashicorp.com/terraform/language/state/purpose):** records bindings between configuration and managed objects; treat it as sensitive operational data.
 - **Module:** reusable collection of configuration files.
 
 ## 3. Prerequisites
-Install Terraform CLI 1.5+ (or a compatible current version) and Git. Windows PowerShell, macOS and Linux shells are supported. Confirm `terraform version`. This lab uses only built-in `terraform_data`: no cloud account, provider download, or paid resources.
+Install Terraform CLI 1.5+ (or a compatible current version) and Git. The examples use Bash. In PowerShell, run commands individually and read `$LASTEXITCODE` immediately after each native command. Confirm `terraform version`. This lab uses only built-in `terraform_data`: no cloud account, provider download, or paid resources.
 
-Create a clean directory `labs/chapter-001` and add the files below. Avoid running these commands in an existing Terraform state directory.
+From the repository root, enter [the lab directory](../labs/chapter-001/) with `cd infrastructure-as-code/labs/chapter-001`. Alternatively, copy the three files below to an empty directory. Use a fresh local workspace with no existing state, backend overrides or input overrides. Stop if you see unexpected resources or a remote backend prompt.
+
+The example file `terraform.tfvars.example` is for reference. Terraform uses the defaults here. A file named `terraform.tfvars` would be loaded automatically. The labels in this lab are strings stored locally and cannot switch cloud accounts.
 
 ## 4. Executable lab: desired state and change planning
 
@@ -104,6 +110,7 @@ team        = "platform-sre"
 crash.log
 crash.*.log
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 override.tf
 override.tf.json
@@ -114,12 +121,20 @@ override.tf.json
 Keep `.terraform.lock.hcl` under version control when provider dependencies are introduced. Never commit credentials, secret tfvars, saved plans, or state snapshots.
 
 ### Lab A — initialize and deploy
+
+Run commands individually. Stop on unexpected errors. Formatting checks style, and validation checks configuration consistency. Neither proves cloud access or runtime safety. Saved plans may contain secrets. Passing one to `terraform apply` authorizes execution immediately. The JSON output command below can reveal sensitive values, so use it only with this synthetic data.
+
 ```bash
 terraform init
 terraform fmt -check
 terraform validate
 terraform plan -out=chapter001.tfplan
 terraform show chapter001.tfplan
+```
+
+Expect one create for `terraform_data.inventory`, zero changes and zero destroys. Stop if the plan differs. After review, run the following commands.
+
+```bash
 terraform apply chapter001.tfplan
 terraform output -json
 terraform state list
@@ -136,10 +151,27 @@ Expected exit code **0** for no changes. Exit code **2** means changes are propo
 ```bash
 terraform plan -var='team=database-reliability' -out=team-change.tfplan
 terraform show team-change.tfplan
+```
+
+Expect one in-place update to `terraform_data.inventory`, zero creates and zero destroys. Changing `input` updates this resource. A change to `triggers_replace` would cause replacement if configured. Stop if the plan differs. After review, run the following commands.
+
+```bash
 terraform apply team-change.tfplan
 terraform output
 ```
-The input update may replace the internal `terraform_data` value in-place. Review actual plan output rather than assuming action type. Run `terraform plan -var='team=database-reliability'` again; expect no changes.
+Check that the output team is `database-reliability`. Compare these two plans without applying either.
+
+```bash
+terraform plan -var='team=database-reliability' -detailed-exitcode
+```
+
+Read the exit status before issuing the next command. Continue only on 0.
+
+```bash
+terraform plan -detailed-exitcode
+```
+
+Inspect the status immediately after each command. Expect **0** then **2**. The saved plan included the temporary team value. The plain plan uses the default `platform-sre` again, so it proposes changing the team back. This difference comes from the inputs. No external system changed.
 
 ### Lab D — validation failure
 ```bash
@@ -159,9 +191,11 @@ Never edit `terraform.tfstate` manually. For a real incident, back up state secu
 terraform destroy -var='team=database-reliability'
 terraform state list
 ```
-Expected: resource destroyed and no managed resources listed. Review the destroy plan before approval. The local state file may remain and should be protected or removed according to lab retention policy.
+Expected: resource destroyed and no managed resources listed. Approve only if the preview destroys exactly `terraform_data.inventory`. Remove the two saved lab plans after cleanup. The local state file may remain and should be protected or removed according to lab retention policy.
 
 ## 5. Validation and acceptance tests
+
+Record results as you complete each lab in order. The initial plan and idempotence checks assume the default team before Lab C.
 
 | Test | Command | Pass criteria |
 |---|---|---|
@@ -179,7 +213,7 @@ Expected: resource destroyed and no managed resources listed. Review the destroy
 
 **Scenario 1 — Console drift:** An engineer manually changes an RDS instance class. Freeze conflicting changes, inspect plan and cloud audit logs, determine whether desired code or runtime should win, review service impact, and reconcile via an approved PR. Do not blindly apply a plan that may resize or replace a database.
 
-**Scenario 2 — Lost or locked state:** A pipeline exits mid-apply. Check whether a different run is active and confirm backend health. Never force-unlock without proving the original operation is gone; coordinate with incident commander. Restore from versioned backend backups only after checking actual infrastructure and state lineage.
+**Scenario 2 — Lost or locked state:** A pipeline exits mid-apply. Check whether a different run is active and confirm backend health. Only consider force-unlocking your own stale lock after automatic unlocking failed. Confirm the original writer has stopped, verify the backend, workspace and lock ID, and coordinate recovery with the incident commander. Restore from versioned backend backups only after checking actual infrastructure and state lineage.
 
 **Scenario 3 — Destructive plan:** A networking module change proposes replacement of a production subnet. Stop the pipeline, inspect dependency graph, state address moves, provider schema and lifecycle, then redesign/migrate. Approval is not a substitute for safe design.
 
@@ -196,7 +230,7 @@ Expected: resource destroyed and no managed resources listed. Review the destroy
 | `terraform: command not found` | PATH and installation | Install supported CLI, reopen terminal |
 | `terraform init` fails | Network/proxy, backend config | Verify connectivity and backend credentials |
 | Invalid variable | Type/validation message | Use `lab`, `staging` or `prod` |
-| Plan exit 2 | Proposed changes | Review diff; not a failure by itself |
+| Plan exit 2 with `-detailed-exitcode` | Proposed changes | Review diff; not a failure by itself |
 | Unexpected replacement | Plan actions, dependency graph | Stop; evaluate migration/data loss |
 | State lock | Backend lease and active jobs | Wait or coordinate recovery |
 | Drift | Cloud audit events vs plan | Decide intent, approve reconciliation |
@@ -208,7 +242,7 @@ Expected: resource destroyed and no managed resources listed. Review the destroy
 
 **Failure runbook:** halt concurrent applies → preserve sanitized logs and plan metadata → assess partial resources and state → recover backend access → generate fresh plan → approve repair → validate application SLOs → write incident follow-up.
 
-**Drift runbook:** scheduled read-only plan → triage actionable changes → classify approved emergency vs unauthorized changes → update code or revert drift via reviewed workflow → retain audit trail.
+**Drift runbook:** scheduled plan with no apply and appropriate backend locking permissions → triage actionable changes → classify approved emergency vs unauthorized changes → update code or revert drift via reviewed workflow → retain audit trail.
 
 **Rollback note:** Terraform has no universal `undo`. Revert the configuration in Git, generate and review a new plan, and apply only after understanding whether resources/data will be destroyed. Database rollback often requires independent backups and tested restore procedures.
 
@@ -217,11 +251,38 @@ Use remote state with encryption, versioning, least-privilege access and locking
 
 ## 10. Knowledge check
 1. Why is Git not a replacement for Terraform state?
-2. What does plan exit code 2 mean?
+2. What does exit code 2 mean with `terraform plan -detailed-exitcode`?
 3. Why must a production database replacement be reviewed?
 4. How can `sensitive = true` still leave a secret exposed?
 5. Why is force-unlock dangerous?
 6. What evidence should accompany an IaC production change?
 
+<details>
+<summary>Check your answers</summary>
+
+1. Git records intent. State maps resource addresses to managed objects.
+2. The plan succeeded and contains changes. Inspect the changes before deciding whether to apply.
+3. Replacement can interrupt service or destroy data. Verify migration, recovery and rollback procedures.
+4. Display redaction leaves ordinary sensitive values in state and saved plans. JSON output can expose them.
+5. Removing an active lock allows competing writers to damage state.
+6. Record the commit, target, reviewed plan identity, approvals, checks, outcome and recovery evidence. Keep secrets out of the record.
+
+</details>
+
+### Official Terraform references
+
+- [Built-in resource lifecycle](https://developer.hashicorp.com/terraform/language/resources/terraform-data)
+- [Planning and exit codes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Saved plan approval](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Output and redaction](https://developer.hashicorp.com/terraform/cli/commands/output)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Variable precedence](https://developer.hashicorp.com/terraform/language/values/variables)
+- [Validation scope](https://developer.hashicorp.com/terraform/cli/commands/validate)
+
 ## 11. Next chapter
-**Chapter 002 — IaC Tooling Landscape: Terraform, OpenTofu, Ansible, Pulumi, CloudFormation and Bicep.** Compare selection criteria, licensing, workflows, and operational tradeoffs.
+
+[Chapter 002 — IaC Tooling Landscape and Enterprise Selection Criteria](002-iac-tooling-landscape-selection-criteria.md)
+
+> **Operational check.** Applying a saved plan counts as approval. Check the plan and target before running `terraform apply PLANFILE`. [Saved plan approval](https://developer.hashicorp.com/terraform/cli/commands/apply).
+
+[Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 001](../labs/chapter-001/) · [002 →](002-iac-tooling-landscape-selection-criteria.md)

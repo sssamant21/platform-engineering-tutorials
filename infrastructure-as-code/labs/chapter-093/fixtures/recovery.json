@@ -1,0 +1,16 @@
+{
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ticket": "CHG-093-LAB",
+  "source_commit": "0123456789abcdef",
+  "incident_id": "INC-093",
+  "service": "payments",
+  "environment": "staging",
+  "run_id": "run-093",
+  "change_id": "CHG-093-A",
+  "recovered_through": "2026-10-19T19:55:00Z",
+  "max_abs_offset_seconds": 5,
+  "balances_reconciled": true,
+  "application_probe_passed": true,
+  "stable_window_passed": true,
+  "alternative_reviewed": true
+}

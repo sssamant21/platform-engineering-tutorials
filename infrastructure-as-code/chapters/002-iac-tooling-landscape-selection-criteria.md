@@ -1,5 +1,7 @@
 # Chapter 002 — IaC Tooling Landscape and Enterprise Selection Criteria
 
+[← 001](001-iac-fundamentals-architecture-enterprise-use-cases.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 002](../labs/chapter-002/) · [003 →](003-declarative-imperative-desired-state-drift-idempotence.md)
+
 **Part 01:** Fundamentals and Architecture | **Audience:** SRE, DBRE, DevOps, Cloud and Platform Engineers | **Level:** Beginner to Intermediate | **Lab cost:** $0
 
 ## Learning objectives
@@ -16,11 +18,11 @@ Infrastructure as Code (IaC) describes infrastructure in files that can be revie
 | OpenTofu | Multi-cloud provisioning | HCL, declarative | OpenTofu state + plan/apply | Open-source governance and familiar workflows | Verify compatibility before migration |
 | Terragrunt | Orchestration / DRY layer | HCL wrapping Terraform/OpenTofu | Uses underlying engine states | Multi-environment composition and dependency orchestration | Added abstraction and version compatibility |
 | Ansible | Configuration and task automation | YAML plays/tasks | Agentless execution, idempotence per module | OS configuration, patching, operational runbooks | Imperative task order, inventory and secret hygiene |
-| Pulumi | Infrastructure provisioning | TypeScript, Python, Go, C#, Java, YAML | Managed state, preview/up | Shared languages, testing and abstractions | Runtime and dependency complexity |
+| Pulumi | Infrastructure provisioning | TypeScript, Python, Go, C#, Java, YAML | Pulumi Cloud or self-managed backend, preview/up | Shared languages, testing and abstractions | Runtime and dependency complexity |
 | CloudFormation | AWS-native provisioning | JSON/YAML templates | AWS stack engine | AWS integration and change sets | AWS-specific; stack recovery |
 | Bicep | Azure-native provisioning | Bicep templates compiled to ARM | Azure deployments | Azure-native modules, what-if | Azure-specific; deployment scopes |
-| Kubernetes YAML/Helm | Cluster resources and packaging | YAML/templates | API-server desired state | Kubernetes native workloads | Not a substitute for cloud bootstrap |
-| Argo CD / Flux | GitOps reconciliation | Git + K8s manifests | Continuous reconciliation | Drift detection and app delivery | Reconciliation and ownership boundaries |
+| Kubernetes YAML/Helm | Cluster resources and packaging | YAML/templates | Clients submit desired state through the API server. [Controllers](https://kubernetes.io/docs/concepts/architecture/controller/) reconcile observed and desired state. | Kubernetes native workloads | Not a substitute for cloud bootstrap |
+| Argo CD / Flux | GitOps reconciliation | Git + K8s manifests | Controller-specific sync and remediation settings | Drift detection and app delivery | Reconciliation and ownership boundaries |
 
 **Licensing and governance:** Terraform's licensing terms changed from earlier open-source releases; verify the license for the version and intended commercial use. OpenTofu uses an open-source license. Terragrunt and other tools have their own licensing and support terms. Do not treat tooling as legally interchangeable without review.
 
@@ -39,6 +41,8 @@ Git repository / PR
 ```
 
 **Separation of responsibility:** Terraform may provision an EKS cluster and IAM roles; Ansible may configure bastion hosts; Helm packages Kubernetes applications; Argo CD reconciles application manifests. Avoid having multiple controllers own the same resource.
+
+**Detection and repair differ.** Argo CD can show an application as out of sync without changing it. For automatic reversal of live-only edits, check automated sync and self-healing settings. Flux Kustomizations periodically reconcile declared resources unless suspended. During an incident, identify which controller could reverse an emergency edit and agree when to resume reconciliation.
 
 ## 3. Enterprise evaluation framework
 Score each tool from 1 (poor fit) to 5 (excellent fit) for your *specific workload*. Weights must sum to 100. Do not copy example scores as objective product rankings.
@@ -66,7 +70,11 @@ Weighted result = SUM(score × weight) / 100, yielding a value between 1 and 5. 
 - Kubernetes app lifecycle: Helm/Kustomize with Argo CD or Flux, while keeping cluster bootstrap ownership clear.
 
 ## 4. Prerequisites and safe workspace
-Install one of Terraform (version supporting terraform_data) or a compatible OpenTofu release; optionally install Ansible and Python 3. On Windows use WSL2 for Ansible; Terraform/OpenTofu work in PowerShell. Verify with `terraform version`, `tofu version`, `ansible --version`, `python3 --version`. This lab needs no cloud account or credentials. Run from `labs/chapter-002`, not an existing production state directory.
+From the repository root, run `cd infrastructure-as-code/labs/chapter-002`. Use a fresh disposable copy with no prior state, backend settings or variable overrides. No cloud credentials are needed.
+
+- Lab A requires Terraform 1.5 or later, or a compatible OpenTofu release supporting `terraform_data` and the version constraint below. Check `terraform version` or `tofu version`.
+- Lab B uses Bash on Linux or WSL2 and Ansible. Check `ansible-playbook --version`.
+- Lab C uses Python 3. Check `python3 --version`.
 
 ## 5. Lab A — Local provisioning with Terraform or OpenTofu
 Create `main.tf` (also supplied in the repository):
@@ -98,21 +106,49 @@ output "selection" {
 }
 ```
 
-Run with **one** engine only:
+Choose one engine per clean directory. For OpenTofu, substitute `tofu` for the command name throughout, leaving the HCL unchanged. Use a separate fresh copy to compare engines. Run each command individually and stop on unexpected errors.
+
 ```bash
 terraform init
 terraform fmt -check
 terraform validate
 terraform plan -out=selection.tfplan
+terraform show selection.tfplan
+```
+
+Proceed only if the sole resource action creates `terraform_data.tool_selection`. Applying a saved plan executes immediately. Keep the plan private and use JSON output only with these synthetic values.
+
+```bash
 terraform apply selection.tfplan
 terraform output -json
 terraform plan -detailed-exitcode
-terraform destroy
 ```
-For OpenTofu replace each `terraform` executable invocation with `tofu`; use a fresh directory/state when comparing engines, not both against the same live state. The exact CLI minimum-version requirement in this sample is Terraform-oriented; confirm your OpenTofu version supports the syntax. Expected: one resource created, output has `lab`, second plan exits 0, and destroy removes the resource. Exit 2 indicates planned changes; exit 1 indicates error.
+
+Expect `selection.value.environment` to equal `lab` in the JSON. Check the last status immediately with `echo $?` in Bash or `$LASTEXITCODE` in PowerShell. Expect 0 for no changes. With this flag, 2 means changes and 1 means an error. Investigate either before continuing.
+
+```bash
+terraform destroy
+terraform state list
+```
+
+Approve destruction only for the one lab resource. Confirm the list is empty and remove `selection.tfplan` from this disposable directory.
 
 ## 6. Lab B — Ansible configuration-management simulation
-Use `ansible-playbook -i inventory.ini playbook.yml --check --diff` to preview. Then `ansible-playbook -i inventory.ini playbook.yml` twice. The second run should report `changed=0` when the file is already correct.
+
+Use the supplied files below. Work as an unprivileged user in one Bash session. Create a private directory before preview so the copy task has an existing destination. Stop if directory creation fails.
+
+```bash
+IAC_LAB_DIR=$(mktemp -d /tmp/iac-chapter-002.XXXXXXXX) && export IAC_LAB_DIR
+ansible-playbook -i inventory.ini playbook.yml --syntax-check
+ansible-playbook -i inventory.ini playbook.yml --check --diff
+```
+
+Confirm only localhost is targeted. The preview can report `changed=1` even though it writes no file. Check that `test ! -e "$IAC_LAB_DIR/owner.txt"` succeeds before running the real task. Diff output can disclose secrets. This exercise uses synthetic data.
+
+```bash
+ansible-playbook -i inventory.ini playbook.yml
+ansible-playbook -i inventory.ini playbook.yml
+```
 
 **inventory.ini**
 ```ini
@@ -126,31 +162,39 @@ localhost ansible_connection=local
 - name: Configure local SRE training artifact
   hosts: local
   gather_facts: false
+  vars:
+    lab_dir: "{{ lookup('ansible.builtin.env', 'IAC_LAB_DIR') }}"
   tasks:
-    - name: Ensure lab directory exists
-      ansible.builtin.file:
-        path: /tmp/iac-chapter-002
-        state: directory
-        mode: "0755"
-
+    - name: Require the temporary workspace created for this lab
+      ansible.builtin.assert:
+        that:
+          - lab_dir is match('^/tmp/iac-chapter-002[.][A-Za-z0-9]{8}$')
     - name: Render ownership record
       ansible.builtin.copy:
-        dest: /tmp/iac-chapter-002/owner.txt
+        dest: "{{ lab_dir }}/owner.txt"
         content: "managed_by=ansible\nteam=sre-platform\n"
-        mode: "0644"
+        mode: "0600"
 ```
 
-Expected: first run creates the directory and file; second run makes no changes. Cleanup with `rm -rf /tmp/iac-chapter-002` only after verifying that path is the lab artifact. Do not run this lab with elevated privileges.
+Expect one changed task on the first real run and `changed=0` on the second, with no failures. Inspect the file before cleanup. Execute the cleanup only for the private directory you just created. The final directory removal fails if other files remain.
+
+```bash
+if [[ ${IAC_LAB_DIR:-} =~ ^/tmp/iac-chapter-002[.][A-Za-z0-9]{8}$ ]]; then
+  rm -- "$IAC_LAB_DIR/owner.txt" && rmdir -- "$IAC_LAB_DIR" && unset IAC_LAB_DIR
+fi
+```
 
 ## 7. Lab C — Reproducible decision scorecard
 The included `scorecard.py` uses Python's standard library. Run `python3 scorecard.py`; it prints weighted illustrative scores for three **hypothetical project profiles**. Scores are teaching examples, not authoritative tool rankings. Modify criteria, weights and scores based on your organization's measured evidence.
+
+Expected scores are **A 4.30**, **B 4.15** and **C 3.75**. For A, the weighted numerator is 100 + 60 + 60 + 60 + 40 + 50 + 40 + 20 = 430. Compare candidates for the same job. Reject any that fail mandatory controls before ranking. The script computes scores only. Document eligibility separately. Use dictionaries with matching keys and nonnegative numeric weights totaling 100. The example rounds to two decimals. A one-point score increase on a criterion weighted 20 changes the weighted result by 0.20.
 
 Run tests using `python3 -m unittest -v test_scorecard.py`. Acceptance: total weights equal 100; every score is between 1 and 5; result is within [1,5]; invalid weights/scores raise `ValueError`.
 
 ## 8. Production SRE / DBRE scenarios
 
 ### Case 1: AWS RDS provisioning
-Use Terraform/OpenTofu or CloudFormation for instance class, subnet groups, parameter groups and monitoring. Use migration tooling for schema changes, not blind replacement of a database. Gate destructive plans and document backups, PITR, RPO/RTO and rollback. A plan proposing `-/+` for a database requires explicit data-loss analysis.
+Use Terraform/OpenTofu or CloudFormation for instance class, subnet groups, parameter groups and monitoring. Use migration tooling for schema changes, not blind replacement of a database. Gate destructive plans and document backups, PITR, RPO/RTO and rollback. Any database replacement, including `-/+` or `+/-`, requires explicit data-loss analysis.
 
 ### Case 2: EKS/AKS cluster bootstrap
 Provision cluster and IAM/identity with IaC; install cluster add-ons with clear ownership; deliver workloads with Helm and GitOps. Avoid Terraform and Argo CD independently managing the same Kubernetes objects. Validate cluster reachability and break-glass recovery.
@@ -159,7 +203,7 @@ Provision cluster and IAM/identity with IaC; install cluster add-ons with clear 
 Ansible configures SSH, packages and monitoring agents on already provisioned instances. Stage changes, use `--check --diff`, limit hosts, canary, and verify compliance. Some modules cannot predict all check-mode behavior; test on staging before production.
 
 ### Case 4: State lock during incident
-An apply fails and state remains locked. Verify active runs and backend leases, capture sanitized diagnostics, coordinate with on-call owner; force-unlock only after confirming the original run is terminated. Never delete state to fix a lock.
+An apply fails and state remains locked. Verify active runs and backend leases, capture sanitized diagnostics, coordinate with on-call owner; consider force-unlock only for your own stale lock after automatic release fails, the original writer has stopped and the backend, workspace and lock ID are verified. Never delete state to fix a lock.
 
 ### Case 5: Drift after emergency hotfix
 Compare actual infrastructure and code; determine if emergency change should become desired state. Generate a fresh plan and review impact. Automated reconciliation can reverse emergency changes, so define incident ownership and freeze procedures.
@@ -207,5 +251,25 @@ Protect state as sensitive, encrypt and version remote backends, require locking
 - [ ] Tool decision documented with actual workload evidence
 - [ ] Lab artifacts removed and sensitive output excluded
 
+### Official documentation
+
+- [Terraform saved plans](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [OpenTofu plans](https://opentofu.org/docs/cli/commands/plan/)
+- [Ansible check and diff modes](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html)
+- [Ansible copy](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/copy_module.html)
+- [Argo CD sync and self-healing](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Pulumi backends](https://www.pulumi.com/docs/iac/concepts/state-and-backends/)
+- [Bicep what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- [CloudFormation change sets](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html)
+- [Terragrunt quick start](https://docs.terragrunt.com/getting-started/quick-start/)
+- [Terraform locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Flux reconciliation](https://fluxcd.io/flux/components/kustomize/kustomizations/)
+- [OpenTofu built-in data resource](https://opentofu.org/docs/language/resources/tf-data/)
+
 ## Next
-**Chapter 003 — Declarative vs Imperative IaC, Desired State, Drift and Idempotence.**
+
+[Chapter 003 — Declarative vs Imperative IaC, Desired State, Drift and Idempotence](003-declarative-imperative-desired-state-drift-idempotence.md)
+
+> **Operational check.** Ansible check mode depends on module support. A skipped task gives no evidence of the change it would make. [Ansible check and diff modes](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html).
+
+[← 001](001-iac-fundamentals-architecture-enterprise-use-cases.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 002](../labs/chapter-002/) · [003 →](003-declarative-imperative-desired-state-drift-idempotence.md)

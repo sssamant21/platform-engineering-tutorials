@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
+# Review only. Standard AWS partition, one known StackSet and operation.
 set -euo pipefail
-# REVIEW ONLY: authorized read-only profile and StackSet required.
-aws sts get-caller-identity --profile approved-readonly
-aws cloudformation validate-template --template-body file://child-template.json --profile approved-readonly
-aws cloudformation list-stack-sets --status ACTIVE --profile approved-readonly
-aws cloudformation describe-stack-set --stack-set-name APPROVED_STACKSET --profile approved-readonly
-aws cloudformation list-stack-instances --stack-set-name APPROVED_STACKSET --profile approved-readonly
+: "${REVIEW_PROFILE:?Approved read-only profile required}"
+: "${REVIEW_CALLER_ARN:?Approved caller ARN required}"
+: "${ADMIN_REGION:?StackSet administration Region required}"
+: "${STACKSET_ID:?Approved name:UUID required}"
+: "${OPERATION_ID:?Approved operation ID required}"
+: "${CALL_AS:?Set SELF or DELEGATED_ADMIN}"
+[[ $CALL_AS == SELF || $CALL_AS == DELEGATED_ADMIN ]] || exit 2
+[[ $STACKSET_ID =~ ^([A-Za-z][A-Za-z0-9-]*):[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || exit 2
+name=${BASH_REMATCH[1]}
+cli=(aws --no-cli-pager --profile "$REVIEW_PROFILE" --region "$ADMIN_REGION")
+actual=$("${cli[@]}" sts get-caller-identity --query Arn --output text)
+[[ $actual == "$REVIEW_CALLER_ARN" ]] || exit 1
+scope=(--stack-set-name "$name" --call-as "$CALL_AS")
+id=$("${cli[@]}" cloudformation describe-stack-set "${scope[@]}" --query StackSet.StackSetId --output text)
+[[ $id == "$STACKSET_ID" ]] || exit 1
+op=("${scope[@]}" --operation-id "$OPERATION_ID")
+"${cli[@]}" cloudformation describe-stack-set-operation "${op[@]}" --query 'StackSetOperation.[StackSetId,OperationId,Status,StatusDetails,OperationPreferences]'
+"${cli[@]}" cloudformation list-stack-set-operation-results "${op[@]}" --query 'Summaries[].[Account,Region,OrganizationalUnitId,Status]'
+"${cli[@]}" cloudformation list-stack-instances "${scope[@]}" --query 'Summaries[].[Account,Region,Status,StackInstanceStatus.DetailedStatus,LastOperationId,DriftStatus]'

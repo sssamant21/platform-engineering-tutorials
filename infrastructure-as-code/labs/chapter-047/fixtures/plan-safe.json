@@ -1,9 +1,13 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
   "resource_changes": [
     {
-      "address": "terraform_data.vpc_contract",
+      "address": "terraform_data.connectivity_contract",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
           "no-op"
@@ -11,11 +15,32 @@
       }
     },
     {
-      "address": "terraform_data.operations_contract",
+      "address": "terraform_data.firewall_contract",
       "type": "terraform_data",
+      "mode": "managed",
       "change": {
         "actions": [
           "update"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.operations_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.vpc_contract",
+      "type": "terraform_data",
+      "mode": "managed",
+      "change": {
+        "actions": [
+          "no-op"
         ]
       }
     }

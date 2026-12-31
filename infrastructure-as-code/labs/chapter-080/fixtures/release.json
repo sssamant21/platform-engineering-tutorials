@@ -1,0 +1,45 @@
+{
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "targets": {
+    "environment": "lab",
+    "aws_account": "offline-sandbox",
+    "azure_subscription": "offline-sandbox",
+    "gcp_project": "offline-sandbox",
+    "kube_context": "offline-kind",
+    "ansible_inventory": "localhost",
+    "pulumi_stack": "dev",
+    "terraform_workspace": "lab",
+    "gitops_branch": "release/lab",
+    "azure_tenant": "lab-tenant",
+    "aws_region": "lab-aws-region",
+    "gcp_region": "lab-gcp-region",
+    "namespace": "iac-lab",
+    "opentofu_workspace": "lab-tofu",
+    "azure_region": "lab-azure-region"
+  },
+  "ticket": "CHG-080-LAB",
+  "tools": [
+    "terraform",
+    "opentofu",
+    "pulumi",
+    "cloudformation",
+    "bicep",
+    "ansible",
+    "kubernetes",
+    "helm",
+    "argocd",
+    "flux"
+  ],
+  "writers": {
+    "network-a": "terraform",
+    "network-b": "opentofu",
+    "api-image": "argocd",
+    "worker-image": "flux",
+    "host-config": "ansible"
+  },
+  "changes": [
+    "create",
+    "update"
+  ],
+  "prune": false
+}

@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -28,8 +27,7 @@
       "backend_access_scoped",
       "concurrency_controlled",
       "restore_rehearsed",
-      "state_import_approved",
-      "destructive_import"
+      "state_import_approved"
     ],
     "operations": [
       "preview_reviewed",

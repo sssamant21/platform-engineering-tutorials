@@ -18,7 +18,28 @@
     "allow_any_any_inbound": false,
     "udr_reviewed": true,
     "forced_tunnel_next_hop_reviewed": true,
-    "nat_reviewed": true
+    "nat_reviewed": true,
+    "app_default_route": {
+      "prefix": "0.0.0.0/0",
+      "type": "VirtualAppliance",
+      "ip": "10.10.0.4"
+    },
+    "app_inbound": [
+      {
+        "priority": 100,
+        "source": "10.52.0.0/22",
+        "protocol": "Tcp",
+        "port": 443,
+        "action": "Allow"
+      },
+      {
+        "priority": 4096,
+        "source": "*",
+        "protocol": "*",
+        "port": "*",
+        "action": "Deny"
+      }
+    ]
   },
   "private_connectivity": {
     "private_endpoint_enabled": true,
@@ -26,7 +47,10 @@
     "private_dns_resolution_tested": true,
     "database_subnet_delegated": true,
     "public_database_access_disabled": true,
-    "private_endpoint_approved": true
+    "private_endpoint_approved": true,
+    "blob_endpoint_ip": "10.52.5.4",
+    "blob_zone": "privatelink.blob.core.windows.net",
+    "delegation": "Microsoft.DBforPostgreSQL/flexibleServers"
   },
   "audit": {
     "flow_logs_enabled": true,

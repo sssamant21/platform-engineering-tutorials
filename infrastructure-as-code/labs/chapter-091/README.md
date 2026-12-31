@@ -2,7 +2,7 @@
 
 Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`.
 
-**101 Python unit tests authored; execution not verified.**
+**120 local Python tests passed. Run the Prometheus tests separately with `promtool check rules rules.yml` and `promtool test rules rules.test.yml`. All 14 scenarios passed with promtool 2.53.3.**
 
 - `telemetry_gate.py`: exact synthetic target, 30 claimed controls, 12 required metric families, freshness, RPO/RTO and SLO claims
 - `slo_engine.py`: real numeric request-based availability, error budget and burn-rate calculations
@@ -10,4 +10,4 @@ Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`.
 - `dashboard_gate.py`: synthetic coverage and freshness checks for eight dashboard sections
 - `fixtures/`: safe/unsafe synthetic evidence and dashboard example
 
-Native OpenTelemetry Collector, Prometheus/Grafana, cloud, Kubernetes, GitOps and DBRE recovery validation **not executed**. A passing fixture is not proof of operational telemetry or SLO attainment.
+End-to-end OpenTelemetry Collector, Prometheus/Grafana, cloud, Kubernetes, GitOps and DBRE recovery validation **not executed**. A passing fixture is not proof of operational telemetry or SLO attainment.

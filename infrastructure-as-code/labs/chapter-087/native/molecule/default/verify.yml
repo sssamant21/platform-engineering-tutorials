@@ -1,0 +1,16 @@
+---
+- name: Verify the local marker
+  hosts: lab-local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Inspect marker
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/marker.txt"
+      register: marker
+    - name: Check permissions and contents
+      ansible.builtin.assert:
+        that:
+          - marker.stat.isreg
+          - marker.stat.mode == '0600'
+          - lookup('ansible.builtin.file', playbook_dir + '/marker.txt', rstrip=False) == 'chapter-087'

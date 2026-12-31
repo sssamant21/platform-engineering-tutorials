@@ -23,7 +23,8 @@
     "https_enabled": true,
     "healthy_target_threshold": 2,
     "readiness_path": "/readyz",
-    "security_group_reviewed": true
+    "security_group_reviewed": true,
+    "asg_elb_health_checks": true
   },
   "eks": {
     "private_endpoint": true,
@@ -34,7 +35,8 @@
     "node_desired": 3,
     "node_max": 6,
     "pod_identity_scoped": true,
-    "addon_compatibility_reviewed": true
+    "addon_compatibility_reviewed": true,
+    "public_endpoint": false
   },
   "audit": {
     "cloudwatch_enabled": true,

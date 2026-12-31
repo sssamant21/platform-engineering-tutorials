@@ -1,6 +1,6 @@
 # Chapter 047 — GCP Network Acceptance
 
-**Status: NOT ACCEPTED.** Authored policy and offline labs do not prove live network behavior.
+**Status: NOT ACCEPTED.** The local lab uses synthetic contracts. The provider socket was blocked. Google schema validation, live route and firewall checks, DNS, NAT and database probes remain pending.
 
 | Gate | Points | Evidence | Reviewer | Status |
 |---|---:|---|---|---|

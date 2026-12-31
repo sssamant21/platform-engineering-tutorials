@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -22,8 +21,7 @@
       "region_verified",
       "replacement_reviewed",
       "iam_changes_reviewed",
-      "change_set_fresh",
-      "destructive_action"
+      "change_set_fresh"
     ],
     "security": [
       "least_privilege",

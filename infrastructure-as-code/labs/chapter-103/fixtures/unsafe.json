@@ -1,0 +1,60 @@
+{
+  "lag_sampled": "2026-10-19T12:09:55Z",
+  "scope": {
+    "service": "orders",
+    "environment": "staging",
+    "source": "east",
+    "target": "west",
+    "incident": "dr-103",
+    "epoch": 1
+  },
+  "approvals": {
+    "commander": "ic-1",
+    "sre": "sre-2",
+    "dbre": "dbre-3"
+  },
+  "controls": {
+    "failback_approved": true,
+    "failback_reconciled": true,
+    "gitops_scoped": true,
+    "integrity": true,
+    "security": true,
+    "slo": true,
+    "state_owner": true,
+    "transaction": true
+  },
+  "gate": {
+    "primary_fenced": false,
+    "quorum_verified": true,
+    "replica_lag_seconds": 4,
+    "max_lag_seconds": 15,
+    "backup_restorable": true,
+    "recovery_keys_ready": true,
+    "target_capacity_ready": true,
+    "dns_ready": true,
+    "incident_commander_approved": true,
+    "dbre_approved": true,
+    "rollback_plan_ready": true
+  },
+  "score": 100,
+  "marker": "2026-10-19T11:59:50Z",
+  "timeline": {
+    "impact": "2026-10-19T12:00:00Z",
+    "detected": "2026-10-19T12:02:00Z",
+    "fenced": "2026-10-19T12:09:30Z",
+    "observed": "2026-10-19T12:09:45Z",
+    "promoted": "2026-10-19T12:10:00Z",
+    "routed": "2026-10-19T12:15:00Z",
+    "validated": "2026-10-19T12:25:00Z"
+  },
+  "fence_receipt": {
+    "incident": "dr-103",
+    "service": "orders",
+    "source": "east",
+    "epoch": 1,
+    "method": "storage-deny",
+    "result": "unreachable",
+    "observer": "monitor-4",
+    "observed_at": "2026-10-19T12:09:45Z"
+  }
+}

@@ -2,11 +2,71 @@
   {
     "event_id": "e1",
     "change_id": "CHG-093-A",
-    "timestamp": "2026-10-19T19:55:00Z"
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "deployment",
+    "timestamp": "2026-10-19T19:55:00Z",
+    "observed_at": "2026-10-19T19:55:15Z"
   },
   {
     "event_id": "e2",
     "change_id": "CHG-093-A",
-    "timestamp": "2026-10-19T20:00:00Z"
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "onset",
+    "timestamp": "2026-10-19T20:00:00Z",
+    "observed_at": "2026-10-19T20:00:15Z"
+  },
+  {
+    "event_id": "e3",
+    "change_id": "CHG-093-A",
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "detected",
+    "timestamp": "2026-10-19T20:02:00Z",
+    "observed_at": "2026-10-19T20:02:15Z"
+  },
+  {
+    "event_id": "e4",
+    "change_id": "CHG-093-A",
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "mitigated",
+    "timestamp": "2026-10-19T20:09:00Z",
+    "observed_at": "2026-10-19T20:09:15Z"
+  },
+  {
+    "event_id": "e5",
+    "change_id": "CHG-093-A",
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "data_verified",
+    "timestamp": "2026-10-19T20:22:00Z",
+    "observed_at": "2026-10-19T20:22:15Z"
+  },
+  {
+    "event_id": "e6",
+    "change_id": "CHG-093-A",
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "service_ready",
+    "timestamp": "2026-10-19T20:30:00Z",
+    "observed_at": "2026-10-19T20:30:15Z"
+  },
+  {
+    "event_id": "e7",
+    "change_id": "CHG-093-A",
+    "incident_id": "INC-093",
+    "environment": "staging",
+    "service": "payments",
+    "stage": "verified",
+    "timestamp": "2026-10-19T20:40:00Z",
+    "observed_at": "2026-10-19T20:40:15Z"
   }
 ]

@@ -1,9 +1,25 @@
 #!/usr/bin/env bash
+# Interactive Azure public cloud session only. Never print tokens.
 set -euo pipefail
-: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?set approved subscription}"
-actual="$(az account show --query id -o tsv)"
-[[ "$actual" == "$EXPECTED_AZURE_SUBSCRIPTION_ID" ]] || { echo "DENY: wrong subscription" >&2; exit 1; }
-kubectl get nodes -o wide
-kubectl get pods -A -o wide
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl top nodes || echo "Metrics Server may not be available"
+: "${EXPECTED_AZURE_TENANT_ID:?approved tenant required}"
+: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?approved subscription required}"
+: "${EXPECTED_AZURE_USER_OBJECT_ID:?approved user object ID required}"
+guid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+for id in "$EXPECTED_AZURE_TENANT_ID" "$EXPECTED_AZURE_SUBSCRIPTION_ID" "$EXPECTED_AZURE_USER_OBJECT_ID"; do
+  [[ $id =~ $guid ]] || exit 2
+done
+context=$(az account show --query '[[tenantId,id,state,environmentName,user.type]]' -o tsv)
+expected=$(printf '%s\t%s\tEnabled\tAzureCloud\tuser' "$EXPECTED_AZURE_TENANT_ID" "$EXPECTED_AZURE_SUBSCRIPTION_ID")
+[[ $context == "$expected" ]] || exit 1
+principal=$(az ad signed-in-user show --query id -o tsv)
+[[ $principal == "$EXPECTED_AZURE_USER_OBJECT_ID" ]] || exit 1
+# Compare a trusted inventory URL before any request to the selected cluster.
+: "${KUBE_CONTEXT:?approved context required}" "${EXPECTED_AKS_SERVER:?approved API URL required}"
+: "${NAMESPACE:?approved namespace required}"
+[[ $EXPECTED_AKS_SERVER == https://* ]] || exit 2
+k=(kubectl --context="$KUBE_CONTEXT" --namespace="$NAMESPACE")
+server=$("${k[@]}" config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ $server == "$EXPECTED_AKS_SERVER" ]] || { echo "Unexpected Kubernetes API server" >&2; exit 1; }
+"${k[@]}" get pods -o wide
+"${k[@]}" get pdb
+"${k[@]}" get events --sort-by=.metadata.creationTimestamp
