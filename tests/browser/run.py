@@ -12,7 +12,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from lxml import html
 from playwright.async_api import Error, async_playwright
 
-COUNTS = {"kubernetes": 105, "openshift": 18, "gitops": 100, "python": 120}
+COUNTS = {"kubernetes": 105, "openshift": 18, "gitops": 100, "python": 120, "infrastructure-as-code": 120}
 SCRIPT = Path(__file__).with_name("check.js").read_text()
 CLIPBOARD = """Object.defineProperty(navigator, 'clipboard', {value: {
   writeText: async text => {
