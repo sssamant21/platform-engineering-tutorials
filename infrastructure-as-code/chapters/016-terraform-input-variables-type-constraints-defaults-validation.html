@@ -18,6 +18,7 @@ outputs -&gt; plan review -&gt; approval -&gt; apply
 </code></pre>
 <p>Inputs form an API for the root module or reusable child module. A type constraint is not merely documentation: it rejects incompatible values or converts compatible ones to the declared type. Explicit validation catches syntactically valid but operationally unsafe settings before cloud changes.</p>
 <h2 id="2-variable-blocks-and-type-system">2. Variable blocks and type system</h2>
+<p>The environment check follows the same three-value pattern shown in <a href="https://developer.hashicorp.com/terraform/language/values/variables">HashiCorp’s input variable examples</a>. The allowed names are a lab convention. Choose names that match your own deployment boundaries.</p>
 <pre><code class="language-hcl">variable "environment" {
   type        = string
   description = "Environment boundary"
