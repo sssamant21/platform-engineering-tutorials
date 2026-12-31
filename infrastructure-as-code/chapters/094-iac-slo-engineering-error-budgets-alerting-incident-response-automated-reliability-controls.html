@@ -98,6 +98,7 @@
 <h3 id="32-calculate-the-request-budget">3.2 Calculate the request budget</h3>
 <p>For target S, eligible requests N and bad outcomes B, the budget is N × (1 − S). Subtract B to find the remaining allowance. Divide B by the allowance to get consumption. For any trailing window, divide its bad fraction by (1 − S) to obtain its burn rate.</p>
 <p>At 99.9% over one million requests, 1,000 failures are allowed. With 200 failures, availability is 99.98%, consumption is 20% and 800 remain. At exactly 1,000 failures the objective is still met, but no allowance remains. The lab holds discretionary changes at that boundary. Keep negative remaining values visible after a breach.</p>
+<p>The window lengths and burn multipliers below follow the multiwindow method in <a href="https://sre.google/workbook/alerting-on-slos/">The Site Reliability Workbook, Chapter 5</a>. Validate these settings against your traffic before paging responders.</p>
 <p>A continuous time-based 99.9% objective permits 43.2 minutes of downtime in 30 days. A request objective depends on traffic. If traffic is uniform, 14.4 times normal burn for one hour consumes about 2% of a 30-day budget. Six times normal for six hours consumes about 5%. Use actual counts when demand varies.</p>
 <h3 id="33-choose-a-response">3.3 Choose a response</h3>
 <p>These are example thresholds for a 30-day objective. Each pair uses the same service, environment, population and end time. Each window needs at least 100 requests. Adjust that floor after examining traffic and the cost of missed incidents.</p>
