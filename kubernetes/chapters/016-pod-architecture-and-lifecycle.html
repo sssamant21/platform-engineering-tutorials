@@ -103,42 +103,16 @@ spec:
 <p>For ordinary app containers without individual overrides, <code>Always</code> restarts even after a clean exit, <code>OnFailure</code> restarts after failure and <code>Never</code> leaves the container stopped. Native sidecars use their own <code>Always</code> policy. Deployment Pod templates use <code>Always</code>. A container restart does not mean the Pod object was recreated.</p>
 <h2 id="4-lifecycle-states-phases-conditions-and-container-states">4. Lifecycle states: phases, conditions, and container states</h2>
 <h3 id="pod-phases">Pod phases</h3>
+<p>Use the <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-phase">Kubernetes Pod phase definitions</a> to interpret the API response. The last column suggests a first check during an incident.</p>
 <div style="overflow-x:auto" tabindex="0"><table>
-<thead>
-<tr>
-<th>Phase</th>
-<th>Meaning</th>
-<th>Common interpretation</th>
-</tr>
-</thead>
+<thead><tr><th>Phase</th><th>What the API reports</th><th>First check</th></tr></thead>
 <tbody>
-<tr>
-<td>Pending</td>
-<td>Accepted, awaiting setup of one or more containers</td>
-<td>Scheduling, volumes, image setup</td>
-</tr>
-<tr>
-<td>Running</td>
-<td>Bound to a node, all containers created, at least one running, starting or restarting</td>
-<td>Does <strong>not</strong> guarantee application readiness</td>
-</tr>
-<tr>
-<td>Succeeded</td>
-<td>All containers terminated successfully; won't restart</td>
-<td>Typical completed batch Pod</td>
-</tr>
-<tr>
-<td>Failed</td>
-<td>All containers terminated and at least one failed</td>
-<td>Terminal failure</td>
-</tr>
-<tr>
-<td>Unknown</td>
-<td>Pod state could not be obtained</td>
-<td>Node/kubelet communication problems</td>
-</tr>
-</tbody>
-</table></div>
+<tr><td>Pending</td><td>Kubernetes accepted the Pod, but setup is incomplete for at least one container.</td><td>Check scheduling events, volume mounts and image pulls.</td></tr>
+<tr><td>Running</td><td>A node has the Pod and every container has been created. At least one is starting, restarting or running.</td><td>Inspect readiness before sending traffic. A process can be alive while its dependencies are unavailable.</td></tr>
+<tr><td>Succeeded</td><td>Every container exited successfully and none will restart in this Pod.</td><td>For a batch run, verify the output before marking the work complete.</td></tr>
+<tr><td>Failed</td><td>No container is still running and at least one ended in failure.</td><td>Inspect termination reasons, exit codes and the owning controller’s retry policy.</td></tr>
+<tr><td>Unknown</td><td>Kubernetes lacks a reliable report of the Pod’s state.</td><td>Check connectivity to the node and the kubelet before assuming an application failure.</td></tr>
+</tbody></table></div>
 <p>The <code>STATUS</code> column shown by <code>kubectl get pods</code> is a human-oriented summary and may show <code>CrashLoopBackOff</code>, <code>ImagePullBackOff</code>, <code>Terminating</code>, or <code>ContainerCreating</code>. These are <strong>not Pod phases</strong>.</p>
 <h3 id="conditions">Conditions</h3>
 <p>Important Pod conditions include <code>PodScheduled</code>, <code>Initialized</code>, <code>ContainersReady</code>, and <code>Ready</code>. Some clusters expose additional conditions such as <code>PodReadyToStartContainers</code>. Inspect the actual condition list; do not assume every condition exists on every Kubernetes version.</p>
