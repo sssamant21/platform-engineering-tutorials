@@ -5,7 +5,7 @@
 <p><strong>Deny the request.</strong> A reviewer cannot transfer a tenant's permissions to another tenant. The platform must independently resolve the caller, the resource owner and the environment before considering approvals.</p>
 <h2 id="1-learning-objectives">1. Learning objectives</h2>
 <p>Build on Chapters 106–107 by defining tenant boundaries, reviewing effective permissions and testing denials at multiple layers. Learn to distinguish an authorization denial from a service outage and to decide when a shared cluster is appropriate.</p>
-<p>The <a href="../labs/chapter-108/index.html">offline exercise</a> uses synthetic identity, inventory and policy records. It creates local plans and renders Kubernetes objects. Live cloud, cluster and database exercises require separate staging authorization.</p>
+<p>The <a href="../labs/chapter-108/README.html">offline exercise</a> uses synthetic identity, inventory and policy records. It creates local plans and renders Kubernetes objects. Live cloud, cluster and database exercises require separate staging authorization.</p>
 <h2 id="2-enterprise-tenancy-architecture">2. Enterprise tenancy architecture</h2>
 <p>A tenant is the unit for which the platform enforces access and operational boundaries. Here Orders and Billing represent different teams. Other platforms might isolate customers, legal entities or regulated workloads. Document the boundary and threat model before choosing the technology.</p>
 <table>
@@ -283,7 +283,7 @@ LAB
 <pre><code class="language-bash">python3 kube.py &gt; staging-list.json
 python3 -m json.tool staging-list.json &gt; /dev/null
 </code></pre>
-<p>Inspect the generated list. With kubernetes-validate installed, run the optional schema check described in the <a href="../labs/chapter-108/index.html">lab README</a>. Parsing JSON verifies syntax. Schema validation checks structure. Neither evaluates effective permissions or network traffic.</p>
+<p>Inspect the generated list. With kubernetes-validate installed, run the optional schema check described in the <a href="../labs/chapter-108/README.html">lab README</a>. Parsing JSON verifies syntax. Schema validation checks structure. Neither evaluates effective permissions or network traffic.</p>
 <p>With both IaC engines available, run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-108/native/main.tf">staging design checks</a>.</p>
 <pre><code class="language-bash">bash run-plan.sh terraform
 bash run-plan.sh tofu

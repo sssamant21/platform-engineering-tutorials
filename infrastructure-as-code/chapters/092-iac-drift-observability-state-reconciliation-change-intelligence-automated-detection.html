@@ -3,7 +3,7 @@
 <p><strong>Part 19 — Observability and Drift · Chapter 092/120 · SRE / DevOps / DBRE</strong></p>
 <h2 id="1-learning-outcomes-and-threat-model">1. Learning outcomes and threat model</h2>
 <p>A DBRE resizes a database during an incident. Git and the last saved state still say small. A fresh inventory says large and also finds a bucket absent from both records. Should the platform shrink the database and remove the bucket?</p>
-<p><strong>Hold both actions.</strong> The resize may be protecting availability. The bucket may have another owner. In the <a href="../labs/chapter-092/index.html">lab</a>, identify each difference, verify observation quality, correlate the change and choose a response. A second exercise uses disposable local state to show why different planning modes can give different answers.</p>
+<p><strong>Hold both actions.</strong> The resize may be protecting availability. The bucket may have another owner. In the <a href="../labs/chapter-092/README.html">lab</a>, identify each difference, verify observation quality, correlate the change and choose a response. A second exercise uses disposable local state to show why different planning modes can give different answers.</p>
 <h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
 <table>
 <thead>
