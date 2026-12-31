@@ -1,5 +1,7 @@
 # Kubernetes Administration
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](../COPYRIGHT.md)
 
 **105 chapters / 21 parts** — from Kubernetes fundamentals to production SRE capstones, with dedicated Amazon EKS, Azure AKS and Google GKE modules.

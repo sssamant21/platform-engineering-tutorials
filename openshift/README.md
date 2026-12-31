@@ -1,5 +1,7 @@
 # Red Hat OpenShift Container Platform (OCP) Administration
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](../COPYRIGHT.md)
 
 **Enterprise Learning Path for Platform Engineers, SREs and DBREs**

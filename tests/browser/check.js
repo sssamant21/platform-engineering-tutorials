@@ -16,6 +16,11 @@ async ({course, number, count, previous, next, width}) => {
     check(one('#permissions'), 'Permission instructions');
     return issues;
   }
+  const credit = one('[data-author-credit]');
+  check(all('[data-author-credit]').length === 1 &&
+        credit?.textContent === 'Author and Maintainer — Surendra Samant' &&
+        credit.offsetHeight > 0 && getComputedStyle(credit).visibility === 'visible',
+        'Missing, duplicate or hidden author credit');
   check(path('a[data-rights]') === '/copyright.html' && one('a[data-rights]').offsetWidth, 'Copyright link');
   if (!course) {
     check(all('.cards article').length === 5, 'Card count');

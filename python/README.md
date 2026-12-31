@@ -1,5 +1,7 @@
 # Python programming
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](../COPYRIGHT.md)
 
 Learn Python by building small programs, predicting their output and testing changes. Start with a reading log and finish with a [community library](12-enterprise-capstones/community-library/README.md) that can recover its records from a backup. No experience in systems administration is required.

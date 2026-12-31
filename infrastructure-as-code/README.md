@@ -1,5 +1,7 @@
 # Infrastructure as Code — Enterprise SRE/DevOps Tutorial
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](../COPYRIGHT.md)
 
 **Repository:** platform-engineering-tutorials | **Course:** 120 chapters / 24 parts
