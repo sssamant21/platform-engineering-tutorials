@@ -86,13 +86,15 @@ For ordinary app containers without individual overrides, `Always` restarts even
 
 ### Pod phases
 
-| Phase | Meaning | Common interpretation |
+Use the [Kubernetes Pod phase definitions](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-phase) to interpret the API response. The last column suggests a first check during an incident.
+
+| Phase | What the API reports | First check |
 |---|---|---|
-| Pending | Accepted, awaiting setup of one or more containers | Scheduling, volumes, image setup |
-| Running | Bound to a node, all containers created, at least one running, starting or restarting | Does **not** guarantee application readiness |
-| Succeeded | All containers terminated successfully; won't restart | Typical completed batch Pod |
-| Failed | All containers terminated and at least one failed | Terminal failure |
-| Unknown | Pod state could not be obtained | Node/kubelet communication problems |
+| Pending | Kubernetes accepted the Pod, but setup is incomplete for at least one container. | Check scheduling events, volume mounts and image pulls. |
+| Running | A node has the Pod and every container has been created. At least one is starting, restarting or running. | Inspect readiness before sending traffic. A process can be alive while its dependencies are unavailable. |
+| Succeeded | Every container exited successfully and none will restart in this Pod. | For a batch run, verify the output before marking the work complete. |
+| Failed | No container is still running and at least one ended in failure. | Inspect termination reasons, exit codes and the owning controller’s retry policy. |
+| Unknown | Kubernetes lacks a reliable report of the Pod’s state. | Check connectivity to the node and the kubelet before assuming an application failure. |
 
 The `STATUS` column shown by `kubectl get pods` is a human-oriented summary and may show `CrashLoopBackOff`, `ImagePullBackOff`, `Terminating`, or `ContainerCreating`. These are **not Pod phases**.
 
