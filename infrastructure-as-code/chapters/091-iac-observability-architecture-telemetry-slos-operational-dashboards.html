@@ -1,0 +1,731 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 091 — IaC Observability Architecture, Telemetry, SLOs and Operational Dashboards</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 091</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">← Previous 090</a><a href="../index.html">IaC · 91 of 120</a><a href="092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">Next 092 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-091/index.html">Lab 091</a></header><div class="layout"><main><h1 id="chapter-091--iac-observability-architecture-telemetry-slos-and-operational-dashboards">Chapter 091 — IaC Observability Architecture, Telemetry, SLOs and Operational Dashboards</h1>
+<p><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">← 090</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-091/index.html">Lab 091</a> · <a href="092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">092 →</a></p>
+<p><strong>Part 19 — Observability and Drift · Chapter 091/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="1-outcomes">1. Outcomes</h2>
+<p>The deployment chart reads 0% failures. Did all deployments succeed, did nobody deploy, or did the exporter stop reporting? You will distinguish those cases, calculate an event budget, test an alert and decide when to hold a rollout. The <a href="../labs/chapter-091/index.html">lab</a> uses local Python and Prometheus rule tests. Access to a production account is unnecessary.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Collection and storage</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CI runner and deployment ledger</td>
+<td>Export cumulative terminal counts and a snapshot timestamp for Prometheus</td>
+<td>Can we calculate a failure ratio?</td>
+</tr>
+<tr>
+<td>Plan, policy and apply stages</td>
+<td>Send sanitized events and spans through an authenticated OpenTelemetry Collector</td>
+<td>Which stage changed and how long did it take?</td>
+</tr>
+<tr>
+<td>Cloud audit and GitOps controllers</td>
+<td>Preserve independent audit events and compare observed and desired revisions</td>
+<td>Did the approved change reach its target?</td>
+</tr>
+<tr>
+<td>Application probes and database checks</td>
+<td>Retain latency, consistency, replication and recovery measurements</td>
+<td>Can we expand the release safely?</td>
+</tr>
+</tbody>
+</table>
+<p>Join evidence by run ID, change ID, artifact digest and target in access-controlled records. Use bounded dimensions such as environment and outcome for metrics. Exclude raw SQL, credentials, state and regulated values at source. Allowlist exported attributes and restrict access to the remaining identifiers. Assign an independent monitor to check the collection path itself.</p>
+<h2 id="3-telemetry-design-and-data-contracts">3. Telemetry design and data contracts</h2>
+<h3 id="31-metrics">3.1 Metrics</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Type</th>
+<th>Purpose</th>
+<th>Safe labels</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>iac_pipeline_runs_total</code></td>
+<td>counter</td>
+<td>one terminal outcome per eligible attempt</td>
+<td>environment, tool, outcome</td>
+</tr>
+<tr>
+<td><code>iac_pipeline_duration_seconds</code></td>
+<td>histogram</td>
+<td>p50/p95/p99 deployment latency</td>
+<td>environment, tool, stage</td>
+</tr>
+<tr>
+<td><code>iac_plan_destructive_changes_total</code></td>
+<td>counter</td>
+<td>planned deletes/replacements</td>
+<td>environment, risk</td>
+</tr>
+<tr>
+<td><code>iac_state_lock_wait_seconds</code></td>
+<td>histogram</td>
+<td>contention</td>
+<td>backend, environment</td>
+</tr>
+<tr>
+<td><code>iac_policy_denials_total</code></td>
+<td>counter</td>
+<td>rejected unsafe changes</td>
+<td>policy_family, environment</td>
+</tr>
+<tr>
+<td><code>iac_drift_findings</code></td>
+<td>gauge</td>
+<td>open classified drift</td>
+<td>environment, severity</td>
+</tr>
+<tr>
+<td><code>iac_drift_detection_age_seconds</code></td>
+<td>gauge</td>
+<td>observation staleness</td>
+<td>environment</td>
+</tr>
+<tr>
+<td><code>iac_gitops_reconcile_duration_seconds</code></td>
+<td>histogram</td>
+<td>reconciliation latency</td>
+<td>cluster, controller</td>
+</tr>
+<tr>
+<td><code>iac_resource_orphans</code></td>
+<td>gauge</td>
+<td>leaked test resources</td>
+<td>account_tier, owner_team</td>
+</tr>
+<tr>
+<td><code>iac_observability_export_failures_total</code></td>
+<td>counter</td>
+<td>missing telemetry</td>
+<td>exporter, outcome</td>
+</tr>
+<tr>
+<td><code>iac_dbre_restore_duration_seconds</code></td>
+<td>histogram</td>
+<td>actual recovery duration</td>
+<td>engine, environment</td>
+</tr>
+<tr>
+<td><code>iac_change_slo_breaches_total</code></td>
+<td>counter</td>
+<td>regressions after rollout</td>
+<td>service, environment</td>
+</tr>
+</tbody>
+</table>
+<p>Do not attach <code>resource_id</code>, <code>trace_id</code>, <code>commit_sha</code>, <code>query</code> or arbitrary tag maps as Prometheus labels. Estimate the maximum combinations for each family, including target dimensions and histogram expansion. Validate histogram buckets against realistic latency distributions and avoid interpreting average latency as tail latency.</p>
+<h3 id="32-logs-traces-and-events">3.2 Logs, traces and events</h3>
+<p>Emit structured JSON events for <code>plan_started</code>, <code>policy_denied</code>, <code>apply_started</code>, <code>apply_failed</code>, <code>reconcile_completed</code>, <code>drift_detected</code>, <code>restore_verified</code>, <code>rollback_completed</code>. Include UTC timestamp, actor class, protected source revision, immutable artifact digest, approved change, target, outcome, sanitized error class and evidence URI. Trace CI stages, provider calls, admission, reconciliation and post-deployment health checks with bounded sampling. Retain <strong>all failures and security-relevant audit events</strong> according to policy. Do not depend on sampled traces for legal evidence.</p>
+<h3 id="33-data-quality-and-missing-telemetry">3.3 Data quality and missing telemetry</h3>
+<p>A missing metric is <strong>unknown</strong>, not healthy. Track collector uptime, export queue, dropped spans, scrape coverage, ingestion delay, log source gaps and dashboard freshness. Separate control-plane failures from application/data-plane symptoms.</p>
+<h2 id="4-slis-slos-and-error-budgets">4. SLIs, SLOs and error budgets</h2>
+<p>Define SLI denominator and window precisely. Illustrative objectives (calibrate with measured baseline and business criticality):</p>
+<table>
+<thead>
+<tr>
+<th>SLI</th>
+<th>Illustrative SLO</th>
+<th>Measurement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Safe deployment success</td>
+<td>&gt;=99.0% over 30 days</td>
+<td>successful approved deployments / eligible attempts</td>
+</tr>
+<tr>
+<td>Critical drift detection freshness</td>
+<td>&gt;=99.5% within 15 min</td>
+<td>on-time checks / scheduled checks</td>
+</tr>
+<tr>
+<td>Policy enforcement availability</td>
+<td>&gt;=99.9%</td>
+<td>successful policy decisions / requests</td>
+</tr>
+<tr>
+<td>IaC pipeline p95</td>
+<td>&lt;=20 min</td>
+<td>histogram quantile with sufficient samples</td>
+</tr>
+<tr>
+<td>GitOps reconciliation p95</td>
+<td>&lt;=5 min</td>
+<td>controller reconciliation latency</td>
+</tr>
+<tr>
+<td>DBRE backup restore RTO</td>
+<td>&lt;=60 min</td>
+<td><strong>measured</strong> full recovery</td>
+</tr>
+<tr>
+<td>DBRE RPO</td>
+<td>&lt;=15 min</td>
+<td>measured recovered-data age</td>
+</tr>
+<tr>
+<td>Telemetry ingestion freshness</td>
+<td>&gt;=99% within 5 min</td>
+<td>on-time observed batches / expected batches</td>
+</tr>
+</tbody>
+</table>
+<p>For the lab, count each approved apply attempt once at completion, including failures. A retry is a new attempt. Exclude pre-apply policy denials and cancellations before dispatch. Monitor stuck or missing completions separately against the dispatch ledger. A policy denial can be a correct decision. A successful apply still needs application verification.</p>
+<p>Over 30 days, 30 failures in 10,000 attempts give 99.7% success. At a 99% target the allowance is 100, so 70 remain. At 99.9% the same workload would exceed its allowance of 10. Never round up a fractional event budget when deciding compliance.</p>
+<p>For an availability SLO of 99.9% across 30 days, the approximate time budget is <strong>43.2 minutes</strong> if measured continuously. For request-based SLIs use counts, not time. Burn-rate = observed error fraction / permitted error fraction. Use short/long window multi-window alerts, separate ticket vs page, avoid paging for low-impact planned changes, and route DBRE restore/replication alerts to database responders.</p>
+<h2 id="5-dashboards-and-alerting">5. Dashboards and alerting</h2>
+<p>Start the on-call view with environment, time range, latest source timestamp and sample count. Display the following states explicitly.</p>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Display</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fresh complete counters, positive traffic and no failures</td>
+<td>0% failed</td>
+<td>Check service health before expanding</td>
+</tr>
+<tr>
+<td>Fresh complete counters, no attempts</td>
+<td>Idle</td>
+<td>Compare against scheduled work</td>
+</tr>
+<tr>
+<td>Missing inputs, short history or stale snapshot</td>
+<td>Unknown</td>
+<td>Check collection and pause decisions dependent on it</td>
+</tr>
+<tr>
+<td>Query error</td>
+<td>Error</td>
+<td>Investigate data-source health and access</td>
+</tr>
+<tr>
+<td>Sustained high burn</td>
+<td>Failure ratio and affected environment</td>
+<td>Inspect the change timeline and contact the release owner</td>
+</tr>
+</tbody>
+</table>
+<p>Show the pipeline, state lock, policy, drift, GitOps, DBRE, SLO and audit sections together. Link to the change record and <a href="../labs/chapter-091/runbook.html">runbooks</a>. For DBRE, align deployment markers with replication lag, storage latency, rejected requests and successful application probes. Verify rollback safety with the database owner. Configure Grafana-managed alert No Data and Error behavior explicitly and test notification policies. A panel refresh timestamp alone cannot prove the data is current.</p>
+<h2 id="6-prometheus-and-opentelemetry-integration">6. Prometheus and OpenTelemetry integration</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-091/rules.yml">rules</a> assume one stable exporter per environment for job <code>iac</code>, a one-minute scrape interval, both success and failed counters initialized to zero, and one <code>iac_snapshot_timestamp_seconds</code> gauge. Advance the gauge only after refreshing the underlying ledger, including idle periods. For multiple tools, aggregate at the source for this lab. A sharded production exporter needs expected-target inventory and a separate completeness check.</p>
+<p><code>iac:fresh</code> checks cardinality, scrape timestamps and producer time against a 90-second limit. The recording rules apply rate to each counter before aggregation so Prometheus can account for resets. They require at least five or sixty samples respectively at the assumed cadence. Query the five-minute ratio with the recorded rates.</p>
+<pre><code class="language-promql">iac:failed_5m / (iac:success_5m + iac:failed_5m)
+  and ((iac:success_5m + iac:failed_5m) &gt; 0)
+</code></pre>
+<p>With no denominator the expression returns no series. Inspect freshness, sample coverage and both rates to distinguish idle from unknown. The missing-input alert watches the expected prod environment. Enumerate every expected environment in a fleet. Monitor rule evaluation failures separately.</p>
+<p>For a 99% objective, 14.4 times the permitted 1% failure fraction is 14.4%. The example alerts when <strong>both</strong> five-minute and one-hour ratios exceed 0.144 and the estimated five-minute volume is at least 20 attempts. At steady traffic, one hour at this burn consumes 2% of a 30-day budget. Rates extrapolate and can yield fractional counts. Use the ledger for exact accounting. Sparse pipelines need a separate failed-change notification and service probes because the volume guard can suppress every page.</p>
+<p>For a classic histogram, retain the bucket boundary and separate stages. Check observation count and bucket resolution before interpreting p95.</p>
+<pre><code class="language-promql">histogram_quantile(0.95,
+  sum by (le, environment, stage) (rate(iac_pipeline_duration_seconds_bucket[15m]))
+)
+</code></pre>
+<p>For OTLP, authenticate both ends, bound queues and retries, monitor refused and dropped telemetry, and verify that an independent audit path still records failures during collector overload. Test redaction before export with synthetic markers.</p>
+<h2 id="7-hands-on-labs">7. Hands-on labs</h2>
+<h3 id="lab-a--verify-the-evidence">Lab A — Verify the evidence</h3>
+<p>Start at the repository root with Bash and Python 3.10+. Continue in the same shell.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-091
+bash run-preflight.sh
+</code></pre>
+<p>Expect a synthetic pass, explicit rejections and 120 passing tests. The script requires exit 1 for the unsafe fixture. A malformed input returning 2 fails the exercise. The gate checks 30 declared controls, 12 metric families, the dashboard subject and ages against simulated minute 100. The separate snapshot gauge belongs to the Prometheus exercise.</p>
+<h3 id="lab-b--recalculate-the-budget">Lab B — Recalculate the budget</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from slo_engine import assess
+errors, result = assess(10000, 30, objective=0.99, window_total=100, window_errors=20)
+assert not errors and result['remaining_errors'] == 70
+assert result['burn_rate'] == 20
+print(result)
+LAB
+</code></pre>
+<p>The short window is a subset of the period. It burns at 20 times the permitted rate. Obtain the long-window result and volume before declaring a page.</p>
+<h3 id="lab-c--budget-a-classic-histogram">Lab C — Budget a classic histogram</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from cardinality_gate import assess
+errors, count = assess({'environment':3, 'tool':4}, targets=2, finite_buckets=7)
+assert not errors and count == 240
+assert assess({'trace_id':1})[0]
+print(count)
+LAB
+</code></pre>
+<p>Each of 24 label combinations produces seven finite buckets, the positive infinity bucket, sum and count. This estimate excludes optional created series, extra labels and churn. Compare it with observed series before rollout.</p>
+<h3 id="lab-d--break-a-dashboard-and-test-alerts">Lab D — Break a dashboard and test alerts</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from dashboard_gate import assess
+from telemetry_gate import read, DASH
+report = read(DASH)
+assert not assess(report)
+report['panel_minutes']['dbre'] = 94
+assert assess(report)
+print('Stale DBRE section blocked')
+LAB
+</code></pre>
+<p>The oldest section is six minutes old despite a summary claiming two. The report models dashboard coverage. It cannot verify Grafana rendering or alert delivery.</p>
+<p>With promtool on PATH (tested with 2.53.3), run the native suite separately.</p>
+<pre><code class="language-bash">promtool check rules rules.yml
+promtool test rules rules.test.yml
+</code></pre>
+<p>Expect nine valid rules and a successful test run. Inspect <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-091/rules.test.yml">the 14 cases</a>. Compare the brief spike with sustained failure, then compare idle with absent. Only absent should fire the missing-input alert in that pair.</p>
+<h3 id="lab-e--authorized-native-staging-validation-not-executed">Lab E — Authorized native staging validation (not executed)</h3>
+<p>Deploy a pinned OpenTelemetry Collector and Prometheus/Grafana in isolated staging. Instrument CI pipelines and Terraform/OpenTofu wrappers without exposing plan/state secrets. Induce a failed policy test, state-lock contention, GitOps drift and safe test-only DB restore. Verify trace correlation, metric cardinality, ingestion delay, alert routing, measured RPO/RTO and audit retention. Roll back the staging changes and obtain SRE/DBRE/security approval.</p>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Terraform apply latency exceeds deployment SLO</td>
+<td>Separate queue, lock and provider latency by stage and check recent changes.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Terraform plan reports unexpected destructive action</td>
+<td>Stop apply and identify replacement paths in the reviewed plan.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>OpenTofu state lock wait spikes</td>
+<td>Find the owning run and confirm writer status before any unlock.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>State backend read latency degrades</td>
+<td>Compare backend latency with object-store errors and network timings.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Terraform provider API returns 429</td>
+<td>Reduce concurrency and respect provider retry guidance.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Provider authentication expires during apply</td>
+<td>Pause retries and reconcile completed resources before renewing access.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Pulumi preview disagrees with deployed resources</td>
+<td>Compare live resource properties with stack state and approved code.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>CloudFormation stack update stalls</td>
+<td>Read stack events to locate the waiting resource and timeout.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Azure Bicep what-if omits changed property</td>
+<td>Query the missing property through the resource API.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Ansible playbook fails halfway through fleet</td>
+<td>Pause the next batch and inventory changed versus untouched hosts.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Terratest ephemeral environment leaks resources</td>
+<td>Compare the lease manifest with tagged resources before cleanup.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Molecule idempotence regression</td>
+<td>Diff changed tasks on a second converge against the same inputs.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>GitHub Actions runner queue saturates</td>
+<td>Separate queued jobs by runner label and available capacity.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>GitLab pipeline artifact upload fails</td>
+<td>Verify storage quota, job credentials and artifact integrity before promotion.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>OIDC token audience mismatch</td>
+<td>Compare expected audience with redacted identity claims.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Policy evaluation latency breaches budget</td>
+<td>Separate bundle loading, external lookups and evaluation latency.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>OPA decision logs stop flowing</td>
+<td>Compare decision counts with received events and inspect the export queue.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Sentinel deny rate suddenly drops</td>
+<td>Check enforcement mode and run a known denial in staging.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>AWS CloudTrail ingestion lag increases</td>
+<td>Compare event and delivery timestamps with trail delivery errors.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Azure Activity Log export stops</td>
+<td>Check diagnostic settings and destination access using a recent event.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>GCP Audit Log sink fails</td>
+<td>Inspect sink filters and the destination writer identity.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>AWS Config recorder disabled</td>
+<td>Determine which resource classes and intervals are uncovered.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Azure Policy assignment scope changes</td>
+<td>Diff inherited assignments and affected exclusions.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>GCP Org Policy constraint bypass</td>
+<td>Compare effective constraints at organization, folder and project levels.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>EKS Kubernetes audit logs disabled</td>
+<td>Record the audit gap and inspect control-plane log configuration changes.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>AKS workload identity errors surge</td>
+<td>Verify service account subject and federated credential binding.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>GKE node pool reconciliation fails</td>
+<td>Inspect node pool operation errors, quota and subnet capacity.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Argo CD application stays OutOfSync</td>
+<td>Compare desired revision with live differences before retrying sync.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Flux source controller reconciliation loops</td>
+<td>Inspect source readiness, fetch errors and observed artifact revision.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Kubernetes admission webhook times out</td>
+<td>Check endpoint health, certificate validity and timeout behavior.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Prometheus metrics endpoint disappears</td>
+<td>Compare target discovery, scrape errors and the last successful sample.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>OpenTelemetry collector memory limit hit</td>
+<td>Check refused telemetry and processor memory against container limits.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>OTLP exporter returns backpressure</td>
+<td>Inspect downstream saturation and queue growth before increasing retries.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Metric cardinality explosion from resource IDs</td>
+<td>Contain the emitting job and remove resource IDs at instrumentation.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Tracing samples omit failed deployments</td>
+<td>Recover the event from independent logs and review sampling decisions.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Dashboard shows stale telemetry as healthy</td>
+<td>Compare panel timestamps with the source heartbeat and disable stale success indicators.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Alert rule fires during planned maintenance</td>
+<td>Confirm the window, scope and real user impact before silencing.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Alert routing sends DBRE incident to wrong team</td>
+<td>Trace route matchers with a test event and contact DBRE directly.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>SLO burn-rate alert remains suppressed</td>
+<td>Check silence expiry, inhibition and whether both windows still breach.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Drift detection misses unmanaged resources</td>
+<td>Compare independent inventory with managed state and declared exclusions.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Drift scanner has stale credentials</td>
+<td>Verify read access and rerun a complete scan after credential renewal.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Remediation controller performs repeated rollbacks</td>
+<td>Pause the loop and identify competing sources of desired state.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Auto-remediation attempts database replacement</td>
+<td>Block the replacement and require DBRE review of recovery evidence.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>PostgreSQL replication lag exceeds SLO</td>
+<td>Compare write, send and replay progress against application read freshness.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Aurora latest restorable point falls behind RPO</td>
+<td>Compare latest restorable time with the outage boundary and test an isolated restore.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>RDS storage IOPS saturates</td>
+<td>Correlate queue depth and latency with provisioned IOPS and workload.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>MongoDB replication majority unavailable</td>
+<td>Check voting members and connectivity before attempting topology changes.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>MongoDB oplog window shrinks</td>
+<td>Compare the oldest retained operation with the slowest secondary.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Redis failover increases client errors</td>
+<td>Check topology discovery, reconnect delays and write retry safety.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Redis eviction spikes after configuration drift</td>
+<td>Compare eviction policy and memory ceilings with working-set growth.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Kafka/MSK ISR drops below minimum</td>
+<td>Identify under-replicated partitions and broker health before changing durability settings.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Kafka consumer lag increases after IaC update</td>
+<td>Separate changes in input rate, processing rate and rebalances.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Elasticsearch search thread pool rejects requests</td>
+<td>Correlate per-node rejections with shard fan-out and slow queries.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>OpenSearch shard allocation stalls</td>
+<td>Inspect allocation explanations, disk watermarks and recovery bandwidth.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Snowflake warehouse queue time increases</td>
+<td>Separate warehouse provisioning delay from concurrency queues.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Snowflake CDC reconciliation diverges</td>
+<td>Compare source offsets and target keys before replaying records.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Multi-region failover RTO exceeds objective</td>
+<td>Break down detection, fencing, promotion and client recovery time.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Evidence retention expires prematurely</td>
+<td>Preserve remaining records and compare lifecycle settings with retention requirements.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>FinOps budget alarm misses orphan resources</td>
+<td>Reconcile untagged billed inventory against leases and alarm scope.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Incident timeline has inconsistent timestamps</td>
+<td>Normalize timestamps to UTC and preserve original clock offsets.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>R1 — Deployment failure</strong></p>
+<p>Freeze expansion. Match the failed run to the approved digest and actual target. Resume after a reviewed diff and healthy probes.</p>
+<p><strong>R2 — State contention</strong></p>
+<p>Identify the lock owner and active writer. Serialize competing jobs. Verify the next plan against current state.</p>
+<p><strong>R3 — Cloud audit</strong></p>
+<p>Compare native events with archive arrivals. Restore delivery and reconcile the gap by event ID.</p>
+<p><strong>R4 — OpenTelemetry</strong></p>
+<p>Inspect refused records, queue depth and downstream availability. Send a sanitized canary and verify arrival without sensitive fields.</p>
+<p><strong>R5 — Prometheus</strong></p>
+<p>Check target discovery, scrape timestamps and rule health. Confirm both terminal counters and the ledger heartbeat before using the ratio.</p>
+<p><strong>R6 — SLO alerts</strong></p>
+<p>Recompute both windows and volume. Check routing and silences. Verify delivery and resolution with the on-call owner.</p>
+<p><strong>R7 — Kubernetes and GitOps</strong></p>
+<p>Compare desired revision, controller conditions and admission events. Verify workload readiness and a service request after reconciliation.</p>
+<p><strong>R8 — PostgreSQL and Aurora</strong></p>
+<p>Restore to an isolated target. Compare recovered transaction time with outage time, then time successful application recovery. Escalate either missed objective.</p>
+<p><strong>R9 — MongoDB, Redis and Kafka</strong></p>
+<p>Check voting majority, client reconnects and in-sync replicas respectively. Verify acknowledged writes and downstream reads before closure.</p>
+<p><strong>R10 — Search and Snowflake</strong></p>
+<p>Isolate shard pressure or warehouse queuing. Compare representative query latency and result completeness with the baseline.</p>
+<p><strong>R11 — Drift</strong></p>
+<p>Confirm a fresh complete scan and authorized target. Obtain review for any corrective change. Re-scan and verify service health.</p>
+<p><strong>R12 — Handoff</strong></p>
+<p>Record the UTC timeline, impact, evidence gaps, remaining budget and responsible owners. Require independent review before closing recovery claims.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No traces for failed deploy</td>
+<td>sampling, exporter errors, missing span context</td>
+<td>preserve logs; fix propagation/export</td>
+</tr>
+<tr>
+<td>Prometheus OOM</td>
+<td>series cardinality and scrape churn</td>
+<td>remove unbounded labels, enforce budgets</td>
+</tr>
+<tr>
+<td>Green dashboard, stale data</td>
+<td>last sample timestamp, collector outage</td>
+<td>mark UNKNOWN and page telemetry owner</td>
+</tr>
+<tr>
+<td>Alert fatigue</td>
+<td>thresholds, burn windows, route labels</td>
+<td>calibrate against SLO and incident history</td>
+</tr>
+<tr>
+<td>Terraform plan slow</td>
+<td>lock, API 429, refresh latency</td>
+<td>inspect state/provider spans and quotas</td>
+</tr>
+<tr>
+<td>GitOps OutOfSync</td>
+<td>revision, permissions, controller errors</td>
+<td>reconcile approved source</td>
+</tr>
+<tr>
+<td>DBRE restore SLA fails</td>
+<td>KMS, backup age, WAL/oplog, bandwidth</td>
+<td>invoke DR and measure real RPO/RTO</td>
+</tr>
+<tr>
+<td>Sensitive data in telemetry</td>
+<td>log fields, spans, exporters</td>
+<td>revoke, redact, contain and audit</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-acceptance">11. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enterprise observability architecture and trust</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Metrics/logs/traces/events and correlation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SLIs/SLOs, burn-rate alerts and error budgets</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and cardinality</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>DBRE recovery and cross-platform dashboards</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident runbooks, audit and sign-off</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85 with zero critical failures.</strong> Critical: telemetry leakage, stale dashboards falsely marked healthy, missing audit, unapproved destructive remediation, fabricated restore evidence, RPO/RTO failure or uncontrolled series explosion. Production acceptance requires native evidence and independent SRE/DBRE/security sign-off.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Calculate rate on each counter series before aggregating. Otherwise resets in individual series can be hidden. <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions and resets</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions and resets</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">Vector operators</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Rule tests</a></li>
+<li><a href="https://prometheus.io/docs/practices/instrumentation/">Instrumentation</a></li>
+<li><a href="https://prometheus.io/docs/practices/histograms/">Histograms</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE burn-rate alerts</a></li>
+<li><a href="https://opentelemetry.io/docs/collector/resiliency/">Collector resiliency</a></li>
+<li><a href="https://opentelemetry.io/docs/security/handling-sensitive-data/">Sensitive attributes</a></li>
+<li><a href="https://grafana.com/docs/grafana/latest/alerting/fundamentals/alert-rule-evaluation/nodata-and-error-states/">Grafana No Data and Error states</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/basics/">PromQL staleness</a></li>
+</ul>
+<p><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">← 090</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-091/index.html">Lab 091</a> · <a href="092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">092 →</a></p>
+</main><aside><a href="#1-outcomes">1. Outcomes</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-telemetry-design-and-data-contracts">3. Telemetry design and data contracts</a><a href="#4-slis-slos-and-error-budgets">4. SLIs, SLOs and error budgets</a><a href="#5-dashboards-and-alerting">5. Dashboards and alerting</a><a href="#6-prometheus-and-opentelemetry-integration">6. Prometheus and OpenTelemetry integration</a><a href="#7-hands-on-labs">7. Hands-on labs</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-100-point-acceptance">11. 100-point acceptance</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">← Previous 090</a><a href="../index.html">IaC · 91 of 120</a><a href="092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">Next 092 →</a></nav></body></html>

@@ -1,0 +1,416 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 028 — Terraform State Operations, Import, Move, Remove and Drift Reconciliation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 028</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="027-terraform-remote-backends-state-locking-encryption-access-control.html">← Previous 027</a><a href="../index.html">IaC · 28 of 120</a><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">Next 029 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-028/index.html">Lab 028</a></header><div class="layout"><main><h1 id="chapter-028--terraform-state-operations-import-move-remove-and-drift-reconciliation">Chapter 028 — Terraform State Operations, Import, Move, Remove and Drift Reconciliation</h1>
+<p><a href="027-terraform-remote-backends-state-locking-encryption-access-control.html">← 027</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-028/index.html">Lab 028</a> · <a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">029 →</a></p>
+<p><strong>Part 06 — State and Remote Backends</strong> · <strong>Audience:</strong> SRE/DBRE/Platform Engineering · <strong>Lab:</strong> local, no cloud credentials · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Safely inspect Terraform state; distinguish state addresses from remote object IDs; migrate addresses using <code>moved</code> blocks and <code>terraform state mv</code>; adopt existing objects through import blocks or <code>terraform import</code>; remove bindings with <code>removed</code> blocks or <code>terraform state rm</code>; detect and reconcile drift; prevent orphaned resources, duplicate ownership and destructive recovery. Build a no-cloud operational lab, a state-operation change policy, automated tests and production runbooks.</p>
+<h2 id="1-operational-architecture">1. Operational architecture</h2>
+<pre><code class="language-text"> Git revision + verified identity/backend + change ticket
+                         |
+       freeze writers + protect a state backup
+                         |
+         inspect addresses and real objects
+                         |
+    choose: moved / import / removed / reconcile
+                         |
+      fresh plan JSON -&gt; destructive-action gate
+                         |
+       SRE/DBRE owner approval + apply
+                         |
+       resource identity, health and SLO checks
+                         |
+               audit + backup evidence
+</code></pre>
+<p>Terraform state is the mapping between configuration addresses and managed objects. A Terraform address such as <code>module.database.terraform_data.record</code> is not a cloud object ID. Terraform normally takes and releases a supported backend lock for each operation. Coordinate writers separately across the review window. State operations can change Terraform's knowledge of resources without changing real infrastructure; they require a different risk review from an ordinary application deployment.</p>
+<h2 id="2-core-operations-and-risk-boundaries">2. Core operations and risk boundaries</h2>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Meaning</th>
+<th>Critical caution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>terraform state list</code></td>
+<td>list addresses</td>
+<td>output may expose infrastructure topology</td>
+</tr>
+<tr>
+<td><code>terraform state show ADDRESS</code></td>
+<td>inspect a bound object</td>
+<td>may reveal sensitive attributes</td>
+</tr>
+<tr>
+<td><code>terraform state pull</code></td>
+<td>retrieve raw state</td>
+<td>treat as secret; never commit</td>
+</tr>
+<tr>
+<td><code>moved block</code></td>
+<td>declarative address migration</td>
+<td>validate same object, one-to-one mapping and compatible types</td>
+</tr>
+<tr>
+<td><code>terraform state mv</code></td>
+<td>imperative address move</td>
+<td>backup, lock and coordinate with Git changes</td>
+</tr>
+<tr>
+<td><code>import block</code></td>
+<td>declarative import of existing object</td>
+<td>must verify object identity, ownership and desired config</td>
+</tr>
+<tr>
+<td><code>terraform import ADDRESS ID</code></td>
+<td>imperative import</td>
+<td>does not generate full desired configuration</td>
+</tr>
+<tr>
+<td><code>removed block with destroy = false</code></td>
+<td>declaratively forget object without destroying it</td>
+<td>object becomes unmanaged; ownership handoff required</td>
+</tr>
+<tr>
+<td><code>terraform state rm ADDRESS</code></td>
+<td>forget a binding</td>
+<td>does <strong>not</strong> destroy remote object</td>
+</tr>
+<tr>
+<td><code>terraform plan -refresh-only</code></td>
+<td>inspect drift and state refresh</td>
+<td>review resulting state changes before apply</td>
+</tr>
+<tr>
+<td><code>terraform plan</code></td>
+<td>compare desired configuration and refreshed state</td>
+<td>classify unauthorized vs intentional drift</td>
+</tr>
+</tbody>
+</table>
+<p><code>moved</code> blocks support resource and module address migrations, subject to Terraform version and resource compatibility. <code>removed</code> blocks require a compatible modern Terraform version (Terraform &gt;=1.7). Do not infer that a successful import means the configuration accurately models all remote settings. Never import the same remote object into multiple active Terraform states.</p>
+<h2 id="3-state-safety-invariants">3. State safety invariants</h2>
+<p>In the pure move exercise, inspect the old address, new address and the complete before and after values. The same ID with different inputs is insufficient for this no-op policy. The checker rejects unresolved values, contradictory no-ops, and reuse of a moved object ID for a second import. Real migrations that include updates need separate review.</p>
+<ul>
+<li>Verify environment, cloud account/subscription/project, backend key, workspace, state lineage and current owner before changing bindings.</li>
+<li>Require exclusive locking, a versioned encrypted state backup and a tested recovery path.</li>
+<li>Require a one-to-one mapping between old/new addresses; detect duplicate target addresses and conflicting ownership.</li>
+<li>Distinguish <strong>forget</strong> from <strong>destroy</strong>. A forget operation is a deliberate handoff and requires an owner and inventory record.</li>
+<li>Replan after any state mutation; never apply a stale saved plan.</li>
+<li>Protect state and plan JSON from disclosure. Sensitive markings do not remove secrets from state.</li>
+<li>Drift can be caused by legitimate autoscaling, cloud defaults, manual emergency changes or unauthorized modifications. Classify it before remediation.</li>
+</ul>
+<h2 id="4-lab-files">4. Lab files</h2>
+<pre><code class="language-text">labs/chapter-028/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars
+  environments/prod.tfvars
+  examples/moved.tf.example
+  examples/import.tf.example
+  examples/removed.tf.example
+  examples/state-commands.sh.example
+  dev-move.json
+  state-ops-policy.json
+  sample-operations-safe.json
+  sample-operations-unsafe.json
+  sample-safe-plan.json
+  sample-destructive-plan.json
+  state_ops_policy.py
+  test_state_ops_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>The executable core uses built-in <code>terraform_data</code>, not a real database, AWS instance or Kubernetes cluster. Example files are deliberately excluded from automatic Terraform loading and are for isolated exercises. Python evaluates educational operation manifests and Terraform-style plan action summaries; it does <strong>not</strong> execute <code>state mv</code>, <code>state rm</code> or cloud API calls.</p>
+<h2 id="5-lab-a--establish-a-safe-baseline">5. Lab A — Establish a safe baseline</h2>
+<p>Use Terraform 1.7 or later, Python 3.9 or later and Bash. Run these blocks in order in a private disposable directory on encrypted local storage. Set TMPDIR appropriately before starting. Use a clean environment without injected CLI arguments, workspace overrides or shared TF_DATA_DIR. Keep the terminal private and disable tracing.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+cd infrastructure-as-code/labs/chapter-028
+src=$PWD
+terraform version
+bash run-preflight.sh
+lab=$(mktemp -d)
+echo "$lab"
+cp versions.tf variables.tf main.tf outputs.tf dev-move.json state_ops_policy.py state-ops-policy.json "$lab/"
+cp environments/dev.tfvars "$lab/input.tfvars"
+cd "$lab"
+terraform init -input=false
+terraform validate
+[[ "$(terraform workspace show)" == default ]] || exit 1
+terraform plan -input=false -var-file=input.tfvars -out=baseline.tfplan
+terraform show -no-color baseline.tfplan
+</code></pre>
+<p>Require exactly three dev creates, terraform_data.network, terraform_data.database and terraform_data.application. The state-operation checker is for later binding changes. Review this baseline manually. Applying a saved plan skips interactive confirmation.</p>
+<pre><code class="language-bash">terraform apply baseline.tfplan
+terraform state list
+terraform plan -input=false -var-file=input.tfvars -detailed-exitcode
+</code></pre>
+<p>Expect exit 0. Exit 1 means error and 2 means changes. Stop if the baseline differs. Never switch this state to prod inputs.</p>
+<h2 id="6-lab-b--declarative-moved-block">6. Lab B — Declarative moved block</h2>
+<p>Continue with the populated dev state. An empty copy cannot demonstrate a move. Confirm the local backend, exclusive use of this private directory, normal locking and an approved backup location. Freeze other writers. This exercise reads the application output to compare its database ID before and after the move.</p>
+<pre><code class="language-bash">before_id=$(terraform output -json application_contract | python3 -c 'import json,sys; print(json.load(sys.stdin)["database_id"])')
+[[ -n "$before_id" ]] || exit 1
+cp terraform.tfstate before-move.tfstate
+cmp terraform.tfstate before-move.tfstate
+terraform state mv -dry-run terraform_data.database terraform_data.primary_database
+python3 - &lt;&lt;'PYLAB'
+from pathlib import Path
+for filename in ("main.tf", "outputs.tf"):
+    path = Path(filename)
+    text = path.read_text()
+    text = text.replace('resource "terraform_data" "database" {',
+                        'resource "terraform_data" "primary_database" {')
+    path.write_text(text.replace("terraform_data.database.", "terraform_data.primary_database."))
+PYLAB
+cp "$src/examples/moved.tf.example" moved.tf
+terraform validate
+terraform plan -input=false -var-file=input.tfvars -out=move.tfplan
+terraform show -no-color move.tfplan
+</code></pre>
+<p>The moved block records the old and new addresses.</p>
+<pre><code class="language-hcl">moved {
+  from = terraform_data.database
+  to   = terraform_data.primary_database
+}
+</code></pre>
+<p>Expect a move with no creates, updates or destroys. Inspect the private backup and confirm the ticket, owner and writer coordination. A successful byte comparison alone does not establish recovery readiness. Only after verification, set state_backup_verified and exclusive_lock_verified to true in the temporary dev-move.json. The latter records a reviewed locking procedure, not a continuously held lock. If any check fails, stop. The checker must accept the actual plan before approval.</p>
+<pre><code class="language-bash">terraform show -json move.tfplan | python3 state_ops_policy.py dev-move.json - state-ops-policy.json
+</code></pre>
+<p>After approval apply the exact reviewed plan, then verify both the address and the original ID.</p>
+<pre><code class="language-bash">terraform apply move.tfplan
+addresses=$(terraform state list)
+grep -Fxq terraform_data.primary_database &lt;&lt;&lt; "$addresses"
+if grep -Fxq terraform_data.database &lt;&lt;&lt; "$addresses"; then exit 1; fi
+after_id=$(terraform output -json application_contract | python3 -c 'import json,sys; print(json.load(sys.stdin)["database_id"])')
+[[ "$before_id" == "$after_id" ]] || exit 1
+terraform plan -input=false -var-file=input.tfvars -detailed-exitcode
+</code></pre>
+<p>A move preserves the binding. Other changes may still force replacement. Retain historical moved blocks for supported upgrade paths. Removing them can break callers upgrading from an older version. Do not perform an imperative move in addition to this drill. A real state mv changes state immediately and requires a coordinated configuration change.</p>
+<h2 id="7-lab-c--import-and-ownership">7. Lab C — Import and ownership</h2>
+<p>Use the illustrative S3 example only in a separately approved sandbox. Check provider import support, account, region, exact ID, current ownership and destination availability. Never bind the same object to multiple active addresses. The command-line import writes directly to state and requires the destination resource configuration. An import block can instead participate in plan review. Either declare the resource or, where supported, use plan -generate-config-out with a new file and review the generated HCL before applying.</p>
+<pre><code class="language-hcl"># Illustrative only. Declare the bucket resource in the approved sandbox.
+import {
+  to = aws_s3_bucket.existing
+  id = "approved-existing-bucket"
+}
+</code></pre>
+<p>Review import metadata and any proposed changes. Stop if the plan also changes settings unexpectedly. Replan after adoption. Import does not copy object data. Never use the synthetic cache ID as a real import target.</p>
+<h2 id="8-lab-d--forget-without-destroying">8. Lab D — Forget without destroying</h2>
+<p>Read examples/removed.tf.example separately from the rename exercise. It refers to the original database address. With Terraform 1.7+, replace the original declaration with a removed block and set destroy = false explicitly. The default permits destruction. First redesign the application database_id input and database_contract output to use a reviewed successor interface, otherwise references to the removed resource will fail. Confirm the plan reports a handoff without deletion. Verify remote existence and recipient ownership afterward.</p>
+<p>For an imperative alternative, state rm -dry-run lists matching instances. A resource or module address can match multiple bindings. Review the exact selection and coordinate configuration removal. The actual state rm writes immediately and leaves the object behind. An unchanged declaration can cause a subsequent creation attempt. Do not run either handoff procedure on the dev move state.</p>
+<h2 id="9-lab-e--drift-detection-and-reconciliation">9. Lab E — Drift detection and reconciliation</h2>
+<pre><code class="language-bash">terraform plan -refresh-only -input=false -var-file=input.tfvars
+terraform plan -input=false -var-file=input.tfvars
+terraform state list
+</code></pre>
+<p>A refresh-only plan previews updates to recorded observations and outputs. Applying it writes those observations to state without changing desired HCL. A later normal plan can still propose reversing the drift. For an already managed DBA change, either encode the approved setting in Git or revert it through a reviewed plan. Reserve import for a missing binding. The local records cannot demonstrate real database drift.</p>
+<h2 id="10-lab-f--automated-policy-and-negative-tests">10. Lab F — Automated policy and negative tests</h2>
+<pre><code class="language-bash">(
+  cd "$src"
+  python3 state_ops_policy.py sample-operations-safe.json sample-safe-plan.json state-ops-policy.json
+  rc=0
+  python3 state_ops_policy.py sample-operations-safe.json sample-destructive-plan.json state-ops-policy.json || rc=$?
+  [[ "$rc" == 1 ]] || exit 1
+  bash run-preflight.sh --policy-only
+)
+</code></pre>
+<p>The full preflight requires an engine. Offline checks distinguish acceptance (0), denial (1) and usage or input errors (2). The two negative fixtures are checked independently. The synthetic production example combines these educational records.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Evidence required by this exercise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Move</td>
+<td>Exact previous address, unchanged ID and no-op action</td>
+</tr>
+<tr>
+<td>Import</td>
+<td>Matching importing.id, ownership declaration and no-op action</td>
+</tr>
+<tr>
+<td>Forget</td>
+<td>Explicit handoff owner, destroy false and forget action</td>
+</tr>
+<tr>
+<td>Refresh review</td>
+<td>Unchanged application record and owner declaration</td>
+</tr>
+</tbody>
+</table>
+<p>A no-op alone cannot prove a refresh occurred. Review the refresh-only plan separately. The checker permits only unindexed root terraform_data addresses, rejects overlapping operations, and denies creation, modification, deletion and replacement. Its declared environment is compared with plan variables. It cannot authenticate a ticket, backend lock, account, backup or external object. The simplified samples omit real provider detail. A real AWS adoption needs provider-specific review.</p>
+<h2 id="11-failure-injection">11. Failure injection</h2>
+<ol>
+<li>Duplicate two move targets; expect policy denial.</li>
+<li>Move an address onto itself; expect denial.</li>
+<li>Import without verified ownership; expect denial.</li>
+<li>Forget a binding without handoff owner; expect denial.</li>
+<li>Disable state backup or lock flag; expect denial.</li>
+<li>Use a production operation without a change ticket; expect denial.</li>
+<li>Inject <code>["delete","create"]</code> into plan JSON; expect denial.</li>
+<li>In an independent rehearsal with its own populated baseline, preview a rename before adding the moved block. Compare with the corrected migration and never apply the destructive preview.</li>
+<li>Simulate a partial state operation and stale saved plan; stop, inspect authoritative state and replan.</li>
+<li>Simulate a wrong-backend or wrong-account import; freeze and reconcile, never blindly apply.</li>
+</ol>
+<h2 id="12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> importing a DB instance must not overwrite backup, encryption, KMS, subnet or deletion protection settings. DB snapshots/PITR remain separate from state recovery.</p>
+<p><strong>PostgreSQL:</strong> classify parameter drift, role/extension changes and connection settings; verify WAL/replication and application SLO before reconciliation.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> index or domain adoption requires ownership, shard health, snapshot and storage checks; state import does not copy index data.</p>
+<p><strong>EKS/AKS:</strong> module address moves for clusters/node pools must avoid accidental replacement; validate identity, PDBs, networking and workloads.</p>
+<p><strong>Redis:</strong> do not confuse state forgetting with Redis key deletion; verify persistence, failover and client reconnection.</p>
+<p><strong>Snowflake:</strong> role/grant import and drift reconciliation can affect privileges; confirm ownership and audit before apply.</p>
+<p><strong>Kafka/MSK:</strong> importing broker infrastructure does not import message data or consumer offsets; verify ISR and lag.</p>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Delete/create after rename</td>
+<td>no moved block</td>
+<td>add reviewed moved mapping</td>
+</tr>
+<tr>
+<td>Address already managed</td>
+<td>duplicate import</td>
+<td>identify authoritative owner/state</td>
+</tr>
+<tr>
+<td>Import ID not found</td>
+<td>wrong account/region/ID</td>
+<td>verify remote identity</td>
+</tr>
+<tr>
+<td>State rm followed by create</td>
+<td>config still declares object</td>
+<td>complete handoff/remove config</td>
+</tr>
+<tr>
+<td>Lock acquisition fails</td>
+<td>another operation</td>
+<td>identify active owner</td>
+</tr>
+<tr>
+<td>Stale saved plan</td>
+<td>state changed</td>
+<td>replan and reapprove</td>
+</tr>
+<tr>
+<td>Drift persists</td>
+<td>unmanaged external change</td>
+<td>classify and fix source of truth</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>immutable attribute changed</td>
+<td>stop and review</td>
+</tr>
+<tr>
+<td>Wrong backend</td>
+<td>environment key mismatch</td>
+<td>freeze; verify state lineage</td>
+</tr>
+<tr>
+<td>Partial state mutation</td>
+<td>interrupted operation</td>
+<td>backup, reconcile, fresh plan</td>
+</tr>
+<tr>
+<td>Sensitive state leak</td>
+<td>raw state shared</td>
+<td>contain, rotate, audit</td>
+</tr>
+<tr>
+<td>Import succeeds but app fails</td>
+<td>Terraform != health</td>
+<td>restore service; run DBRE checks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-production-runbooks">14. Production runbooks</h2>
+<p><strong>Import existing infrastructure:</strong> verify identity/backend → inventory object and current owner → backup state → declare exact resource configuration → prepare import → inspect fresh plan → apply with approval → validate health and ownership.</p>
+<p><strong>Address migration:</strong> freeze competing changes → backup → map old/new addresses → add moved block → plan and deny unintended replacement → approve/apply → verify addresses and real IDs.</p>
+<p><strong>Forget/handoff:</strong> identify recipient owner → record inventory/contract → use removed block with <code>destroy = false</code> or approved state rm → replan → verify object still exists and is managed by the intended system.</p>
+<p><strong>Drift incident:</strong> verify source of truth and emergency changes → classify security/availability impact → preserve evidence → reconcile through approved plan → validate SLO/data and document RCA/COA.</p>
+<p><strong>State corruption:</strong> stop applies → identify authoritative backend/version/lineage → recover protected snapshot → verify real objects → replan → approve recovery. Do not directly edit raw state JSON.</p>
+<h2 id="15-acceptance-100-points">15. Acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State operations semantics and safety</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Import and address migration design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Drift and ownership reconciliation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline lab and automated policy tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE recovery runbooks and audit</td>
+<td style="text-align:right">20</td>
+</tr>
+</tbody>
+</table>
+<p>Pass 85+ and no critical failures. Critical: cross-environment import, duplicate active ownership, destructive unreviewed plan, unprotected state mutation, state leak or unsupported rollback claim. Record sanitized CLI versions, state addresses, policy/test results, drift decision, backup evidence and cleanup.</p>
+<h2 id="16-cleanup">16. Cleanup</h2>
+<pre><code class="language-bash">[[ "$PWD" == "$lab" ]] || exit 1
+terraform plan -destroy -input=false -var-file=input.tfvars -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Cleanup is a separately approved destructive operation outside the binding checker. Confirm exactly the three local deletions, including primary_database after the move. Stop on any unexpected change.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+remaining=$(terraform state list)
+[[ -z "$remaining" ]] || exit 1
+rm -f baseline.tfplan move.tfplan cleanup.tfplan
+cd "$src"
+git status --short
+</code></pre>
+<p>The backup and any residual state files may still hold sensitive data. Dispose of the private directory according to retention policy only after cleanup succeeds. Preserve state for recovery on failure.</p>
+<h2 id="17-knowledge-check">17. Knowledge check</h2>
+<p>Why does state rm not destroy infrastructure? What is the advantage of moved blocks? What makes an import safe? Why must ownership be unique? What does refresh-only do? How does a saved plan become stale? When is a removed block preferable to state rm? How do you detect a wrong backend? Why is state backup not DB PITR? What evidence proves drift reconciliation succeeded?</p>
+<blockquote>
+<p><strong>Operational check.</strong> A removed block needs destroy set to false to relinquish management while keeping the object. <a href="https://developer.hashicorp.com/terraform/language/block/removed">Removed blocks</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Move and refactor</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/block/removed">Removed blocks</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/block/import">Import blocks</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/import/generating-configuration">Generating configuration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/import">CLI import</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/state/mv">State move</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/state/rm">State removal</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Refresh-only planning</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">Inspecting plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">State locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/state/pull">State pull</a></li>
+<li><a href="https://github.com/hashicorp/terraform/blob/v1.7.5/internal/command/jsonplan/plan.go">Terraform 1.7.5 JSON action representation</a></li>
+</ul>
+<p><a href="027-terraform-remote-backends-state-locking-encryption-access-control.html">← 027</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-028/index.html">Lab 028</a> · <a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">029 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-operational-architecture">1. Operational architecture</a><a href="#2-core-operations-and-risk-boundaries">2. Core operations and risk boundaries</a><a href="#3-state-safety-invariants">3. State safety invariants</a><a href="#4-lab-files">4. Lab files</a><a href="#5-lab-a--establish-a-safe-baseline">5. Lab A — Establish a safe baseline</a><a href="#6-lab-b--declarative-moved-block">6. Lab B — Declarative moved block</a><a href="#7-lab-c--import-and-ownership">7. Lab C — Import and ownership</a><a href="#8-lab-d--forget-without-destroying">8. Lab D — Forget without destroying</a><a href="#9-lab-e--drift-detection-and-reconciliation">9. Lab E — Drift detection and reconciliation</a><a href="#10-lab-f--automated-policy-and-negative-tests">10. Lab F — Automated policy and negative tests</a><a href="#11-failure-injection">11. Failure injection</a><a href="#12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-production-runbooks">14. Production runbooks</a><a href="#15-acceptance-100-points">15. Acceptance (100 points)</a><a href="#16-cleanup">16. Cleanup</a><a href="#17-knowledge-check">17. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="027-terraform-remote-backends-state-locking-encryption-access-control.html">← Previous 027</a><a href="../index.html">IaC · 28 of 120</a><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">Next 029 →</a></nav></body></html>

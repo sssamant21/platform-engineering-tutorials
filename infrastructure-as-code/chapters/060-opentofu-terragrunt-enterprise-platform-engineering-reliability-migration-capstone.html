@@ -1,0 +1,421 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 060 — OpenTofu and Terragrunt Enterprise Platform Engineering, Reliability and Migration Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 060</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">← Previous 059</a><a href="../index.html">IaC · 60 of 120</a><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">Next 061 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-060/index.html">Lab 060</a></header><div class="layout"><main><h1 id="chapter-060--opentofu-and-terragrunt-enterprise-platform-engineering-reliability-and-migration-capstone">Chapter 060 — OpenTofu and Terragrunt Enterprise Platform Engineering, Reliability and Migration Capstone</h1>
+<p><a href="059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">← 059</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-060/index.html">Lab 060</a> · <a href="061-ansible-foundations-architecture-inventory-configuration-management.html">061 →</a></p>
+<p><strong>Part 12 capstone (056–060) · Chapter 060/120 · SRE/DBRE production engineering</strong><br/>
+<strong>Prerequisites</strong> — Chapters 056–059, Python 3.9+, Bash 4+, Terraform 1.12.2, OpenTofu 1.11.5 and Terragrunt 0.93.8 on Linux or WSL2 with a Linux filesystem. The exercise pins reproduce one version combination.</p>
+<blockquote>
+<p><strong>Safety.</strong> Use trusted binaries, reviewed source and a disposable workspace without cloud credentials. The exercises use local built-in resources and synthetic records. Never point this runner at production. Remote execution, state repair and database recovery require separate procedures and approval.</p>
+</blockquote>
+<h2 id="1-capstone-mission-and-outcomes">1. Capstone mission and outcomes</h2>
+<p>A platform team wants to move an existing network and database deployment from Terraform to OpenTofu and coordinate future changes through Terragrunt. During rehearsal the network publishes a revised output after the database plan has been reviewed. Decide whether the database change may proceed, demonstrate the safe recovery sequence and explain which evidence is still needed before cutover.</p>
+<p>Submit an architecture decision record (ADR), ownership and compatibility matrices, state inventory, dependency graph, policy results, incident timeline and scored assessment. Keep signed plan reviews and sensitive artifacts in restricted storage.</p>
+<h2 id="2-reference-architecture">2. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Scope</th>
+<th>Decision evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Platform engineering</td>
+<td>Network, identity, cluster and shared add-ons</td>
+<td>Target account, unit, effective state key, dependency outputs</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Database resources, recovery, maintenance</td>
+<td>Stable IDs, capacity, replication, restore and service checks</td>
+</tr>
+<tr>
+<td>Application and GitOps teams</td>
+<td>Application manifests and deployment revisions</td>
+<td>One reconciler per managed field, rollout and client probes</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>CI trust, provider provenance and access</td>
+<td>Authorized revision, scoped identity, audit and artifact access</td>
+</tr>
+<tr>
+<td>SRE and change owner</td>
+<td>Writer handoff and service readiness</td>
+<td>Error budget, stop conditions, recovery owner and decision log</td>
+</tr>
+</tbody>
+</table>
+<p>The exercise models two independently managed units. A network exports an ID, environment and contract version. The database verifies that the environment agrees with its own metadata and relative path before consuming the ID and version. In production, map every consumer, including applications and remote-state readers outside the selected graph. Keep infrastructure and GitOps ownership explicit so two controllers cannot repeatedly overwrite the same fields.</p>
+<h2 id="3-terraform-to-opentofu-migration">3. Terraform-to-OpenTofu migration</h2>
+<p>After partial failure, inventory completed units before retrying. If the network applied and the database failed, read the current network output, discard stale downstream plans and obtain fresh approval. Record the restored database’s actual recovery point and verify application writes under a single writer before declaring recovery.</p>
+<h3 id="establish-the-baseline">Establish the baseline</h3>
+<p>Record the root, workspace, effective backend key, account, region, lineage, serial, provider selections, resource identities, module revisions and downstream readers. Resolve existing drift first. A copied state file can still identify production resources. For mutation tests use resources created solely for the exercise.</p>
+<p>The dependency lock file records provider selections and checksums. Pin remote modules separately using exact registry versions or immutable Git commits. Compare fully qualified provider sources, installation platforms, schemas and authentication. Keep provider upgrades, backend relocation and encryption changes separate from the executor switch.</p>
+<h3 id="rehearse-the-handoff">Rehearse the handoff</h3>
+<ol>
+<li>Stop schedules, drain queued work and disable other writer identities. Verify exclusion across CI and manual paths. Backend locks can be released between commands.</li>
+<li>Preserve the frozen state version, protected checksum, code revision, lock file and recovery keys. Test an isolated restore. For production require encrypted storage, restricted access and audit logs.</li>
+<li>Obtain a clean Terraform plan. Initialize the candidate in a separate clean directory and test against a protected disposable snapshot. Compare addresses, IDs, inputs, outputs, drift and unknowns using each executor’s own plan. Never exchange saved binary plans between tools.</li>
+<li>Reject unexplained changes. For an address refactor, use a reviewed <code>moved</code> block for an existing binding. Reserve import for an existing object without a binding after checking ownership. Test the refactor independently.</li>
+<li>At an approved handoff, verify the live backend identity and state generation again. Keep the old writer disabled. Monitor the first separately approved write and check the next plan and client health.</li>
+</ol>
+<h3 id="decide-whether-rollback-is-safe">Decide whether rollback is safe</h3>
+<p>Before the first candidate write, confirm that neither state nor real resources changed before returning control. After any write, preserve both snapshots and reconcile actual IDs and provider schemas. Test a compatible restore or forward repair in isolation. Replacing the CLI or reverting a lock file cannot undo external changes.</p>
+<h2 id="4-terragrunt-enterprise-orchestration">4. Terragrunt enterprise orchestration</h2>
+<ul>
+<li>Use <code>dependency</code> for upstream output contracts and <code>dependencies</code> for ordering alone. Validate names, types, account, region and independent readiness. Keep mock outputs out of deployment.</li>
+<li>In the S3 example the root sits above <code>environment/account/region/unit</code>. Derive the key with <code>path_relative_to_include()</code>. For the default workspace, the dev keys end in <code>dev/acct-dev/us-east-1/network/terraform.tfstate</code> and <code>dev/acct-dev/us-east-1/database/terraform.tfstate</code> under the <code>iac/</code> prefix. Verify the effective bucket and any workspace prefix as well. A directory rename can change the target state.</li>
+<li>Confirm bucket owner, versioning, encryption, lock object permissions and recovery access. Test remote contention independently. A configured lock flag is insufficient evidence of exclusion.</li>
+<li>In the pinned CLI, <code>terragrunt run --all --parallelism 1 -- plan</code> limits the queue to one unit at a time. Engine parallelism and competing CI jobs require separate controls. Multi-unit applies may add automatic approval flags. Use separately reviewed per-unit artifacts for promotion.</li>
+<li>Planning a producer does not publish its proposed outputs. After the producer applies, re-read its contract and invalidate affected downstream plans. Even an unchanged network ID can accompany a changed output version.</li>
+</ul>
+<h2 id="5-security-policy-and-cicd">5. Security, policy and CI/CD</h2>
+<p>Run untrusted pull requests on isolated runners without production credentials or privileged caches. Configuration evaluation can execute commands. For trusted revisions, restrict OIDC trust to the intended audience, repository and protected ref or environment. Use distinct least-privilege roles for planning and execution.</p>
+<p>Inspect native plans for drift, unknowns, output changes, imports, moves, deletes and both replacement orders. For cloud providers also check encryption, public exposure, replacement paths and data-critical updates. A saved plan can contain secrets and can execute without another prompt. Protect it like state.</p>
+<p>Bind approval to the trusted commit, module revisions, executor versions, inputs, state identity, upstream versions and exact artifact digest. Recheck these under writer exclusion before execution. Require independent SRE, DBRE and security decisions where applicable. A digest detects changed bytes but does not authenticate the reviewer.</p>
+<p>The example CI policy is JSON-compatible YAML consumed by a local simulation. It models a 900-second review for a first database create in dev or staging only. It does not implement hosted CI, OIDC or human approval. The native readers in this lab recognize only the supplied local plan shapes.</p>
+<p>The lab derives the expected database path from a separate state root and the selected environment. Even identical review and execution records fail if they name a production backend for dev, omit a required source digest or include an unexpected auto-loaded variable file. The comparison covers eight files in this fixed layout. Production CI needs its own protected mapping from revision and deployment target to the approved account, region, workspace and backend.</p>
+<h2 id="6-reliability-and-dbre-requirements">6. Reliability and DBRE requirements</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Change safety</th>
+<th>Health / SLO</th>
+<th>Recovery evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>block unapproved replace, preserve PITR</td>
+<td>connections, replication lag, locks, query latency</td>
+<td>snapshot/PITR restore drill</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>preserve replica majority and oplog window</td>
+<td>replication lag, election stability, cache</td>
+<td>restore and rejoin proof</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>cap client connection bursts, preserve persistence</td>
+<td>p99, evictions, replication</td>
+<td>failover/rebuild evidence</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>preserve broker quorum and partitions</td>
+<td>under-replicated partitions, lag</td>
+<td>broker/AZ recovery</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>avoid shard/volume disruption</td>
+<td>rejection, IOPS, disk watermark</td>
+<td>snapshot and shard recovery</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>PDB, topology spread, probe and rollout gates</td>
+<td>API errors, 5xx, latency</td>
+<td>node/AZ outage simulation</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-service-and-recovery-decision">Worked service and recovery decision</h3>
+<p>For this exercise, assume a monthly 99.9% request availability objective, a 15-minute recovery point objective (RPO) and a 60-minute recovery time objective (RTO). These are example targets. Establish actual service thresholds with the owner before a change.</p>
+<table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th>Synthetic evidence</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request availability</td>
+<td>750 failures in 1,000,000 eligible requests</td>
+<td>99.925%</td>
+</tr>
+<tr>
+<td>Remaining budget at current volume</td>
+<td>1,000 allowed failures minus 750</td>
+<td>250 requests</td>
+</tr>
+<tr>
+<td>Recent burn rate</td>
+<td>30 failures in 10,000 divided by the allowed 0.1% error fraction</td>
+<td>3×</td>
+</tr>
+<tr>
+<td>Recovery gap</td>
+<td>Last verified commit at 09:50 UTC, interruption at 10:00</td>
+<td>600 seconds</td>
+</tr>
+<tr>
+<td>Outage</td>
+<td>Interruption at 10:00 UTC, client service verified at 10:45</td>
+<td>2,700 seconds</td>
+</tr>
+</tbody>
+</table>
+<p>The example meets the three targets. Recent failures are consuming budget at three times the sustainable rate. Compare short and long windows, check traffic volume and investigate before promotion. The recent sample is part of the monthly total. Do not add it twice or convert a request budget into minutes of downtime.</p>
+<p>For PostgreSQL, verify a consistent base backup and continuous WAL through the selected point on the intended timeline. Fence the old writer. Restore in isolation and compare transaction markers, checksums and business invariants. Verify approved client cutover and monitor writes. Elapsed outage includes detection and cutover. A quick restore command alone cannot establish RTO.</p>
+<p>For MongoDB, verify a voting majority and member health. For Redis, decide whether the data is rebuildable or requires tested persistence. For Kafka, compare in-sync replicas with the configured minimum and producer acknowledgments. For Elasticsearch, verify snapshot compatibility and a successful test restore. In Kubernetes, a disruption budget cannot prevent involuntary zone loss or constrain a controller’s rolling update. Test surviving capacity and rollout limits independently.</p>
+<h2 id="7-executable-lab-a--local-capstone">7. Executable Lab A — Local capstone</h2>
+<p>Use absolute PATH entries and a clean shell without TF_, TG_ or TOFU_ overrides. From the repository root run the following commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-060
+bash run-preflight.sh
+</code></pre>
+<p>The runner includes Labs B and C. It checks formatting, exact versions, policy tests and the recovery example. Both CLIs must plan the simulated production inputs and reject a mutation of each of the 41 inputs. No production tfvars are applied. Backend fields in these contracts are declarations. Temporary directories contain the real local state and are removed on normal exit.</p>
+<h2 id="8-executable-lab-b--policy-and-recovery-evidence">8. Executable Lab B — Policy and recovery evidence</h2>
+<p>From the same lab directory, run the Python tests alone or inspect the synthetic measurements.</p>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+python3 recovery.py
+</code></pre>
+<p>The safe fixture must contain exactly five distinct no-op contracts. A bad manifest paired with a safe plan and a replacement paired with a safe manifest must each return 1. Invalid JSON or invocation returns 2. Approval tests check target, expiry, source, plan and state changes independently.</p>
+<p>Run the boundary exercise from the lab directory. The following commands create a separate file using synthetic timestamps.</p>
+<pre><code class="language-bash">trial=$(mktemp)
+python3 - "$trial" &lt;&lt;'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+data = json.loads(Path("fixtures/recovery.json").read_text())
+data.update(recovered_through="2026-11-16T09:45:00Z",
+            service_verified="2026-11-16T11:00:00Z")
+Path(sys.argv[1]).write_text(json.dumps(data))
+PYTHON
+python3 recovery.py "$trial"
+rm -- "$trial"
+</code></pre>
+<p>At exactly 900 seconds of recovery gap and 3,600 seconds of outage, the command exits 0. Repeat with one change at a time. A recovery point of 09:44:59 UTC or verification at 11:00:01 UTC must produce exit 1. Missing integrity, fencing, WAL, telemetry or client evidence produces exit 2. Exit 0 covers only the three synthetic targets. The recent 3× burn rate still warrants investigation. Run the individual Python command before cleanup to inspect its exit status.</p>
+<h2 id="9-lab-c--controlled-migration-and-orchestration-rehearsal">9. Lab C — Controlled migration and orchestration rehearsal</h2>
+<ol>
+<li>Terraform creates five local contracts covering migration, state, graph, delivery and recovery. Compare the native baseline and the isolated OpenTofu candidate. Both must show no changes and identical IDs and outputs.</li>
+<li>Each CLI plans a forced replacement of the local recovery contract. Reject and discard it without applying. Test corrupted copies of the plan data independently.</li>
+<li>Apply only the expected marker output to the OpenTofu copy. Verify unchanged lineage, increased serial and a clean replan. Compare all five IDs, inputs and outputs again against the original baseline. The only extra output should be the marker. The runner also tests eleven altered copies of the post-write plan. Restore the original Terraform backup separately and compare the inventory. This tests original-snapshot recovery, not reverse compatibility with candidate-written state.</li>
+<li>Under each CLI, verify lock contention and compare an unsafe module rename with a mapped move. Reject a mapped move that also changes the input, even with an unchanged ID. After the approved address-only move, the ID must survive and the old address must be absent.</li>
+<li>Render the four S3 example keys using synthetic subnet outputs. Never initialize the review-only S3 examples. Build separate local network and database units for dev and staging using real built-in outputs.</li>
+<li>Fail the database readiness check after the network succeeds. Verify the network snapshot is unchanged. Test missing outputs and confirm that an upstream failure blocks downstream planning.</li>
+<li>Review a v1 database plan. Verify that adding an unexpected variable file invalidates approval. Remove that file. Change the producer definition and take a separate comparison record just before the network write. Publish v2 without changing the network ID. Confirm that the upstream snapshot alone changed relative to that record. Reject the stale approval, replan and verify v2. Issue a fresh simulated approval and apply only the database plan. Reject approval reuse.</li>
+<li>Require two no-change follow-up plans in each environment. Restore a local database contract snapshot in isolation, compare values and reject a dependency cycle. Verify four distinct local state histories.</li>
+<li>Point the staging database at dev’s network, then separately set staging metadata to dev. Reject both plans, repair the configuration and check for clean plans with all four state files unchanged.</li>
+</ol>
+<p><strong>Handoff decision.</strong> Stop the v1 database deployment. A stable network ID cannot establish that the consumer still has the approved contract. Review the fresh v2 plan and verify the producer environment before resuming the local exercise. Keep production cutover pending until the independent controls in Section 12 have evidence.</p>
+<p>The local database unit is a <code>terraform_data</code> record. Its restore proves recovery of IaC metadata only. The separate live exercise requires a real database recovery test and verified client traffic.</p>
+<h2 id="10-production-incident-game-days">10. Production incident game days</h2>
+<p>Use these 20 scenarios as tabletop exercises. Record a detection signal, affected scope, incident owner, stop decision, timeline and recovery proof for each. Do not inject failures into a live environment.</p>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Safe containment</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Concurrent Terraform/OpenTofu writers</td>
+<td>state lock/serial conflict</td>
+<td>freeze both executors</td>
+<td>elect single writer, reconcile</td>
+</tr>
+<tr>
+<td>Wrong backend key</td>
+<td>unexpected creates</td>
+<td>stop apply</td>
+<td>isolate key and compare IDs</td>
+</tr>
+<tr>
+<td>State corruption</td>
+<td>unreadable state</td>
+<td>preserve versions</td>
+<td>isolated verified restore</td>
+</tr>
+<tr>
+<td>Provider schema drift</td>
+<td>replacement plan</td>
+<td>deny apply</td>
+<td>verify old reader before downgrade or repair forward</td>
+</tr>
+<tr>
+<td>Module address refactor</td>
+<td>destroy/create</td>
+<td>freeze rollout</td>
+<td>reviewed move and ID comparison</td>
+</tr>
+<tr>
+<td>Terragrunt dependency cycle</td>
+<td>graph failure</td>
+<td>stop downstream</td>
+<td>redesign DAG</td>
+</tr>
+<tr>
+<td>Missing upstream output</td>
+<td>dependency failure</td>
+<td>reject mocks</td>
+<td>repair contract</td>
+</tr>
+<tr>
+<td>Partial graph apply</td>
+<td>inconsistent services</td>
+<td>pause pipeline</td>
+<td>inventory, re-plan</td>
+</tr>
+<tr>
+<td>OIDC expiry</td>
+<td>token expiry or authorization error</td>
+<td>stop job</td>
+<td>restore scoped identity</td>
+</tr>
+<tr>
+<td>Secret leak</td>
+<td>log/state exposure</td>
+<td>revoke credentials</td>
+<td>rotate and audit</td>
+</tr>
+<tr>
+<td>PostgreSQL replacement</td>
+<td>delete/create RDS/PG</td>
+<td>DBRE veto</td>
+<td>non-destructive plan/PITR</td>
+</tr>
+<tr>
+<td>MongoDB quorum loss</td>
+<td>election/lag</td>
+<td>pause orchestration</td>
+<td>restore majority</td>
+</tr>
+<tr>
+<td>Redis connection storm</td>
+<td>p99/CPU spike</td>
+<td>throttle clients</td>
+<td>pool tuning</td>
+</tr>
+<tr>
+<td>Kafka ISR degradation</td>
+<td>URP/lag</td>
+<td>freeze broker changes</td>
+<td>recover replicas and verify ISR before further movement</td>
+</tr>
+<tr>
+<td>Elasticsearch disk saturation</td>
+<td>queue/latency</td>
+<td>stop heavy rollout</td>
+<td>storage/capacity remediation</td>
+</tr>
+<tr>
+<td>Kubernetes AZ loss</td>
+<td>pod unavailability</td>
+<td>halt changes</td>
+<td>verify surviving capacity, placement and storage access</td>
+</tr>
+<tr>
+<td>GitOps double ownership</td>
+<td>repeated drift</td>
+<td>freeze controllers</td>
+<td>assign single writer</td>
+</tr>
+<tr>
+<td>Failed DR restore</td>
+<td>RTO breach</td>
+<td>no cutover</td>
+<td>repair backup chain</td>
+</tr>
+<tr>
+<td>Untrusted PR privilege</td>
+<td>anomalous API calls</td>
+<td>revoke runner access</td>
+<td>audit and isolate</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>spend anomaly</td>
+<td>pause scale-up</td>
+<td>review capacity/FinOps</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</h2>
+<p>Run <code>bash examples/readonly-diagnostics.sh.example</code> for local versions and formatting. Use trusted disposable copies for initialization, provider execution and graph evaluation. Keep raw state, rendered secrets, plans and tokens out of tickets.</p>
+<p><strong>R1 Change preflight:</strong> pin toolchain, provider/module, backend identity, state backup/lock, owner and approvals.</p>
+<p><strong>R2 Compatibility mismatch:</strong> halt cutover, compare schemas/state formats, reproduce in isolated root, revise migration ADR.</p>
+<p><strong>R3 Lock/serial incident:</strong> freeze writers, preserve evidence, identify authoritative state, never force-unlock an active process.</p>
+<p><strong>R4 Partial DAG apply:</strong> inventory completed units and actual IDs, stop downstream, reconcile and re-plan.</p>
+<p><strong>R5 DBRE high-risk change:</strong> veto unapproved replace/delete; verify PITR, replication, connection budget, maintenance window.</p>
+<p><strong>R6 GitOps conflict:</strong> pause reconciliation, define owner per resource, resolve drift through reviewed source of truth.</p>
+<p><strong>R7 State/region DR</strong> — Restore encrypted state to an isolated backend. Verify IDs and reconcile resources. Separately prove database recovery, fencing and integrity before authorizing cutover. Record final service recovery time after client verification.</p>
+<p><strong>R8 Security incident:</strong> revoke OIDC/credentials, restrict artifacts, rotate secrets, audit state and pipeline.</p>
+<p><strong>R9 Post-cutover:</strong> verify SLO, drift, DB health, backup success, cost, alerting and handover.</p>
+<h2 id="12-100-point-part-12-final-assessment">12. 100-point Part 12 final assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Migration architecture and compatibility evidence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>State isolation, locking, backup and verified restore</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terragrunt DAG, outputs, concurrency and failure handling</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Secure CI/CD, native plan policy and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, SLO and DR simulation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Governance, FinOps and operational handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass:</strong> &gt;=85/100 and <strong>zero critical findings</strong>. Critical findings include concurrent writers, unapproved stateful replacement, secrets exposure, untested restore, prod mocks, wrong backend key or missing DBRE approval. Scores remain pending until real execution evidence is reviewed.</p>
+<h2 id="13-exit-criteria-and-handoff">13. Exit criteria and handoff</h2>
+<p>Record the tested revision, scope, account, state versions, approvals, stop criteria, service checks and decision owner in the ADR. Use the lab’s <code>acceptance.md</code> and restricted evidence links. Keep incomplete assessments pending. A local pass cannot authorize production cutover.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://opentofu.org/docs/intro/migration/migration-guide/">OpenTofu migration guide</a></li>
+<li><a href="https://opentofu.org/docs/language/files/dependency-lock/">Provider dependency lock file</a></li>
+<li><a href="https://opentofu.org/docs/v1.11/language/settings/backends/s3/">OpenTofu S3 backend</a></li>
+<li><a href="https://docs.terragrunt.com/features/stacks/run-queue/">Terragrunt run queue</a></li>
+<li><a href="https://docs.terragrunt.com/reference/hcl/blocks/dependency/">Terragrunt output dependencies</a></li>
+<li><a href="https://docs.terragrunt.com/reference/cli/commands/run/">Terragrunt run options</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruption budgets</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE burn-rate alerting</a></li>
+<li><a href="https://www.mongodb.com/docs/manual/core/replica-set-elections/">MongoDB elections</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis persistence</a></li>
+<li><a href="https://kafka.apache.org/41/configuration/topic-configs/">Kafka topic settings</a></li>
+<li><a href="https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore">Elasticsearch snapshots and restores</a></li>
+<li><a href="https://opentofu.org/docs/v1.11/cli/commands/apply/">OpenTofu saved plan application</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws">GitHub Actions OIDC with AWS</a></li>
+<li><a href="https://opentofu.org/docs/language/modules/develop/refactoring/">OpenTofu module refactoring</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> OpenTofu supports S3 lock files. Confirm the selected backend settings and permissions with the pinned CLI. <a href="https://opentofu.org/docs/v1.11/language/settings/backends/s3/">OpenTofu S3 backend</a>.</p>
+</blockquote>
+<p><a href="059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">← 059</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-060/index.html">Lab 060</a> · <a href="061-ansible-foundations-architecture-inventory-configuration-management.html">061 →</a></p>
+</main><aside><a href="#1-capstone-mission-and-outcomes">1. Capstone mission and outcomes</a><a href="#2-reference-architecture">2. Reference architecture</a><a href="#3-terraform-to-opentofu-migration">3. Terraform-to-OpenTofu migration</a><a href="#4-terragrunt-enterprise-orchestration">4. Terragrunt enterprise orchestration</a><a href="#5-security-policy-and-cicd">5. Security, policy and CI/CD</a><a href="#6-reliability-and-dbre-requirements">6. Reliability and DBRE requirements</a><a href="#7-executable-lab-a--local-capstone">7. Executable Lab A — Local capstone</a><a href="#8-executable-lab-b--policy-and-recovery-evidence">8. Executable Lab B — Policy and recovery evidence</a><a href="#9-lab-c--controlled-migration-and-orchestration-rehearsal">9. Lab C — Controlled migration and orchestration rehearsal</a><a href="#10-production-incident-game-days">10. Production incident game days</a><a href="#11-troubleshooting-and-runbooks">11. Troubleshooting and runbooks</a><a href="#12-100-point-part-12-final-assessment">12. 100-point Part 12 final assessment</a><a href="#13-exit-criteria-and-handoff">13. Exit criteria and handoff</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">← Previous 059</a><a href="../index.html">IaC · 60 of 120</a><a href="061-ansible-foundations-architecture-inventory-configuration-management.html">Next 061 →</a></nav></body></html>

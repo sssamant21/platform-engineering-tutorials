@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 063 — Advanced Ansible SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-063--advanced-ansible-sredbre-runbooks">Chapter 063 — Advanced Ansible SRE/DBRE Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Pin Ansible, review inventory, list-hosts, --limit, serial, syntax, check mode, backups, SLO and approval.</p>
+<h2 id="r2-canary-failure">R2 Canary failure</h2>
+<p>Stop later batches. Record changed hosts and root cause. Reconcile partial configuration.</p>
+<h2 id="r3-delegation">R3 Delegation</h2>
+<p>Check actual delegate, variable context, credentials, delegate_facts and authorization.</p>
+<h2 id="r4-retryasync">R4 Retry/async</h2>
+<p>Bound retries. Inspect job IDs, timeout and side effects before retry.</p>
+<h2 id="r5-rescue-semantics">R5 Rescue semantics</h2>
+<p>Do not mask failures. Assert post-rescue health and fail explicitly when unsafe.</p>
+<h2 id="r6-dbre-rollout">R6 DBRE rollout</h2>
+<p>Preserve quorum, replication, PITR, connection budget and SLO. Use canary.</p>
+<h2 id="r7-secret-incident">R7 Secret incident</h2>
+<p>Revoke and rotate credentials. Restrict logs/artifacts.</p>
+<h2 id="r8-recovery">R8 Recovery</h2>
+<p>Restore last-known-good configuration. Audit changed hosts and recheck health.</p>
+<h2 id="r9-post-change">R9 Post-change</h2>
+<p>Verify idempotence, drift, monitoring, backup and handover.</p>
+<h2 id="canary-incident-drill">Canary incident drill</h2>
+<ol>
+<li>Preserve the job result, selected aliases, inventory revision and redacted event sequence. A failed command by itself is inconclusive.</li>
+<li>Locate the injected assertion, explicit halt and final attempt message. If any is missing, investigate the actual failure before retrying.</li>
+<li>Confirm the first alias retained port 18064, the failure marker identifies that alias and the second alias retained port 18063. Check that no second batch started.</li>
+<li>Keep the marker in place until the incident record and recovery decision are complete. In a disposable copy the verifier archives the marker, reapplies the approved baseline, checks only A changed and requires a zero-change repeat.</li>
+<li>For a live incident, independently verify which processes loaded the change. Stop on missing health data, quorum risk or an unexplained asynchronous job. Obtain approval for the service-specific recovery plan.</li>
+</ol>
+</main></html>

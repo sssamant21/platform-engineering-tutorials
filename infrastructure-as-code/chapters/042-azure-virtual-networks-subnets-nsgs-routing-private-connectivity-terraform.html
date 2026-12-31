@@ -1,0 +1,329 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 042 — Azure Virtual Networks, Subnets, NSGs, Routing and Private Connectivity with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 042</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="041-azure-iac-foundations-terraform-azurerm-provider.html">← Previous 041</a><a href="../index.html">IaC · 42 of 120</a><a href="043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">Next 043 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-042/index.html">Lab 042</a></header><div class="layout"><main><h1 id="chapter-042--azure-virtual-networks-subnets-nsgs-routing-and-private-connectivity-with-terraform">Chapter 042 — Azure Virtual Networks, Subnets, NSGs, Routing and Private Connectivity with Terraform</h1>
+<p><a href="041-azure-iac-foundations-terraform-azurerm-provider.html">← 041</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-042/index.html">Lab 042</a> · <a href="043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">043 →</a></p>
+<p><strong>Part 09 — Azure Infrastructure as Code · Chapter 042/120</strong><br/>
+<strong>Audience:</strong> Platform Engineers, Cloud Network SREs, DBREs, Security Engineers<br/>
+<strong>Prerequisites:</strong> Chapter 041, Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9, Bash<br/>
+<strong>Execution boundary:</strong> The default lab is fully offline and uses only Terraform's built-in <code>terraform_data</code>. AzureRM examples are <strong>review-only</strong>; never apply to a production subscription without approvals and network impact analysis.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Design and validate a production Azure network foundation: address-space allocation, VNet/subnet boundaries, NSGs, route tables, NAT, Azure Firewall, hub-and-spoke peering, Private Link/private endpoints, Private DNS, service endpoints, DNS forwarding, AKS integration and private data access. Build executable contract labs and automated network policy tests; prepare incident response for private PostgreSQL, Azure SQL, AKS, Redis and state backend connectivity.</p>
+<p><strong>Success:</strong> verify IPAM, access, routing, service delegation and DNS from each client network; all critical changes reviewed and recoverable.</p>
+<h2 id="2-reference-architecture-and-data-paths">2. Reference architecture and data paths</h2>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Destination</th>
+<th>Path to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AKS nodes or pods</td>
+<td>App</td>
+<td>Source address after any SNAT, app subnet NSG, TCP 443 and return path</td>
+</tr>
+<tr>
+<td>App</td>
+<td>Storage Blob</td>
+<td>Normal service name, private DNS, approved endpoint NIC in its own subnet</td>
+</tr>
+<tr>
+<td>App</td>
+<td>PostgreSQL Flexible Server</td>
+<td>Server FQDN, private DNS and dedicated delegated subnet for VNet integration</td>
+</tr>
+<tr>
+<td>On-premises</td>
+<td>Spoke</td>
+<td>VPN or ExpressRoute, hub routing, peering and return route</td>
+</tr>
+<tr>
+<td>App</td>
+<td>Internet</td>
+<td>Explicit egress through the reviewed hub firewall</td>
+</tr>
+</tbody>
+</table>
+<p>A private endpoint connects to a PaaS resource through a private IP in your VNet; a delegated subnet enables a service to manage resources within that subnet. These are different constructs and often have different subnet requirements. Do not place PostgreSQL Flexible Server VNet-injected resources in an arbitrary private-endpoint subnet.</p>
+<h2 id="3-address-planning-and-subnet-boundaries">3. Address planning and subnet boundaries</h2>
+<p>For new virtual networks created with the API version released after March 31, 2026, plan for private subnets by default. Inspect the actual subnet setting and configure an explicit outbound path for updates. A successful Blob private endpoint lookup proves nothing about internet egress.</p>
+<p>Choose RFC1918 ranges using enterprise IPAM and account for on-premises, peered VNets, DR regions, AKS pod/service CIDRs and future growth. Azure reserves <strong>five IP addresses per subnet</strong>; capacity calculations must subtract these and allow upgrade headroom. Azure VNets support multiple address prefixes, but connected networks must not overlap. Peering does not automatically enable transitive routing.</p>
+<pre><code class="language-text">Example only (not globally reserved):
+  VNet       10.42.0.0/16
+  AKS nodes  10.42.0.0/22
+  App        10.42.4.0/24
+  Private EP 10.42.5.0/24
+  Database   10.42.6.0/24
+  Firewall   dedicated hub subnet, not inside app spoke
+</code></pre>
+<p>Subnet delegation is a control-plane contract; review required delegation names for each Azure service. Plan private endpoints, private DNS and policy rules together.</p>
+<p><strong>Capacity exercise.</strong> In a classic Azure CNI configuration with node and pod IPs allocated from the same subnet, 20 maximum nodes plus one surge node at 30 pods each need 21 × 31 = 651 addresses. The /22 provides 1,019 usable addresses, leaving 368 before other consumers. A /23 provides only 507. Recalculate for overlay or separate pod subnets. Reserve service CIDRs separately.</p>
+<p>The offline Terraform root pins the illustrated dev layout. Prod uses 10.52.0.0/16 and staging uses 10.62.0.0/16 with the same offsets. The separate manifest gate models an RFC1918 spoke and hub 10.10.0.0/16. Its usable minima of 651, 100, 27 and 27 are exercise requirements. Check every connected range against authoritative IPAM.</p>
+<h2 id="4-nsgs-and-effective-security-rules">4. NSGs and effective security rules</h2>
+<p>NSGs attach to subnets or NICs. Rules evaluate priority (lower number first), direction, protocol, source/destination and ports. Stateful return traffic is tracked. Azure default rules permit some VNet and Azure Load Balancer traffic; do not assume an NSG with no custom rules means default-deny. Define explicit least-privilege allow rules and deny exposure for SSH 22, RDP 3389, PostgreSQL 5432, SQL 1433, Redis 6379 and administrative ports.</p>
+<p>Prefer Azure Bastion, approved private access and just-in-time controls for management. Review effective NSG rules, application security groups and Azure Firewall policies. A service's own firewall and private endpoint configuration can still deny access even if the NSG permits it.</p>
+<p>For inbound flows check the subnet NSG first and then the NIC NSG. Outbound evaluation reverses that order. Both must allow the flow when both are attached. Test with a new connection after changing rules because existing flows may persist. The synthetic app rule permits TCP 443 from the AKS subnet at priority 100 and denies other inbound traffic at 4096. In a real design verify observed source addresses and add narrowly scoped probe or service exceptions before the deny. Confirm the actual cache product and TLS port instead of assuming port 6379.</p>
+<h2 id="5-routes-udrs-peering-and-nat">5. Routes, UDRs, peering and NAT</h2>
+<p>System routes exist by default. User-defined routes (UDRs) can steer egress to Azure Firewall or a network virtual appliance. Verify next-hop type, propagation, peering gateway transit and symmetric return paths. <code>0.0.0.0/0</code> to a firewall is a forced-tunnel design, not proof of security unless the firewall is available and inspecting traffic. Avoid UDR loops and black holes.</p>
+<p>NAT Gateway provides managed outbound SNAT for associated subnets; it is <strong>not</strong> an inbound load balancer or an Azure Firewall substitute. Consider SNAT port exhaustion, scale, zone placement and NAT data-processing costs. Azure Firewall, VPN Gateway, ExpressRoute, private DNS resolver and NAT incur costs.</p>
+<p>Inspect the selected route for the actual destination. Azure generally prefers the longest matching prefix and then a UDR over BGP over a system route for equal prefixes, with platform exceptions. Check service endpoint routes and private endpoint host routes explicitly. A default route alone cannot force private endpoint traffic through an appliance. Check the endpoint subnet network policy for NSGs and UDRs and the required prefix specificity.</p>
+<p>The exercise routes app internet traffic via a VirtualAppliance at 10.10.0.4. Confirm peering, forwarded traffic settings, appliance reachability, inspection and return routes. A spoke NAT gateway cannot supply SNAT for traffic routed to the appliance. Plan outbound translation at the actual egress point. New VNets using APIs released after March 31, 2026 default to private subnets. Set outbound behavior explicitly and verify older deployments independently.</p>
+<h2 id="6-private-link-endpoints-and-dns">6. Private Link, endpoints and DNS</h2>
+<p>A private endpoint NIC is created in a subnet; private DNS zones map service FQDNs to private endpoint IPs. Configure zone links to the correct VNets and conditional forwarding for on-premises clients. Use the <strong>service-specific</strong> private DNS zone (for example, Storage Blob commonly uses <code>privatelink.blob.core.windows.net</code>; other services differ). Azure Database for PostgreSQL Flexible Server with VNet injection has distinct private DNS requirements from Private Link configurations; check the chosen networking mode.</p>
+<p>Private endpoints may require approval depending on resource ownership and service settings. Disabling public network access is a separate service-level configuration, not guaranteed by endpoint creation. Validate resolution and TCP/TLS from each client network.</p>
+<ul>
+<li>A service endpoint extends subnet identity to a supported service public endpoint. Private Link uses a private endpoint IP. Test public access restrictions separately.</li>
+<li>Connect to the normal Blob name such as mystorage.blob.core.windows.net to preserve TLS hostname checks. Link the private zone to the resolving VNet. For hybrid clients forward the public service suffix blob.core.windows.net to an Azure DNS Private Resolver inbound endpoint or approved Azure forwarder. Check the returned address against the endpoint NIC, including after failover.</li>
+<li>For VNet-integrated Flexible Server, delegate the dedicated subnet to Microsoft.DBforPostgreSQL/flexibleServers. The service minimum is /28. For Terraform use a private zone ending in .postgres.database.azure.com, such as data.postgres.database.azure.com, with a suitable VNet link. Review service dependencies and HA traffic before restricting NSGs or routes. The Blob endpoint and delegated database in this example are separate destinations.</li>
+</ul>
+<h2 id="7-azurerm-module-design-and-state-boundaries">7. AzureRM module design and state boundaries</h2>
+<p>Split network ownership by foundation modules: <code>vnet</code>, <code>subnets</code>, <code>nsg</code>, <code>routes</code>, <code>nat</code>, <code>private_endpoints</code>, <code>dns</code>, <code>diagnostics</code>. Export IDs and prefixes; avoid broad cross-module state dependencies. Version and pin providers; use an explicit subscription and tenant from Chapter 041, and separate state for hub, spokes and workloads where operational ownership differs.</p>
+<p>For production, maintain a staged plan: IPAM approval → hub and DNS → spoke → NSG/UDR → private endpoints → service configuration → end-to-end probes. Review <code>delete</code>/<code>replace</code> actions carefully: network replacement can disconnect databases and workloads even if application resources are unchanged.</p>
+<p>Use virtual network flow logs for new deployments. New NSG flow logs can no longer be created and existing NSG flow logs retire September 30, 2027. Verify actual log delivery, retention and workload coverage. Correlate effective rules, next hop and fresh application probes. Terraform replacements appear as delete plus create in either order. Also inspect in-place changes to associations, routes and DNS links.</p>
+<h2 id="8-executable-lab-layout">8. Executable lab layout</h2>
+<pre><code class="language-text">labs/chapter-042/
+  versions.tf, variables.tf, main.tf, outputs.tf
+  environments/dev.tfvars, environments/prod.tfvars
+  examples/azurerm-network.tf.example
+  examples/azure-network-diagnostics.sh.example
+  network-policy.json
+  fixtures/network-safe.json, network-unsafe.json
+  fixtures/plan-safe.json, plan-destructive.json
+  network_gate.py, test_network_gate.py, run-preflight.sh
+  runbook.md, acceptance.md, .gitignore
+</code></pre>
+<h2 id="9-lab-a--offline-network-contracts">9. Lab A — Offline network contracts</h2>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The offline root requires Terraform 1.8.0 or later within the configured version range. Use 1.12.2 to reproduce the reference run. Terraform 1.7.5 omits <code>complete</code> and <code>applyable</code> from this plan. The gate requires both flags and compares planned contract values with the reviewed inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-042"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/network_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{observability,private_connectivity,security,vnet}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h2 id="10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits a security update and three no-ops. Change just the app route next-hop IP in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Azure compliance, effective access or recovery.</p>
+<h2 id="11-lab-c--optional-azurerm-plan-only-review">11. Lab C — Optional AzureRM plan-only review</h2>
+<p>The AzureRM 4.50.0 example creates a resource group, VNet, app subnet and associated NSG with default rules only. Default outbound access is disabled. It omits custom rules, routing, explicit egress, other subnets, endpoints and DNS. Use the Chapter 041 OIDC setup and an isolated sandbox backend. Verify existing provider registrations. The synthetic policy cannot authorize an AzureRM plan.</p>
+<ol>
+<li>Use an approved sandbox subscription, identity and cost budget.</li>
+<li>Verify Azure tenant/subscription and selected region.</li>
+<li>Inspect <code>examples/azurerm-network.tf.example</code> in a separate root, supply approved CIDRs.</li>
+<li>Run <code>terraform init</code>, <code>terraform validate</code>, <code>terraform plan</code> without automatic apply.</li>
+<li>Confirm network provider registrations, peering and delegated subnet compatibility, NSG rule precedence, private DNS zone links and public access settings.</li>
+<li>Record the reviewed plan digest, IPAM approval, rollback, SRE/DBRE owner and change ticket before any live deployment.</li>
+</ol>
+<p>For a separately provisioned sandbox with a single IPv4 Blob endpoint, set EXPECTED_AZURE_TENANT_ID and EXPECTED_AZURE_SUBSCRIPTION_ID to the approved lowercase UUIDs, PRIVATE_FQDN to the normal Blob hostname and EXPECTED_PRIVATE_IP to the endpoint NIC address. Export these variables and run the diagnostics example with Bash from the client network using a verified Azure CLI session. It checks the CLI context and local resolver result. Verify TLS on 443 and an authorized read separately. Record the client, timestamp, answers and outcome. Use an approved address set for multi-endpoint designs.</p>
+<h2 id="12-sredbre-production-failure-scenarios">12. SRE/DBRE production failure scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Failure</th>
+<th>Signal</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure PostgreSQL</td>
+<td>delegated subnet/DNS misconfiguration</td>
+<td>connection timeout, NXDOMAIN</td>
+<td>verify delegation, private DNS and NSG</td>
+</tr>
+<tr>
+<td>Azure SQL</td>
+<td>Private Link DNS points to public endpoint</td>
+<td>unexpected IP, connection deny</td>
+<td>repair zone link and client DNS</td>
+</tr>
+<tr>
+<td>AKS</td>
+<td>pod/node subnet IP exhaustion</td>
+<td>Pending pods, CNI errors</td>
+<td>expand capacity via reviewed network design</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>route or NSG breaks cache connectivity</td>
+<td>timeouts, retries</td>
+<td>inspect effective routes and allowed ports</td>
+</tr>
+<tr>
+<td>Storage backend</td>
+<td>firewall denies Terraform blob</td>
+<td>init 403, lease errors</td>
+<td>restore approved network and RBAC</td>
+</tr>
+<tr>
+<td>Hub firewall</td>
+<td>UDR next hop unavailable</td>
+<td>widespread outbound failures</td>
+<td>route/failover incident response</td>
+</tr>
+<tr>
+<td>NAT Gateway</td>
+<td>SNAT port pressure</td>
+<td>intermittent outbound failures</td>
+<td>review connections, scale and architecture</td>
+</tr>
+<tr>
+<td>On-prem DR</td>
+<td>missing conditional forwarder</td>
+<td>private FQDN resolution fails</td>
+<td>repair DNS forwarding and test</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-troubleshooting-decision-matrix">13. Troubleshooting decision matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First diagnostic</th>
+<th>Avoid</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Private FQDN resolves publicly</td>
+<td>DNS zone and VNet links</td>
+<td>exposing PaaS public endpoint</td>
+</tr>
+<tr>
+<td>NSG denies traffic</td>
+<td>effective security rules</td>
+<td>broad Any/Any allow</td>
+</tr>
+<tr>
+<td>Traffic takes wrong path</td>
+<td>effective routes / next hop</td>
+<td>unreviewed 0/0 route</td>
+</tr>
+<tr>
+<td>AKS networking fails</td>
+<td>subnet capacity, CNI, routes</td>
+<td>shrinking subnets blindly</td>
+</tr>
+<tr>
+<td>PostgreSQL cannot connect</td>
+<td>DNS, delegation, NSG, TLS</td>
+<td>disabling TLS</td>
+</tr>
+<tr>
+<td>Peering exists but no connectivity</td>
+<td>route propagation and NSG</td>
+<td>assuming transitive peering</td>
+</tr>
+<tr>
+<td>Terraform network replacement</td>
+<td>immutable attribute/plan</td>
+<td>applying destructive changes</td>
+</tr>
+<tr>
+<td>Private endpoint Pending</td>
+<td>connection approval and service policy</td>
+<td>enabling public network as shortcut</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-production-runbooks">14. Production runbooks</h2>
+<p><strong>Pre-change:</strong> validate IPAM/CIDRs, effective rules, route symmetry, DNS, service private access and recovery → run tests/plan → obtain network, security and DBRE approvals → canary → observe flow logs, DNS, health and SLO.</p>
+<p><strong>DNS outage:</strong> query FQDN from AKS, VM and on-prem; compare expected private IP; inspect private zone, links and resolver forwarding; fix scoped DNS configuration and retest TLS.</p>
+<p><strong>Route black hole:</strong> freeze route deployments, inspect effective routes, firewall/NVA status and peering; restore last reviewed route under incident command; validate both directions.</p>
+<p><strong>DB connectivity:</strong> inspect database subnet delegation, NSG, private DNS, endpoint mode and DB firewall; test TCP/TLS and real query; coordinate with DBRE before any public access change.</p>
+<p><strong>State backend outage:</strong> preserve state and leases, restore Storage private endpoint/DNS/RBAC path; never force-unlock without verifying writer ownership.</p>
+<h2 id="15-100-point-acceptance">15. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IPAM, VNet and subnet architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>NSGs, routes and egress controls</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Private endpoints, DNS and PaaS access</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terraform tests and policy gates</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Network observability and incident drills</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE sign-off and change evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with no critical failures: overlapping networks, public data exposure, unapproved management ports, destructive plan, missing private DNS validation, or untested DB connectivity.</p>
+<h2 id="16-cleanup-and-review">16. Cleanup and review</h2>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<p>Questions: Why does VNet peering not imply transit? How does a private endpoint differ from subnet delegation? What are the reserved Azure subnet addresses? Why can NSG and DNS each block a healthy PostgreSQL service? What causes asymmetric routing? Why is a Terraform network plan insufficient to prove connectivity?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Azure network security groups track connection state. Test a new connection when verifying a changed rule. <a href="https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview">NSG processing</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq">VNet FAQ</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview">NSG processing</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview">Route selection</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview">NAT Gateway</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access">Default egress</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-service-endpoints-overview">Service endpoints</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns-integration">Private DNS integration</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/private-link/disable-private-endpoint-network-policy">Endpoint network policies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-private">Flexible Server networking</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/aks/concepts-network-ip-address-planning">AKS address planning</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-overview">NSG flow logs</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/network-watcher/vnet-flow-logs-overview">VNet flow logs</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints">Storage endpoints</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/virtual-network/virtual-network-peering-overview">VNet peering</a></li>
+</ul>
+<p><a href="041-azure-iac-foundations-terraform-azurerm-provider.html">← 041</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-042/index.html">Lab 042</a> · <a href="043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">043 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-reference-architecture-and-data-paths">2. Reference architecture and data paths</a><a href="#3-address-planning-and-subnet-boundaries">3. Address planning and subnet boundaries</a><a href="#4-nsgs-and-effective-security-rules">4. NSGs and effective security rules</a><a href="#5-routes-udrs-peering-and-nat">5. Routes, UDRs, peering and NAT</a><a href="#6-private-link-endpoints-and-dns">6. Private Link, endpoints and DNS</a><a href="#7-azurerm-module-design-and-state-boundaries">7. AzureRM module design and state boundaries</a><a href="#8-executable-lab-layout">8. Executable lab layout</a><a href="#9-lab-a--offline-network-contracts">9. Lab A — Offline network contracts</a><a href="#10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</a><a href="#11-lab-c--optional-azurerm-plan-only-review">11. Lab C — Optional AzureRM plan-only review</a><a href="#12-sredbre-production-failure-scenarios">12. SRE/DBRE production failure scenarios</a><a href="#13-troubleshooting-decision-matrix">13. Troubleshooting decision matrix</a><a href="#14-production-runbooks">14. Production runbooks</a><a href="#15-100-point-acceptance">15. 100-point acceptance</a><a href="#16-cleanup-and-review">16. Cleanup and review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="041-azure-iac-foundations-terraform-azurerm-provider.html">← Previous 041</a><a href="../index.html">IaC · 42 of 120</a><a href="043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">Next 043 →</a></nav></body></html>

@@ -1,0 +1,448 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 070 — CloudFormation and Bicep Enterprise Multi-Cloud Automation and Reliability Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 070</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">← Previous 069</a><a href="../index.html">IaC · 70 of 120</a><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">Next 071 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-070/index.html">Lab 070</a></header><div class="layout"><main><h1 id="chapter-070--cloudformation-and-bicep-enterprise-multi-cloud-automation-and-reliability-capstone">Chapter 070 — CloudFormation and Bicep Enterprise Multi-Cloud Automation and Reliability Capstone</h1>
+<p><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">← 069</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-070/index.html">Lab 070</a> · <a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">071 →</a></p>
+<p><strong>Part 14 — CloudFormation and Bicep · Chapter 070/120 · Final SRE/DBRE capstone</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>The AWS canary and second AWS target are healthy. Azure reports a failed nested deployment. Should you roll everything back? This capstone asks you to reconstruct the release, decide where to stop and show what evidence would justify recovery.</p>
+<p>Apply Chapters 066–069 using Bash, Python 3.12, cfn-lint 1.64.0 and standalone Bicep CLI 0.50.24. The core workflow runs locally after tool installation. It never requests cloud credentials or deploys resources. All operation records, targets and service measurements are simulated.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Release decision</th>
+<th>AWS</th>
+<th>Azure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Confirm the target</td>
+<td>Account, Region, stack and role</td>
+<td>Tenant, subscription, group and identity</td>
+</tr>
+<tr>
+<td>Verify the build</td>
+<td>Parent and child schemas, parameter and output bindings</td>
+<td>Compiled ARM scope, module, settings and parameter values</td>
+</tr>
+<tr>
+<td>Review a live proposal</td>
+<td>Root and child change sets, replacements and IAM</td>
+<td>What-if, scope changes and stack removal policy</td>
+</tr>
+<tr>
+<td>Investigate a failure</td>
+<td>Stack events, logical and physical IDs, CloudTrail</td>
+<td>Deployment operations, resource IDs and Activity Log</td>
+</tr>
+<tr>
+<td>Accept service health</td>
+<td>Application probes and CloudWatch</td>
+<td>Application probes and Azure Monitor</td>
+</tr>
+</tbody>
+</table>
+<p>A single change ticket coordinates independent control planes. Neither provider rolls back the other provider's work. Assign one writer per resource and keep Terraform, OpenTofu, GitOps and provider-native automation from racing over the same configuration.</p>
+<p>The lab uses a public SSM configuration value on AWS and a storage module on Azure. They illustrate different change mechanisms. They do not replicate data, establish a failover pair or implement a database service.</p>
+<h2 id="2-governance-and-change-contract">2. Governance and change contract</h2>
+<p>Start with the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/safe.json">reviewed lab declaration</a>. It identifies the owner, ticket, initial targets, per-cloud controls, approvals and recovery requirements. The ordered plan expands this into three operations.</p>
+<table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Stage</th>
+<th>Synthetic target</th>
+<th>Promotion requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>AWS canary</td>
+<td>offline-sandbox, us-east-1, chapter070-canary</td>
+<td>Provisioning and first health window pass</td>
+</tr>
+<tr>
+<td>2</td>
+<td>AWS wave</td>
+<td>offline-wave, us-east-1, chapter070-wave</td>
+<td>Second target and health window pass</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Azure</td>
+<td>offline-sandbox tenant and subscription, rg-ch070-lab, eastus</td>
+<td>Module deployment and service checks pass</td>
+</tr>
+</tbody>
+</table>
+<p>The plan allows one operation at a time. These aliases cannot select live accounts. In production use immutable identifiers, narrowly scoped identities and a protected workflow that withholds downstream credentials and jobs until each decision is recorded. Bind approvals to the release revision, artifact digests, target IDs and previews. Recheck the approved scope after any change.</p>
+<h3 id="aws-review">AWS review</h3>
+<p>Use the root stack to coordinate child updates. Trace nested change-set IDs and examine replacements, deletions, permissions and unresolved changes in every affected child. A preview cannot establish application readiness. Inspect resource drift in the relevant children separately.</p>
+<p>The two AWS rows model independent stack releases. For a StackSet rollout, reconcile each intended account and Region with its operation result and stack instance. An overall success can include failures within tolerance. Service-managed StackSets do not support nested stacks. Use a reviewed flat template for that path. The supplied parent is for the nested exercise only.</p>
+<h3 id="azure-review">Azure review</h3>
+<p>Verify the tenant, subscription and existing resource group independently. The subscription-level Bicep entry point invokes a group-level module. An explicit subscription override would change the target. The local check denies that override.</p>
+<p>For ordinary deployments, inspect what-if at the selected scope. For deployment stacks, also review the managed resource inventory, deny assignments and action on unmanage. Stack what-if creates a separate result resource. Verify its link to the intended stack. Creating a result is outside this offline workflow.</p>
+<p>The lab allows only <code>detachAll</code> with a declared <code>denyDelete</code> setting. A detached resource stays in Azure and needs an owner. Both <code>deleteResources</code> and <code>deleteAll</code> can delete managed resources. The latter can also remove managed groups and their contents. A false <code>delete_all</code> flag alone cannot establish safety. The plan checks the explicit action as well.</p>
+<h2 id="3-lab-topology">3. Lab topology</h2>
+<p>Evaluate each five-minute health window independently. At 10,000 requests, ten errors meet the exercise limit of 0.1% and eleven exceed it. A p99 of 251 ms fails even with zero errors. Record the first failed stage and any later activity before deciding whether to resume.</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>What to inspect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/aws/parent-template.json">Parent</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/aws/child-template.json">child</a></td>
+<td>Environment forwarding, return values and lifecycle settings</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/azure/main.bicep">Bicep entry point</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/azure/modules/private-storage.bicep">module</a></td>
+<td>Existing group scope, inherited subscription and storage controls</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/azure/parameters/lab.bicepparam">Parameters</a></td>
+<td>Lab profile, resource group, storage region and candidate name</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/multicloud_gate.py">Declaration gate</a></td>
+<td>Reviewed source digests, policy baseline and typed controls</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/review_rollout.py">Rollout reviewer</a></td>
+<td>Stage sequence, identity, preview, provisioning and health</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/recovery.py">Recovery calculator</a></td>
+<td>Data gap and service outage against independent targets</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-lab-a--reproduce-the-offline-checks">4. Lab A — Reproduce the offline checks</h2>
+<p>Install the <a href="https://github.com/Azure/bicep/releases/tag/v0.50.24">reviewed Bicep CLI</a> on your shell path. From the repository root, create a virtual environment and install the pinned linter. Package installation needs network access or a local wheel cache.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-070
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+bicep --version
+bash run-preflight.sh
+</code></pre>
+<p>Expect one passing declaration and one denial, one passing rollout and three holds, a simulated recovery-time miss, passing unit tests, clean lint results, an approved ARM build and rejection of the modified build. The wrapper checks for the expected negative outcomes. A hold returns 1 from the individual reviewer. Invalid JSON, an unreadable input or incorrect usage returns 2. Unexpected results stop the wrapper.</p>
+<p>For a faster Python-only check, run the following command from the same directory.</p>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>This shorter path leaves native template checks pending. The source digests normalize line endings. A legitimate edit still requires independent review of the baseline. Protect the validator and fixtures from unauthorized changes. Neither a hash nor a Boolean approval field authenticates a reviewer.</p>
+<h2 id="5-lab-b--inspect-both-builds">5. Lab B — Inspect both builds</h2>
+<h3 id="cloudformation">CloudFormation</h3>
+<p>The parent passes <code>Environment</code> to <code>NestedDemo</code>. The child creates an SSM string parameter in a real deployment. It exposes the environment and the parameter name. The parent reads both through <code>Fn::GetAtt</code>. Trace the logical IDs before changing an output name.</p>
+<p>The parent uses a deliberately unusable <code>example.invalid</code> URL. The offline suite lints both local files separately and tests their interface. It cannot fetch the child from S3, inspect AWS permissions or call AWS ValidateTemplate. A live release needs an accessible immutable artifact. Both lifecycle policies explicitly select deletion for this disposable parameter. Review removal and replacement separately for stateful resources.</p>
+<h3 id="bicep-and-arm">Bicep and ARM</h3>
+<p>Use the same shell to inspect a fresh local build. The temporary files are removed when the subshell exits.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  umask 077
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  bicep build azure/main.bicep --no-restore --outfile "$work/main.json"
+  bicep build-params azure/parameters/lab.bicepparam --no-restore --outfile "$work/params.json"
+  python3 arm_review.py "$work/main.json" "$work/params.json" azure
+)
+</code></pre>
+<p>The module sets HTTPS, TLS 1.2 minimum, disabled anonymous blob access, disabled Shared Key authorization and disabled public network access. It creates no private endpoint, private DNS or data role. Verify the actual client path and identity before accepting a real storage deployment. The candidate account name also needs a global availability check.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/check_negative.py">negative build</a> redirects the module to an explicit foreign subscription in a temporary copy. It leaves the original scope text in a comment. The Bicep compiler accepts the syntax. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/arm_review.py">ARM review</a> rejects the changed target.</p>
+<h2 id="6-lab-c--decide-when-to-stop">6. Lab C — Decide when to stop</h2>
+<p>Each simulated stage needs the expected target, operation ID, reviewed preview and successful provisioning. This exercise then requires exactly 300 seconds of telemetry, at least 1,000 requests, an error rate at or below 0.1% and p99 latency at or below 250 ms. These illustrative thresholds require service-owner review before real use.</p>
+<p>For 10,000 requests the error limit is ten. Eleven errors produce 0.11%, so the canary fails even with a successful stack status. The reviewer uses integer comparison to avoid rounding a failure into a pass. Missing telemetry also blocks promotion.</p>
+<table>
+<thead>
+<tr>
+<th>Fixture</th>
+<th>Observation</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/complete.json">Complete</a></td>
+<td>Three matching operations, each with five errors in 10,000 requests and p99 of 180 ms</td>
+<td>Pass the simulated release</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/unhealthy.json">Unhealthy</a></td>
+<td>Canary has eleven errors</td>
+<td>Stop before the AWS wave</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/partial.json">Partial</a></td>
+<td>Both AWS targets pass, Azure fails</td>
+<td>Preserve AWS state and isolate the Azure failure</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/continued.json">Continued</a></td>
+<td>AWS wave fails and Azure activity follows</td>
+<td>Investigate the bypass of the stop decision as well as both failures</td>
+</tr>
+</tbody>
+</table>
+<p>The reviewer evaluates recorded evidence. Live orchestration must enforce ordering and prevent downstream work independently. The records are synthetic summaries, not native cloud API responses.</p>
+<h2 id="7-lab-d--recover-a-partial-release">7. Lab D — Recover a partial release</h2>
+<ol>
+<li>Freeze promotion. Preserve the release ID, stack events, Azure root and module operations, preview identifiers and the first causal error.</li>
+<li>Identify which resources changed in each cloud. Check which version clients are using and whether writes occurred after the attempted cutover.</li>
+<li>Keep healthy AWS targets under observation. If versions are incompatible, restrict traffic under the incident plan and obtain approval for a targeted repair or rollback. Never automatically restore a database because the other cloud failed.</li>
+<li>Validate the recovery point, reconcile acknowledged writes and test dependency health. Require DBRE approval before resuming writes. Record the recovery operation separately from the failed attempt.</li>
+</ol>
+<h3 id="worked-recovery-decision">Worked recovery decision</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/fixtures/recovery.json">recovery record</a> assumes writes stop exactly at the outage start. All clocks are UTC. The last acknowledged write is at 14:00 and the consistent restored point is 13:56. The four-minute gap meets a five-minute recovery point objective (RPO). Service readiness at 14:34 means a 34-minute outage, missing the 30-minute recovery time objective (RTO) by four minutes.</p>
+<p><strong>Keep the recovery finding open.</strong> A successful restore alone cannot close it. Identify the delay, assign an owner and repeat the drill. The calculator assumes prior data reconciliation. A live assessment needs verified transaction watermarks, an isolated restore, service probes and reviewed business thresholds.</p>
+<h3 id="optional-diagnostics">Optional diagnostics</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-070/examples/readonly-cloud-diagnostics.sh.example">read-only example</a> requires independently approved AWS and Azure contexts. It checks the AWS caller and account against an expected caller ARN and a standard-partition stack ARN in us-east-1. It checks the Azure tenant, subscription, displayed principal and exact group ID before listing deployment states. The principal name cannot prove effective permissions. Local tests use recording stubs. Protect real account identifiers and logs.</p>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Detection</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong AWS account</td>
+<td>caller mismatch</td>
+<td>abort and revoke session</td>
+</tr>
+<tr>
+<td>Wrong Azure tenant</td>
+<td>identity mismatch</td>
+<td>stop deployment</td>
+</tr>
+<tr>
+<td>Wrong region/subscription</td>
+<td>target matrix mismatch</td>
+<td>freeze and audit</td>
+</tr>
+<tr>
+<td>AWS StackSet wrong OU</td>
+<td>unexpected instance</td>
+<td>quarantine target</td>
+</tr>
+<tr>
+<td>CloudFormation child artifact missing</td>
+<td>nested failure</td>
+<td>restore pinned artifact</td>
+</tr>
+<tr>
+<td>Cross-stack export conflict</td>
+<td>update blocked</td>
+<td>coordinate consumers</td>
+</tr>
+<tr>
+<td>Azure module tampered</td>
+<td>provenance failure</td>
+<td>quarantine build</td>
+</tr>
+<tr>
+<td>Azure deployment-stack resource or group deletion</td>
+<td>destructive preview</td>
+<td>block change</td>
+</tr>
+<tr>
+<td>IAM escalation</td>
+<td>permission diff</td>
+<td>security review</td>
+</tr>
+<tr>
+<td>Azure RBAC broad Owner</td>
+<td>scope audit</td>
+<td>revoke and re-scope</td>
+</tr>
+<tr>
+<td>Secret in CI logs</td>
+<td>audit alert</td>
+<td>rotate and restrict</td>
+</tr>
+<tr>
+<td>CloudFormation rollback failure</td>
+<td>stack status</td>
+<td>inspect events and recover</td>
+</tr>
+<tr>
+<td>Azure partial deployment</td>
+<td>failed operations</td>
+<td>isolate affected resources</td>
+</tr>
+<tr>
+<td>AWS drift</td>
+<td>unexpected resource state</td>
+<td>owner reconciliation</td>
+</tr>
+<tr>
+<td>Azure drift</td>
+<td>unexpected ARM diff</td>
+<td>reviewed what-if</td>
+</tr>
+<tr>
+<td>RDS replacement</td>
+<td>change-set replacement</td>
+<td>PITR and DBRE gate</td>
+</tr>
+<tr>
+<td>Aurora failover</td>
+<td>connection errors</td>
+<td>replication/connection checks</td>
+</tr>
+<tr>
+<td>Azure PostgreSQL failover</td>
+<td>replica lag</td>
+<td>halt changes</td>
+</tr>
+<tr>
+<td>Cosmos DB RU throttling</td>
+<td>429 increase</td>
+<td>capacity gate</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>elevated p99</td>
+<td>client/replica validation</td>
+</tr>
+<tr>
+<td>MSK ISR shrink</td>
+<td>under-replicated partitions</td>
+<td>stop broker change</td>
+</tr>
+<tr>
+<td>OpenSearch disk pressure</td>
+<td>high latency</td>
+<td>capacity remediation</td>
+</tr>
+<tr>
+<td>EKS/AKS PDB block</td>
+<td>failed drain</td>
+<td>disruption budget review</td>
+</tr>
+<tr>
+<td>Backup corruption</td>
+<td>checksum failure</td>
+<td>isolate recovery artifact</td>
+</tr>
+<tr>
+<td>RPO/RTO exceeded</td>
+<td>recovery drill</td>
+<td>incident escalation</td>
+</tr>
+<tr>
+<td>Canary SLO regression</td>
+<td>error budget burn</td>
+<td>stop rollout</td>
+</tr>
+<tr>
+<td>Retained resources</td>
+<td>FinOps drift</td>
+<td>ownership cleanup</td>
+</tr>
+<tr>
+<td>CI identity compromised</td>
+<td>anomalous deployment</td>
+<td>revoke OIDC</td>
+</tr>
+<tr>
+<td>Missing audit evidence</td>
+<td>compliance gap</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>Cross-cloud partial rollout</td>
+<td>inconsistent version</td>
+<td>freeze, assess and re-plan</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>R1 Preflight</strong> — validate caller identity, account/tenant, region/subscription, exact targets, policy, approvals and backup.</p>
+<p><strong>R2 Supply chain</strong> — verify CloudFormation artifact digests, Bicep module provenance, runner identity and pinned versions.</p>
+<p><strong>R3 Change previews</strong> — review AWS change set and Azure what-if, deletion/replacement and unknown impacts.</p>
+<p><strong>R4 Canary failure</strong> — stop remaining targets, preserve telemetry, inspect changed resources, escalate to SRE/DBRE.</p>
+<p><strong>R5 Stateful recovery</strong> — verify PITR/backup, replication, RPO/RTO and service SLO before approved recovery.</p>
+<p><strong>R6 Cloud control-plane failure</strong> — inspect CloudFormation events and ARM deployment operations. Avoid force deletion.</p>
+<p><strong>R7 Identity/secret incident</strong> — revoke roles/tokens, rotate credentials, audit CloudTrail and Activity Log.</p>
+<p><strong>R8 Drift</strong> — reconcile ownership and apply approved source of truth, never silently overwrite hotfixes.</p>
+<p><strong>R9 FinOps</strong> — inventory retained resources, tags, budgets, orphaned storage and cleanup owners.</p>
+<p><strong>R10 Post-change</strong> — verify application SLOs, cloud resource health, backup, drift, monitoring and handover.</p>
+<h2 id="10-final-100-point-assessment">10. Final 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-cloud architecture, ownership and template contracts</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>AWS CloudFormation nested stacks / StackSets</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Azure Bicep modules / deployment stacks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>IAM/RBAC, secrets, policy and supply chain</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Safe previews, canaries, SLOs and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative scenarios</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident runbooks, evidence and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points, no critical findings and independent SRE, DBRE and security sign-off. Wrong targets, unauthorized deletion, exposed credentials, lost quorum, an unverified restore, masked canary failure or missing approval block acceptance.</p>
+<h2 id="11-part-14-completion">11. Part 14 completion</h2>
+<p>Chapters 066–070 cover CloudFormation, nested stacks, StackSets, Bicep modules, deployment stacks and multi-cloud operations. Use the <a href="../labs/chapter-070/acceptance.html">assessment</a> to distinguish a successful local exercise from live readiness. Attach separate provider previews, operational evidence, recovery measurements and reviewer decisions.</p>
+<blockquote>
+<p><strong>Operational check.</strong> CloudFormation drift detection checks explicitly configured properties. An in-sync result leaves unspecified defaults unverified. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift detection</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html">AWS nested stacks</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/change-sets-for-nested-stacks.html">Nested change sets</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change-set limitations</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html">Service-managed StackSet restrictions</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift detection</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html">UpdateReplacePolicy</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Continuing rollback</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ssm-parameter.html">SSM parameter return values</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperation.html">StackSet operation status</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html">Recovery objectives</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks">Azure deployment stacks</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks-what-if">Deployment stack what-if</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-to-subscription">Subscription deployments</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules">Bicep modules</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Bicep what-if</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/bicep-cli">Bicep CLI</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints">Storage private endpoints</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent">Shared Key authorization</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts">Storage account schema</a></li>
+</ul>
+<p><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">← 069</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-070/index.html">Lab 070</a> · <a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">071 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-governance-and-change-contract">2. Governance and change contract</a><a href="#3-lab-topology">3. Lab topology</a><a href="#4-lab-a--reproduce-the-offline-checks">4. Lab A — Reproduce the offline checks</a><a href="#5-lab-b--inspect-both-builds">5. Lab B — Inspect both builds</a><a href="#6-lab-c--decide-when-to-stop">6. Lab C — Decide when to stop</a><a href="#7-lab-d--recover-a-partial-release">7. Lab D — Recover a partial release</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-final-100-point-assessment">10. Final 100-point assessment</a><a href="#11-part-14-completion">11. Part 14 completion</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">← Previous 069</a><a href="../index.html">IaC · 70 of 120</a><a href="071-pulumi-foundations-architecture-stacks-programming-languages.html">Next 071 →</a></nav></body></html>

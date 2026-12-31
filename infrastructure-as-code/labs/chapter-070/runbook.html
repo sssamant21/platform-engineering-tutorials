@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 070 — Multi-Cloud CloudFormation/Bicep SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-070--multi-cloud-cloudformationbicep-sredbre-runbooks">Chapter 070 — Multi-Cloud CloudFormation/Bicep SRE/DBRE Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Verify AWS caller/account/region and Azure tenant/subscription/resource group, policy, approvals and backup.</p>
+<h2 id="r2-supply-chain">R2 Supply chain</h2>
+<p>Verify CloudFormation child artifact digests, Bicep module provenance, runner identity and pins.</p>
+<h2 id="r3-change-previews">R3 Change previews</h2>
+<p>Review AWS change sets and Azure what-if, replacement/deletion and unknown impacts.</p>
+<h2 id="r4-canary-failure">R4 Canary failure</h2>
+<p>Stop remaining targets, preserve telemetry, inspect changes and escalate.</p>
+<h2 id="r5-stateful-recovery">R5 Stateful recovery</h2>
+<p>Verify PITR, backups, replication, RPO/RTO and service SLO before recovery.</p>
+<h2 id="r6-cloud-control-plane-failure">R6 Cloud control-plane failure</h2>
+<p>Inspect CloudFormation events and ARM operations. Avoid force deletion.</p>
+<h2 id="r7-security-incident">R7 Security incident</h2>
+<p>Revoke roles/tokens, rotate credentials, audit CloudTrail and Activity Log.</p>
+<h2 id="r8-drift">R8 Drift</h2>
+<p>Reconcile ownership and source of truth. Do not silently overwrite hotfixes.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Audit retained/orphaned resources, tags, budgets and cleanup owners.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Verify SLO, cloud health, backup, drift, monitoring and handover.</p>
+<h2 id="cross-cloud-decision-record">Cross-cloud decision record</h2>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Immediate decision</th>
+<th>Evidence needed before resumption</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS canary exceeds threshold</td>
+<td>Freeze both later targets</td>
+<td>Valid measurement window, corrected cause and fresh approval</td>
+</tr>
+<tr>
+<td>AWS successes followed by Azure failure</td>
+<td>Keep healthy AWS state under observation and isolate the Azure failure</td>
+<td>Root and module operation IDs, actual resource state, writes since cutover and approved repair</td>
+</tr>
+<tr>
+<td>AWS wave fails but Azure runs</td>
+<td>Declare a promotion-control incident</td>
+<td>Job timeline, identity audit, all attempted targets and verification of the repaired gate</td>
+</tr>
+<tr>
+<td>Restore completes but the outage exceeds the limit</td>
+<td>Keep the recovery finding open</td>
+<td>Measured time to service readiness, remediation owner and retest</td>
+</tr>
+</tbody>
+</table>
+<p>Capture the ticket, revision, artifact digests, deployment identities, each preview ID, stack or deployment IDs, target scope, timestamps and a redacted first causal error. Keep sensitive logs in restricted storage. Reconcile data before cutover. Never infer database rollback from an infrastructure status.</p>
+</main></html>

@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 052 — Kubernetes Multitenancy SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-052--kubernetes-multitenancy-sredbre-runbooks">Chapter 052 — Kubernetes Multitenancy SRE/DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Confirm approved context, namespace owner, tenant labels, RBAC/ServiceAccount, PSA, quota, LimitRange, CNI, DNS/DB egress, backup and Security/DBRE approval. Block unexpected delete/replace.</p>
+<h2 id="rbac-exposure">RBAC exposure</h2>
+<p>Freeze changes, capture audit logs, inspect effective roles and subjects, remove excessive bindings, revoke exposed credentials, validate tenant boundaries.</p>
+<h2 id="networkpolicy-outage">NetworkPolicy outage</h2>
+<p>Verify CNI support, namespace selectors, CoreDNS UDP/TCP 53, private DB egress and service NAT. Restore narrowly scoped traffic and validate SLOs.</p>
+<h2 id="quota-exhaustion">Quota exhaustion</h2>
+<p>For admission rejection inspect ReplicaSet FailedCreate, quota usage, defaults and surge requests. For an existing Pending Pod check scheduler events and storage binding. Obtain approval for capacity changes and verify a successful rollout.</p>
+<h2 id="stateful-tenant-incident">Stateful tenant incident</h2>
+<p>Check PVC/PV, CSI, PDB, database quorum and restore point. Do not delete namespace or PVC without DBRE sign-off.</p>
+<h2 id="terraformgitops-drift">Terraform/GitOps drift</h2>
+<p>Freeze one controller, determine ownership, reconcile state, test approved changes and resume monitoring.</p>
+<h2 id="reopening-delivery">Reopening delivery</h2>
+<p>Confirm the namespace UID and binding subject, all applicable group grants, policy selectors and control of workload labels. Repeat both positive and negative API checks with the observer. Collect new-connection flow evidence, DNS results, application errors, database session counts and rollback outcome. Stop if cross-tenant access persists. Preserve redacted evidence and the change record.</p>
+</main></html>

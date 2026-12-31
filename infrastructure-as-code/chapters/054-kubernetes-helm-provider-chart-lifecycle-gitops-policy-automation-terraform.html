@@ -1,0 +1,419 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 054 — Kubernetes Helm Provider, Chart Lifecycle, GitOps Integration and Policy Automation with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 054</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">← Previous 053</a><a href="../index.html">IaC · 54 of 120</a><a href="055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">Next 055 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-054/index.html">Lab 054</a></header><div class="layout"><main><h1 id="chapter-054--kubernetes-helm-provider-chart-lifecycle-gitops-integration-and-policy-automation-with-terraform">Chapter 054 — Kubernetes Helm Provider, Chart Lifecycle, GitOps Integration and Policy Automation with Terraform</h1>
+<p><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">← 053</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-054/index.html">Lab 054</a> · <a href="055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">055 →</a></p>
+<p><strong>Part 11 — Kubernetes and Helm | Chapter 054 of 120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, platform, DevSecOps and GitOps engineers.<br/>
+<strong>Prerequisites:</strong> Chapters 051–053, Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9, Bash and an explicitly approved disposable cluster for optional integration.</p>
+<blockquote>
+<p><strong>Safety and evidence:</strong> Required labs create only local <code>terraform_data</code> contracts. No cluster, Helm release or secret is created by the mandatory exercises. Provider examples are review-only and deliberately not runnable as production deployments. Python checks cover synthetic declarations, a fresh local Terraform contract plan and an optional exact chart rendering. Provider plans and live cluster enforcement require separate review. Never uninstall stateful Helm releases or delete CRDs/PVCs without explicit DBRE approval.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Explain Helm architecture and release state, configure Terraform's Helm provider securely, pin chart and image versions, separate CRD/bootstrap from custom resources, review chart values and hooks, integrate Argo CD/Flux without dual ownership, automate fail-closed policies in CI, manage safe upgrades and rollbacks, and run production SRE/DBRE incident and disaster-recovery drills.</p>
+<h2 id="2-production-architecture">2. Production architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Accountable owner</th>
+<th>Evidence before promotion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cluster bootstrap</td>
+<td>Infrastructure team</td>
+<td>Verified endpoint, identity, state and API readiness</td>
+</tr>
+<tr>
+<td>Shared services</td>
+<td>One platform delivery system per object</td>
+<td>Reviewed package, permissions, CRDs and compatible rollback</td>
+</tr>
+<tr>
+<td>Application delivery</td>
+<td>Designated GitOps controller or Terraform root</td>
+<td>Reviewed diff, field ownership and confirmed rollout</td>
+</tr>
+<tr>
+<td>Data recovery</td>
+<td>DBRE and application owner</td>
+<td>Isolated restore, transaction checks and recovery measurements</td>
+</tr>
+</tbody>
+</table>
+<p>Argo CD normally uses Helm to render manifests and manages their lifecycle itself. A chart deployed this way may have no Helm release history. Flux helm-controller reconciles HelmRelease objects through Helm actions. Terraform manages a helm_release on runs. Different release names do not prevent collisions if the tools render the same object.</p>
+<h2 id="3-helm-fundamentals-and-provider-lifecycle">3. Helm fundamentals and provider lifecycle</h2>
+<p>For the pinned Helm provider, atomic enables waiting and cleanup_on_fail can remove new resources after a failed upgrade. Verify hook side effects and database compatibility separately. When handing ownership to GitOps, review a Terraform removed block with destroy set to false before relinquishing the binding. Confirm that the plan preserves the live object and that only one controller can write.</p>
+<p>A chart contains templates, values, metadata and dependencies. Helm renders Kubernetes manifests and stores release history in the target cluster (commonly Secrets). A Terraform <code>helm_release</code> tracks the desired chart version, repository, namespace and values through Terraform state. Review Terraform Helm provider major-version differences before copying syntax; the example in this chapter is explicitly for provider v2 and is not a v3 compatibility claim.</p>
+<p>Follow this release sequence.</p>
+<ol>
+<li>Authenticate with explicit kubeconfig context or approved workload identity.</li>
+<li>Pin chart repository, chart version, provider version and image digest.</li>
+<li>Inspect dependencies, rendered manifests, RBAC, admission hooks and CRDs.</li>
+<li>Create namespace and baseline RBAC/network policy in a separate stage.</li>
+<li>Install CRDs before any custom resource plan requiring schema discovery.</li>
+<li>Plan, review and apply the Helm release.</li>
+<li>Verify rollout, endpoints, health probes, PDB, telemetry and SLO.</li>
+<li>Upgrade through canary/staging, document rollback and database schema compatibility.</li>
+</ol>
+<p><strong>Important semantics:</strong> <code>atomic</code>, <code>wait</code>, <code>timeout</code>, <code>cleanup_on_fail</code> and <code>recreate_pods</code> behavior is provider/chart-version-specific. A Helm rollback does not roll back database migrations, external API contracts or data loss. Hooks may perform destructive operations and must be reviewed before deployment.</p>
+<h3 id="failure-behavior-in-the-pinned-exercise">Failure behavior in the pinned exercise</h3>
+<p>The example uses hashicorp/helm 2.17.0 and its nested kubernetes block. The Helm CLI version is an independent choice. Review upgrades to a new provider major version in a separate change.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Operational consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>atomic</td>
+<td>Enables waiting. A failed install can be purged and a failed upgrade can trigger a rollback attempt. Inspect the actual revision afterward.</td>
+</tr>
+<tr>
+<td>wait and wait_for_jobs</td>
+<td>Wait for supported readiness conditions. Enable wait_for_jobs with waiting for ordinary Jobs when required. Check blocking hook Jobs separately.</td>
+</tr>
+<tr>
+<td>timeout</td>
+<td>Bounds individual Kubernetes operations. Track a separate end-to-end deployment deadline.</td>
+</tr>
+<tr>
+<td>cleanup_on_fail</td>
+<td>May remove resources newly created during a failed upgrade. Review data-bearing resources before enabling.</td>
+</tr>
+</tbody>
+</table>
+<p>Review hook ordering, retries, deletion policies and side effects. Hook resources may remain after uninstall. Check whether a migration already committed before rerunning a failed Job. Require backward-compatible schema changes or a tested forward recovery path.</p>
+<h2 id="4-chart-security-and-provenance">4. Chart security and provenance</h2>
+<p>Pin exact chart versions, prefer trusted repositories/OCI registries, verify chart provenance/signatures when supported and pin container images by immutable digest. Review <code>helm template</code> output for wildcard Role or ClusterRole rules, subjects of ClusterRoleBindings, privileged pods, host networking, hostPath, unbounded resources, permissive network policies, external service exposure and unexpected admission webhooks.</p>
+<p>Treat <code>values.yaml</code> as potentially sensitive. Terraform sensitive outputs do not guarantee secrets are absent from state. <strong>Do not inject passwords or TLS private keys via Terraform Helm values</strong>; use approved workload identity and secret delivery mechanisms with an auditable boundary. Protect release metadata, Terraform remote state and Kubernetes audit logs.</p>
+<p>For charts with dependencies, review Chart.yaml and the committed Chart.lock, rebuild from the lock and check the downloaded artifacts. Without the lock, dependency build can resolve new versions. Inspect the packaged files, then promote the same approved archive. A checksum supplied by the package author alone cannot establish publisher identity. For signed packages verify the provenance against a trusted key. For OCI record the resolved artifact digest and verify the approved signature policy. Chart version, appVersion and actual image digest are separate identifiers.</p>
+<h2 id="5-crds-operators-and-safe-dependencies">5. CRDs, operators and safe dependencies</h2>
+<p>Kubernetes providers may discover CRD schemas during planning. Creating a CRD and a dependent <code>kubernetes_manifest</code> custom resource in the same initial plan may fail because the schema does not exist yet. Use separate CI stages with readiness checks and version compatibility tests. Helm CRDs can have special upgrade/deletion behavior; chart uninstall is not equivalent to safe CRD lifecycle management.</p>
+<p>For database operators (PostgreSQL, MongoDB, Kafka, Elasticsearch), coordinate CRD changes with operator compatibility, quorum, persistent volume topology, backup/PITR, restore validation and DBRE-approved maintenance. Avoid Helm uninstall as a troubleshooting shortcut.</p>
+<p>Helm installs definitions in crds/ before ordinary templates and skips existing CRDs. Manage their upgrades and removal explicitly. Templated CRDs require separate lifecycle analysis. Check Established, discovery and conversion webhook readiness before planning dependent resources. For a storage version migration, retain the old served API while clients transition, migrate existing objects, verify persistence and reconcile status.storedVersions before removing old versions. Never delete a CRD to resolve schema drift. Deletion can remove every instance across the cluster.</p>
+<h2 id="6-gitops-ownership-and-drift">6. GitOps ownership and drift</h2>
+<table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Preferred owner</th>
+<th>Drift control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cluster and node pools</td>
+<td>Cloud Terraform root</td>
+<td>Terraform plan</td>
+</tr>
+<tr>
+<td>Shared ingress/CSI/monitoring chart</td>
+<td>Platform Terraform or GitOps (choose one)</td>
+<td>owner registry</td>
+</tr>
+<tr>
+<td>Namespace policy and quota</td>
+<td>Platform Terraform</td>
+<td>policy gate + audit</td>
+</tr>
+<tr>
+<td>Application Helm chart</td>
+<td>Argo CD/Flux</td>
+<td>Git reconciliation</td>
+</tr>
+<tr>
+<td>Database operator CRDs</td>
+<td>Dedicated platform stage</td>
+<td>compatibility/backup gate</td>
+</tr>
+<tr>
+<td>Application replicas</td>
+<td>HPA where enabled</td>
+<td>exclude competing field ownership</td>
+</tr>
+</tbody>
+</table>
+<p>Terraform's desired state, Helm release history, admission mutation and GitOps reconciliation can produce perpetual drift. Document the source of truth at resource/field level; import existing resources only after ownership handoff. Never broadly ignore security-related changes to silence plans.</p>
+<h3 id="ownership-handoff-exercise">Ownership handoff exercise</h3>
+<ol>
+<li>Inventory the cluster, namespace, API group, resource, object name, field manager, release name and storage namespace. Compare rendered objects and track shared resources such as CRDs separately.</li>
+<li>Stop the current writer and pending jobs under approval. For Flux verify suspension. For Argo CD check the generating ApplicationSet as well as automated sync, pruning and self-healing. Block manual deploys during transfer.</li>
+<li>Capture the prior release revision, approved package and protected state backup. Review the target diff for takeover, pruning or recreation. Stop if either controller could delete the workload.</li>
+<li>When retiring Terraform ownership without uninstalling, review a removed block with lifecycle destroy set to false. Confirm the plan forgets only the intended address. This step alone does not transfer Helm metadata or adopt objects into another controller.</li>
+<li>Enable the selected owner only after the old one is inactive. Check a second reconciliation, object UIDs, readiness and application traffic. For a failed handoff, pause the new owner before re-establishing the old one.</li>
+</ol>
+<h2 id="7-policy-as-code-and-cicd">7. Policy-as-code and CI/CD</h2>
+<p>The minimum pipeline checks Terraform formatting/validation, chart metadata and render output, security policy, least-privilege RBAC, image provenance, secret exposure, state isolation, deletion/replacement, required approvals and rollout evidence. Use fail-closed behavior for missing policy configuration or malformed input. Native Terraform plan JSON requires a tested parser, including <code>resource_changes</code>, <code>change.actions</code>, unknown values and provider-specific paths; the offline gate in this lab intentionally accepts a <strong>simplified fixture</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pull request</td>
+<td>Reject missing metadata, untrusted packages, unexpected resources or competing owners. Keep policy code and expected outputs under independent review.</td>
+</tr>
+<tr>
+<td>Pre-apply</td>
+<td>Verify the cluster, identity and release, compare the saved plan and package checksums against the approved artifacts and stop on unresolved critical values.</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td>Rehearse a compatible upgrade and recovery, including admission, hooks and CRD compatibility.</td>
+</tr>
+<tr>
+<td>Production</td>
+<td>Proceed within approved health and error-budget limits. Check service probes, latency, errors and data integrity.</td>
+</tr>
+<tr>
+<td>Post-change</td>
+<td>Confirm the intended owner, compare a fresh plan, verify audit evidence and record recovery readiness.</td>
+</tr>
+</tbody>
+</table>
+<p>The native plan check in this chapter accepts only the initial four built-in development resources. Never use it as a production Helm plan parser.</p>
+<h2 id="8-hands-on-labs">8. Hands-on labs</h2>
+<p>Directory: <code>infrastructure-as-code/labs/chapter-054/</code>.</p>
+<h3 id="lab-a--offline-terraform-contracts">Lab A — Offline Terraform contracts</h3>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The initial plan check requires the Terraform 1.12.2 status fields and exact exercise inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-054"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/helm_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{gitops,operations,release,supply}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h3 id="lab-b--policy-gate-and-negative-tests">Lab B — Policy gate and negative tests</h3>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits an GitOps contract update and three no-ops. Change just the namespace in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider, planned inputs and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Kubernetes compliance, effective access or recovery.</p>
+<h3 id="lab-c--offline-chart-lifecycle-and-optional-integration">Lab C — Offline chart lifecycle and optional integration</h3>
+<p>With Helm CLI 3.18.6 in the same shell, run the packaging exercise. It requires no cluster credentials.</p>
+<pre><code class="language-bash">bash "$lab/examples/check-packages.sh" "$work/packages"
+</code></pre>
+<p>The script lints the local chart, packages versions 1.0.0 and 1.1.0 from the same source, renders install and upgrade modes and verifies each complete output against the expected ConfigMap. The version marker is the only intended difference. The schema rejects a Flux owner. The expected DENY line demonstrates rejection of an extra Secret object without a payload. A fresh output path is required for each run.</p>
+<p>The comparison is byte-exact for the pinned CLI. It can reject formatting differences. The chart has no hooks, images, RBAC, CRDs or application workloads. A render cannot establish server admission, successful hooks or actual upgrade behavior. The synthetic platform-prod profile requires one Terraform owner. Try a wildcard supply.chart_version or a second entry in gitops.reconcilers with the safe plan fixture. Both must fail.</p>
+<p><strong>Optional sandbox procedure</strong></p>
+<ol>
+<li>Use a disposable cluster with the platform-sandbox namespace already secured. Verify Helm and Terraform identities separately, including provider overrides, state access and namespace permissions.</li>
+<li>Copy examples/helm-platform.tf.example as main.tf in a separate root. Copy the two reviewed archives beside it. Record independent approval of the archive hashes and keep the files immutable between plan and apply. Supply kubeconfig_path, kube_context, approved_chart_version and approved_sha256. Initialize, inspect the signed provider and lock file, validate and review a saved plan.</li>
+<li>Start with 1.0.0, verify the release and platform-review-marker ConfigMap, then review and promote 1.1.0 using its corresponding checksum. Rehearse a return to 1.0.0 by changing desired inputs through the same owner. Check history and marker contents after each operation. Rendering alone does not create revisions.</li>
+<li>Test actual workload readiness, PDBs, failure recovery and GitOps transfer separately using a reviewed non-stateful workload. Stage any CRD exercise in isolation. Record timings and availability.</li>
+<li>Keep namespace ownership separate. The example guards the release with prevent_destroy. Require a reviewed cleanup change after inventory and storage checks. Removing the resource block can also remove that guard.</li>
+</ol>
+<h3 id="lab-d--stateful-upgrade-and-dr-tabletop">Lab D — Stateful upgrade and DR tabletop</h3>
+<p>Review a database operator Helm upgrade, CSI snapshot/PITR, WAL consistency, RPO/RTO, CRD migration and PV reclaim policy. Inject a broken hook, stuck release and wrong chart values. Deny uninstall and CRD/PVC deletion; restore from isolated validated backup where required.</p>
+<h2 id="9-production-sredbre-incident-matrix">9. Production SRE/DBRE incident matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Signal</th>
+<th>Triage</th>
+<th>Safe recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Helm pending-upgrade</td>
+<td>blocked release</td>
+<td><code>helm status/history</code>, hooks, events</td>
+<td>controlled release recovery</td>
+</tr>
+<tr>
+<td>Hook Job timeout</td>
+<td>failed upgrade</td>
+<td>Job logs, RBAC, DNS</td>
+<td>fix hook, rerun reviewed release</td>
+</tr>
+<tr>
+<td>CRD schema mismatch</td>
+<td>no matches for kind</td>
+<td>CRD served versions</td>
+<td>stage compatible CRD</td>
+</tr>
+<tr>
+<td>Chart image pull failure</td>
+<td>ImagePullBackOff</td>
+<td>registry auth, digest, network</td>
+<td>fix pull identity/digest</td>
+</tr>
+<tr>
+<td>Privileged chart rejected</td>
+<td>admission denied</td>
+<td>PSA, webhook</td>
+<td>correct chart security</td>
+</tr>
+<tr>
+<td>Terraform/GitOps oscillation</td>
+<td>repeated drift</td>
+<td>owner/managed fields</td>
+<td>pause and transfer ownership</td>
+</tr>
+<tr>
+<td>Secrets leaked to state</td>
+<td>security finding</td>
+<td>values, state access</td>
+<td>revoke/rotate, migrate delivery</td>
+</tr>
+<tr>
+<td>Helm uninstall removes workload</td>
+<td>unexpected deletion</td>
+<td>release ownership, PVC policy</td>
+<td>restore from backup and Git</td>
+</tr>
+<tr>
+<td>DB schema incompatible with rollback</td>
+<td>5xx/SQL errors</td>
+<td>migration compatibility</td>
+<td>DBRE-controlled forward fix</td>
+</tr>
+<tr>
+<td>Operator CRD upgrade breaks database</td>
+<td>quorum/health loss</td>
+<td>operator logs, backups</td>
+<td>freeze writes, restore safely</td>
+</tr>
+<tr>
+<td>HPA drives DB pool exhaustion</td>
+<td>connection errors</td>
+<td>replicas × pool</td>
+<td>cap fan-out, backpressure</td>
+</tr>
+<tr>
+<td>Cross-cluster kubeconfig</td>
+<td>wrong target</td>
+<td>context, audit</td>
+<td>freeze changes and contain</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-troubleshooting-commands">10. Troubleshooting commands</h2>
+<p>From the repository root in a separate clean shell, use an approved immutable kubeconfig with embedded CA, independently verified digest and reviewed authentication plugins. Check credential overrides and use a dedicated release reader. It needs API readiness and self-review access, marker read access and permissions for Helm history in the isolated namespace. The default Helm Secret driver can require sensitive Secret access. Keep these permissions away from application identities.</p>
+<pre><code class="language-bash">set -euo pipefail
+: "${KUBE_FILE:?}" "${EXPECTED_FILE_SHA256:?}" "${EXPECTED_KUBE_CONTEXT:?}" "${EXPECTED_SERVER:?}" "${EXPECTED_USER:?}"
+export KUBE_FILE EXPECTED_FILE_SHA256 EXPECTED_KUBE_CONTEXT EXPECTED_SERVER EXPECTED_USER
+bash infrastructure-as-code/labs/chapter-054/examples/helm-readonly-diagnostics.sh.example
+</code></pre>
+<p>The diagnostic script checks the target, marker existence and selected history fields. It stops on an unexpected chart or a latest revision that is not deployed. Independently verify the desired revision and marker data. For an Argo CD application managed through rendered manifests, inspect the application sync revision, health and resource diff.</p>
+<p>Do not print release values containing secrets, access tokens or sensitive Terraform state to incident tickets.</p>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>Pre-change:</strong> verify target cluster, chart/provider pinning, OCI provenance, hook/CRD review, RBAC, network policy, PDB, backups, owner registry, plan, rollback compatibility, ticket and Security/DBRE approval.</p>
+<p><strong>Failed upgrade:</strong> freeze competing reconcilers, inspect release history and hook events, restore a compatible chart version, validate SLO and data migrations; avoid blind uninstall.</p>
+<p><strong>GitOps drift:</strong> identify Terraform vs Argo CD/Flux owner, pause one under change approval, reconcile release/state, document handoff and resume only the chosen owner.</p>
+<p><strong>CRD incident:</strong> stop dependent applies, inspect served/storage versions, coordinate operator and database owners, stage migration, validate custom resources and data integrity.</p>
+<p><strong>Secret exposure:</strong> revoke credentials, audit state and release metadata access, rotate secrets, migrate to workload identity/secret operator, validate consumers.</p>
+<p><strong>Stateful DR:</strong> preserve PV/PVC, freeze unsafe writes, restore isolated consistent database backup, validate transactions, cut over under DBRE approval and measure actual RPO/RTO.</p>
+<h2 id="12-100-point-acceptance">12. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Helm provider, chart provenance and lifecycle</td>
+<td style="text-align:right">20</td>
+<td>version pins, chart review</td>
+</tr>
+<tr>
+<td>CRD/operator, workload and DBRE safety</td>
+<td style="text-align:right">20</td>
+<td>staged schema and restore</td>
+</tr>
+<tr>
+<td>GitOps ownership and drift control</td>
+<td style="text-align:right">20</td>
+<td>owner registry and handoff</td>
+</tr>
+<tr>
+<td>Terraform contracts and negative policy tests</td>
+<td style="text-align:right">15</td>
+<td>executed CI logs</td>
+</tr>
+<tr>
+<td>Production incidents, rollback and DR</td>
+<td style="text-align:right">15</td>
+<td>incident timeline, RPO/RTO</td>
+</tr>
+<tr>
+<td>Security, audit, SLOs and FinOps</td>
+<td style="text-align:right">10</td>
+<td>sign-offs and monitoring</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85/100 and zero critical findings:</strong> no leaked secrets, wildcard admin grants, unapproved Helm uninstall, CRD/PVC destruction, dual ownership or unverified database restore. Authored examples are not live acceptance evidence.</p>
+<h3 id="offline-cleanup">Offline cleanup</h3>
+<p>Return to the Lab A shell and verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<h2 id="13-review-and-next">13. Review and next</h2>
+<p>Why does Helm rollback not revert SQL migrations? Why should CRDs be staged? How can Terraform and GitOps fight over a release? Which Helm values can leak into state? What constitutes proof of a successful database recovery?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Argo CD uses Helm to render manifests and manages their lifecycle itself. Identify the reconciler before planning rollback. <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD and Helm</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD and Helm</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Automated sync</a></li>
+<li><a href="https://fluxcd.io/flux/components/helm/helmreleases/">Flux HelmRelease</a></li>
+<li><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">CRD handling</a></li>
+<li><a href="https://helm.sh/docs/topics/charts_hooks/">Hooks</a></li>
+<li><a href="https://helm.sh/docs/topics/provenance/">Provenance</a></li>
+<li><a href="https://helm.sh/docs/topics/registries/">OCI</a></li>
+<li><a href="https://helm.sh/docs/topics/advanced/">Helm storage</a></li>
+<li><a href="https://helm.sh/docs/topics/charts/">Chart structure</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definition-versioning/">CRD versions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/block/removed">Terraform ownership removal</a></li>
+<li><a href="https://helm.sh/docs/helm/helm_template/">Helm templating</a></li>
+<li><a href="https://helm.sh/docs/helm/helm_dependency_build/">Dependency builds</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-helm/blob/v2.17.0/docs/index.md">Helm provider 2.17.0</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-helm/blob/v2.17.0/docs/resources/release.md">Release resource 2.17.0</a></li>
+</ul>
+<p><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">← 053</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-054/index.html">Lab 054</a> · <a href="055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">055 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-production-architecture">2. Production architecture</a><a href="#3-helm-fundamentals-and-provider-lifecycle">3. Helm fundamentals and provider lifecycle</a><a href="#4-chart-security-and-provenance">4. Chart security and provenance</a><a href="#5-crds-operators-and-safe-dependencies">5. CRDs, operators and safe dependencies</a><a href="#6-gitops-ownership-and-drift">6. GitOps ownership and drift</a><a href="#7-policy-as-code-and-cicd">7. Policy-as-code and CI/CD</a><a href="#8-hands-on-labs">8. Hands-on labs</a><a href="#9-production-sredbre-incident-matrix">9. Production SRE/DBRE incident matrix</a><a href="#10-troubleshooting-commands">10. Troubleshooting commands</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-100-point-acceptance">12. 100-point acceptance</a><a href="#13-review-and-next">13. Review and next</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">← Previous 053</a><a href="../index.html">IaC · 54 of 120</a><a href="055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">Next 055 →</a></nav></body></html>

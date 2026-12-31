@@ -1,0 +1,439 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 075 — Pulumi Enterprise Platform Automation, Multi-Cloud SRE/DBRE Reliability Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 075</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">← Previous 074</a><a href="../index.html">IaC · 75 of 120</a><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">Next 076 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-075/index.html">Lab 075</a></header><div class="layout"><main><h1 id="chapter-075--pulumi-enterprise-platform-automation-multi-cloud-sredbre-reliability-capstone">Chapter 075 — Pulumi Enterprise Platform Automation, Multi-Cloud SRE/DBRE Reliability Capstone</h1>
+<p><a href="074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">← 074</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-075/index.html">Lab 075</a> · <a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">076 →</a></p>
+<p><strong>Part 15 — Pulumi · Chapter 075/120 · Final enterprise capstone</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>AWS has completed promotion. An Azure canary now reports 45 seconds of replica lag, and the GCP job has not started. What should the release controller stop, and what has already changed? This capstone combines Chapters 071–074 to answer that question with a rollout simulation, Pulumi mocks and isolated Automation API previews.</p>
+<p>Use Python 3.12 and Bash. Optional native validation needs Linux x86-64, venv, curl, tar, sha256sum and installation network access. All cloud names are synthetic labels. No cloud account is required.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<p>Use a release controller to coordinate independently authorized targets. Each target has its own stack, provider configuration, access scope and approval. The controller records which operations completed. A successful update in one stack remains in effect if another fails.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Responsibility</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CI</td>
+<td>Check source, dependencies, policy and release identity</td>
+<td>Immutable revision, verified artifacts and policy version</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Obtain short-lived credentials on a protected runner</td>
+<td>Actual principal, token audience and allowed scope</td>
+</tr>
+<tr>
+<td>Automation API</td>
+<td>Select the authorized stack and obtain a fresh preview</td>
+<td>Backend URL, stack identity, operations and URNs</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Assess replacement risk and recoverability</td>
+<td>Restore test, write ownership, lag and recovery objectives</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Evaluate canary health and stop conditions</td>
+<td>Timestamped metrics, operation IDs and decision history</td>
+</tr>
+<tr>
+<td>Release owner</td>
+<td>Reconcile partial success before retry</td>
+<td>Per-target inventory and an approved recovery plan</td>
+</tr>
+</tbody>
+</table>
+<p>A component groups resources. A provider instance directs operations to a particular service or account. Neither substitutes for access control. A Pulumi dependency expresses ordering within a graph. Cross-stack ordering, shared-service readiness and promotion require explicit coordination.</p>
+<h2 id="2-multi-cloud-governance-contract">2. Multi-cloud governance contract</h2>
+<table>
+<thead>
+<tr>
+<th>Lab stack</th>
+<th>Required real-world identity checks</th>
+<th>Example failure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev-aws</td>
+<td>Effective role, AWS account and region</td>
+<td>Role resolves to an unexpected account</td>
+</tr>
+<tr>
+<td>dev-azure</td>
+<td>Principal, tenant, subscription and resource location</td>
+<td>Correct tenant but wrong subscription</td>
+</tr>
+<tr>
+<td>dev-gcp</td>
+<td>Principal, project and resource region or zone</td>
+<td>Default project overrides the intended target</td>
+</tr>
+</tbody>
+</table>
+<p>Verify identity before preview and again before update. Separate credentials for the backend, secrets provider and infrastructure providers. Restrict state exports and history because ordinary metadata can remain visible. Serialize operations per stack and coordinate shared resources across stacks. Preserve lock ownership and stop on an uncertain operation status.</p>
+<p>Bind approvals to the reviewed source, configuration, target, policy and preview. Require fresh authorization when any of them changes. Collect backup, restore, cost, retention and error-budget evidence from independent systems. The lab's review strings and JSON flags simulate those records.</p>
+<h2 id="3-stateful-recovery-across-clouds">3. Stateful recovery across clouds</h2>
+<p>In the local exercise, each cloud name identifies a synthetic target. The policy rejects a mismatched stack and target. A successful preview leaves the checkpoint empty. Verify the effective cloud identity and database recovery point independently before any real deployment.</p>
+<p>A service that can start in three clouds still needs a data recovery design. For this exercise, assume one authoritative PostgreSQL writer per dataset. Identify every consumer of that writer, including workers outside the request path.</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Recovery fact</th>
+<th>DBRE verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Amazon RDS for PostgreSQL</td>
+<td>A DB instance point-in-time restore creates a new instance</td>
+<td>Validate endpoint, security settings, transaction history and application connectivity</td>
+</tr>
+<tr>
+<td>Azure Database for PostgreSQL Flexible Server</td>
+<td>Read replicas receive changes asynchronously</td>
+<td>Measure replay progress and check for missing acknowledged writes before promotion</td>
+</tr>
+<tr>
+<td>Cloud SQL for PostgreSQL</td>
+<td>Point-in-time recovery can create a new instance</td>
+<td>Verify recovery window, target location, access and client cutover</td>
+</tr>
+</tbody>
+</table>
+<p>These are separate recovery mechanisms. A cross-cloud design must specify how initial copies, change capture, schema changes, transaction ordering, duplicates and failed delivery are handled. Before enabling a replacement writer, fence the former writer and prove that only the intended destination accepts writes. If fencing or consistency is uncertain, keep writes paused and escalate.</p>
+<p>Exercise the surrounding services too. Confirm Kubernetes capacity and disruption budgets, rebuild disposable caches from authoritative data, validate stream offsets and replay semantics, and compare search results with source records after reindexing. Recovering a Pulumi checkpoint alone cannot restore any of those datasets.</p>
+<h2 id="4-lab-a--review-the-deployment-contract">4. Lab A — Review the deployment contract</h2>
+<p>From the repository root, run the standard-library suite.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-075
+bash run-preflight.sh
+</code></pre>
+<p>Expect a safe fixture pass, an intentional unsafe fixture denial and 80 passing policy tests. Full Python discovery also includes six SDK mock tests, for 86 in total. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/enterprise_gate.py">enterprise gate</a> checks synthetic target identifiers, required fields, Boolean controls, a fixed policy baseline and reviewed file hashes. A denial returns 1. Invalid JSON returns 2. Review hash changes independently. A contributor who can rewrite the gate can also rewrite its baseline.</p>
+<p>The fixture's dev stack models the mock exercise. The preview stack map names the three independent targets used in Lab C. Neither verifies real cloud identity.</p>
+<h2 id="5-lab-b--inject-a-partial-rollout-failure">5. Lab B — Inject a partial rollout failure</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/orchestrator.py">rollout simulator</a> visits AWS, Azure and GCP in that order for this exercise. Each target goes through validation, preview, approval, backup verification, canary, health, audit readiness, promotion and final audit. This ordering is a teaching choice. In a real release, assess recovery evidence during approval and reconfirm it before the canary.</p>
+<p>Stay in the lab directory for the remaining commands.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from orchestrator import Rollout, ORDER, TARGETS, healthy
+rollout = Rollout()
+try:
+    for cloud in TARGETS:
+        for stage in ORDER:
+            lag = 45 if cloud == "azure" else 3
+            decision = healthy(1800, 0.002, 190, lag) if stage == "health" else True
+            rollout.advance(cloud, stage, passed=decision, review=cloud+"-r1")
+except PermissionError as error:
+    print(error)
+print("Promoted", rollout.promoted)
+if not rollout.stopped or rollout.promoted != ("aws",):
+    raise SystemExit("Unexpected rollout outcome")
+PY
+</code></pre>
+<p>The example assumes 1,000 or more requests over five minutes, error fraction below 1%, p99 at most 250 ms and replica lag at most 30 seconds. These are illustrative release thresholds. Use fresh, target-specific telemetry in production. The simulator checks numeric values and cannot establish when they were collected.</p>
+<p><strong>Expected decision.</strong> Stop at Azure health. AWS remains promoted. Azure may have canary changes and needs inspection. GCP remains untouched. A stopped run cannot resume. Check operation IDs, live resources and checkpoints before approving a new run. Reconcile completed targets first to avoid duplicating work.</p>
+<p>The tests inject a denial at each of 27 target-stage combinations. Missing audit readiness blocks promotion. A failed final audit occurs after promotion, so the simulator records the change and halts subsequent work. A new approval cannot erase that history.</p>
+<h2 id="6-lab-c--compare-mocks-and-native-previews">6. Lab C — Compare mocks and native previews</h2>
+<p>Review the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/run-native.sh">installer</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/automation_preview.py">preview runner</a> before executing trusted code. The installer verifies the CLI archive and pins direct SDK versions. Production builds also need transitive dependency locks and provenance verification.</p>
+<pre><code class="language-bash">bash run-native.sh
+</code></pre>
+<p>The command reruns the 80 offline tests, runs six SDK mock tests and then exercises three disposable stacks. To use only the mocks with the pinned packages already installed, run <code>bash run-preflight.sh --mocks</code>.</p>
+<ul>
+<li>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/components.py">mock component</a> models three protected synthetic children in one stack. Tests check synthetic IDs, qualified URNs and inputs. An encryption request in a mock cannot prove storage encryption.</li>
+<li>The native program registers one synthetic component in each fresh stack. A <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-075/policy/__main__.py">mandatory policy</a> checks its name against the stack URN. Each wrong target must fail with the expected diagnostic.</li>
+<li>For each matching target, the runner checks two proposed creates, the stack root and component. It checks exact URNs and an empty checkpoint. Stack creation and configuration write local files. No update or destroy runs.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Stack</th>
+<th>Must reject</th>
+<th>Must accept</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dev-aws</td>
+<td>azure</td>
+<td>aws</td>
+</tr>
+<tr>
+<td>dev-azure</td>
+<td>gcp</td>
+<td>azure</td>
+</tr>
+<tr>
+<td>dev-gcp</td>
+<td>aws</td>
+<td>gcp</td>
+</tr>
+</tbody>
+</table>
+<p>The CLI home, file backend and passphrase are disposable. The test does not install cloud providers or validate their schemas. Local policy enforcement must be independently required on production updates.</p>
+<h2 id="7-lab-d--recovery-decision">7. Lab D — Recovery decision</h2>
+<p>A region outage begins at 10:00 UTC. The last verified recoverable transaction is from 09:56. Service passes application checks at 10:32. The exercise allows five minutes of data loss and 30 minutes of downtime. Express timestamps as seconds since 09:55.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from orchestrator import recovery
+result = recovery(60, 300, 2220)
+print(result)
+if result != dict(loss_s=240, elapsed_s=1920, rpo_met=True, rto_met=False):
+    raise SystemExit("Review the recovery timeline")
+PY
+</code></pre>
+<p>The four-minute recovery-point gap meets the RPO. The 32-minute recovery misses the RTO by two minutes. The gap measures potential loss in time. Reconcile acknowledged transactions to establish actual missing records. Replica lag by itself cannot establish the recoverable point.</p>
+<p>Now add an RDS replacement proposal, elevated Azure lag and a GCP identity mismatch. Freeze the rollout. Block the replacement, verify backups and key access, inspect replay progress and isolate the unexpected identity. Assign an incident commander and enlist DBRE and security owners. Resume only after fencing, consistency checks, fresh previews, approval and a recovery decision. Record any missed objective for follow-up.</p>
+<h2 id="8-lab-e--acceptance-evidence">8. Lab E — Acceptance evidence</h2>
+<p>Submit a target matrix, pinned dependency inventory, signed approvals, policy results, redacted previews and a per-target decision log. Include a restore timeline, application consistency checks, SLO dashboard, cost and retention review, incident actions and named owners. Keep raw checkpoints and credentials out of the report. Use the <a href="../labs/chapter-075/acceptance.html">acceptance record</a> to separate local results from outstanding operational evidence.</p>
+<h2 id="9-production-incident-simulations">9. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Detection</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong AWS account</td>
+<td>caller mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Wrong Azure subscription</td>
+<td>subscription mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Wrong GCP project</td>
+<td>project mismatch</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Stack/backend mismatch</td>
+<td>URN or backend mismatch</td>
+<td>abort</td>
+</tr>
+<tr>
+<td>OIDC audience error</td>
+<td>claims mismatch</td>
+<td>deny federation and inspect trust</td>
+</tr>
+<tr>
+<td>CI token leak</td>
+<td>audit finding</td>
+<td>rotate</td>
+</tr>
+<tr>
+<td>Tampered provider plugin</td>
+<td>digest mismatch</td>
+<td>quarantine</td>
+</tr>
+<tr>
+<td>SDK/CLI incompatibility</td>
+<td>runtime error</td>
+<td>pin</td>
+</tr>
+<tr>
+<td>Component parent rename</td>
+<td>unexpected replace</td>
+<td>alias review</td>
+</tr>
+<tr>
+<td>Missing dependency edge</td>
+<td>ordering race</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Secret Output in logs</td>
+<td>secret scan</td>
+<td>revoke</td>
+</tr>
+<tr>
+<td>State backend outage</td>
+<td>operation failure</td>
+<td>freeze</td>
+</tr>
+<tr>
+<td>Concurrent update lock</td>
+<td>lock conflict</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Checkpoint corruption</td>
+<td>restore mismatch</td>
+<td>isolate</td>
+</tr>
+<tr>
+<td>Lost encryption key</td>
+<td>decrypt failure</td>
+<td>preserve ciphertext</td>
+</tr>
+<tr>
+<td>Unexpected destroy</td>
+<td>preview delete</td>
+<td>reject</td>
+</tr>
+<tr>
+<td>RDS/Aurora replacement</td>
+<td>data risk</td>
+<td>DBRE PITR gate</td>
+</tr>
+<tr>
+<td>PostgreSQL replica lag</td>
+<td>replication alert</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>MongoDB election instability</td>
+<td>stepdown</td>
+<td>preserve quorum</td>
+</tr>
+<tr>
+<td>Redis failover</td>
+<td>p99 increase</td>
+<td>pause</td>
+</tr>
+<tr>
+<td>MSK ISR shrink</td>
+<td>replica alarm</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>OpenSearch disk pressure</td>
+<td>IOPS/latency</td>
+<td>capacity plan</td>
+</tr>
+<tr>
+<td>EKS rollout disruption</td>
+<td>PDB error</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>AKS node drain failure</td>
+<td>eviction error</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>GKE quota exhaustion</td>
+<td>scheduling failure</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Backup integrity failure</td>
+<td>checksum mismatch</td>
+<td>block</td>
+</tr>
+<tr>
+<td>RPO/RTO breach</td>
+<td>recovery drill</td>
+<td>incident command</td>
+</tr>
+<tr>
+<td>Canary SLO regression</td>
+<td>error budget burn</td>
+<td>stop promotion</td>
+</tr>
+<tr>
+<td>Cross-cloud partial rollout</td>
+<td>version mismatch</td>
+<td>freeze and reconcile</td>
+</tr>
+<tr>
+<td>FinOps cost spike</td>
+<td>budget alert</td>
+<td>review</td>
+</tr>
+<tr>
+<td>Drift after hotfix</td>
+<td>refresh delta</td>
+<td>reconcile owner</td>
+</tr>
+<tr>
+<td>Missing audit evidence</td>
+<td>compliance gap</td>
+<td>reject</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-production-runbooks">10. Production runbooks</h2>
+<p><strong>R1 Preflight</strong> — verify project/stack/backend, AWS/Azure/GCP targets, approvals, pins and policy.</p>
+<p><strong>R2 Identity</strong> — check federated token audience/subject, account scopes, RBAC/IAM and token expiry.</p>
+<p><strong>R3 Supply chain</strong> — verify CLI/SDK/provider digests and component provenance.</p>
+<p><strong>R4 Preview</strong> — inspect creates, replacements, deletes, aliases, stateful protections and policy failures.</p>
+<p><strong>R5 Canary</strong> — halt promotion on SLO regression, capture telemetry and decide recovery with owners.</p>
+<p><strong>R6 Stateful recovery</strong> — validate PITR, snapshots, replica lag/quorum, RPO/RTO and restore drills.</p>
+<p><strong>R7 State outage</strong> — preserve checkpoints, confirm lock owner, restore only under change control.</p>
+<p><strong>R8 Cross-cloud incident</strong> — freeze rollouts, evaluate data consistency, network and identity, coordinate DBRE.</p>
+<p><strong>R9 FinOps</strong> — audit retained resources, orphaned storage, tags, budgets and owner.</p>
+<p><strong>R10 Post-change</strong> — verify backups, SLO, state protection, drift, audit and handover.</p>
+<h2 id="11-final-100-point-assessment">11. Final 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multi-cloud Pulumi architecture, components and providers</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stack identity, state, secrets and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automation API, CI/CD, workload identity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Governance, previews, policy and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative scenarios</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stateful DBRE recovery, RPO/RTO and SLO</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks, audit, FinOps and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass</strong> — at least 85/100 and zero critical findings with signed SRE/DBRE/security acceptance. Critical failures include wrong target, unauthorized destroy/replacement, leaked secret, missing backup, compromised state, missing approvals, failed SLO or unverified DR.</p>
+<h2 id="12-part-15-completion">12. Part 15 completion</h2>
+<p>Chapters 071–075 cover Pulumi foundations, components, configuration and recovery, Automation API delivery and the multi-cloud capstone. Local validation closes this part of the tutorial review. Production acceptance remains open.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Mocked unit tests avoid provisioning real infrastructure. They cannot establish service-side permissions or availability. <a href="https://www.pulumi.com/docs/iac/guides/testing/unit/">Pulumi unit testing</a>.</p>
+</blockquote>
+<h2 id="13-official-references">13. Official references</h2>
+<ul>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/stacks/">Pulumi stacks</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/components/">Components</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/providers/">Resource providers</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">State and backends</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/guides/testing/unit/">Pulumi unit testing</a></li>
+<li><a href="https://www.pulumi.com/docs/reference/pkg/python/pulumi/">Pulumi Python SDK</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/automation-api/">Automation API</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/secrets/">Secrets handling</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html">Amazon RDS point-in-time restore</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/postgresql/read-replica/concepts-read-replicas">Azure PostgreSQL read replicas</a></li>
+<li><a href="https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/pitr">Cloud SQL for PostgreSQL point-in-time recovery</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">Recovery objectives for downtime and data loss</a></li>
+</ul>
+<p><a href="074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">← 074</a> · <a href="../index.html#part-15">Part 15</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-075/index.html">Lab 075</a> · <a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">076 →</a></p>
+</main><aside><a href="#outcomes">Outcomes</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-multi-cloud-governance-contract">2. Multi-cloud governance contract</a><a href="#3-stateful-recovery-across-clouds">3. Stateful recovery across clouds</a><a href="#4-lab-a--review-the-deployment-contract">4. Lab A — Review the deployment contract</a><a href="#5-lab-b--inject-a-partial-rollout-failure">5. Lab B — Inject a partial rollout failure</a><a href="#6-lab-c--compare-mocks-and-native-previews">6. Lab C — Compare mocks and native previews</a><a href="#7-lab-d--recovery-decision">7. Lab D — Recovery decision</a><a href="#8-lab-e--acceptance-evidence">8. Lab E — Acceptance evidence</a><a href="#9-production-incident-simulations">9. Production incident simulations</a><a href="#10-production-runbooks">10. Production runbooks</a><a href="#11-final-100-point-assessment">11. Final 100-point assessment</a><a href="#12-part-15-completion">12. Part 15 completion</a><a href="#13-official-references">13. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">← Previous 074</a><a href="../index.html">IaC · 75 of 120</a><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">Next 076 →</a></nav></body></html>

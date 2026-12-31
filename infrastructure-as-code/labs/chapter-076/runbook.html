@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 076 — IaC CI/CD Operations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-076--iac-cicd-operations-runbooks">Chapter 076 — IaC CI/CD Operations Runbooks</h1>
+<ol>
+<li><strong>R1 PR preflight</strong> — freeze promotion and inspect provenance, dependency pins, lint/unit/security.</li>
+<li><strong>R2 OIDC</strong> — verify audience, subject, role scope and expiration and revoke compromised trust.</li>
+<li><strong>R3 Backend lock</strong> — identify active operation, preserve checkpoint and never force-unlock blindly.</li>
+<li><strong>R4 Plan review</strong> — regenerate after drift and inspect destroy/replacement, target and approvals.</li>
+<li><strong>R5 Stateful DBRE</strong> — verify PITR, backup checksum, replica quorum, RPO/RTO, restore drill.</li>
+<li><strong>R6 GitOps drift</strong> — compare Git, cluster and controller health and reconcile ownership.</li>
+<li><strong>R7 Partial apply</strong> — halt, preserve logs/state, assess cloud changes and recover safely.</li>
+<li><strong>R8 Canary SLO</strong> — stop promotion on p99/error budget regression and coordinate rollback.</li>
+<li><strong>R9 Supply chain</strong> — quarantine runner/artifact, rotate tokens, rebuild signed pins.</li>
+<li><strong>R10 Handover</strong> — restrict access to the plan and archive approval, execution, metrics, backup and incident evidence.</li>
+</ol>
+<h2 id="audit-and-reconciliation-failures">Audit and reconciliation failures</h2>
+<p>Before promotion, stop if audit capture is unavailable. After promotion, preserve the deployment ID and reconstruct the decision history before another release. For an image conflict, compare the Git revision, running digest, application sync settings and active writers. Stop the competing writer and verify the approved revision and service health before closing the incident.</p>
+</main></html>

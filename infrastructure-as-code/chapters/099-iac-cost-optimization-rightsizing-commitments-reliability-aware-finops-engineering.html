@@ -1,0 +1,623 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 099</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">← Previous 098</a><a href="../index.html">IaC · 99 of 120</a><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">Next 100 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-099/index.html">Lab 099</a></header><div class="layout"><main><h1 id="chapter-099--iac-cost-optimization-rightsizing-commitments-and-reliability-aware-finops-engineering">Chapter 099 — IaC Cost Optimization, Rightsizing, Commitments and Reliability-Aware FinOps Engineering</h1>
+<p><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">← 098</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-099/index.html">Lab 099</a> · <a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">100 →</a></p>
+<p><strong>Part 20 — FinOps · Chapter 099/120 · Enterprise SRE/DBRE</strong></p>
+<h2 id="1-decide-whether-to-recommend-a-change">1. Decide whether to recommend a change</h2>
+<p>A staging service currently runs on ten identical nodes. Its owner proposes nine nodes and a revised monthly price of $750 instead of $1,000. A second proposal removes another node. Which proposal survives a node failure with 20% spare capacity? Would an hourly discount still pay off if the workload became bursty?</p>
+<p>The <a href="../labs/chapter-099/index.html">lab</a> uses synthetic data. Python evaluates a recommendation. Terraform and OpenTofu independently validate a proposed configuration. These exercises have no provider resources, purchasing step or deployment permission.</p>
+<h2 id="2-establish-a-comparable-baseline">2. Establish a comparable baseline</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Evidence to keep</th>
+<th>Stop when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inventory</td>
+<td>Account, resource, owner, IaC revision and environment</td>
+<td>The proposed resource differs from the observed one</td>
+</tr>
+<tr>
+<td>Costs</td>
+<td>Original export, usage interval, price basis, currency and adjustments</td>
+<td>Scope or allocation changed without a reconciliation</td>
+</tr>
+<tr>
+<td>Demand</td>
+<td>Request volume, concurrency, peaks, growth and failover load</td>
+<td>The sample omits busy periods or planned growth</td>
+</tr>
+<tr>
+<td>Reliability</td>
+<td>Latency, error budget, saturation, tested recovery and rollback</td>
+<td>Recovery objectives or service limits would be missed</td>
+</tr>
+<tr>
+<td>Financial review</td>
+<td>Effective prices, existing commitments, migration costs and terms</td>
+<td>Discounts overlap or the forecast assumes unverified savings</td>
+</tr>
+</tbody>
+</table>
+<p>Use Chapter 097 allocation rules and Chapter 098 forecasts. Start with a complete comparable cycle and include seasonal peaks and batch jobs. Separate credits, tax, support and refunds. Keep sensitive exports outside Git. Use read-only collection identities and a protected review process with independent service and Finance approval.</p>
+<h2 id="3-work-the-numbers">3. Work the numbers</h2>
+<h3 id="31-projected-realized-and-avoided-spend">3.1 Projected, realized and avoided spend</h3>
+<p>The monthly estimate is $1,000 − $750 = <strong>$250</strong>, or 25% of baseline. The two prices are independent quote inputs. Removing one of ten equal-price nodes alone saves 10% of node cost. Require an explanation of the remaining price difference before accepting the quote. If the change also incurs $300 in migration expense, first-month net benefit is <strong>−$50</strong>.</p>
+<p>For an illustrative variable-cost service, $1,000 for 100 million requests implies $10 per million. At 120 million requests, unchanged unit cost implies $1,200. A comparable post-change charge of $960 means the bill fell $40 and the estimated benefit against normalized demand is $240. Report those figures separately. Adding them would count part of the benefit twice. Validate linearity, traffic mix, fixed charges, service health and finalized invoices before claiming a result. A forecast of avoided future expansion belongs in a separate column.</p>
+<h3 id="32-test-the-surviving-fleet">3.2 Test the surviving fleet</h3>
+<p>The synthetic fleet uses 55% CPU and 60% memory at the 99th percentile. Assume identical nodes, unchanged per-node capacity, evenly distributable demand and one failed node. For each resource multiply observed utilization by current nodes and divide by surviving nodes. Spare capacity is 100% minus the larger projected utilization.</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th style="text-align:right">Survivors</th>
+<th style="text-align:right">CPU</th>
+<th style="text-align:right">Memory</th>
+<th style="text-align:right">Spare</th>
+<th>Capacity check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10</td>
+<td style="text-align:right">9</td>
+<td style="text-align:right">61.11%</td>
+<td style="text-align:right">66.67%</td>
+<td style="text-align:right">33.33%</td>
+<td>Pass</td>
+</tr>
+<tr>
+<td>9</td>
+<td style="text-align:right">8</td>
+<td style="text-align:right">68.75%</td>
+<td style="text-align:right">75.00%</td>
+<td style="text-align:right">25.00%</td>
+<td>Pass</td>
+</tr>
+<tr>
+<td>8</td>
+<td style="text-align:right">7</td>
+<td style="text-align:right">78.57%</td>
+<td style="text-align:right">85.71%</td>
+<td style="text-align:right">14.29%</td>
+<td>Fail</td>
+</tr>
+</tbody>
+</table>
+<p>With 10% demand growth, nine nodes would reach 82.5% memory after a failure and miss the policy. The 20% floor is local to this exercise. Percentiles cannot establish simultaneous peaks, disk throughput, network limits or placement feasibility. Replay peak load, zone failure, warm-up and maintenance before making a production decision.</p>
+<h3 id="33-separate-commitment-coverage-from-utilization">3.3 Separate commitment coverage from utilization</h3>
+<p>First rightsize the workload. Then price the remaining eligible demand after existing discounts. Assume one homogeneous resource with a $70 hourly fee covering up to $100 of on-demand equivalent usage each hour. Unused entitlement expires each hour. Excess usage pays the on-demand rate.</p>
+<table>
+<thead>
+<tr>
+<th>Hourly demand in USD</th>
+<th style="text-align:right">Covered</th>
+<th style="text-align:right">Utilization</th>
+<th style="text-align:right">Coverage</th>
+<th style="text-align:right">Fees plus overage</th>
+<th style="text-align:right">Net benefit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100, 100</td>
+<td style="text-align:right">$200</td>
+<td style="text-align:right">100%</td>
+<td style="text-align:right">100%</td>
+<td style="text-align:right">$140</td>
+<td style="text-align:right">+$60</td>
+</tr>
+<tr>
+<td>0, 200</td>
+<td style="text-align:right">$100</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">50%</td>
+<td style="text-align:right">$240</td>
+<td style="text-align:right">−$40</td>
+</tr>
+<tr>
+<td>50, 100</td>
+<td style="text-align:right">$150</td>
+<td style="text-align:right">75%</td>
+<td style="text-align:right">100%</td>
+<td style="text-align:right">$140</td>
+<td style="text-align:right">+$10</td>
+</tr>
+</tbody>
+</table>
+<p>For each hour, covered value equals the smaller of demand and entitlement. Utilization divides total covered value by total entitlement. Coverage divides it by eligible demand and is undefined for zero demand. Break-even utilization is 70 ÷ 100 = 70%. The first two rows have identical aggregate demand but opposite financial outcomes.</p>
+<p>This simplified model uses a constant rate. For AWS Savings Plans, use the commitment and actual plan rates to reconstruct consumption, then check the utilization report. For Azure, distinguish an hourly spending commitment from a reservation for a specified product or configuration. For Google Cloud, identify whether the discount is resource-based or spend-based. Verify applicable products, region, sharing, duration, upfront payments, exclusions and exit terms against the actual agreement. A discount alone cannot demonstrate replacement capacity. Obtain separate purchasing authorization.</p>
+<h3 id="34-protect-the-service">3.4 Protect the service</h3>
+<p>Kubernetes scheduling uses resource requests. Changing CPU requests may change utilization-based autoscaling behavior. Check limits, throttling, eviction risk, topology, volume locality and node overhead. A disruption budget constrains qualifying voluntary evictions and cannot ensure survival of an outage.</p>
+<p>For stateful services, test replication lag, recovery point objective (maximum acceptable data loss), recovery time objective (maximum acceptable recovery time), restore throughput and integrity. Never shorten retention, remove replicas or discard backups solely to hit a spending target. Obtain data-owner and compliance review for lifecycle changes.</p>
+<h2 id="4-review-the-iac-proposal">4. Review the IaC proposal</h2>
+<p>Inspect <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-099/native/main.tf">native/main.tf</a>. The output precondition compares 600 units of demand with 80 units per surviving node. The input validation also checks whole node counts and required nonblank tags. This separate plan tests policy logic only. It does not bind a deployed resource to an invoice.</p>
+<p>For a real change, save the plan digest, resource identity, load profile, review identities, previous configuration, rollback capacity and acceptance criteria. Start with a reversible staging canary. For example, stop expansion if p99 exceeds the service objective in two consecutive five-minute windows. Immediately escalate data loss or recovery violations. Restore the approved capacity when safe, then verify latency, errors, replication and data integrity. Storage migrations and contractual purchases may require separate recovery procedures.</p>
+<h2 id="5-run-the-offline-exercises">5. Run the offline exercises</h2>
+<p>Use Bash and Python 3.10+ from the repository root. Keep the same shell for all blocks.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-099
+bash run-preflight.sh
+python3 review.py
+</code></pre>
+<p>The expected result is REVIEW_ONLY with 25% spare capacity and $250 projected monthly savings. The lab pins a canonical fixture digest and checks a two-hour-old export against a frozen October 8, 2026 clock at 04:00 UTC. A digest detects changes relative to this trusted example. Production needs authenticated source records and a live clock. A missing or malformed file must fail preflight.</p>
+<p>The change gate quarantines destructive, database, high-risk or incomplete recovery cases. It holds production, missing approvals, medium risk or degraded service health. The integrated review also quarantines a mismatch with the pinned staging scope. No outcome authorizes a deployment.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from evidence_gate import headroom
+from commitments import model, replay
+from reconcile import classify
+assert headroom(10, 9, 55, 60) == 25
+assert headroom(10, 8, 55, 60) &lt; 20
+assert model(100, 70, 70)["break_even"]
+assert replay([0, 200], 100, 70)["net_usd"] == "-40.00"
+assert classify(250, 240) == "RECONCILED"
+assert classify(5, -4) == "REVIEW"
+assert classify(250, 240, complete=False) == "UNKNOWN"
+LAB
+</code></pre>
+<p>Use integers or plain decimal strings with up to six fractional digits. Compare unrounded amounts. Reconciliation requires comparable signed savings and accepts a difference of at most $10 by default. Supply complete=True only after checking invoice scope, demand normalization and service results. The helper cannot verify that evidence itself.</p>
+<p>With Terraform and OpenTofu available, run both isolated plans. Each should accept nine and ten nodes and reject six invalid proposals. The scripts remove temporary plans after validation.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Submit the surviving-node calculation, hourly replay, quote assumptions and a rollback trigger. Record live verification separately in the <a href="../labs/chapter-099/acceptance.html">acceptance rubric</a>.</p>
+<h2 id="6-sixty-production-sredbre-incident-scenarios">6. Sixty production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Immediate safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>EC2 latency rises after downsizing</td>
+<td>Stop rollout and compare p99, CPU credits and queue depth against the control group.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>EKS recovery point missed</td>
+<td>Check the newest restorable volume snapshot and replay lag before further migration.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>RDS restore exceeds target time</td>
+<td>Measure provisioning, restore and replay separately and keep the prior recovery tier.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Aurora memory pressure after resizing</td>
+<td>Check free memory and connections, then restore approved capacity if service is impaired.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Savings Plans utilization falls</td>
+<td>Compare hourly commitment usage with the service retirement schedule.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Reserved Instance benefit missing</td>
+<td>Match usage to the purchased attributes and discount sharing scope.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>S3 replication backlog grows</td>
+<td>Check pending bytes, destination access and oldest unreplicated object age.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>EBS restore fails</td>
+<td>Preserve source snapshots and verify key access and restore errors in isolation.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Azure VM estimate omits transfer</td>
+<td>Price regional and outbound paths using observed byte counts.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>AKS nodes underused</td>
+<td>Check scheduling constraints and surge capacity before consolidating pools.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Azure SQL coverage drops</td>
+<td>Match deployed service tier and region with the benefit scope.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Azure reservation regional mismatch</td>
+<td>Pause purchases and verify eligible inventory in the contracted region.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Azure savings plan underused overnight</td>
+<td>Replay the lowest hourly demand after scheduled shutdowns.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Blob archive recovery is too slow</td>
+<td>Time retrieval of a representative sample before moving additional objects.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Compute Engine quorum at risk</td>
+<td>Stop the drain and inspect voting membership and failure domains.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>GKE retention growth underestimated</td>
+<td>Compare persistent volume growth with retained days and snapshot volume.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Cloud SQL allocation shifts</td>
+<td>Reconcile instance totals with tenant weights before issuing chargeback.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Google Cloud CUD benefits decline</td>
+<td>Check eligible products, scope and revised consumption after migration.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>BigQuery logging gaps appear</td>
+<td>Reinstate required audit coverage and verify ingestion before tuning queries.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Persistent Disk size differs from plan</td>
+<td>Freeze deployment and compare the approved plan with observed disk identity.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>HPA scales too late</td>
+<td>Compare CPU requests, metrics availability and replica limits.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>VPA recommendation risks eviction</td>
+<td>Inspect update policy, disruption allowance and destination node capacity.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Karpenter replacement fails</td>
+<td>Check provisioning events, instance constraints and zone capacity before draining.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>PVC move blocks restart</td>
+<td>Check volume topology, attachment events and original data availability.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>GPU jobs wait on CPU</td>
+<td>Measure input pipeline throttling and host CPU limits before adding GPUs.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>PostgreSQL I/O saturates</td>
+<td>Compare checkpoint timing and write latency with provisioned throughput.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>MongoDB secondary lags</td>
+<td>Compare apply rate, write rate and remaining oplog window.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Redis recovery fails</td>
+<td>Keep the last good backup and validate persistence files in isolation.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Kafka transfer cost rises</td>
+<td>Measure inter-zone replica and consumer traffic without reducing redundancy.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>MSK cost stays flat after scaling</td>
+<td>Split broker hours from storage, throughput and transfer charges.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Elasticsearch searches slow after consolidation</td>
+<td>Compare shard fan-out, search queues, heap and disk latency with baseline.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>OpenSearch reserved usage falls</td>
+<td>Match domain instance types and regions to reservation attributes.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Snowflake suspension saves little</td>
+<td>Count resume events and short runs subject to the minimum billing interval.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Terraform plan replaces a stateful node</td>
+<td>Block apply and inspect replacement paths and data migration requirements.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>OpenTofu plan drops two replicas</td>
+<td>Check variable overrides and quorum with a node already unavailable.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Pulumi preview changes volume type</td>
+<td>Compare expected throughput and replacement operations with the existing volume.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>CloudFormation update loses ownership tags</td>
+<td>Inspect the change set and resource-specific tag propagation.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Bicep deployment changes capacity tier</td>
+<td>Check resolved parameters and what-if output against the approved SKU.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Ansible disables required monitoring</td>
+<td>Stop the play and restore telemetry through the approved configuration.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>GitLab plan artifact differs from approval</td>
+<td>Block deployment and compare artifact digest and pipeline revision.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>GitHub Actions receives an untrusted proposal</td>
+<td>Keep credentials unavailable and review the proposed workflow changes.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Prometheus retention cuts incident history</td>
+<td>Verify required lookback and remote storage completeness.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>OpenTelemetry sampling hides errors</td>
+<td>Restore error visibility and verify trace completeness against known failures.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Cloud NAT costs spike</td>
+<td>Separate gateway time from processed bytes and identify new routes.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Cross-region egress rises</td>
+<td>Locate new callers and preserve required disaster recovery traffic.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Backup retention unexpectedly shortens</td>
+<td>Suspend expiry changes and inventory recoverable points against policy.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>DR replication lags</td>
+<td>Check oldest unapplied change and restore bandwidth before further savings work.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Multi-zone failover overloads survivors</td>
+<td>Restore redundancy and validate capacity under a zone outage.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Load balancer estimate omits traffic</td>
+<td>Reprice observed processed bytes and connection rates.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Observability storage grows</td>
+<td>Rank label cardinality and ingestion by owner before changing retention.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Forecast double counts discounts</td>
+<td>Reprice the remaining uncovered demand after existing benefits.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Billing export loses a partition</td>
+<td>Mark savings unknown and reconcile the backfill to the manifest.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Tags identify no owner</td>
+<td>Keep spend unallocated and reconcile resource identity with the service catalog.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Spot replacements unavailable</td>
+<td>Invoke the approved fallback pool and check queue age.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Capacity reservation appears idle</td>
+<td>Verify recovery dependencies and replacement lead time before release.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Coverage falls while utilization stays high</td>
+<td>Measure uncovered peaks separately from the sustained floor.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Utilization falls despite full coverage</td>
+<td>Quantify paid unused hours before renewing.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Cost per transaction rises</td>
+<td>Check completed transaction counts and retry volume against total charges.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Error budget burns after a cut</td>
+<td>Stop rollout and invoke service recovery before resuming analysis.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Approval references an older plan</td>
+<td>Require review of the exact revised artifact before promotion.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-twelve-production-runbooks">7. Twelve production runbooks</h2>
+<h3 id="r01--aws-ec2eks-rightsizing-and-capacity">R01 — AWS EC2/EKS rightsizing and capacity</h3>
+<p>Service SRE compares peak demand with surviving node capacity. Stop consolidation on rising queues, restore the approved pool size and repeat load and drain tests.</p>
+<h3 id="r02--aws-rdsaurora-storage-and-dbre-safety">R02 — AWS RDS/Aurora storage and DBRE safety</h3>
+<p>DBRE checks storage latency and restore throughput. Suspend tier changes when recovery targets fail. Retain the source and validate a restored copy before cutover. Do not assume an in-place storage decrease is available.</p>
+<h3 id="r03--aws-savings-plans-and-ri-utilization">R03 — AWS Savings Plans and RI utilization</h3>
+<p>FinOps pauses renewal, reconciles eligible hourly usage with benefits and models the remaining term. Finance reviews unused fees and signs off on the revised forecast.</p>
+<h3 id="r04--azure-vmaks-reservations-and-savings-plans">R04 — Azure VM/AKS reservations and savings plans</h3>
+<p>The Azure owner maps each VM and node pool to region, SKU and benefit scope. Replay a move or shutdown, then compare effective rates before selecting a commitment.</p>
+<h3 id="r05--gcp-computegke-committed-use-discounts">R05 — GCP Compute/GKE committed-use discounts</h3>
+<p>The billing owner checks the discount model and project sharing. Reconstruct covered usage after GKE scaling and reconcile the benefit to the export before renewal.</p>
+<h3 id="r06--kubernetes-autoscaling-requests-and-limits">R06 — Kubernetes autoscaling, requests and limits</h3>
+<p>Platform SRE checks pending pods, CPU throttling and HPA metrics. Restore prior requests if scaling regresses. Repeat a node drain with topology constraints in place.</p>
+<h3 id="r07--gpu-spot-and-capacity-reservations">R07 — GPU, Spot and capacity reservations</h3>
+<p>The batch owner measures interruption cost and checkpoint age. Redirect critical work to approved stable capacity and verify restart time and job deadlines.</p>
+<h3 id="r08--postgresqlmongodbredis-stateful-rightsizing">R08 — PostgreSQL/MongoDB/Redis stateful rightsizing</h3>
+<p>DBRE checks write lag, working set, eviction and memory pressure. Stop downsizing on saturation and restore capacity. Verify failover, data integrity and recovery from backup.</p>
+<h3 id="r09--kafkamskelasticsearchopensearch-retention-and-storage">R09 — Kafka/MSK/Elasticsearch/OpenSearch retention and storage</h3>
+<p>Streaming and search owners inspect in-sync replicas, shard placement and disk growth. Freeze lifecycle changes until the data owner confirms retention. Test replay and query completeness.</p>
+<h3 id="r10--snowflake-warehouse-credits-and-query-economics">R10 — Snowflake warehouse credits and query economics</h3>
+<p>Analytics engineering compares completed queries, credits, queue time and resume frequency. Include the 60-second minimum each time compute is provisioned. Reverse scheduling changes if freshness suffers.</p>
+<h3 id="r11--network-storage-backup-and-observability-lifecycle">R11 — Network, storage, backup and observability lifecycle</h3>
+<p>Storage and security owners inventory required copies and audit windows. Suspend expiration on a gap, test retrieval and confirm that savings include transfer and recovery charges.</p>
+<h3 id="r12--finops-change-approval-rollback-audit-and-acceptance">R12 — FinOps change approval, rollback, audit and acceptance</h3>
+<p>The change owner binds evidence to the reviewed revision. Incident command coordinates rollback for regressions. Finance reconciles normalized outcomes after billing closes and records residual risks.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Probable cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cost estimate lower, bill unchanged</td>
+<td>discounts, delayed export, credits or demand growth</td>
+<td>reconcile normalized invoice</td>
+</tr>
+<tr>
+<td>CPU low, p99 high</td>
+<td>memory, I/O, lock or network bottleneck</td>
+<td>profile before rightsizing</td>
+</tr>
+<tr>
+<td>Kubernetes node count cannot fall</td>
+<td>PDB, topology, PV or daemonset overhead</td>
+<td>inspect scheduler and disruption</td>
+</tr>
+<tr>
+<td>Database restore exceeds RTO</td>
+<td>backup tier or capacity reduction</td>
+<td>halt optimization, restore safe design</td>
+</tr>
+<tr>
+<td>Commitment utilization low</td>
+<td>wrong scope, region or term</td>
+<td>model eligible spend and avoid new purchase</td>
+</tr>
+<tr>
+<td>Spot fallback costs spike</td>
+<td>insufficient Spot capacity</td>
+<td>model on-demand fallback</td>
+</tr>
+<tr>
+<td>Storage cost drops unexpectedly</td>
+<td>lifecycle/deletion misconfiguration</td>
+<td>verify retention and restore</td>
+</tr>
+<tr>
+<td>Savings claim has no baseline</td>
+<td>incomplete billing or changed basis</td>
+<td>mark UNKNOWN</td>
+</tr>
+<tr>
+<td>CI approves but deployed size differs</td>
+<td>drift/manual change</td>
+<td>compare IaC and observed inventory</td>
+</tr>
+<tr>
+<td>Owner dispute</td>
+<td>shared allocation policy ambiguous</td>
+<td>keep unallocated and escalate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-100-point-final-assessment">9. 100-point final assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enterprise architecture, billing provenance and IAM</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Rightsizing and capacity evidence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Commitment economics and finance controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Executable labs, negative tests and savings/reconciliation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>DBRE/SRE reliability guardrails and rollback</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Incident response, runbooks and independent acceptance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with zero critical failures. Critical: unauthorized commitment, destructive production optimization, retention/data loss, SLO or RPO/RTO regression, fabricated savings or incorrect billing scope. Offline tests do not establish cloud/DBRE operational readiness.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Savings Plans involve a usage commitment measured in currency per hour over a term. Size the commitment against persistent eligible usage. <a href="https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html">AWS Savings Plans</a>.</p>
+</blockquote>
+<h2 id="10-references-and-next-chapter">10. References and next chapter</h2>
+<ul>
+<li><a href="https://www.finops.org/framework/capabilities/usage-optimization/">FinOps usage optimization</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/rate-optimization/">FinOps rate optimization</a></li>
+<li><a href="https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html">AWS Savings Plans</a></li>
+<li><a href="https://docs.aws.amazon.com/savingsplans/latest/userguide/ce-sp-usingPR.html">AWS utilization report</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/decide-between-savings-plan-reservation">Azure savings plans and reservations</a></li>
+<li><a href="https://docs.cloud.google.com/docs/cuds">Google Cloud committed use discounts</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes resource requests and limits</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/">Horizontal Pod Autoscaling</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://docs.snowflake.com/en/user-guide/warehouses-considerations">Snowflake warehouse considerations</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.ModifyingExisting.html">Amazon RDS storage capacity</a></li>
+</ul>
+<p><strong>Chapter 100 — Enterprise IaC FinOps Governance, Cost Optimization and Reliability Acceptance Capstone</strong>, concluding Part 20.</p>
+<p><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">← 098</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-099/index.html">Lab 099</a> · <a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">100 →</a></p>
+</main><aside><a href="#1-decide-whether-to-recommend-a-change">1. Decide whether to recommend a change</a><a href="#2-establish-a-comparable-baseline">2. Establish a comparable baseline</a><a href="#3-work-the-numbers">3. Work the numbers</a><a href="#4-review-the-iac-proposal">4. Review the IaC proposal</a><a href="#5-run-the-offline-exercises">5. Run the offline exercises</a><a href="#6-sixty-production-sredbre-incident-scenarios">6. Sixty production SRE/DBRE incident scenarios</a><a href="#7-twelve-production-runbooks">7. Twelve production runbooks</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-100-point-final-assessment">9. 100-point final assessment</a><a href="#10-references-and-next-chapter">10. References and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">← Previous 098</a><a href="../index.html">IaC · 99 of 120</a><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">Next 100 →</a></nav></body></html>

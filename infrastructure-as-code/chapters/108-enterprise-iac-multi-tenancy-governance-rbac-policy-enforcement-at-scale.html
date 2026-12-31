@@ -1,0 +1,512 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 108 — Enterprise IaC Multi-Tenancy, Governance, RBAC and Policy Enforcement at Scale</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 108</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">← Previous 107</a><a href="../index.html">IaC · 108 of 120</a><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">Next 109 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-108/index.html">Lab 108</a></header><div class="layout"><main><h1 id="chapter-108--enterprise-iac-multi-tenancy-governance-rbac-and-policy-enforcement-at-scale">Chapter 108 — Enterprise IaC Multi-Tenancy, Governance, RBAC and Policy Enforcement at Scale</h1>
+<p><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">← 107</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-108/index.html">Lab 108</a> · <a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">109 →</a></p>
+<p><strong>Part 22 — Enterprise Platforms · Chapter 108/120 · Enterprise SRE/DBRE</strong></p>
+<p>An Orders runner requests a change to the Billing database. The plan has a valid release number and every reviewer has approved it. Should the runner be allowed to proceed?</p>
+<p><strong>Deny the request.</strong> A reviewer cannot transfer a tenant's permissions to another tenant. The platform must independently resolve the caller, the resource owner and the environment before considering approvals.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Build on Chapters 106–107 by defining tenant boundaries, reviewing effective permissions and testing denials at multiple layers. Learn to distinguish an authorization denial from a service outage and to decide when a shared cluster is appropriate.</p>
+<p>The <a href="../labs/chapter-108/index.html">offline exercise</a> uses synthetic identity, inventory and policy records. It creates local plans and renders Kubernetes objects. Live cloud, cluster and database exercises require separate staging authorization.</p>
+<h2 id="2-enterprise-tenancy-architecture">2. Enterprise tenancy architecture</h2>
+<p>A tenant is the unit for which the platform enforces access and operational boundaries. Here Orders and Billing represent different teams. Other platforms might isolate customers, legal entities or regulated workloads. Document the boundary and threat model before choosing the technology.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Bind access to</th>
+<th>Evidence to collect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity</td>
+<td>Trusted issuer, audience, subject and current membership</td>
+<td>Verified caller and permitted role</td>
+</tr>
+<tr>
+<td>Cloud</td>
+<td>Account, subscription or project plus resource</td>
+<td>Effective permissions including inherited grants</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Tenant, environment, resource kind and backend</td>
+<td>Actual runner identity, state path and key permissions</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Repository, project, destination and allowed objects</td>
+<td>Controller identity and reviewed desired state</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Namespace, service account, API verbs and network peers</td>
+<td>Positive and negative checks under real identities</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Database role, service, rows or keys, backup and restore path</td>
+<td>Synthetic transaction and recovery evidence</td>
+</tr>
+<tr>
+<td>Operations</td>
+<td>Audit, metrics, logs, costs and retirement ownership</td>
+<td>Evidence that tenant-specific reports and exports are scoped</td>
+</tr>
+</tbody>
+</table>
+<p>For cooperative teams a shared cluster with scoped administration may be appropriate. For mutually untrusted tenants, separate cluster administrators or stricter regulatory boundaries, evaluate dedicated accounts, clusters, networks, encryption keys and database instances. Document which shared administrators and controllers can still cross the boundary.</p>
+<h2 id="3-tenant-identity-and-role-based-access-control">3. Tenant identity and role-based access control</h2>
+<p>Resolve the principal from authenticated context. Look up the resource in an independently maintained inventory. A caller-supplied tenant, database flag or admin role is never sufficient evidence. Use a server-side authorization check for every request, including retries and direct API access.</p>
+<table>
+<thead>
+<tr>
+<th>Tenant role</th>
+<th>Read</th>
+<th>Plan</th>
+<th>Apply</th>
+<th>Destroy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reader</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Operator</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Change review</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Change review</td>
+<td>Change and retirement reviews</td>
+</tr>
+</tbody>
+</table>
+<p>All grants are scoped to one tenant and environment. These roles describe the exercise's IaC workflow. They do not map directly to Kubernetes built-in roles. Platform security reviewers have a separate oversight function. Granting review authority must not implicitly grant deployment permissions.</p>
+<h3 id="additional-training-rules">Additional training rules</h3>
+<ul>
+<li>Every action requires the expected workload identity and an allow decision for the current policy version. The policy result can be at most five minutes old.</li>
+<li>Apply and destroy require a change review. Production changes add Security. Database changes add DBRE. Destruction also requires a distinct retirement review, including in staging.</li>
+<li>Emergency access adds Security review and a separately authorized incident ticket. The original ticket duration must be positive and at most 60 minutes. Expiration is exclusive. A ticket cannot extend a reader's role or change the tenant boundary.</li>
+<li>Review records must cover the same principal, resource, action, proposal, emergency context and policy version. Missing or stale evidence results in DENY.</li>
+</ul>
+<p>These time limits are local policy choices. In a live workflow, bind reviews to protected plan bytes, the authenticated actor and audit records. Re-evaluate membership and permissions immediately before execution.</p>
+<h2 id="4-cloud-governance">4. Cloud governance</h2>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Evaluate</th>
+<th>Common mistake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS</td>
+<td>Organization and OU placement, service control policies, IAM policies, trust policies, resource policies and key grants</td>
+<td>Treating an SCP as a grant of access. It limits available permissions for covered principals.</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Entra identity, role definition and assignment scope across management group, subscription, resource group and resource</td>
+<td>Checking the resource alone while overlooking inherited assignments or separate data access roles</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td>Organization, folders, projects, effective IAM allow and deny policies, and service account impersonation</td>
+<td>Assuming a narrow project policy removes an inherited allow grant</td>
+</tr>
+</tbody>
+</table>
+<p>Use the provider's evaluation tools and actual scoped test identities. Check control-plane operations and data reads separately. A permitted database inventory lookup should not imply permission to query records or restore a backup.</p>
+<h2 id="5-terraform-opentofu-and-gitops">5. Terraform, OpenTofu and GitOps</h2>
+<p>The Orders staging web target resolves to the namespace orders-stage, identity orders-stage-operator, key alias orders-stage-key and state key orders/stage/web/terraform.tfstate. The PostgreSQL target uses its own state key. A distinct path or alias helps routing. Enforce isolation using the backend access policy and encryption-key permissions.</p>
+<p>Terraform CLI workspaces share a backend configuration. Use independently authorized backends or equivalent enforceable boundaries when credentials and access must differ. State locking depends on backend support and prevents conflicting state operations within its scope. It does not prevent cross-tenant reads.</p>
+<p>Use separate planning and apply identities. Protect plan artifacts, verify release provenance and reject unexpected replacements. For Argo CD, restrict permitted sources, destinations and resource types through projects. Scope the destination credentials and review any permission to deploy into administrative namespaces.</p>
+<h3 id="enforcing-policy-at-scale">Enforcing policy at scale</h3>
+<ol>
+<li>Maintain a versioned directory and inventory with one authoritative owner per resource. Quarantine unowned or ambiguously classified targets.</li>
+<li>Generate tests for every tenant, environment, role and action. Add a paired test that changes only the target tenant. Include existing exceptions and revoked identities.</li>
+<li>Compare proposed policy decisions with historical requests in a read-only evaluation. Investigate every new grant and unexpected denial before rollout.</li>
+<li>Roll out by tenant cohort. Track decision latency, policy errors, stale evaluations, unexplained grants and exception expiry. Stop expansion on an unexpected grant. Preserve the prior reviewed policy and the decision records.</li>
+<li>On offboarding, remove federation and runner access, invalidate sessions where supported and test denial again. Retain required evidence and wait for data-owner approval before deleting data.</li>
+</ol>
+<h2 id="6-kubernetes-controls">6. Kubernetes controls</h2>
+<p>Kubernetes RBAC permissions are additive. A narrow RoleBinding cannot cancel a broader grant from another binding. Review service account groups and cluster-wide grants as well as namespaced roles.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-108/kube.py">manifest generator</a> produces seven objects per tenant.</p>
+<table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Intended behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Namespace</td>
+<td>Apply the restricted Pod Security Admission profile pinned to v1.34</td>
+</tr>
+<tr>
+<td>ServiceAccount</td>
+<td>Use a separate observer identity with automatic token mounting disabled on the account</td>
+</tr>
+<tr>
+<td>ConfigMap</td>
+<td>Provide a harmless named target called status</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Permit get on the named status ConfigMap only</td>
+</tr>
+<tr>
+<td>RoleBinding</td>
+<td>Bind the local observer to that Role in the same namespace</td>
+</tr>
+<tr>
+<td>ResourceQuota</td>
+<td>Cap Pod count at eight, aggregate requested CPU at two cores and requested memory at 4 GiB</td>
+</tr>
+<tr>
+<td>NetworkPolicy</td>
+<td>Select all Pods and start with no allowed ingress or egress rules in this policy</td>
+</tr>
+</tbody>
+</table>
+<p>NetworkPolicy needs an enforcing network plugin. Other applicable policies can add allowed traffic. Default-deny egress also affects ordinary DNS traffic. Add only the required DNS and service flows for an authorized connectivity drill. Quotas govern consumption, while admission and RBAC govern different decisions. The example creates no Pods, cloud identities or secret-store permissions.</p>
+<h2 id="7-dbre-isolation-and-data-governance">7. DBRE isolation and data governance</h2>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Positive check</th>
+<th>Negative check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>Tenant role reads its own synthetic rows</td>
+<td>Other-tenant rows remain inaccessible. Check table ownership and BYPASSRLS separately because privileged roles can bypass row security.</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Scoped role reads the assigned collection</td>
+<td>An unrelated database and backup path remain inaccessible</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>ACL user accesses approved keys and commands</td>
+<td>Other key patterns and administrative operations remain unavailable</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Producer or consumer accesses its assigned topic and group</td>
+<td>Cross-tenant topics and groups are denied under the configured authorizer</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Service role reads the approved index or alias</td>
+<td>Other indices and snapshot administration remain unavailable</td>
+</tr>
+</tbody>
+</table>
+<p>Use dedicated test data. Review shared caches, logs, traces, snapshots and restore destinations alongside the primary data path. Record service identity, retention owner, deletion authorization and recovery objectives per tenant.</p>
+<h2 id="8-lab-a--review-access-decisions">8. Lab A — Review access decisions</h2>
+<p>Start at the repository root with Bash and Python 3.10+. Keep one shell throughout. No cloud credentials are needed.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-108
+bash run-preflight.sh
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-108/tenant_gate.py">component gate</a> evaluates resolved claims. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-108/review.py">integrated review</a> resolves each principal and resource separately. It uses a fixed clock of October 19, 2026 at 12:00 UTC. The following requests contain training records only.</p>
+<table>
+<thead>
+<tr>
+<th>Fixture</th>
+<th>Expected outcome</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>orders.json</td>
+<td>REVIEW_READY</td>
+<td>Orders production operator with change, Security and DBRE reviews</td>
+</tr>
+<tr>
+<td>billing.json</td>
+<td>REVIEW_READY</td>
+<td>Billing staging reader requesting its own web metadata</td>
+</tr>
+<tr>
+<td>emergency.json</td>
+<td>REVIEW_READY</td>
+<td>Orders staging operator planning within an active emergency window</td>
+</tr>
+<tr>
+<td>retire.json</td>
+<td>REVIEW_READY</td>
+<td>Orders staging admin with separate change, DBRE and retirement reviews</td>
+</tr>
+<tr>
+<td>unsafe.json</td>
+<td>DENY</td>
+<td>Orders principal requesting a Billing resource</td>
+</tr>
+</tbody>
+</table>
+<p>REVIEW_READY is an offline review outcome. No production action or destruction occurs. The digest covers the synthetic proposal. Anyone with write access to these fixtures can change them, so they cannot establish reviewer identity or a real authorization decision.</p>
+<h2 id="9-lab-b--test-policy-and-inspect-generated-resources">9. Lab B — Test policy and inspect generated resources</h2>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from review import read, review
+from kube import render
+d = read("fixtures/orders.json")
+d["plan"]["resource"]["state_key"] = "billing/prod/postgres/terraform.tfstate"
+assert review(d)["failed"] == ["plan_scope"]
+d = read("fixtures/retire.json")
+del d["reviews"]["retirement"]
+assert review(d)["failed"] == ["review_set"]
+d = read("fixtures/orders.json")
+d["policy"]["evaluated"] = "2026-10-19T11:54:59Z"
+assert review(d)["failed"] == ["policy"]
+print(len(render()["items"]), "staging objects")
+LAB
+</code></pre>
+<p>The unit suite checks 18 synthetic identities against two target tenants, three environments, three claimed roles and four actions. That gives 1,296 combinations. Each test assumes all necessary approvals so that failures isolate the role and tenant rules. Other tests remove approvals and change the emergency record.</p>
+<pre><code class="language-bash">python3 kube.py &gt; staging-list.json
+python3 -m json.tool staging-list.json &gt; /dev/null
+</code></pre>
+<p>Inspect the generated list. With kubernetes-validate installed, run the optional schema check described in the <a href="../labs/chapter-108/index.html">lab README</a>. Parsing JSON verifies syntax. Schema validation checks structure. Neither evaluates effective permissions or network traffic.</p>
+<p>With both IaC engines available, run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-108/native/main.tf">staging design checks</a>.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine accepts four tenant and resource combinations and rejects ten invalid scope or binding cases. The HCL test checks proposed names for a staging operator. It provisions no resources and cannot prove the actual caller holds the proposed identity.</p>
+<h2 id="10-lab-c--verify-kubernetes-isolation-manual">10. Lab C — Verify Kubernetes isolation (manual)</h2>
+<p>Use an authorized disposable cluster. Review the generated objects before deployment. Confirm the namespaces are new and check cluster admission policies and network plugin support. Have an authorized operator create the reviewed objects. The following read-only checks require a context with permission to impersonate the test identity. Treat an impersonation failure as an inconclusive result.</p>
+<pre><code class="language-sh">kubectl config current-context
+kubectl auth can-i get configmaps/status -n orders-stage --as=system:serviceaccount:orders-stage:observer
+kubectl auth can-i get configmaps/status -n billing-stage --as=system:serviceaccount:orders-stage:observer
+kubectl auth can-i list configmaps -n orders-stage --as=system:serviceaccount:orders-stage:observer
+kubectl auth can-i get secrets -n orders-stage --as=system:serviceaccount:orders-stage:observer
+kubectl auth can-i create clusterrolebindings.rbac.authorization.k8s.io --as=system:serviceaccount:orders-stage:observer
+</code></pre>
+<p>Expect yes for the first authorization query and no for the remaining four in the intended isolated configuration. An expected no can return a nonzero status. Run each separately and distinguish an explicit refusal from an API or authentication error. Repeat with the Billing identity and reverse the namespaces. Repeat under actual test credentials to include effective group memberships.</p>
+<p>For connectivity, deploy authorized test endpoints and first establish a working allowed path. Verify DNS, service endpoints and the listening port. Then check a disallowed flow to a known healthy target using the same protocol. A timeout alone does not establish policy enforcement. Correlate network telemetry and the selected policies. Verify namespace boundaries separately for workloads, cloud identities and volume access.</p>
+<h2 id="11-lab-d--cloud-and-dbre-validation-manual">11. Lab D — Cloud and DBRE validation (manual)</h2>
+<ol>
+<li>Create independently authorized staging tenants and an approved synthetic dataset. Confirm the Orders runner can access its own test state and key before checking the Billing boundary.</li>
+<li>Verify that the same runner is denied access to the Billing state, storage and decryption operation. Record the effective subject, resource and provider decision ID. Never include raw state or secret values in the report.</li>
+<li>Use a tenant database identity to run the paired checks in Section 7. Verify isolated restore access, retention and cost attribution.</li>
+<li>Exercise approved emergency access against a staging resource. Verify the permitted operation during the window and explicit denial after revocation or expiry. A timer in the portal alone cannot revoke an issued credential.</li>
+<li>Capture results independently at the portal, runner, cloud, cluster and data layers. Escalate any unexpected grant and retest after remediation.</li>
+</ol>
+<h2 id="12-troubleshooting-scenarios">12. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Evidence</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cross-tenant state read</td>
+<td>access logs</td>
+<td>revoke and rotate</td>
+</tr>
+<tr>
+<td>Wrong IAM scope</td>
+<td>role evaluation</td>
+<td>narrow assignment</td>
+</tr>
+<tr>
+<td>Privilege escalation</td>
+<td>policy denial</td>
+<td>block and review</td>
+</tr>
+<tr>
+<td>Missing workload identity</td>
+<td>pod auth failure</td>
+<td>repair federation</td>
+</tr>
+<tr>
+<td>OIDC claim mismatch</td>
+<td>token audience</td>
+<td>fix trust mapping</td>
+</tr>
+<tr>
+<td>Expired credentials</td>
+<td>STS/IdP error</td>
+<td>renew approved identity</td>
+</tr>
+<tr>
+<td>SCP/org policy blocks request</td>
+<td>deny event</td>
+<td>review permitted design</td>
+</tr>
+<tr>
+<td>Namespace escape attempt</td>
+<td>admission audit</td>
+<td>quarantine workload</td>
+</tr>
+<tr>
+<td>NetworkPolicy ineffective</td>
+<td>CNI tests</td>
+<td>enforce supported policy</td>
+</tr>
+<tr>
+<td>Shared secret exposure</td>
+<td>access log</td>
+<td>rotate and isolate</td>
+</tr>
+<tr>
+<td>Global Terraform runner role</td>
+<td>IAM inventory</td>
+<td>split runner identities</td>
+</tr>
+<tr>
+<td>Unintended state visibility</td>
+<td>effective backend permissions</td>
+<td>isolate access and review exposure</td>
+</tr>
+<tr>
+<td>Unreviewed plan change</td>
+<td>hash mismatch</td>
+<td>regenerate approval</td>
+</tr>
+<tr>
+<td>GitOps project overreach</td>
+<td>sync permissions</td>
+<td>scope controller</td>
+</tr>
+<tr>
+<td>Database admin reused</td>
+<td>DB auth logs</td>
+<td>create tenant roles</td>
+</tr>
+<tr>
+<td>Backup cross-tenant access</td>
+<td>vault audit</td>
+<td>isolate keys/copies</td>
+</tr>
+<tr>
+<td>Cost tags missing</td>
+<td>billing report</td>
+<td>enforce admission</td>
+</tr>
+<tr>
+<td>Emergency access not revoked</td>
+<td>IAM audit</td>
+<td>revoke immediately</td>
+</tr>
+<tr>
+<td>Policy engine unavailable</td>
+<td>missing decision</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Tenant offboarding incomplete</td>
+<td>inventory</td>
+<td>retention-led cleanup</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>RB-01 Cross-tenant incident</strong> — contain access, preserve logs, revoke credentials and notify owners.</p>
+<p><strong>RB-02 IAM misconfiguration</strong> — compare intended policy with effective provider permissions and correct scope.</p>
+<p><strong>RB-03 Kubernetes RBAC escalation</strong> — inspect audit, admission, cluster roles and service accounts.</p>
+<p><strong>RB-04 State isolation breach</strong> — restrict access, preserve versions, assess exposed credentials and verify recovery before key changes.</p>
+<p><strong>RB-05 OIDC failure</strong> — validate issuer, audience, subject claims, role trust and token expiry.</p>
+<p><strong>RB-06 Policy denial</strong> — document violated control and remediation and require explicit exception review.</p>
+<p><strong>RB-07 Break-glass</strong> — authorize, time-limit, log, monitor and revoke emergency permissions.</p>
+<p><strong>RB-08 DBRE tenant isolation</strong> — validate database roles, credentials, backup access and audit evidence.</p>
+<p><strong>RB-09 GitOps privilege incident</strong> — suspend affected reconciliation and review controller scope.</p>
+<p><strong>RB-10 Tenant retirement</strong> — obtain data-owner sign-off, respect retention and remove credentials, resources and access.</p>
+<h2 id="14-enterprise-acceptance-assessment-100-points">14. Enterprise acceptance assessment (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant ownership and identity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Cloud IAM and organizational boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Kubernetes RBAC, network and admission</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu state and runner isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Policy-as-code and approval binding</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>DBRE credentials, backup and data boundaries</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit, detection and incident response</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Break-glass and offboarding</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Cost attribution and exception governance</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../labs/chapter-108/acceptance.html">acceptance record</a> requires at least 90 points and mandatory evidence of denied cross-tenant access, least privilege, isolated state and keys, working policy enforcement, database access isolation, audited emergency access and independent security/SRE/DBRE sign-off. Any mandatory failure is <strong>NO-GO</strong>.</p>
+<h2 id="15-cleanup-and-next-chapter">15. Cleanup and next chapter</h2>
+<p>Preserve sanitized authorization traces, negative-test results, audit IDs, plan hashes and approvals. Remove only authorized staging resources. Do not use real customer data for negative-access tests.</p>
+<blockquote>
+<p><strong>Operational check.</strong> An AWS service control policy limits available permissions. It cannot grant an identity access. <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Organizations service control policies</a>.</p>
+</blockquote>
+<h2 id="16-official-references">16. Official references</h2>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/policy/resource-quotas/">Kubernetes resource quotas</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Organizations service control policies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control">Google Cloud IAM resource hierarchy</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/workspaces">Terraform CLI workspaces</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD projects</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/">Kubernetes RBAC</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-admission/">Pod Security Admission</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_auth/kubectl_auth_can-i/">kubectl auth can-i</a></li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html">PostgreSQL row security</a></li>
+<li><a href="https://www.mongodb.com/docs/manual/core/authorization/">MongoDB authorization</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">Redis ACLs</a></li>
+<li><a href="https://kafka.apache.org/41/security/authorization-and-acls/">Kafka authorization and ACLs</a></li>
+<li><a href="https://www.elastic.co/docs/deploy-manage/users-roles/cluster-or-deployment-auth/defining-roles">Elasticsearch role definitions</a></li>
+</ul>
+<p><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">← 107</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-108/index.html">Lab 108</a> · <a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">109 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-enterprise-tenancy-architecture">2. Enterprise tenancy architecture</a><a href="#3-tenant-identity-and-role-based-access-control">3. Tenant identity and role-based access control</a><a href="#4-cloud-governance">4. Cloud governance</a><a href="#5-terraform-opentofu-and-gitops">5. Terraform, OpenTofu and GitOps</a><a href="#6-kubernetes-controls">6. Kubernetes controls</a><a href="#7-dbre-isolation-and-data-governance">7. DBRE isolation and data governance</a><a href="#8-lab-a--review-access-decisions">8. Lab A — Review access decisions</a><a href="#9-lab-b--test-policy-and-inspect-generated-resources">9. Lab B — Test policy and inspect generated resources</a><a href="#10-lab-c--verify-kubernetes-isolation-manual">10. Lab C — Verify Kubernetes isolation (manual)</a><a href="#11-lab-d--cloud-and-dbre-validation-manual">11. Lab D — Cloud and DBRE validation (manual)</a><a href="#12-troubleshooting-scenarios">12. Troubleshooting scenarios</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-enterprise-acceptance-assessment-100-points">14. Enterprise acceptance assessment (100 points)</a><a href="#15-cleanup-and-next-chapter">15. Cleanup and next chapter</a><a href="#16-official-references">16. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">← Previous 107</a><a href="../index.html">IaC · 108 of 120</a><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">Next 109 →</a></nav></body></html>

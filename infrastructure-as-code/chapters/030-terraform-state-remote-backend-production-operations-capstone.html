@@ -1,0 +1,421 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 030 — Terraform State and Remote Backend Production Operations Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 030</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">← Previous 029</a><a href="../index.html">IaC · 30 of 120</a><a href="031-terraform-module-architecture-interfaces-reusable-design-patterns.html">Next 031 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-030/index.html">Lab 030</a></header><div class="layout"><main><h1 id="chapter-030--terraform-state-and-remote-backend-production-operations-capstone">Chapter 030 — Terraform State and Remote Backend Production Operations Capstone</h1>
+<p><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">← 029</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-030/index.html">Lab 030</a> · <a href="031-terraform-module-architecture-interfaces-reusable-design-patterns.html">031 →</a></p>
+<p><strong>Part 06 — State and Remote Backends (final capstone)</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, Platform Engineering, Cloud Security<br/>
+<strong>Toolchain:</strong> Terraform &gt;= 1.5, Python &gt;= 3.9, Bash; optional OpenTofu with compatibility validation<br/>
+<strong>Execution model:</strong> Local-only, zero-cloud-cost lab plus <em>illustrative</em> production backend examples. Publication does not imply tests or cloud recovery drills have run.</p>
+<h2 id="1-mission-and-learning-objectives">1. Mission and learning objectives</h2>
+<p>Operate a production-grade Terraform state service safely across normal changes, concurrent operations, drift, state migration, backup/restore and disaster recovery. This capstone integrates Chapters 026–029 into a single acceptance workflow with:</p>
+<ol>
+<li>State identity, address, lineage and serial inspection.</li>
+<li>Remote backend selection, least-privilege access, encryption, locking and versioning.</li>
+<li>Safe import, move, remove and drift reconciliation decisions.</li>
+<li>Backup integrity, migration and recovery with explicit RPO/RTO.</li>
+<li>Automated, fail-closed operational policy and plan-action gates.</li>
+<li>Incident response, DBRE data recovery separation and audit evidence.</li>
+</ol>
+<p><strong>Boundary:</strong> Terraform state is a map of managed infrastructure; it is not a PostgreSQL WAL archive, RDS snapshot, OpenSearch snapshot, Redis RDB/AOF, Kafka log or Kubernetes persistent volume backup.</p>
+<h2 id="2-reference-production-architecture">2. Reference production architecture</h2>
+<pre><code class="language-text">Git-reviewed HCL + pinned CLI/providers + ticket
+                    |
+     CI OIDC / workload identity + RBAC
+                    |
+       Preflight: validate + policy + plan
+                    |
+          Human change approval
+                    |
+    Remote state backend / exclusive lock
+     |           |             |
+  Encryption  Versioning    Audit events
+     |           |             |
+  Protected backup / DR copy (separate failure domain)
+                    |
+        Approved plan/apply or recovery
+                    |
+      Verify addresses, lineage, serial
+                    |
+   Verify real objects + DB data + application SLO
+                    |
+          Acceptance evidence / RCA
+</code></pre>
+<p>Map shared dependencies such as identity, encryption keys, regions and networks. Design independent recovery paths for state and application data. An encrypted state object can still be read by an overprivileged principal. A successful lock does not prove an application is healthy. A successful <code>terraform plan</code> does not prove a database restore meets RPO/RTO.</p>
+<h2 id="3-state-identity-and-authoritative-source">3. State identity and authoritative source</h2>
+<p>For the ownership example, preserve the original database ID and contract through reviewed inputs before removing the reference. Inspect the saved plan for one <code>forget</code> action and three unchanged peers. Reject any database delete or application update. The separate synthetic acceptance fixture expects a database update and cannot approve this handoff.</p>
+<p>State typically contains <code>lineage</code>, <code>serial</code>, resource instances, outputs and provider data. <strong>Lineage</strong> distinguishes a state history; <strong>serial</strong> identifies successive snapshots. Neither is a cryptographic integrity proof. Before any migration or restore, independently verify the account/project, backend bucket/container, key, workspace, lineage, serial, resource addresses and object IDs.</p>
+<p>Do not manually edit internal state JSON. Do not assume <code>terraform state pull</code> is safe to share: it can expose sensitive provider attributes and outputs. Keep raw state, plans, debug logs and backup archives out of Git and general ticket systems. A redacted metadata summary is safer but still needs access review.</p>
+<h2 id="4-backend-reference-and-lock-behavior">4. Backend reference and lock behavior</h2>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>Typical locking</th>
+<th>Required production controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S3</td>
+<td>native S3 lockfile on supported Terraform versions; DynamoDB locking is deprecated</td>
+<td>private bucket, scoped IAM, encryption, versioning, lock object permissions, audit</td>
+</tr>
+<tr>
+<td>Azure Blob</td>
+<td>blob lease</td>
+<td>Entra identity/RBAC, encryption, versioning/soft delete, logs</td>
+</tr>
+<tr>
+<td>GCS</td>
+<td>backend-managed locking</td>
+<td>scoped IAM, versioning, encryption, audit</td>
+</tr>
+<tr>
+<td>HCP Terraform</td>
+<td>workspace/run concurrency</td>
+<td>workspace permissions, managed state versions, audit</td>
+</tr>
+</tbody>
+</table>
+<p>For S3, <code>use_lockfile = true</code> requires a sufficiently recent Terraform version (Terraform 1.10+); verify your pinned CLI. Grant scoped read, write and delete access to the lock object. Keep locking enabled. Only recover your own abandoned lock after automatic unlock fails, with verified ownership, the matching ID, no active writer and incident approval. Escalate ambiguous locks to the backend owner. Coordinate writers across the gap between plan and apply.</p>
+<p><code>terraform init -migrate-state</code> attempts to copy existing state and may prompt across workspaces. <code>-reconfigure</code> discards the previous backend configuration without copying state.</p>
+<h2 id="5-change-and-recovery-decision-matrix">5. Change and recovery decision matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Preferred path</th>
+<th>Stop condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Routine approved update</td>
+<td>plan → review → apply → verify</td>
+<td>unexpected delete/replacement</td>
+</tr>
+<tr>
+<td>Address rename</td>
+<td><code>moved</code> block + plan</td>
+<td>change to object identity</td>
+</tr>
+<tr>
+<td>Existing object adoption</td>
+<td>import block + ownership check</td>
+<td>duplicate state ownership</td>
+</tr>
+<tr>
+<td>Ownership transfer</td>
+<td><code>removed</code> block with <code>destroy = false</code></td>
+<td>no receiving owner</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>classify → update HCL or reconcile</td>
+<td>unknown manual/security change</td>
+</tr>
+<tr>
+<td>Backend migration</td>
+<td>freeze → backup → migrate → verify</td>
+<td>divergent state or active writers</td>
+</tr>
+<tr>
+<td>Lost/corrupt state</td>
+<td>freeze → identify authoritative version → restore → reconcile</td>
+<td>unknown lineage or stale snapshot</td>
+</tr>
+<tr>
+<td>Data outage</td>
+<td>DB/platform restore runbook</td>
+<td>attempting state restore as data recovery</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-capstone-repository-layout">6. Capstone repository layout</h2>
+<pre><code class="language-text">labs/chapter-030/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars
+  environments/prod.tfvars
+  policy/acceptance-policy.json
+  fixtures/state.json
+  fixtures/acceptance-safe.json
+  fixtures/acceptance-unsafe.json
+  fixtures/plan-safe.json
+  fixtures/plan-destructive.json
+  acceptance_gate.py
+  test_acceptance_gate.py
+  snapshot_summary.py
+  run-preflight.sh
+  examples/s3-backend.tf.example
+  examples/migration-runbook.sh.example
+  examples/ownership-transfer.tf.example
+  .gitattributes
+  .gitignore
+</code></pre>
+<p>The executable Terraform resources use only the built-in <code>terraform_data</code> provider and simulate network, database and application contracts. They <strong>do not provision a real DB, cluster or remote backend</strong>. The policy fixtures represent declared evidence, not independently verified cloud controls.</p>
+<h2 id="7-lab-1--build-the-baseline">7. Lab 1 — Build the baseline</h2>
+<p>Use Bash in a fresh, private shell on encrypted local storage with no CLI overrides, workspace selection, shared data directory or injected variables. Start at the repository root. Keep this session open for all labs. Stop on any failure. Use a reviewed Terraform release meeting versions.tf. The sample policy and state are separate synthetic fixtures.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-030"
+work=$(mktemp -d)
+mkdir "$work/source" "$work/source/environments"
+cd "$work/source"
+cp "$lab"/{main,variables,outputs,versions}.tf .
+cp "$lab/environments/dev.tfvars" environments/
+terraform version
+terraform fmt -check -recursive
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=environments/dev.tfvars -out=chapter030.tfplan
+terraform show chapter030.tfplan
+</code></pre>
+<p>Proceed only for four new local terraform_data objects named network, database, application and audit with dev inputs. Never reuse this state for prod. The backup flag and replicas are simulated values.</p>
+<pre><code class="language-bash">terraform apply chapter030.tfplan
+terraform state list | LC_ALL=C sort &gt; "$work/addresses"
+printf '%s\n' terraform_data.{application,audit,database,network} | diff - "$work/addresses"
+terraform plan -input=false -var-file=environments/dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Exit 1 means error and 2 means changes. Both stop the exercise.</p>
+<h2 id="8-lab-2--private-snapshot-and-integrity-check">8. Lab 2 — Private snapshot and integrity check</h2>
+<p>Freeze writers. Keep state, plans and evidence private throughout. A failed pull may leave an empty or partial file. Start over in a fresh directory after any failure.</p>
+<pre><code class="language-bash">terraform state pull &gt; "$work/snapshot.json"
+python3 "$lab/snapshot_summary.py" "$work/snapshot.json" &gt; "$work/metadata.json"
+</code></pre>
+<p>The raw serial must fall between 0 and 2^64 − 1 inclusive. Metadata includes the digest, byte count, lineage, serial, stable CLI version and number of resource groups. A group may include several instances. This limited v4 parser does not establish full state validity. Protect metadata separately from the snapshot in production.</p>
+<h2 id="9-lab-3--automated-operational-acceptance">9. Lab 3 — Automated operational acceptance</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh" --policy-only
+python3 "$lab/acceptance_gate.py" "$lab/fixtures/acceptance-safe.json" "$lab/fixtures/plan-safe.json" "$lab/policy/acceptance-policy.json" "$lab/fixtures/state.json"
+</code></pre>
+<p>Expect the safe pair to pass. Preflight separately denies unsafe evidence with a safe plan and destructive actions with safe evidence, then runs unit tests. The gate exits 1 for denial and 2 for usage or unreadable files. Full preflight without the flag also runs formatting, initialization without backend access and validation in the lab directory. Use a clean copy for this and expect failure if the selected CLI is unavailable.</p>
+<p>This separate synthetic prod exercise checks four addresses with one instance each, distinct IDs, exact snapshot bytes, history and a simulated approval record. Only the database may update and the other three actions must be no-op. This is a strict subset of plan JSON. Full Terraform JSON, extra fields, creates, transfers, imports and deletions are outside this gate. Never load fixtures as real state or use this result to authorize an apply.</p>
+<p>The policy and evidence share a repository, so coordinated edits can invalidate the exercise. In production, independently authenticate the approval and bind it to the protected saved plan, revision, inputs, caller, workspace and current backend version. Review actual before/after values and drift. Recheck freshness before applying the reviewed artifact. Verify access, locking, backup and health independently. Collect post-change evidence after the operation.</p>
+<h2 id="10-lab-4--concurrency-and-stale-plan-incident">10. Lab 4 — Concurrency and stale-plan incident</h2>
+<p>Tabletop two operators targeting the same backend. Record the active run, lock ID, backend object version and change ticket. Confirm the second writer waits or fails according to the backend; never use <code>-lock=false</code> as a workaround. If a saved plan predates a successful state update, discard and replan. A lock released after a failed apply is not evidence of full rollback: compare state with real resources.</p>
+<h2 id="11-lab-5--import-move-forget-and-drift">11. Lab 5 — Import, move, forget and drift</h2>
+<ul>
+<li><strong>Move:</strong> rename <code>terraform_data.database</code> in a separate initialized local baseline, update application and output references and add a <code>moved</code> block from <code>terraform_data.database</code> to the new address; verify no unintended delete/create.</li>
+<li><strong>Import:</strong> use a separately approved cloud sandbox and a real existing object ID. A fabricated <code>terraform_data</code> ID is not a valid demonstration of cloud import.</li>
+<li><strong>Forget:</strong> use <code>removed</code> with <code>destroy = false</code> (Terraform &gt;=1.7) or a controlled <code>state rm</code> with receiving-owner evidence; redirect dependent references and remove the original declaration to prevent recreation. Confirm the receiving owner has adopted the existing ID before resuming writes.</li>
+<li><strong>Drift:</strong> compare a <code>plan -refresh-only</code> with the desired-state plan, identify authorized manual changes, and choose reconciliation under approval.</li>
+<li><strong>Failure:</strong> simulate an address conflict or duplicate ownership in a JSON fixture; require denial.</li>
+</ul>
+<h2 id="12-lab-6--backup-migration-and-dr-game-day">12. Lab 6 — Backup, migration and DR game day</h2>
+<ol>
+<li>Declare incident commander, change owner, rollback owner and freeze window.</li>
+<li>Drain all writers. Verify backend/account/workspace identity, lock ownership and an empty destination for each workspace.</li>
+<li>Take an encrypted, versioned state snapshot; capture lineage, serial, checksum and object version.</li>
+<li>Verify independent DR destination, credentials and access logs.</li>
+<li>Rehearse <code>init -migrate-state</code> only in an approved disposable remote-backend sandbox. Edit the backend in the initialized source directory, preserve .terraform and review each copy prompt.</li>
+<li>Inject source outage, 403, stale snapshot, mismatched lineage, serial regression and partial migration.</li>
+<li>Determine authoritative state using evidence; never blindly overwrite with <code>state push</code> or bypass safety checks.</li>
+<li>Restore state under exclusive ownership, create a <strong>fresh</strong> plan and review all changes.</li>
+<li>Validate real infrastructure identities, DB data consistency, application SLO and RPO/RTO.</li>
+<li>Measure the loss window from the latest recoverable point to the incident and elapsed time from disruption through verified recovery. Compare these with the declared RPO and RTO. Record evidence, deviations, RCA, follow-up and cleanup.</li>
+</ol>
+<p>If histories diverge, fence both sides. Compare audit events, versions and live IDs. Serial orders snapshots only within a history. A higher serial alone cannot establish authority. Reopen one writer path only after reconciliation and sign-off.</p>
+<p>No-cloud exercises validate process logic; they do not prove remote backend lock or cloud restore behavior.</p>
+<h2 id="13-production-sredbre-failure-scenarios">13. Production SRE/DBRE failure scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Terraform concern</th>
+<th>Independent acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL / Aurora / RDS</td>
+<td>state identity, parameter and subnet changes</td>
+<td>WAL/PITR, replication, consistency, backups</td>
+</tr>
+<tr>
+<td>Elasticsearch / OpenSearch</td>
+<td>domain sizing and network drift</td>
+<td>shard allocation, snapshots, search latency</td>
+</tr>
+<tr>
+<td>EKS / AKS</td>
+<td>cluster, IAM and node pool state</td>
+<td>control plane, workloads, storage, PDBs</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>replication topology and security</td>
+<td>persistence, failover, client reconnection</td>
+</tr>
+<tr>
+<td>Kafka / MSK</td>
+<td>broker/network changes</td>
+<td>ISR, offsets, consumer lag</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>grants, integrations and warehouse config</td>
+<td>privilege review, query health, spend</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>cluster topology and network state</td>
+<td>replica set quorum, backup restore, data checks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-troubleshooting-and-safe-responses">14. Troubleshooting and safe responses</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All resources planned for creation</td>
+<td>wrong backend, empty state</td>
+<td>stop; verify identity/lineage</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>address/config/provider change</td>
+<td>stop; classify and reapprove</td>
+</tr>
+<tr>
+<td>Lock acquisition fails</td>
+<td>active operation/stale lock</td>
+<td>verify owner; no blind force unlock</td>
+</tr>
+<tr>
+<td>Migration leaves two states</td>
+<td>partial transfer</td>
+<td>freeze; compare versions, choose authority</td>
+</tr>
+<tr>
+<td>Backend 403</td>
+<td>workload identity or IAM</td>
+<td>verify caller, scope and logs</td>
+</tr>
+<tr>
+<td>Serial mismatch</td>
+<td>stale snapshot</td>
+<td>stop; compare authoritative version</td>
+</tr>
+<tr>
+<td>Lineage mismatch</td>
+<td>wrong state history</td>
+<td>isolate and investigate</td>
+</tr>
+<tr>
+<td>Drift after emergency repair</td>
+<td>out-of-band change</td>
+<td>reconcile desired config</td>
+</tr>
+<tr>
+<td>State restore succeeds, DB fails</td>
+<td>state ≠ data backup</td>
+<td>invoke DB PITR/restore runbook</td>
+</tr>
+<tr>
+<td>Secret exposed in state artifact</td>
+<td>excessive artifact access</td>
+<td>contain, rotate, audit</td>
+</tr>
+</tbody>
+</table>
+<h2 id="15-production-runbooks">15. Production runbooks</h2>
+<p><strong>Normal change:</strong> identity/backend check → backup/versioning check → validate/test → plan and policy → review approval → apply with lock → verify objects and SLO → audit.</p>
+<p><strong>Lock incident:</strong> freeze competing jobs → identify lock owner and active run → verify no writer remains → protected backup → authorized recovery/unlock with recorded ID → fresh plan.</p>
+<p><strong>State migration:</strong> review source/destination → sandbox rehearsal → freeze → backup → approved migrate-state → compare lineage/serial/addresses → verify permissions and lock → fresh plan → health acceptance → retire old access after rollback window.</p>
+<p><strong>State corruption:</strong> stop writers → preserve audit and state versions → select authoritative state → restore using CLI safety checks → reconcile actual resources → fresh plan → verify DB/application health.</p>
+<p><strong>Security breach:</strong> restrict state access → rotate exposed credentials → review access logs and versions → correct IAM and storage policies → incident RCA.</p>
+<p><strong>Data DR:</strong> execute platform-specific database/storage restore; Terraform state recovery is only a supporting infrastructure step.</p>
+<h2 id="16-capstone-acceptance-100-points">16. Capstone acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, identity, state integrity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Backend IAM, encryption, versioning and locking</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Safe state operations and drift handling</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated lab, policy and negative tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Backup, migration and DR game day</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE evidence, runbooks and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Score only demonstrated controls. Leave remote and live recovery acceptance pending until independently observed.</p>
+<p><strong>Pass:</strong> &gt;=85 and no critical failure. <strong>Critical failure:</strong> exposed state/credentials, public state, duplicate active ownership, unlocked concurrent writers, unverified lineage, unapproved destruction, no recoverable snapshot, or treating Terraform state recovery as data recovery.</p>
+<p>Evidence pack: sanitized CLI versions, test output, state address summary, policy output, backup integrity metadata, restore timeline, authoritative-state decision, resource health checks, RPO/RTO observations and owner sign-off. Do not include raw state or secrets.</p>
+<h2 id="17-cleanup">17. Cleanup</h2>
+<p>Return to the original lab only after the exercise. Verify the directory, default workspace and four expected addresses before planning.</p>
+<pre><code class="language-bash">cd "$work/source"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - "$work/addresses"
+terraform plan -destroy -input=false -var-file=environments/dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Only after confirming exactly the four local deletions, run the following.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; "$work/remaining"
+[[ ! -s "$work/remaining" ]]
+cd "$lab"
+</code></pre>
+<p>Retain approved evidence and dispose of the private temporary directory including backups and plans under your storage policy. Never upload raw artifacts.</p>
+<h2 id="18-review-questions">18. Review questions</h2>
+<ol>
+<li>How are lineage and serial used in recovery decisions?</li>
+<li>Why is remote state encryption insufficient without IAM?</li>
+<li>When is a <code>moved</code> block safer than <code>state mv</code>?</li>
+<li>Why can <code>state rm</code> create orphaned infrastructure?</li>
+<li>What distinguishes <code>init -migrate-state</code> from <code>-reconfigure</code>?</li>
+<li>How does a stale plan threaten production safety?</li>
+<li>What does a backend lock not protect?</li>
+<li>Why are state RPO/RTO and database RPO/RTO separate?</li>
+<li>What evidence proves a restored state is authoritative?</li>
+<li>What are the acceptance criteria for returning to service?</li>
+</ol>
+<blockquote>
+<p><strong>Operational check.</strong> Check the lock identifier and the active writer before deciding whether to release an abandoned lock. <a href="https://developer.hashicorp.com/terraform/language/state/locking">Lock recovery</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Lock recovery</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3">S3</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/azurerm">Azure Blob</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/gcs">GCS</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Backend initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Address moves</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/remove">Ownership removal</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan modes and exit codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/state/pull">State export</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/import">Import</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive artifacts</a></li>
+</ul>
+<p><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">← 029</a> · <a href="../index.html#part-06">Part 06</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-030/index.html">Lab 030</a> · <a href="031-terraform-module-architecture-interfaces-reusable-design-patterns.html">031 →</a></p>
+</main><aside><a href="#1-mission-and-learning-objectives">1. Mission and learning objectives</a><a href="#2-reference-production-architecture">2. Reference production architecture</a><a href="#3-state-identity-and-authoritative-source">3. State identity and authoritative source</a><a href="#4-backend-reference-and-lock-behavior">4. Backend reference and lock behavior</a><a href="#5-change-and-recovery-decision-matrix">5. Change and recovery decision matrix</a><a href="#6-capstone-repository-layout">6. Capstone repository layout</a><a href="#7-lab-1--build-the-baseline">7. Lab 1 — Build the baseline</a><a href="#8-lab-2--private-snapshot-and-integrity-check">8. Lab 2 — Private snapshot and integrity check</a><a href="#9-lab-3--automated-operational-acceptance">9. Lab 3 — Automated operational acceptance</a><a href="#10-lab-4--concurrency-and-stale-plan-incident">10. Lab 4 — Concurrency and stale-plan incident</a><a href="#11-lab-5--import-move-forget-and-drift">11. Lab 5 — Import, move, forget and drift</a><a href="#12-lab-6--backup-migration-and-dr-game-day">12. Lab 6 — Backup, migration and DR game day</a><a href="#13-production-sredbre-failure-scenarios">13. Production SRE/DBRE failure scenarios</a><a href="#14-troubleshooting-and-safe-responses">14. Troubleshooting and safe responses</a><a href="#15-production-runbooks">15. Production runbooks</a><a href="#16-capstone-acceptance-100-points">16. Capstone acceptance (100 points)</a><a href="#17-cleanup">17. Cleanup</a><a href="#18-review-questions">18. Review questions</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="029-terraform-state-migration-backup-restore-disaster-recovery.html">← Previous 029</a><a href="../index.html">IaC · 30 of 120</a><a href="031-terraform-module-architecture-interfaces-reusable-design-patterns.html">Next 031 →</a></nav></body></html>

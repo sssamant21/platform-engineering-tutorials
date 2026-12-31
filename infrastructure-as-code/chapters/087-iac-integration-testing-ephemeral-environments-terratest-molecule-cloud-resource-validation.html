@@ -1,0 +1,697 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 087 — IaC Integration Testing, Ephemeral Environments, Terratest, Molecule and Cloud Resource Validation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 087</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">← Previous 086</a><a href="../index.html">IaC · 87 of 120</a><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">Next 088 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-087/index.html">Lab 087</a></header><div class="layout"><main><h1 id="chapter-087--iac-integration-testing-ephemeral-environments-terratest-molecule-and-cloud-resource-validation">Chapter 087 — IaC Integration Testing, Ephemeral Environments, Terratest, Molecule and Cloud Resource Validation</h1>
+<p><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">← 086</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-087/index.html">Lab 087</a> · <a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">088 →</a></p>
+<p><strong>Part 18 — Testing and Compliance | Chapter 087/120 | Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="1-learning-objectives-and-operating-contract">1. Learning objectives and operating contract</h2>
+<p>A test creates a resource, then the ownership assertion fails. Can the test remain failed while cleanup succeeds? This chapter records those two outcomes independently. You will exercise local Terraform and OpenTofu lifecycles, verify Ansible idempotence and review simulated cloud evidence.</p>
+<p>The Python lab runs offline. The optional native tests use temporary local state and files. Go may download dependencies. Neither native exercise requires cloud credentials or a cluster. Run reviewed code on an isolated development worker without production credentials.</p>
+<h2 id="2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Owner</th>
+<th>Evidence required</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request</td>
+<td>Test author</td>
+<td>Reviewed revision, test purpose and named owner</td>
+</tr>
+<tr>
+<td>Lease</td>
+<td>Platform team</td>
+<td>Effective test identity, region, namespace, unique run ID, deadline and budget</td>
+</tr>
+<tr>
+<td>Provision</td>
+<td>Isolated runner</td>
+<td>Separate state, approved preview, resource IDs and ownership</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Service team</td>
+<td>Observed behavior, negative tests, recovery timeline and service health</td>
+</tr>
+<tr>
+<td>Clean up</td>
+<td>Runner or independent cleanup worker</td>
+<td>Confirmed ownership, deletion receipts and complete inventory</td>
+</tr>
+<tr>
+<td>Close</td>
+<td>Reviewer</td>
+<td>Revoked access, residual costs, preserved test outcome and signed evidence</td>
+</tr>
+</tbody>
+</table>
+<p>Keep CI pull-request testing unprivileged. Use a protected workflow with exact OIDC audience/subject for test-only accounts. Separate plan and apply identities where feasible, use account-level guardrails and constrain destructive permissions to tagged test resources. <strong>Do not grant a test runner broad production permissions.</strong></p>
+<h2 id="3-test-layers-and-the-isolation-contract">3. Test layers and the isolation contract</h2>
+<p>Register cleanup before apply and preserve the original assertion failure alongside any teardown error. The deliberate mismatch should fail in both engines and each cleanup must leave empty local state. For cloud tests, also query the provider for remaining resources by run ID. Validate the exact submitted cost and recovery figures before comparing them with limits.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Tools</th>
+<th>Observable assertion</th>
+<th>Limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static</td>
+<td>terraform/tofu fmt, validate, ansible-lint, cfn-lint, bicep build</td>
+<td>schema and syntax</td>
+<td>no provider behavior</td>
+</tr>
+<tr>
+<td>Unit/policy</td>
+<td>terraform test, Pulumi mocks, OPA/Rego, Sentinel</td>
+<td>configuration intent and denies</td>
+<td>mocks are not live cloud</td>
+</tr>
+<tr>
+<td>Provisioning</td>
+<td>Terratest + native Terraform/OpenTofu; Pulumi integration</td>
+<td>actual resource and API outputs</td>
+<td>costs, credentials, side effects</td>
+</tr>
+<tr>
+<td>Configuration</td>
+<td>Molecule, Ansible check/idempotence</td>
+<td>converge, repeatability, verify</td>
+<td>driver/inventory differences</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>kubectl, Helm, Kustomize, Kyverno/Gatekeeper</td>
+<td>admission, RBAC, network, readiness</td>
+<td>CNI/webhook-dependent</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>PITR, snapshots, replication, failover, reconciliation</td>
+<td>RPO/RTO, consistency, SLO</td>
+<td>requires real isolated data</td>
+</tr>
+<tr>
+<td>Teardown</td>
+<td>destroy, cloud inventory, cost, lease reconciliation</td>
+<td>zero owned resources and credentials</td>
+<td>eventual consistency</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Isolation invariant</strong> — each run gets a unique run ID, distinct state key, account/project/subscription or bounded namespace, dedicated secrets, TTL and owner. Never use a production kubeconfig or shared database. The test harness must fail closed when environment identity cannot be independently verified.</p>
+<h2 id="4-terratest-with-terraformopentofu">4. Terratest with Terraform/OpenTofu</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-087/native/lease_test.go">Go test</a> runs one subtest per engine. Each gets a random run identifier, a fresh temporary directory and its own local state. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-087/native/module/main.tf">module</a> uses the built-in terraform_data resource to store the identifier. A readback verifies ownership through the output.</p>
+<p>Register cleanup after initialization and before applying. Go runs cleanup callbacks in reverse registration order, so this test destroys the resource and inspects state before the temporary directory disappears. A destroy error fails the test. A process kill or hard timeout can prevent cleanup callbacks from running.</p>
+<p>An empty state listing proves only what that state tracks. For a cloud test, record provider IDs independently and check the provider inventory even after a successful destroy. Never point this local example at a remote backend. Cloud recovery needs durable restricted state for cleanup after a worker disappears.</p>
+<h2 id="5-ansible-molecule-and-idempotence">5. Ansible Molecule and idempotence</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-087/native/molecule/default/molecule.yml">scenario</a> uses a local connection and no privilege escalation. The shell runner copies it into a temporary directory. Molecule runs syntax, converge, idempotence and verify. The wrapper owns directory removal. No container or VM driver is needed.</p>
+<table>
+<thead>
+<tr>
+<th>Observation</th>
+<th>Expected result</th>
+<th>What a failure indicates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First converge</td>
+<td>One changed task</td>
+<td>The marker may already exist or the target may be wrong</td>
+</tr>
+<tr>
+<td>Second converge</td>
+<td>Zero changed tasks</td>
+<td>Repeated execution still changes state</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Exact marker content and mode 0600</td>
+<td>A stable configuration can still be incorrect</td>
+</tr>
+</tbody>
+</table>
+<p>Check mode depends on module support. A second real converge observes changes that a prediction can miss. Use representative isolated hosts for system services, networking or kernel behavior.</p>
+<h2 id="6-ephemeral-environment-lifecycle-and-finops">6. Ephemeral environment lifecycle and FinOps</h2>
+<p>The success path records request, lease, provisioning, testing, pending cleanup, destruction, verified inventory and closure. A failed stage quarantines the run. Preserve the original error while a separate worker handles cleanup.</p>
+<ul>
+<li>Stop new provisioning when the lease expires. Keep the authorized cleanup path available.</li>
+<li>Check the account, region, run ID, owner, recorded resource IDs and dependencies before deletion. Hold ambiguous resources for review. Tags alone are insufficient.</li>
+<li>Reconcile inventory after deletion with bounded retries. Treat missing permissions, incomplete pagination or unavailable regions as unknown inventory. Check disks, addresses, snapshots, load balancers and controller-created resources.</li>
+<li>Revoke temporary access and reconcile delayed billing. Budget alerts and TTL tags require a process that acts on them.</li>
+</ul>
+<p>The lab’s 120-minute cap and USD 25 ceiling are exercise values. The lease check evaluates the synthetic decision time. A past deadline blocks acceptance even if the later cleanup succeeds.</p>
+<h2 id="7-kubernetes-gitops-and-admission-integration">7. Kubernetes, GitOps and admission integration</h2>
+<p>Test <code>kubectl auth can-i</code> using authorized impersonation. Check Pod Security Admission, Gatekeeper/Kyverno, NetworkPolicy egress and DNS, readiness/liveness, PVC binding and CSI snapshots. Use Helm template and a staging <code>kubectl apply --dry-run=server</code> for representative webhook behavior. Verify Argo CD AppProject destination/repository constraints, Flux service account impersonation and source revision. Test rollback through Git, because controllers may undo imperative hotfixes.</p>
+<h2 id="8-multi-cloud-and-iac-resource-assertions">8. Multi-cloud and IaC resource assertions</h2>
+<p><strong>AWS</strong> — compare account ID, VPC, security groups, S3 encryption, RDS PITR, CloudTrail and KMS access. <strong>Azure</strong> — confirm tenant/subscription, resource group, Azure Policy, managed identity, Key Vault and AKS admission. <strong>GCP</strong> — verify project, org policy, WIF, GKE Workload Identity and Cloud KMS. <strong>Pulumi/CloudFormation/Bicep</strong> — inspect actual preview/change-set/what-if plus resulting resources, not just deployment exit code. Require deterministic output assertions and explicit negative tests for public ingress, wildcard IAM, unencrypted storage and destructive database replacement.</p>
+<h2 id="9-sredbre-integration-matrix">9. SRE/DBRE integration matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Test</th>
+<th>Fault injection</th>
+<th>Acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>migrations, replica, PITR</td>
+<td>KMS deny, failover, lock contention</td>
+<td>measured restore RPO/RTO and query SLO</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>replica set, backup, TLS</td>
+<td>primary loss, oplog window</td>
+<td>quorum, consistent restore</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>ACL, persistence, failover</td>
+<td>stale pool, lost master</td>
+<td>recovery and integrity</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>topic/group ACL, ISR</td>
+<td>broker loss, consumer lag</td>
+<td>no unapproved loss and lag recovery</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>index, snapshot, query load</td>
+<td>disk IOPS pressure, shard loss</td>
+<td>restore, shard health, latency SLO</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>role, CDC pipeline, warehouse</td>
+<td>stale checkpoint, role denial</td>
+<td>reconciliation and pipeline recovery</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>admission, CNI, CSI, node drain</td>
+<td>webhook or DNS failure</td>
+<td>readiness, restore and SLO</td>
+</tr>
+</tbody>
+</table>
+<p>A backup object is not proof of restorability. Verify actual decryption and data consistency in an isolated target, include RPO/RTO measurements and independent DBRE sign-off.</p>
+<h2 id="10-offline-and-local-integration-labs">10. Offline and local integration labs</h2>
+<h3 id="lab-a--offline-evidence-gate">Lab A — Offline evidence gate</h3>
+<p>Start at the repository root with Python 3.10+ and Bash. Stay in the <a href="../labs/chapter-087/index.html">lab directory</a> for the remaining commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-087
+bash run-preflight.sh
+</code></pre>
+<p>Expect an initial pass, denial for the wrong account and incomplete cleanup, then 129 passing tests. The script expects exit 1 for the unsafe fixture. Exit 2 for an invalid invocation or primary input parsing failure stops the run.</p>
+<p>The gate checks the module digest, 32 declarations and two supporting reports. It reconciles ownership, counts, cost, lease, module and run identity. Each of the six required test layers has its own result ID under one parent run. The fictional reports do not represent the local CLI runs. These files share a trust boundary and cannot authenticate their own claims.</p>
+<h3 id="lab-b--native-terratest-lifecycle-and-forced-failure">Lab B — Native Terratest lifecycle and forced failure</h3>
+<p>Use Go 1.23.8, Terraform 1.11.4 and OpenTofu 1.9.1 on PATH. The Go module pins Terratest 0.48.2. The first run can take longer while Go fetches and builds dependencies.</p>
+<pre><code class="language-bash">(cd native &amp;&amp; go test -mod=readonly -count=1 -timeout 3m -v .)
+bash check-failure.sh
+</code></pre>
+<p>The first command disables test-result caching and runs both engines. Look for two passing subtests and one destroyed resource per engine. The second command changes the ownership comparison in a temporary copy. It expects two failed assertions, successful destroys and no state verification errors. The wrapper succeeds only when the expected failures remain visible and cleanup passes.</p>
+<h3 id="lab-c--local-molecule-exercise">Lab C — Local Molecule exercise</h3>
+<p>In an isolated Python 3.12 environment install Molecule 25.4.0 and ansible-core 2.18.6. Ensure the environment’s executables are on PATH.</p>
+<pre><code class="language-bash">bash run-molecule.sh
+</code></pre>
+<p>Inspect both converge recaps and the final assertions. If the intended host is skipped, the wrapper also checks that the marker exists before removing the temporary directory.</p>
+<h3 id="lab-d--lease-boundaries-and-cleanup-after-failure">Lab D — Lease boundaries and cleanup after failure</h3>
+<p>A lease starting at minute 100 lasts 45 minutes. Minute 144 is valid and minute 145 is expired. A reported zero count with an incomplete inventory must fail independently.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from integration_gate import ROOT, read
+from budget_gate import assess
+b = read((ROOT / "fixtures/budget-safe.json").read_bytes())
+assert not assess(b, 144)
+assert assess(b, 145) == ["lease invalid or expired"]
+assert assess(dict(b, inventory_complete=False), 130)
+LAB
+</code></pre>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from lifecycle import CleanupReview, Lease
+lease = Lease()
+for step in ("requested", "leased", "provisioned"):
+    lease.advance(step, True)
+try:
+    lease.advance("tested", False)
+except PermissionError:
+    print("Test failed, separate cleanup review required")
+review = CleanupReview("iac087-run-0001", "sre-lab", "offline-test-account", True, (), True)
+assert review.cleared() and lease.quarantined
+LAB
+</code></pre>
+<p>The cleanup review models an independent decision. It performs no deletion. Report the test as failed and cleanup as verified in this simulation. A release still needs a successful retest.</p>
+<h3 id="lab-e--staging-procedure">Lab E — Staging procedure</h3>
+<ol>
+<li>Verify the target from the effective identity and compare it with an independently approved inventory. Confirm isolation, expiry, cost limits and the fallback cleanup owner.</li>
+<li>Use a unique state key and restricted credentials. Register cleanup before the first mutation and record resource IDs as they appear.</li>
+<li>Inspect the created resources through provider APIs. Exercise an expected denial as well as the intended operation. Measure application readiness and restore a synthetic dataset in isolation.</li>
+<li>Measure data loss from the most recent consistent recovery point to the outage. Measure interruption from outage through verified service return, including provisioning. Compare with the exercise limits of 15 and 60 minutes respectively.</li>
+<li>Stop reconciliation that would recreate test resources. Destroy only verified run-owned resources, independently check inventory and revoke disposable credentials. Attach redacted logs and final cost evidence to the <a href="../labs/chapter-087/acceptance.html">acceptance record</a>.</li>
+</ol>
+<h2 id="11-production-sredbre-incident-simulation-catalog">11. Production SRE/DBRE incident simulation catalog</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Initial action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Ephemeral AWS account misidentified as production</td>
+<td>Stop mutations and reconcile the caller account with the approved inventory.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Terraform apply creates a public RDS instance</td>
+<td>Restrict ingress and check existing exposure before teardown.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Terratest parallel suite collides on S3 bucket</td>
+<td>Serialize conflicting runs and identify the owner of each bucket.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Test cleanup fails due to finalizer</td>
+<td>Inspect the responsible controller and dependent resources before removing blockers.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Cloud credentials leak through CI logs</td>
+<td>Restrict logs, revoke affected access and trace use.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>OIDC subject grants cross-environment role</td>
+<td>Narrow the trust rule and review sessions issued under it.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Terratest destroy blocked by state lock</td>
+<td>Find the lock holder and verify writer status before retrying.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Terraform state backend deleted before teardown</td>
+<td>Preserve provider IDs and recover a known state version in isolation.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Provider drift triggers resource replacement</td>
+<td>Review the replacement path against pinned provider versions.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Test runner killed before cleanup</td>
+<td>Trigger independent inventory reconciliation using the recorded run ID.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Ephemeral cluster remains after TTL</td>
+<td>Stop further creation and check cluster dependencies and storage.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Cloud budget threshold exceeded</td>
+<td>Stop expansion and reconcile projected charges with the owner.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Molecule converge mutates production inventory</td>
+<td>Stop all batches and inventory affected hosts and tasks.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Molecule idempotence test fails</td>
+<td>Compare changed tasks across runs and check nondeterministic inputs.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Ansible become privilege escalation</td>
+<td>Restrict escalation and review privileged task logs.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Molecule delegated driver cannot clean EC2</td>
+<td>Verify instance IDs and invoke the independently authorized cleanup path.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Container runtime unavailable</td>
+<td>Fail the scenario and check worker runtime health.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Testcontainers reuses contaminated volume</td>
+<td>Quarantine the volume and create fresh run-specific storage.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>PostgreSQL migration deadlocks during test</td>
+<td>Capture blocking transactions and rehearse safe retries.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>PostgreSQL PITR restore missing WAL</td>
+<td>Verify base backup and archive continuity to the target time.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Aurora failover exceeds RTO</td>
+<td>Measure detection, promotion, reconnect and service recovery separately.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>RDS snapshot encrypted under inaccessible KMS</td>
+<td>Test decrypt access using the designated restore identity.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>MongoDB replica set cannot elect primary</td>
+<td>Preserve voting members and inspect connectivity and quorum.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>MongoDB backup restore lacks index</td>
+<td>Compare restored index definitions with the expected catalog.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Redis ACL rotation disconnects clients</td>
+<td>Test fresh logins and refresh stale pools safely.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Redis failover loses writes</td>
+<td>Reconcile acknowledged writes and review durability settings.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Kafka consumer lag exceeds threshold</td>
+<td>Measure arrival rate and consumer capacity before raising load.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>MSK IAM authentication denied</td>
+<td>Verify the client principal and topic and group permissions.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Kafka ISR below minimum</td>
+<td>Hold broker changes and inspect replica health.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>OpenSearch shards remain unassigned</td>
+<td>Inspect allocation explanations and disk thresholds.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Elasticsearch query latency exceeds SLO</td>
+<td>Reduce test traffic and check shard load and storage latency.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Snowflake role has excessive privilege</td>
+<td>Remove elevated grants and repeat using the intended role.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Snowflake CDC reconciliation mismatch</td>
+<td>Compare checkpoint positions and reconcile affected records.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>EKS node fails scheduling constraints</td>
+<td>Inspect pending Pod events, capacity, taints and affinity.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>AKS workload identity federation fails</td>
+<td>Verify issuer, subject and audience of the workload binding.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>GKE CSI driver lacks storage permission</td>
+<td>Check driver identity, disk scope and volume events.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Kubernetes NetworkPolicy blocks DNS</td>
+<td>Verify resolver endpoints and allow required paths narrowly.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Kubernetes admission webhook fails open</td>
+<td>Review affected requests and restore webhook enforcement.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Argo CD sync overwrites test namespace</td>
+<td>Restrict allowed destinations and reconcile the intended source.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Flux source points to wrong branch</td>
+<td>Hold reconciliation and verify the reviewed source revision.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Helm chart deploys mutable image</td>
+<td>Compare the deployed image digest with the tested digest.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>CloudFormation stack rollback incomplete</td>
+<td>Identify failed events and retained physical resources.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Bicep what-if fails to detect replacement</td>
+<td>Review provider behavior in a disposable target before promotion.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Pulumi stack secrets unavailable</td>
+<td>Preserve the checkpoint and restore access to the approved key.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>OPA test policy is advisory</td>
+<td>Check the caller enforces explicit denial and handles errors.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Kyverno test fixture bypasses admission</td>
+<td>Test a matching request against a representative staging API.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Test harness assumes all checks passed</td>
+<td>Require explicit positive results and reject missing decisions.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Negative test case accidentally omitted</td>
+<td>Restore the negative fixture and require discovery in CI.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Artifact provenance unverified</td>
+<td>Quarantine the artifact until identity and provenance are verified.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>SBOM missing dependency</td>
+<td>Reconcile resolved packages and rebuild the inventory.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Test result age exceeds SLA</td>
+<td>Invalidate stale evidence and repeat the affected checks.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Parallel runs share database schema</td>
+<td>Stop shared writes and allocate a distinct schema per run.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Synthetic data contains real PII</td>
+<td>Restrict the dataset and invoke privacy incident procedures.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Restore drill never measures RPO</td>
+<td>Record the last consistent recovered commit on the exercise clock.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>RTO clock excludes provisioning delay</td>
+<td>Recalculate downtime from service interruption through verified return.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Cleanup removes unrelated resources</td>
+<td>Stop deletion and preserve inventory and audit events for recovery.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Cost tag missing from resources</td>
+<td>Recover ownership from provider records before assigning cost.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Break-glass identity used by test suite</td>
+<td>Contain the emergency session and issue a test-only identity.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>GitOps controller leaves resources after teardown</td>
+<td>Inspect finalizers, reconciliation and external controller ownership.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Cloud API throttling makes tests flaky</td>
+<td>Bound retries and preserve the original error and request identifiers.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p>Use the <a href="../labs/chapter-087/runbook.html">incident checklist</a> to record the failed assertion, affected run, cleanup owner, independent verification and retest decision.</p>
+<p><strong>R1 — Wrong account</strong> — halt, revoke identity, inspect cloud audit and scope.</p>
+<p><strong>R2 — Terratest failure</strong> — preserve state and provider logs, verify target, isolate cleanup.</p>
+<p><strong>R3 — Molecule failure</strong> — inspect inventory, become, driver and idempotence.</p>
+<p><strong>R4 — Kubernetes outage</strong> — admission, CNI/DNS, PVC, RBAC and readiness.</p>
+<p><strong>R5 — State lock</strong> — identify competing runs. Never force-unlock without review.</p>
+<p><strong>R6 — Orphan cleanup</strong> — verify run ID and ownership before delete, audit cost.</p>
+<p><strong>R7 — Budget/TTL</strong> — quarantine expired lease, notify owner, controlled teardown.</p>
+<p><strong>R8 — PostgreSQL/RDS</strong> — verify PITR, KMS, WAL, lag, RPO and RTO.</p>
+<p><strong>R9 — MongoDB/Redis</strong> — quorum, persistence, ACL, backup and failover.</p>
+<p><strong>R10 — Kafka/OpenSearch</strong> — ISR, lag, shard allocation and snapshot restore.</p>
+<p><strong>R11 — GitOps</strong> — resolve one writer and approved source rollback.</p>
+<p><strong>R12 — Final acceptance</strong> — attach redacted native logs, resource inventory, SLO, cost and signatures.</p>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnostic</th>
+<th>Safe recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terratest fails after apply</td>
+<td>state, API rate limit, provider version</td>
+<td>preserve state; controlled destroy and inventory</td>
+</tr>
+<tr>
+<td>Molecule idempotence fails</td>
+<td>role tasks, handlers, changed_when</td>
+<td>fix in disposable driver; rerun</td>
+</tr>
+<tr>
+<td>Test hits wrong account</td>
+<td>STS/tenant/project identity</td>
+<td>stop and revoke session; incident review</td>
+</tr>
+<tr>
+<td>Namespace stuck terminating</td>
+<td>finalizers, PVC, controllers</td>
+<td>verify ownership before cleanup</td>
+</tr>
+<tr>
+<td>Test environment cost spikes</td>
+<td>tags, TTL, idle load balancer/storage</td>
+<td>quarantine and approved sweep</td>
+</tr>
+<tr>
+<td>Restore fails</td>
+<td>KMS grants, backup chain, identity</td>
+<td>DR owner investigates; no prod mutation</td>
+</tr>
+<tr>
+<td>GitOps reverts test fix</td>
+<td>source ownership, sync mode</td>
+<td>reconcile source and controller</td>
+</tr>
+<tr>
+<td>Flaky integration test</td>
+<td>shared resources, eventual consistency</td>
+<td>isolate, bounded retry, deterministic assertions</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-100-point-acceptance">14. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, isolation and security boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu/Terratest and multi-cloud tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Molecule, Kubernetes and GitOps validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and lifecycle evidence</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Stateful DBRE recovery and SLO</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cost, teardown, audit and runbooks</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical failures. Critical: test targeting production, unbounded identity, leaked secret, orphaned resource, unapproved destructive action, missing restore, exceeded RPO/RTO or failed SLO. Native test outputs, verified teardown and security/SRE/DBRE sign-off are required for production acceptance. <strong>Offline synthetic evidence cannot certify readiness.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Go test cleanup functions execute in reverse registration order. Register dependent cleanup steps accordingly. <a href="https://pkg.go.dev/testing">Go testing and cleanup</a>.</p>
+</blockquote>
+<h2 id="15-official-references">15. Official references</h2>
+<ul>
+<li><a href="https://terratest.gruntwork.io/docs/testing-best-practices/cleanup/">Terratest cleanup</a></li>
+<li><a href="https://pkg.go.dev/github.com/gruntwork-io/terratest/modules/terraform">Terratest Terraform helpers</a></li>
+<li><a href="https://pkg.go.dev/testing">Go testing and cleanup</a></li>
+<li><a href="https://docs.ansible.com/projects/molecule/configuration/">Molecule configuration</a></li>
+<li><a href="https://docs.ansible.com/projects/molecule/workflow/">Molecule workflow</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Terraform built-in resource</a></li>
+<li><a href="https://opentofu.org/docs/language/resources/tf-data/">OpenTofu built-in resource</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API dry-run</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">Recovery objectives</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check mode</a></li>
+</ul>
+<p><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">← 086</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-087/index.html">Lab 087</a> · <a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">088 →</a></p>
+</main><aside><a href="#1-learning-objectives-and-operating-contract">1. Learning objectives and operating contract</a><a href="#2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</a><a href="#3-test-layers-and-the-isolation-contract">3. Test layers and the isolation contract</a><a href="#4-terratest-with-terraformopentofu">4. Terratest with Terraform/OpenTofu</a><a href="#5-ansible-molecule-and-idempotence">5. Ansible Molecule and idempotence</a><a href="#6-ephemeral-environment-lifecycle-and-finops">6. Ephemeral environment lifecycle and FinOps</a><a href="#7-kubernetes-gitops-and-admission-integration">7. Kubernetes, GitOps and admission integration</a><a href="#8-multi-cloud-and-iac-resource-assertions">8. Multi-cloud and IaC resource assertions</a><a href="#9-sredbre-integration-matrix">9. SRE/DBRE integration matrix</a><a href="#10-offline-and-local-integration-labs">10. Offline and local integration labs</a><a href="#11-production-sredbre-incident-simulation-catalog">11. Production SRE/DBRE incident simulation catalog</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-troubleshooting">13. Troubleshooting</a><a href="#14-100-point-acceptance">14. 100-point acceptance</a><a href="#15-official-references">15. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">← Previous 086</a><a href="../index.html">IaC · 87 of 120</a><a href="088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">Next 088 →</a></nav></body></html>

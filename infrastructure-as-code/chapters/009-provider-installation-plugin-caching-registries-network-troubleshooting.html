@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 009 — Provider Installation, Plugin Caching, Registries and Network Troubleshooting</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 009</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">← Previous 008</a><a href="../index.html">IaC · 9 of 120</a><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">Next 010 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-009/index.html">Lab 009</a></header><div class="layout"><main><h1 id="chapter-009--provider-installation-plugin-caching-registries-and-network-troubleshooting">Chapter 009 — Provider Installation, Plugin Caching, Registries and Network Troubleshooting</h1>
+<p><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">← 008</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-009/index.html">Lab 009</a> · <a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">010 →</a></p>
+<p><strong>Part 02 — Development Environment and Tooling</strong> · <strong>Audience:</strong> SRE/DBRE, DevOps, Platform Engineering · <strong>Level:</strong> Intermediate/Advanced · <strong>Local cost:</strong> $0</p>
+<h2 id="outcomes">Outcomes</h2>
+<p>Understand how Terraform/OpenTofu resolve providers, authenticate to registries, verify checksums, and install plugins; configure safe plugin caches and approved filesystem/network mirrors; troubleshoot TLS, DNS, proxies, registry outages and architecture mismatch; execute reproducible labs and automated policy tests.</p>
+<h2 id="1-provider-installation-architecture">1. Provider installation architecture</h2>
+<pre><code class="language-text">Git root module + required_providers + .terraform.lock.hcl
+                     |
+               terraform init
+                     |
+         provider source resolution
+                     |
+         registry discovery / mirror rules
+                     |
+        version constraint + lock selection
+                     |
+        checksum / platform verification
+                     |
+     per-working-directory .terraform/ plugins
+                     |
+              plan / apply runtime
+</code></pre>
+<p>A provider <strong>source address</strong> (e.g. <code>registry.terraform.io/hashicorp/random</code>) identifies the registry host, namespace and provider type; a <strong>version constraint</strong> expresses allowed versions; <code>.terraform.lock.hcl</code> records selected versions and checksums. Terraform/OpenTofu CLI versions and reusable module revisions are managed separately. Never manually fabricate lockfile hashes.</p>
+<h3 id="three-installation-locations">Three installation locations</h3>
+<ol>
+<li><strong>Working directory:</strong> <code>.terraform/</code> is transient installation metadata, excluded from Git.</li>
+<li><strong>Shared plugin cache:</strong> <code>TF_PLUGIN_CACHE_DIR</code> can reduce repeated downloads; directory must exist and be writable. Cache is not an authoritative lockfile or secure provider mirror.</li>
+<li><strong>Provider installation mirror:</strong> explicit <code>provider_installation</code> configuration in CLI configuration can restrict installation to a controlled filesystem or network mirror. Trust and checksum verification remain essential.</li>
+</ol>
+<p>Keep the cache and filesystem mirror in separate directories. Terraform does not guarantee concurrent cache safety. OpenTofu documents best-effort locking that depends on the platform and filesystem. Use per-job caches on concurrent runners unless the setup is independently verified.</p>
+<p><strong>Critical:</strong> do not share a writable plugin cache between untrusted users or concurrently write to the same cache without validated locking behavior. Provider installation settings belong in the CLI configuration, not in <code>main.tf</code>.</p>
+<h2 id="2-registry-and-trust-boundaries">2. Registry and trust boundaries</h2>
+<p>Provider discovery normally contacts the public or configured registry to discover available versions and package metadata. Enterprises may use approved mirrors, internal registries, proxy allowlists and artifact attestations. Ensure the correct registry hostname, provider namespace, platform package and checksum. A provider binary is executable code: malicious or tampered packages can compromise the runner and cloud credentials.</p>
+<h3 id="registry-identity-and-authentication">Registry identity and authentication</h3>
+<p>Terraform expands <code>hashicorp/random</code> to <code>registry.terraform.io/hashicorp/random</code>. OpenTofu defaults to <code>registry.opentofu.org</code>. Installation filters match the resolved address. The Terraform mirror rule below will not cover an OpenTofu address with a different hostname. Choose one engine per clean working directory and review its effective source addresses before use.</p>
+<p>For a private registry, configure the approved credential helper or host-specific credentials for that registry in the selected CLI environment. Restrict credentials to the intended host and runner. Cloud provider authentication is a separate operation. A TLS handshake alone cannot establish registry authorization.</p>
+<h3 id="provider-version-selection">Provider version selection</h3>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.5.0, &lt; 2.0.0"
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~&gt; 3.6"
+    }
+  }
+}
+</code></pre>
+<p>This is a <strong>networked optional example</strong>. <code>terraform init</code> downloads <code>hashicorp/random</code> and writes <code>.terraform.lock.hcl</code>. Subsequent <code>terraform init -lockfile=readonly</code> should reuse approved selections; <code>terraform init -upgrade</code> may select a newer allowed version and requires review. The exact provider version available changes over time.</p>
+<h2 id="3-environment-setup">3. Environment setup</h2>
+<p>Use approved Terraform or OpenTofu, Python 3.9+, Git, and optional curl/openssl. Use a fresh shell and a private cache with no concurrent writers. Close the shell after the exercise. Start each lab from the repository root unless specified. Linux/WSL2 commands follow.</p>
+<pre><code class="language-bash">terraform version
+python3 --version
+git --version
+cache_dir=$(mktemp -d) &amp;&amp; export TF_PLUGIN_CACHE_DIR="$cache_dir"
+</code></pre>
+<p>For PowerShell:</p>
+<pre><code class="language-powershell">$cache = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $cache -ErrorAction Stop | Out-Null
+$env:TF_PLUGIN_CACHE_DIR = $cache
+terraform version
+</code></pre>
+<p>The following registry and mirror commands target Terraform. For OpenTofu, verify the <a href="https://opentofu.org/docs/cli/config/config-file/">installation settings</a> and the resolved provider source before adapting them. An exclusion matching <code>registry.terraform.io/hashicorp/*</code> does not cover <code>registry.opentofu.org/hashicorp/*</code>. Update both the mirror include and direct exclusion together and repeat the missing-package test in a separate directory. Avoid exposing proxy passwords or registry tokens in terminal transcripts. CLI configuration locations differ by tool and OS; consult vendor documentation.</p>
+<h2 id="4-lab-a--offline-built-in-provider-smoke-test">4. Lab A — Offline built-in provider smoke test</h2>
+<p>The supplied <code>labs/chapter-009/offline/main.tf</code> uses built-in <code>terraform_data</code>; no external provider is downloaded. It verifies CLI initialization and state lifecycle but <strong>does not validate registry or plugin-cache downloads</strong>.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-009/offline
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=offline.tfplan
+terraform show -no-color offline.tfplan
+</code></pre>
+<p>Confirm only <code>terraform_data.offline</code> will be created. Stop if anything else is planned. A saved plan executes without another confirmation. After review, run these commands with the synthetic lab data.</p>
+<pre><code class="language-bash">terraform apply offline.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Check <code>echo $?</code> or PowerShell <code>$LASTEXITCODE</code> immediately. Expect 0, investigate 2 for changes or 1 for an error. Approve only the single lab resource during cleanup.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Expected: one local resource, no changes on second plan (exit 0), and empty state list after destroy. Remove the saved plan. For OpenTofu, substitute <code>tofu</code> in Lab A. Labs B and C use Terraform-specific examples.</p>
+<h2 id="5-lab-b--online-provider-download-and-plugin-cache">5. Lab B — Online provider download and plugin cache</h2>
+<p>Use an approved connected Terraform environment for the following commands. The default <code>providers lock</code> command queries origin registries even when installation uses a mirror. If origin access is forbidden, use the disconnected workflow below. Adjust the target platforms for your runners.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-009/online
+terraform init
+terraform providers
+terraform providers lock -platform=linux_amd64 -platform=windows_amd64
+</code></pre>
+<p>Inspect the selected source, version, signer and package hashes. Review the new file directly if Git has not tracked it yet. Stop if trust cannot be established.</p>
+<pre><code class="language-bash">terraform init -lockfile=readonly
+terraform validate
+terraform plan
+</code></pre>
+<p>The <code>online/main.tf</code> uses <code>hashicorp/random</code> and a <code>random_pet</code> resource, with no cloud credentials. Observe <code>.terraform.lock.hcl</code> and the cache directory. Commit the reviewed lockfile for this root if you choose to track the online lab; never commit <code>.terraform/</code>, <code>*.tfstate</code>, or plan files. Expect a proposed create for <code>random_pet.demo</code>. This exercise ends at plan. No resource was applied, so there is nothing to destroy.</p>
+<p><strong>Disconnected workflow.</strong> Have an approved connected build prepare the reviewed lockfile and mirror packages for each target platform. Transfer them through a controlled channel and use the mirror configuration in Lab C with readonly initialization. For mirror-only providers, <code>terraform providers lock -fs-mirror=/approved/path</code> or <code>-net-mirror=https://mirror.example.invalid/providers/</code> can record mirror-supplied hashes. Replace placeholders with approved locations. Such hashes do not establish upstream publisher identity. Verify provenance independently.</p>
+<p><strong>Cache validation:</strong> copy only <code>main.tf</code> and the reviewed lockfile into a fresh directory. Keep the same cache setting and run <code>terraform init -lockfile=readonly</code>. Inspect the installation messages for actual reuse. For example, Terraform 1.12.2 reports <code>from the shared cache directory</code> when it reuses the cached provider in a fresh root. A message about a previously installed provider in the same working directory only demonstrates local reuse. Timing alone is inconclusive because cache hits depend on the selected version, architecture, platform and mirror configuration. Do not claim a cache hit solely because <code>TF_PLUGIN_CACHE_DIR</code> is set.</p>
+<h2 id="6-lab-c--filesystem-mirror-configuration-advanced">6. Lab C — Filesystem mirror configuration (advanced)</h2>
+<p>The example <code>terraformrc.example</code> illustrates provider installation routing. <strong>Do not enable it until the mirror contains legitimate, checksum-verified packages for the intended platform.</strong> Copy it to a disposable CLI configuration and adjust the absolute mirror path. <code>direct { exclude = [...] }</code> is used to prevent fallback for mirrored providers; test in a nonproduction environment. The example still allows direct access for other namespaces. In a mirror-only environment, omit the direct block entirely and explicitly include every approved source. Test a missing package using a fresh working directory, an empty private cache and a disposable empty mirror. Expect initialization to fail for the covered source. Never empty a shared mirror.</p>
+<pre><code class="language-hcl">provider_installation {
+  filesystem_mirror {
+    path    = "/opt/company/terraform-providers"
+    include = ["registry.terraform.io/hashicorp/*"]
+  }
+  direct {
+    exclude = ["registry.terraform.io/hashicorp/*"]
+  }
+}
+</code></pre>
+<p>On Linux, use <code>TF_CLI_CONFIG_FILE</code> to point to the reviewed configuration. On Windows, adapt paths to Windows syntax. Provider mirror directory structure must follow the vendor's documented packed/unpacked layout; copying an arbitrary binary into a directory is insufficient. Use <code>terraform providers mirror &lt;directory&gt;</code> from an online, approved environment to create a proper mirror for configured providers.</p>
+<p>For example, from the approved online root use <code>terraform providers mirror -platform=linux_amd64 -platform=windows_amd64 /approved/staging-mirror</code> with a new writable destination separate from the cache. Review artifacts before publishing. In a fresh copy of the root containing only the configuration and reviewed lockfile, run <code>TF_CLI_CONFIG_FILE=/absolute/path/lab.tfrc terraform init -lockfile=readonly</code> in Bash with the reviewed configuration. Confirm the expected provider origin address and version.</p>
+<p>For a network mirror, replace the filesystem block with the following alternative and retain the same direct exclusions. The URL must use HTTPS and end in a slash. The address below is a placeholder. A network mirror must implement the provider network mirror protocol.</p>
+<pre><code class="language-hcl">network_mirror {
+  url     = "https://mirror.example.invalid/providers/"
+  include = ["registry.terraform.io/hashicorp/*"]
+}
+</code></pre>
+<h2 id="7-lab-d--automated-registry-policy-and-tests">7. Lab D — Automated registry policy and tests</h2>
+<p><code>registry-policy.json</code> is a fictional policy inventory. <code>validate_registry.py</code> validates source addresses, explicit version constraints, lockfile requirement, checksum verification, allowed registries, and cache/mirror trust rules. It is a <strong>teaching validator</strong>, not a real binary attestation or Terraform lockfile parser.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-009
+python3 validate_registry.py registry-policy.json
+python3 -m unittest -v test_validate_registry.py
+</code></pre>
+<p>Expect PASS and all tests passing. This inventory is independent of the online root. It includes an additional AWS example. The lab accepts lowercase DNS registry names, lowercase hyphenated namespace and type segments, and a small version subset such as <code>~&gt; 3.6</code>, <code>~&gt; 3.6.0</code> or <code>= 3.6.1</code>. These are exercise conventions. Approval flags must be JSON booleans. A passing document cannot prove that an actual provider, mirror or lockfile is trusted. Protect the allowlist independently in CI. Negative drills: duplicate provider source, set <code>verify_checksums=false</code>, enable an untrusted mirror, or remove <code>lockfile_committed</code>; each must fail with exit 1. Run negative drills on copies, not the committed policy.</p>
+<h2 id="8-lab-e--read-only-network-diagnostics">8. Lab E — Read-only network diagnostics</h2>
+<p>From <code>infrastructure-as-code/labs/chapter-009</code>, run the offline tests first. They simulate network outcomes without contacting a registry.</p>
+<pre><code class="language-bash">python3 -m unittest -v test_network_diagnostics.py
+</code></pre>
+<p>Only on an approved network, run the optional direct test against an authorized DNS hostname. The helper accepts multi-label ASCII hostnames without a scheme, port or path.</p>
+<pre><code class="language-bash">python3 network_diagnostics.py registry.terraform.io
+</code></pre>
+<p>The helper resolves DNS and attempts a TLS connection on port 443, reporting protocol/certificate status without transmitting credentials. It does not install providers or bypass TLS verification. The five-second socket timeout does not bound DNS lookup or the full run. This direct socket test does not exercise HTTP proxy settings, registry discovery, authentication or package downloads. Corporate proxies can prevent direct TLS checks; report the limitation rather than disabling validation. Network results are environment-dependent and may fail in an offline lab.</p>
+<h2 id="9-production-sredbre-scenarios">9. Production SRE/DBRE scenarios</h2>
+<p><strong>A — AWS EKS pipeline blocked by registry outage:</strong> A warm cache alone does not guarantee initialization during an outage. The installer can still need metadata from a configured source. Use an approved mirror; do not bypass checksum verification.</p>
+<p><strong>B — Azure AKS WSL vs Windows mismatch:</strong> Provider package downloaded for Windows cannot run inside Linux WSL2. Verify <code>terraform version</code>, <code>uname -m</code>, platform checksums and CLI path.</p>
+<p><strong>C — RDS provider upgrade proposes replacement:</strong> Freeze production apply. Review provider diff, state schema, backup/PITR and DBRE-approved migration/rollback plan. A successful <code>init</code> does not imply safe <code>apply</code>.</p>
+<p><strong>D — Elasticsearch storage incident:</strong> A provider update changes disk configuration behavior while manual emergency IOPS adjustments exist. Preserve incident mitigation and reconcile code only after SLO recovery.</p>
+<p><strong>E — CI proxy intercepts TLS:</strong> Investigate corporate CA trust, proxy variables, DNS and allowlists. Install organization-approved CA; never use insecure TLS flags or ignore checksum mismatch.</p>
+<p><strong>F — Poisoned shared plugin cache:</strong> Quarantine cache, revoke affected runner credentials if compromise is suspected, rebuild from verified artifacts and audit supply-chain exposure.</p>
+<p><strong>G — Multi-cloud DR with disconnected network:</strong> Test offline mirror, state/backend access, provider packages, credentials and encryption keys before declaring DR readiness.</p>
+<h2 id="10-troubleshooting-decision-table">10. Troubleshooting decision table</h2>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Failed to query provider packages</td>
+<td>DNS/proxy/registry outage</td>
+<td>Verify DNS/TLS and approved mirror</td>
+</tr>
+<tr>
+<td>x509 certificate signed by unknown authority</td>
+<td>Missing corporate CA or interception</td>
+<td>Install trusted CA; no insecure bypass</td>
+</tr>
+<tr>
+<td>Provider checksum mismatch</td>
+<td>Corruption/platform/tampering</td>
+<td>Stop, quarantine, verify hashes</td>
+</tr>
+<tr>
+<td>No available releases match constraints</td>
+<td>Overly narrow constraint or lock</td>
+<td>Review constraint and upgrade plan</td>
+</tr>
+<tr>
+<td>Failed to install provider</td>
+<td>Cache permission/disk</td>
+<td>Fix ownership/capacity; retry</td>
+</tr>
+<tr>
+<td>Provider binary exec format error</td>
+<td>Wrong OS/CPU architecture</td>
+<td>Download correct platform package</td>
+</tr>
+<tr>
+<td><code>-lockfile=readonly</code> fails</td>
+<td>Lockfile out of sync</td>
+<td>Controlled regeneration and PR</td>
+</tr>
+<tr>
+<td>Mirror provider not found</td>
+<td>Wrong layout or absent version</td>
+<td>Rebuild mirror using approved command</td>
+</tr>
+<tr>
+<td>Proxy timeout</td>
+<td>Routing/firewall/proxy</td>
+<td>Check approved proxy and allowlists</td>
+</tr>
+<tr>
+<td>Unexpected resource replacement</td>
+<td>Provider schema or config drift</td>
+<td>Stop, owner/DBRE review</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-operational-runbooks">11. Operational runbooks</h2>
+<p><strong>New provider onboarding:</strong> approve source/publisher → define version constraint → initialize in sandbox → review lockfile and checksums → test supported platforms → register mirror/cache → run security review → stage rollout → approve prod.</p>
+<p><strong>Registry outage:</strong> confirm incident scope → check DNS/proxy/TLS → assess cache/mirror availability → preserve lockfile → use verified mirror → record recovery evidence → do not force upgrade.</p>
+<p><strong>Checksum/security incident:</strong> halt CI applies → quarantine package/cache → validate upstream signatures/checksums → rotate exposed credentials as needed → rebuild runners → document RCA/COA.</p>
+<p><strong>Unexpected plan after provider update:</strong> compare CLI/provider/module versions and backend identity → inspect lockfile diff → confirm state integrity → assess destructive actions → replan under approval.</p>
+<h2 id="12-security-and-finops">12. Security and FinOps</h2>
+<p>Pin versions and immutable CI images, commit reviewed lockfiles, isolate cache write permissions, verify checksums, maintain approved mirrors, monitor registry dependencies, and retain audit logs. A mirror improves availability but adds storage, patching and provenance responsibilities. Never log tokens, proxy credentials or sensitive plan/state data.</p>
+<h2 id="13-acceptance">13. Acceptance</h2>
+<ul>
+<li>[ ] Offline <code>terraform_data</code> lab validates and cleans up</li>
+<li>[ ] Online provider lab installs verified package and generates real lockfile</li>
+<li>[ ] Readonly lockfile initialization succeeds</li>
+<li>[ ] Cache/mirror behavior tested without weakening trust</li>
+<li>[ ] Python registry policy tests pass; negative cases fail closed</li>
+<li>[ ] DNS/TLS diagnostics run or offline limitation documented</li>
+<li>[ ] No credentials, plan, state or <code>.terraform/</code> committed</li>
+<li>[ ] SRE owner and incident recovery procedure identified</li>
+</ul>
+<h2 id="14-knowledge-check">14. Knowledge check</h2>
+<p>What is the difference between a plugin cache and mirror? Does <code>.terraform.lock.hcl</code> pin CLI version? What does <code>init -upgrade</code> change? Why do platform checksums matter? What should happen when a mirror lacks a package? How do you diagnose TLS interception safely? Why is an RDS replacement risk independent of successful provider installation?</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/config/config-file">Terraform CLI installation settings</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/providers/lock">Provider locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/providers/mirror">Building provider mirrors</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Terraform initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lockfile</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan execution</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/provider-network-mirror-protocol">Network mirror protocol</a></li>
+<li><a href="https://opentofu.org/docs/cli/config/config-file/">OpenTofu CLI settings</a></li>
+<li><a href="https://opentofu.org/docs/language/providers/requirements/">OpenTofu provider addresses</a></li>
+<li><a href="https://docs.python.org/3/library/ssl.html">Python TLS verification</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Keep the plugin cache separate from the filesystem mirror directory. <a href="https://developer.hashicorp.com/terraform/cli/config/config-file">Terraform CLI installation settings</a>.</p>
+</blockquote>
+<p><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">← 008</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-009/index.html">Lab 009</a> · <a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">010 →</a></p>
+</main><aside><a href="#outcomes">Outcomes</a><a href="#1-provider-installation-architecture">1. Provider installation architecture</a><a href="#2-registry-and-trust-boundaries">2. Registry and trust boundaries</a><a href="#3-environment-setup">3. Environment setup</a><a href="#4-lab-a--offline-built-in-provider-smoke-test">4. Lab A — Offline built-in provider smoke test</a><a href="#5-lab-b--online-provider-download-and-plugin-cache">5. Lab B — Online provider download and plugin cache</a><a href="#6-lab-c--filesystem-mirror-configuration-advanced">6. Lab C — Filesystem mirror configuration (advanced)</a><a href="#7-lab-d--automated-registry-policy-and-tests">7. Lab D — Automated registry policy and tests</a><a href="#8-lab-e--read-only-network-diagnostics">8. Lab E — Read-only network diagnostics</a><a href="#9-production-sredbre-scenarios">9. Production SRE/DBRE scenarios</a><a href="#10-troubleshooting-decision-table">10. Troubleshooting decision table</a><a href="#11-operational-runbooks">11. Operational runbooks</a><a href="#12-security-and-finops">12. Security and FinOps</a><a href="#13-acceptance">13. Acceptance</a><a href="#14-knowledge-check">14. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">← Previous 008</a><a href="../index.html">IaC · 9 of 120</a><a href="010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">Next 010 →</a></nav></body></html>

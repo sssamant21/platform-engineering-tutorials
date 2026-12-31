@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 040 — AWS Stateful Data SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-040--aws-stateful-data-sredbre-runbooks">Chapter 040 — AWS Stateful Data SRE/DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Verify STS principal/account, backend isolation and lock; inventory RDS/Aurora, S3, EBS, EFS and KMS dependencies. Review latest successful <strong>restore</strong>, not just backup status. Confirm retention, PITR, RPO/RTO, change approval, plan digest and no delete/replace actions.</p>
+<h2 id="rdsaurora-failover">RDS/Aurora failover</h2>
+<p>Declare incident, inspect events, replication and writer identity, prevent split-brain, verify endpoint/DNS and client pools, check read/write queries and error budget. Record actual recovery time.</p>
+<h2 id="logical-deletion--pitr">Logical deletion / PITR</h2>
+<p>Stop damaging writes, select safe restore point, restore into new DB, validate row counts and checksums, reconcile writes after the restore point, perform approved cutover, document observed data loss.</p>
+<h2 id="s3-lifecycle-error">S3 lifecycle error</h2>
+<p>Freeze offending lifecycle rule, locate versioned objects or protected backup copy, restore versions and validate checksums, inspect CloudTrail and owner approval.</p>
+<h2 id="ebsefs-outage">EBS/EFS outage</h2>
+<p>Verify AZ placement, CSI/PV bindings, mount targets, NFS SG 2049, KMS decrypt and snapshot/backup freshness; restore in isolation and validate application consistency.</p>
+<h2 id="kms-access-failure">KMS access failure</h2>
+<p>Freeze key changes, inspect key policy/grants and encryption context, restore approved access under dual control, test DB/S3/EBS backup decrypt. Do not delete the key during recovery.</p>
+<h2 id="cross-region-dr">Cross-region DR</h2>
+<p>Declare incident and fence primary writer, validate DR IAM/KMS/network, confirm the destination recovery point meets RPO and restore in isolation, test integrity, cut over DNS/app clients, measure RPO/RTO, plan controlled failback.</p>
+<p>Stop promotion if fencing cannot be proved. Block writes from old application pools, jobs and queues, verify denial and record evidence before opening the destination writer. DNS changes alone cannot stop existing connections. After destination writes begin, reconcile changes and validate reverse replication before any failback. Keep both sides fenced from uncontrolled writes during reconciliation.</p>
+<p>Record outage start, last contiguous recovered commit and service recovery in UTC. Compare the loss window and interruption against the approved objectives. Treat a missed objective or integrity mismatch as a failed drill. Escalate to incident command and the data owner. Preserve sanitized evidence and remove temporary resources after approval.</p>
+<h2 id="state-recovery">State recovery</h2>
+<p>Preserve state versions and change history, stop concurrent applies, restore Terraform metadata only under approval; separately restore data and validate services.</p>
+</main></html>

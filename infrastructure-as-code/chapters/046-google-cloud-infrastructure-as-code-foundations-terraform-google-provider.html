@@ -1,0 +1,290 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 046 — Google Cloud Infrastructure as Code Foundations and Terraform Google Provider</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 046</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="045-azure-stateful-data-storage-resilience-production-operations-capstone.html">← Previous 045</a><a href="../index.html">IaC · 46 of 120</a><a href="047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">Next 047 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-046/index.html">Lab 046</a></header><div class="layout"><main><h1 id="chapter-046--google-cloud-infrastructure-as-code-foundations-and-terraform-google-provider">Chapter 046 — Google Cloud Infrastructure as Code Foundations and Terraform Google Provider</h1>
+<p><a href="045-azure-stateful-data-storage-resilience-production-operations-capstone.html">← 045</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-046/index.html">Lab 046</a> · <a href="047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">047 →</a></p>
+<p><strong>Part 10 — Google Cloud Platform · Chapter 046/120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, platform engineering, cloud security and DevOps<br/>
+<strong>Prerequisites:</strong> Chapters 001–045; Terraform 1.12.2 (tested plan JSON 1.2); Python &gt;=3.9, Bash. Google Cloud CLI for optional integration.</p>
+<blockquote>
+<p><strong>Safety:</strong> Required labs use only built-in <code>terraform_data</code> and run offline without cloud credentials. The Google provider example is review-only and must not be applied without approved project, billing, IAM, API enablement, quota, network and change controls. All project IDs and numbers are fictitious.</p>
+</blockquote>
+<h2 id="1-outcomes">1. Outcomes</h2>
+<p>Understand Google Cloud organization, folders, projects, billing accounts, regions/zones, IAM and organization policy; distinguish resource-level from project-level boundaries; authenticate Terraform securely; pin and configure the <code>hashicorp/google</code> provider; design a protected GCS backend; validate enabled service APIs, quotas and operational telemetry; and run automated positive/negative policy tests.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Decision to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Organization and folders</td>
+<td>Inherited IAM, deny policies and organization constraints</td>
+</tr>
+<tr>
+<td>Workload project</td>
+<td>Project ID, immutable number, linked billing account, APIs, quota and region</td>
+</tr>
+<tr>
+<td>Identity project</td>
+<td>Pool and provider resource names, issuer, audience and permitted CI claims</td>
+</tr>
+<tr>
+<td>State storage</td>
+<td>Independently bootstrapped bucket, prefix, encryption and recovery access</td>
+</tr>
+<tr>
+<td>Execution</td>
+<td>Backend identity, provider principal and the resource project on each operation</td>
+</tr>
+</tbody>
+</table>
+<p>Project isolation is the primary billing, API enablement, quota and IAM boundary, but hierarchical IAM grants and organization policies can span projects. Terraform state is a separate sensitive asset. Use different projects, service accounts and state prefixes/buckets for environments. Folders provide hierarchy; they are not automatic network or security boundaries.</p>
+<h2 id="3-resource-hierarchy-regions-and-billing">3. Resource hierarchy, regions and billing</h2>
+<p>Check the Terraform provider, Application Default Credentials and the GCS backend independently. Record the identity and quota project each operation actually uses.</p>
+<p>For the optional direct gcloud session, export EXPECTED_GCP_ACCOUNT, EXPECTED_GCP_PROJECT_ID and EXPECTED_GCP_PROJECT_NUMBER from trusted inventory. Use a clean profile without impersonation or <a href="https://docs.cloud.google.com/sdk/docs/authenticate">credential overrides</a>.</p>
+<p>Organizations contain folders and projects; projects own most resources and are attached to billing accounts. Evaluate location policies, data residency, region/zone availability, service-specific quotas and price differences. A regional service is not necessarily multi-region DR. Design budget alerts and labels (<code>environment</code>, <code>owner</code>, <code>managed-by</code>, <code>cost-center</code>) from the start. Google Cloud labels have syntax restrictions and are not equivalent to IAM controls.</p>
+<p>A Cloud Billing account links to projects separately from resource hierarchy. Alerts-only budgets can notify after usage and do not cap spending. A separate <a href="https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps">spend cap budget</a> can pause new usage of an eligible service in a project. Check service eligibility and the impact of a pause before enabling enforcement. Assign owners and test notifications. Distinguish the project paying for resources from the quota project used for applicable client API requests. Verify serviceusage.services.use on the selected quota project where required. The teaching policy uses lowercase ASCII label values of at most 63 characters and requires a nonempty owner.</p>
+<h2 id="4-terraform-google-provider">4. Terraform Google provider</h2>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.7.0"
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "= 6.50.0"
+    }
+  }
+}
+variable "project_id" { type = string }
+variable "region" { type = string }
+provider "google" {
+  project = var.project_id
+  region  = var.region
+}
+</code></pre>
+<p>Provider version is illustrative; validate supported releases and resource compatibility before a real deployment. Commit <code>.terraform.lock.hcl</code>, keep provider constraints deliberate and use <code>terraform init -upgrade</code> only under review. Configure provider aliases for cross-project operations, with explicit IAM and state boundaries. <code>google-beta</code> is a separate provider with potentially different API maturity and upgrade risk; do not adopt beta resources casually.</p>
+<h2 id="5-authentication-local-ci-and-workload-identity">5. Authentication: local, CI and workload identity</h2>
+<p>Use <code>gcloud auth application-default login</code> only for approved developer workflows; distinguish ADC from <code>gcloud auth login</code> and from the active <code>gcloud config set project</code> setting. For CI, prefer Workload Identity Federation with a narrow issuer/audience/subject trust, service-account impersonation when appropriate, and short-lived credentials. For GKE, use Workload Identity Federation for GKE rather than distributing JSON service-account keys. Disable or tightly govern key creation. Never commit credential JSON, access tokens or private keys; <code>sensitive = true</code> does not prevent state exposure.</p>
+<p><strong>Identity preflight:</strong> verify active account, target project ID and numeric project number, quota/billing project, token source, principal, roles and trust constraints. <code>roles/owner</code> and <code>roles/editor</code> are not acceptable default deployment roles. Grant narrowly scoped permissions; use IAM Conditions where supported and test effective access.</p>
+<h3 id="trace-a-deployment-identity">Trace a deployment identity</h3>
+<ol>
+<li>Inspect the credential source without printing tokens. ADC searches GOOGLE_APPLICATION_CREDENTIALS, then the local ADC file, then the attached identity through the metadata server. Check provider and backend overrides separately.</li>
+<li>In the fixture, workload project 222222222222 uses a pool hosted by project 444444444444. Build the provider audience with the <strong>pool project number</strong>. The declared OIDC audience is the full HTTPS provider URL. Distinguish it from the token exchange target resource name beginning with //iam.googleapis.com/. Pool and provider IDs must be 4–32 characters. The example uses ci-pool and github.</li>
+<li>Configure the provider to map and restrict trusted claims. Check the issuer and exact subject and constrain assertion.repository_owner_id and assertion.repository_id to approved numeric IDs. Match the protected environment and restrict permitted workflows. GitHub.com can include immutable IDs in the subject. The name-based example must match the actual repository settings before use.</li>
+<li>For direct federation grant the approved principal only the required resource permissions. For service account impersonation grant the narrowly scoped federated principal roles/iam.workloadIdentityUser on the selected service account and grant workload permissions to that account. Verify the effective principal in audit evidence.</li>
+</ol>
+<p>The lab checks synthetic claim values. It does not validate a token signature or configure the live trust policy.</p>
+<h2 id="6-api-enablement-and-service-dependencies">6. API enablement and service dependencies</h2>
+<p>Google Cloud services commonly require enabling APIs such as <code>compute.googleapis.com</code>, <code>container.googleapis.com</code>, <code>sqladmin.googleapis.com</code>, <code>storage.googleapis.com</code>, <code>iam.googleapis.com</code>, and <code>serviceusage.googleapis.com</code>. Enabling an API may create service agents or dependencies and can be restricted by organization policy. Service Usage API permissions are distinct from resource creation permissions. A disabled API, pending service agent, or quota exhaustion can resemble provider failure. Plan retries for eventual consistency and observe API quota/throttling.</p>
+<p><strong>Bootstrap dependency.</strong> The Google provider resource google_project_service requires serviceusage.googleapis.com to be available first. Have the platform owner verify it before planning. The separate example manages only compute.googleapis.com in an existing project. Check serviceusage.services.enable and read permissions, billing and prior Terraform ownership. The example sets disable_on_destroy to false so removing the resource from management leaves the API enabled. Record remaining service ownership. Never disable a shared API as an automatic rollback.</p>
+<h2 id="7-remote-state-and-drift">7. Remote state and drift</h2>
+<p>The <code>gcs</code> backend is configured separately from the Google provider and uses Google credentials. Bootstrap a dedicated state bucket with uniform bucket-level access, public access prevention, versioning, encryption, logging, IAM least privilege and retention/recovery design. The GCS backend uses object generation preconditions for state locking; never delete lock objects or force-unlock without checking for an active writer. Design state isolation by project/environment; audit access and test restore from previous state object versions. A Terraform state backup does not restore Cloud SQL data.</p>
+<p>For an approved, existing sandbox bucket, configure a separate root with a partial backend declaration. Never add this to the offline lab.</p>
+<pre><code class="language-hcl">terraform {
+  backend "gcs" {}
+}
+</code></pre>
+<p>Supply the reviewed bucket and prefix during initialization, for example <code>terraform init -backend-config="bucket=$STATE_BUCKET" -backend-config="prefix=foundation/dev"</code>. Keep credential material out of backend arguments. Confirm the expected bucket owner and workspace before proceeding. Grant the backend identity Storage Object Admin on a dedicated state bucket as documented by HashiCorp. A prefix alone cannot isolate identities with bucket-wide access.</p>
+<p>Terraform 1.12.2 creates the lock object only when absent and deletes it only at the matching generation. A retention policy that prevents lock deletion can strand the lock. Test acquire and release in isolation. Keep immutable audit records separately. For recovery, freeze writers, preserve the latest generation, inspect a prior version in isolation and compare lineage, serial and actual resources before an authorized restore. Review the resulting plan before resuming delivery.</p>
+<h2 id="8-security-and-networking-baseline">8. Security and networking baseline</h2>
+<p>Apply organization policy constraints, deny public buckets, restrict external IPs where appropriate, use VPC and firewall policy, private service connectivity, Cloud NAT and DNS as designed. Cloud KMS customer-managed keys introduce availability and recovery dependencies. Use Secret Manager with IAM and rotation; avoid writing secret payloads into Terraform state. Collect Cloud Audit Logs, Cloud Monitoring metrics, billing alerts and service-specific logs with retention and access controls. Review VPC Service Controls where data exfiltration requirements justify them.</p>
+<p>Enable Cloud Storage Data Access logs explicitly for state reads and writes. Verify delivery using a controlled sandbox operation. Admin Activity alone does not establish who read state. Test recovery of an older generation and review lifecycle expiry, soft delete, recovery key access and storage costs.</p>
+<h2 id="9-sredbre-production-use-cases">9. SRE/DBRE production use cases</h2>
+<p><strong>Cloud SQL for PostgreSQL:</strong> private IP or supported private connectivity, TLS, HA, PITR, backup retention, connection pools, query latency and restore validation. <strong>GKE:</strong> node pool quotas, workload identity, private control plane, upgrades and database connection storms. <strong>Compute Engine:</strong> instance templates, managed instance groups, autoscaling, disk performance and zone failures. <strong>GCS:</strong> access policies, lifecycle, versioning, recovery and cost. <strong>Pub/Sub:</strong> retry and backlog behavior; <strong>Memorystore:</strong> availability and connection health. IaC only provisions infrastructure: live application and data-plane acceptance remain separate.</p>
+<h2 id="10-executable-hands-on-labs">10. Executable hands-on labs</h2>
+<p>Files: <code>infrastructure-as-code/labs/chapter-046/</code>.</p>
+<h3 id="lab-a--offline-terraform-foundation-contract">Lab A — Offline Terraform foundation contract</h3>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The offline root requires Terraform 1.8.0 or later within the configured version range. Use 1.12.2 to reproduce the reference run. Terraform 1.7.5 omits <code>complete</code> and <code>applyable</code> from this plan. The gate requires both flags and compares planned contract values with the reviewed inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-046"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/gcp_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{identity,operations,project,state}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h3 id="lab-b--policy-gate-and-negative-tests">Lab B — Policy gate and negative tests</h3>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits an operations update and three no-ops. Change just the repository ID in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Google Cloud compliance, effective access or recovery.</p>
+<h3 id="lab-c--optional-approved-gcp-plan-review">Lab C — Optional approved GCP plan review</h3>
+<p>The JSON manifest uses fictional projects and an exact, ordered API list for this exercise. The offline dev plan gate checks the four local creations. Neither check interprets a live Google provider plan. Use independently approved project values in the separate root and review changes to IAM and API settings, including in-place modifications.</p>
+<ol>
+<li>Verify organization/folder, project, billing, region, quota, IAM and organization policy.</li>
+<li>Inspect <code>examples/google-foundation.tf.example</code> as a <strong>separate root</strong> and <code>examples/gcp-identity-preflight.sh.example</code>; do not apply the example blindly.</li>
+<li>Bootstrap secure GCS state and short-lived identity. Enable only approved APIs.</li>
+<li>Run <code>terraform init</code>, <code>terraform validate</code>, <code>terraform plan</code> in a sandbox; review every new API, IAM grant, state change and cost.</li>
+<li>Obtain change and security approval before any optional apply; validate audit logs, labels, service availability and cleanup.</li>
+</ol>
+<h2 id="11-failure-scenarios-and-troubleshooting">11. Failure scenarios and troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Diagnosis</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong project deployment</td>
+<td>ADC project vs provider project vs billing project</td>
+<td>stop apply, verify project number and state</td>
+</tr>
+<tr>
+<td>WIF 403</td>
+<td>issuer/audience/subject, impersonation, IAM</td>
+<td>repair exact trust; no key fallback</td>
+</tr>
+<tr>
+<td>API disabled</td>
+<td>Service Usage error</td>
+<td>enable only approved service, wait for readiness</td>
+</tr>
+<tr>
+<td>Org policy deny</td>
+<td>constraint and audit log</td>
+<td>correct compliant design, do not bypass</td>
+</tr>
+<tr>
+<td>Quota exhausted</td>
+<td>quota metrics, region, project</td>
+<td>request approved quota or rightsize</td>
+</tr>
+<tr>
+<td>GCS state 403</td>
+<td>bucket IAM, VPC-SC, identity</td>
+<td>restore scoped access and audit</td>
+</tr>
+<tr>
+<td>State lock conflict</td>
+<td>active writer / generation</td>
+<td>coordinate; avoid force unlock</td>
+</tr>
+<tr>
+<td>Cloud SQL private DNS failure</td>
+<td>resolver, route, private service</td>
+<td>repair connectivity without public access</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>plan address drift/immutable field</td>
+<td>block change, design migration</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>billing export, labels, egress</td>
+<td>halt runaway workload, review budget</td>
+</tr>
+</tbody>
+</table>
+<p>For a direct interactive profile, export EXPECTED_GCP_ACCOUNT, EXPECTED_GCP_PROJECT_ID and EXPECTED_GCP_PROJECT_NUMBER from independent approval records. Start at the repository root in a separate session. This helper rejects configured service account impersonation. Review impersonated CI identities through their own trust chain.</p>
+<pre><code class="language-bash">set -euo pipefail
+bash infrastructure-as-code/labs/chapter-046/examples/gcp-identity-preflight.sh.example
+gcloud services list --enabled --project="$EXPECTED_GCP_PROJECT_ID"
+</code></pre>
+<p>Compare the result with approved APIs. Inspect Compute quotas only if that API is already enabled. Check region-specific quotas separately. Verify the backend and provider principals independently of the active gcloud account.</p>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>Pre-change:</strong> confirm project ID/number, organization policy, billing, WIF, approved APIs, quotas, secure GCS state, monitoring and owner. Run policy gate, test suite, plan and peer review.<br/>
+<strong>IAM outage:</strong> preserve logs, verify principal/token/trust, restore least privilege, test API access, avoid long-lived keys.<br/>
+<strong>State lock or corruption:</strong> freeze writers, preserve object versions, check lock ownership, restore a reviewed version, run drift inspection.<br/>
+<strong>Cloud SQL connectivity incident:</strong> correlate IAM, DNS, private service connection, TLS, pool saturation and DB health; recover without opening public access.<br/>
+<strong>Region failure:</strong> recover identity, network, KMS and data using a tested DR plan; measure actual RPO/RTO, not estimated figures.<br/>
+<strong>Unplanned deletion:</strong> stop apply, preserve plan/state/audit evidence, assess data impact and escalate to service owner/DBRE.</p>
+<h2 id="13-acceptance-and-review">13. Acceptance and review</h2>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GCP organization, project and billing design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>IAM, federation, organization policy and service APIs</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>GCS state security and environment isolation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terraform labs and automated negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, recovery and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Monitoring, costs, change approvals and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85/100 with zero critical failures</strong> (wrong production project, service-account keys in source, public state, unapproved delete/replace, missing restore evidence). Attach sanitized test logs, plan, project/identity proof, API and quota evidence, security review and DBRE sign-off. Authored tests are not executed tests; publication is not production acceptance.</p>
+<h3 id="offline-cleanup">Offline cleanup</h3>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Application Default Credentials check the environment variable before the local ADC file and attached service account. Verify which identity won. <a href="https://docs.cloud.google.com/docs/authentication/application-default-credentials">ADC search order</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy">Resource hierarchy</a></li>
+<li><a href="https://docs.cloud.google.com/resource-manager/docs/creating-managing-projects">Project identifiers</a></li>
+<li><a href="https://docs.cloud.google.com/resource-manager/docs/labels-overview">Labels</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/budgets">Budgets</a></li>
+<li><a href="https://docs.cloud.google.com/docs/authentication/application-default-credentials">ADC search order</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines">Deployment pipeline federation</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/best-practices-for-using-workload-identity-federation">Federation best practices</a></li>
+<li><a href="https://docs.cloud.google.com/service-usage/docs/enable-disable">Service Usage</a></li>
+<li><a href="https://docs.cloud.google.com/docs/quotas/set-quota-project">Quota projects</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/uniform-bucket-level-access">Uniform access</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/public-access-prevention">Public access prevention</a></li>
+<li><a href="https://docs.cloud.google.com/storage/docs/object-versioning">Object versions</a></li>
+<li><a href="https://docs.cloud.google.com/logging/docs/audit">Audit logging</a></li>
+<li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity">GKE federation</a></li>
+<li><a href="https://docs.cloud.google.com/docs/terraform/authentication">Terraform authentication</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/gcs">GCS backend</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc">GitHub OIDC</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools/create">Pool identifiers</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.locations.workloadIdentityPools.providers/create">Provider identifiers</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-google/blob/v6.50.0/website/docs/r/google_project_service.html.markdown">Project service resource</a></li>
+<li><a href="https://github.com/hashicorp/terraform/blob/v1.12.2/internal/backend/remote-state/gcs/client.go">GCS locking implementation</a></li>
+</ul>
+<p><a href="045-azure-stateful-data-storage-resilience-production-operations-capstone.html">← 045</a> · <a href="../index.html#part-10">Part 10</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-046/index.html">Lab 046</a> · <a href="047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">047 →</a></p>
+</main><aside><a href="#1-outcomes">1. Outcomes</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-resource-hierarchy-regions-and-billing">3. Resource hierarchy, regions and billing</a><a href="#4-terraform-google-provider">4. Terraform Google provider</a><a href="#5-authentication-local-ci-and-workload-identity">5. Authentication: local, CI and workload identity</a><a href="#6-api-enablement-and-service-dependencies">6. API enablement and service dependencies</a><a href="#7-remote-state-and-drift">7. Remote state and drift</a><a href="#8-security-and-networking-baseline">8. Security and networking baseline</a><a href="#9-sredbre-production-use-cases">9. SRE/DBRE production use cases</a><a href="#10-executable-hands-on-labs">10. Executable hands-on labs</a><a href="#11-failure-scenarios-and-troubleshooting">11. Failure scenarios and troubleshooting</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-acceptance-and-review">13. Acceptance and review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="045-azure-stateful-data-storage-resilience-production-operations-capstone.html">← Previous 045</a><a href="../index.html">IaC · 46 of 120</a><a href="047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">Next 047 →</a></nav></body></html>

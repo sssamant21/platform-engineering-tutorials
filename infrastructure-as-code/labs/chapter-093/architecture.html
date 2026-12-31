@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 093 — Enterprise IaC incident correlation architecture</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-093--enterprise-iac-incident-correlation-architecture">Chapter 093 — Enterprise IaC incident correlation architecture</h1>
+<p><strong>Source:</strong> protected Git, change ticket, reviewed plan and immutable artifact.</p>
+<p><strong>Event streams:</strong> CI/CD, Terraform/OpenTofu, AWS/Azure/GCP audit, Kubernetes/GitOps, OTel logs/traces/metrics, DBRE telemetry.</p>
+<p><strong>Normalization:</strong> exact target, UTC event and ingestion timestamps, source provenance, change ID, service topology.</p>
+<p><strong>Hypotheses:</strong> bounded temporal correlation plus dependency overlap, independent evidence and contradictory observations; never assert causality from timing alone.</p>
+<p><strong>Response:</strong> incident commander, SRE/DBRE/security, bounded rollback, DR restore and SLO verification.</p>
+<p><strong>Audit:</strong> immutable evidence, blameless postmortem, corrective action owner and due date.</p>
+<p><strong>Boundary:</strong> Python and Prometheus tests use synthetic fixtures. The gate models a staging incident and an earlier closed deployment cohort.</p>
+</main></html>

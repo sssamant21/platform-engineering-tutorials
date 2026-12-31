@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 108 — Operational acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-108--operational-acceptance">Chapter 108 — Operational acceptance</h1>
+<p>All live checks are pending. Use disposable tenants and synthetic data. Record the principal, target, UTC time, policy revision, expected result, observed result and redacted audit reference for each case.</p>
+<table>
+<thead>
+<tr>
+<th>Owner</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud team</td>
+<td>Same-tenant state read succeeds. Cross-tenant state read and key use are denied. Check inherited permissions.</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Independent approvals match the exact plan and expire correctly. A revoked emergency session loses effective access within the agreed window.</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>Demonstrate the named ConfigMap read, denied list and denied cross-namespace read. Verify admission and quota rejection.</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Prove the test service is healthy from an allowed client and unreachable from the isolated tenant. Confirm policy enforcement in network logs.</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Test allowed and denied data access with actual workload roles and synthetic rows. Verify backup access separately.</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>Correlate each request with the decision and enforcement logs. Verify retention and restricted evidence access.</td>
+</tr>
+</tbody>
+</table>
+<p>Keep promotion blocked for missing evidence or unexpected results. Remove test resources after review and confirm cleanup. Record the independent reviewer and decision.</p>
+</main></html>

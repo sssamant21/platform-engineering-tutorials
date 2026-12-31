@@ -1,0 +1,464 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 114 — Enterprise IaC Automation Safety, Guardrails, Human-in-the-Loop and Governance</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 114</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">← Previous 113</a><a href="../index.html">IaC · 114 of 120</a><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">Next 115 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-114/index.html">Lab 114</a></header><div class="layout"><main><h1 id="chapter-114--enterprise-iac-automation-safety-guardrails-human-in-the-loop-and-governance">Chapter 114 — Enterprise IaC Automation Safety, Guardrails, Human-in-the-Loop and Governance</h1>
+<p><a href="113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">← 113</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-114/index.html">Lab 114</a> · <a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">115 →</a></p>
+<p><strong>Part 23 — Advanced Automation · Chapter 114/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Exercise scope</strong> — The lab hashes actual artifact bytes and compares synthetic approval records. It cannot authenticate users, verify reviewer signatures or enforce cloud permissions. The optional CLI exercise creates local plans without applying them. REVIEW_READY means the supplied evidence passed the training checks.</p>
+</blockquote>
+<h2 id="1-learning-objectives-and-prerequisites">1. Learning objectives and prerequisites</h2>
+<p>Establish an enterprise control plane for automation: action allowlists, tenant isolation, least privilege, separation of duties, human-in-the-loop approvals, immutable plan binding, emergency access, kill switches, SRE/DBRE controls, evidence retention and safety acceptance.</p>
+<p><strong>Prerequisites:</strong> Chapters 106–113, IAM/OIDC, Terraform/OpenTofu plans and state, Kubernetes/GitOps, policy-as-code, incident response and database recovery.</p>
+<h2 id="2-governance-architecture">2. Governance architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Checkpoint</th>
+<th>Trusted input</th>
+<th>Who can stop the change?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request intake</td>
+<td>Authenticated subject and resource inventory</td>
+<td>Service owner rejects mismatched tenant or scope</td>
+</tr>
+<tr>
+<td>Planning</td>
+<td>Pinned configuration, target state and protected artifact</td>
+<td>Platform team blocks unexplained changes</td>
+</tr>
+<tr>
+<td>Independent review</td>
+<td>Exact proposal, policy revision, reviewer role and validity interval</td>
+<td>Each required reviewer may decline or revoke approval</td>
+</tr>
+<tr>
+<td>Dispatch</td>
+<td>Current identity, approvals, policy result and stop signals</td>
+<td>Independent operator blocks new work</td>
+</tr>
+<tr>
+<td>Verification</td>
+<td>Provider operation ID, audit receipt and service health</td>
+<td>Incident commander freezes rollout and reconciles effects</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Example.</strong> A Payments plan is approved at noon. The worker stays queued until a tenant stop takes effect. The dispatcher must refresh stop status before claiming work. After the stop clears, it must also recheck the approval clock, policy revision and actual artifact. A previous green result cannot authorize a later dispatch.</p>
+<p>AI output is untrusted advice. Do not allow prompts, incident logs, pull request comments or model-generated scripts to authorize privileged actions.</p>
+<h2 id="3-mandatory-automation-invariants">3. Mandatory automation invariants</h2>
+<ol>
+<li>Deny when the identity, policy service or audit sink is unavailable.</li>
+<li>Match tenant, environment, resource scope, action and immutable plan hash to approval.</li>
+<li>Separate requester and approver for sensitive changes.</li>
+<li>Require explicit expiration and revocation of approvals.</li>
+<li>Enforce least-privilege ephemeral credentials at the executor, not only in the portal.</li>
+<li>Prevent cross-tenant state, secrets, network and database access.</li>
+<li>Require dry-run, rollback readiness and change window where applicable.</li>
+<li>Provide independent stops for new work and a reconciliation procedure for operations already in flight.</li>
+<li>Preserve tamper-evident logs, trace IDs and incident/change correlation.</li>
+<li>Require SRE for production, DBRE for data impact and Security for security impact. Combine requirements when scopes overlap.</li>
+</ol>
+<h2 id="4-human-in-the-loop-operating-model">4. Human-in-the-loop operating model</h2>
+<table>
+<thead>
+<tr>
+<th>Change class</th>
+<th>Examples</th>
+<th>Minimum control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Observe</td>
+<td>read-only plan, SLO query</td>
+<td>scoped read identity</td>
+</tr>
+<tr>
+<td>Low-risk recovery</td>
+<td>disposable runner restart</td>
+<td>approved allowlist and audit</td>
+</tr>
+<tr>
+<td>Production infrastructure</td>
+<td>apply, routing, cluster upgrade</td>
+<td>SRE approval and policy</td>
+</tr>
+<tr>
+<td>Privileged security</td>
+<td>IAM, firewall, key changes</td>
+<td>security approval and separation</td>
+</tr>
+<tr>
+<td>Stateful data</td>
+<td>failover, restore, schema, retention</td>
+<td>DBRE approval, integrity and RPO/RTO</td>
+</tr>
+<tr>
+<td>Emergency</td>
+<td>break-glass incident response</td>
+<td>time-bound ticket, dual review where feasible, retrospective</td>
+</tr>
+</tbody>
+</table>
+<p>A break-glass path is not a bypass of audit or identity controls. Record the incident, scope, expiry, justification and post-incident review.</p>
+<h2 id="5-policy-enforcement-points">5. Policy enforcement points</h2>
+<p><strong>Source control:</strong> signed commits/PRs, protected branches, code owners, secret scanning and module version pinning.</p>
+<p><strong>CI/CD:</strong> pinned runner images, ephemeral identities, immutable plan artifacts, required checks and explicit approval.</p>
+<p><strong>Terraform/OpenTofu:</strong> encrypted state, locking, protected backends, reviewed plan hashes and no unauthorized force-unlock.</p>
+<p><strong>Cloud:</strong> AWS SCP/IAM boundaries, Azure Policy/RBAC and GCP org policy/IAM enforced natively.</p>
+<p><strong>Kubernetes/GitOps:</strong> admission policies, namespace isolation, RBAC, service-account scoping and Git as source of truth.</p>
+<p><strong>DBRE:</strong> backup/PITR and data integrity evidence, database-native least privilege, approved retention and recovery runbooks.</p>
+<h3 id="enforce-separation-at-the-point-of-use">Enforce separation at the point of use</h3>
+<p>For GitHub Actions environments, enable prevention of self-review where available. A list of required reviewers allows a single listed reviewer to approve a job. Listing SRE and Security together cannot enforce both approvals. Where two independent decisions are required, verify separate role-specific approvals for the same artifact before releasing credentials. Test bypass permissions and changes to the workflow itself.</p>
+<p>Use short-lived workload credentials with trust restricted to the expected repository, environment and audience. Restrict access to the protected backend, keys and target resources separately. AWS SCPs limit permissions and grant none. Check inherited roles on Azure and Google Cloud. In Kubernetes, inspect cluster bindings and constrain GitOps source repositories, destinations and permitted resource kinds.</p>
+<h2 id="6-approval-integrity-and-time">6. Approval integrity and time</h2>
+<p>Store the change ID, requester subject, tenant, environment, resource, action, policy version, artifact digest and emergency ticket context in the approved proposal. Derive resource ownership and impact from independent inventory. Resolve identity aliases to stable provider subject IDs. Reject self-review, reused identities across required roles and approval records from another proposal.</p>
+<p>Compute the digest over the actual saved bytes. Verify the approval source independently. A digest alone identifies bytes and provides no proof of reviewer identity. Protect plans as sensitive data. For an action without a saved plan, bind a reviewed action manifest and handler version instead. Bind approval for a planning retry to its input manifest. A resulting plan needs its own review before any separate apply.</p>
+<p>Use an authoritative clock. In this exercise an approval is current when the issue time is at or before evaluation and evaluation is strictly before expiry. Reject revoked decisions, excessively long lifetimes and future issuance. A healthy policy service must also return an explicit allow decision.</p>
+<p>At dispatch, obtain a fresh decision and atomically reserve a unique operation as in Chapter 112. Prevent replay of a consumed authorization. Reconcile timeouts with the provider before retrying. The stateless evaluator below can return the same review result repeatedly and cannot enforce single use.</p>
+<h2 id="7-kill-switches-and-safe-rollback">7. Kill switches and safe rollback</h2>
+<p>Provide tenant-level, environment-level and global kill switches with independent authority. On activation, stop new dispatch, cancel safe-to-cancel queued work, reconcile uncertain in-flight operations, and alert incident command. Never assume a timed-out Terraform apply or database failover has not changed state.</p>
+<p>Test kill switches in staging and verify they cannot be disabled by the same compromised executor.</p>
+<h2 id="8-lab-a--offline-governance-gate">8. Lab A — Offline governance gate</h2>
+<p>Run from the repository root with Python 3.10 or later. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-114/examples.py">examples</a> provide a fixed clock, synthetic identities and review records. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-114/governance_gate.py">gate</a> accepts only the resource and action combinations below.</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Scope</th>
+<th>Allowed action</th>
+<th>Routine reviewers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>workspace-a</td>
+<td>team-a production</td>
+<td>Retry a reviewed plan without apply</td>
+<td>Change reviewer and SRE</td>
+</tr>
+<tr>
+<td>runner-b</td>
+<td>team-b staging</td>
+<td>Restart a disposable runner</td>
+<td>Change reviewer</td>
+</tr>
+<tr>
+<td>catalog-b</td>
+<td>team-b development</td>
+<td>Reconcile nonproduction catalog metadata</td>
+<td>Change reviewer</td>
+</tr>
+<tr>
+<td>payments</td>
+<td>team-a production, data and security impact</td>
+<td>Retry a reviewed plan without apply</td>
+<td>Change reviewer, SRE, DBRE and Security</td>
+</tr>
+</tbody>
+</table>
+<p>Emergency requests additionally require SRE and Security, a matching current incident ticket and a justification. The training policy retains the normal window and stop checks. It limits approval lifetimes to 30 minutes and ticket lifetimes to 15 minutes. These are classroom choices. Real systems must retrieve ticket status, approved scope and reviewer identity from protected services. A request body cannot be the source of its own authorizations.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-114
+python3 examples.py
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Expected result</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Routine</td>
+<td>REVIEW_READY</td>
+<td>All checks pass at noon UTC</td>
+</tr>
+<tr>
+<td>Changed bytes</td>
+<td>NO_GO</td>
+<td>Digest differs from reviewed bytes</td>
+</tr>
+<tr>
+<td>Dispatch stopped</td>
+<td>NO_GO</td>
+<td>Tenant stop activated after review</td>
+</tr>
+<tr>
+<td>Emergency</td>
+<td>REVIEW_READY</td>
+<td>All four roles and active Payments ticket</td>
+</tr>
+<tr>
+<td>At expiry</td>
+<td>NO_GO</td>
+<td>Ticket ends at 12:10 UTC even though approvals last until 12:15 UTC</td>
+</tr>
+</tbody>
+</table>
+<p>Malformed input raises ValueError. Block dispatch on exceptions, missing evidence or any unrecognized result. The examples print both positive and negative outcomes and cannot serve as a CI authorization command. Apply, destroy, force-unlock, IAM mutation and database failover remain outside the allowlist, including during emergencies.</p>
+<h2 id="9-lab-b--negative-tests-and-artifact-substitution">9. Lab B — Negative tests and artifact substitution</h2>
+<p>Stay in the lab directory. Run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-114/test_governance_gate.py">test suite</a>.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+</code></pre>
+<p>Expect 16 tests. The matrix checks four targets, two emergency modes, 16 reviewer subsets and eight combinations of global, tenant and environment stops. Any active stop blocks routine and emergency review. Separate cases cover a different requester, changed scope, unknown stop status, policy denial, approval revocation, invalid timestamps and expiry at equivalent UTC offsets.</p>
+<p><strong>Optional saved-plan exercise.</strong> Use Bash and a clean local CLI profile. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-114/run-plans.sh">script</a> creates two output-only plans in a private temporary directory. It runs no apply and removes its temporary artifacts on exit. Tested with Terraform 1.11.4 and OpenTofu 1.9.1.</p>
+<pre><code class="language-bash">bash run-plans.sh terraform
+bash run-plans.sh tofu
+</code></pre>
+<p>Each CLI should produce these four review outcomes.</p>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Declared digest</th>
+<th>Simulated approvals</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First plan</td>
+<td>First</td>
+<td>First</td>
+<td>REVIEW_READY</td>
+</tr>
+<tr>
+<td>Second plan</td>
+<td>First</td>
+<td>First</td>
+<td>NO_GO for changed bytes</td>
+</tr>
+<tr>
+<td>Second plan</td>
+<td>Second</td>
+<td>First</td>
+<td>NO_GO for mismatched approvals</td>
+</tr>
+<tr>
+<td>Second plan</td>
+<td>Second</td>
+<td>Second</td>
+<td>REVIEW_READY</td>
+</tr>
+</tbody>
+</table>
+<p>The CLI exercise isolates artifact binding. The first and fourth cases deliberately construct matching synthetic approvals. In production, the planning job must have no authority to create its own review records. Keep the protected artifact immutable through use and prevent a last-minute path substitution.</p>
+<h2 id="10-lab-c--human-approval-and-kill-switch-rehearsal-manual">10. Lab C — Human approval and kill-switch rehearsal (manual)</h2>
+<ol>
+<li>Provision disposable staging CI runners, a protected IaC backend and a test policy service.</li>
+<li>Configure separate requester, change reviewer, domain reviewer and stop-operator identities. Confirm that the executor cannot lift a stop or write approval records.</li>
+<li>Produce a read-only plan and bind an approval to the plan digest, tenant, scope and expiry.</li>
+<li>Change the plan artifact and verify the prior approval cannot be reused.</li>
+<li>Attempt self-approval and cross-tenant execution; require native denial evidence.</li>
+<li>Simulate policy service and audit sink outages; verify the executor fails closed.</li>
+<li>Activate each stop independently before dispatch and during a disposable operation. Measure time to the last new dispatch, list outstanding operation IDs and verify the affected scope. Treat unknown stop status as blocked.</li>
+<li>Restore policy and audit services. Reconcile operation IDs, locks, provider state and service probes before lifting the stop. Test an expired queued request and require fresh approval.</li>
+<li>Capture identity logs, policy decisions, plan digests, trace IDs and incident records.</li>
+<li>Remove only disposable staging resources and retain sanitized evidence.</li>
+</ol>
+<h2 id="11-lab-d--dbre-and-emergency-governance-manual">11. Lab D — DBRE and emergency governance (manual)</h2>
+<ol>
+<li>Model a synthetic PostgreSQL recovery request with RPO/RTO and data classification.</li>
+<li>Submit a simulated failover proposal with execution disabled. Confirm denial both with and without DBRE approval. Any actual failover requires a separate domain runbook.</li>
+<li>Inspect backup/PITR, single-writer fencing, data integrity and recovery runbooks.</li>
+<li>Simulate a break-glass request with incident ticket, scoped access and expiry.</li>
+<li>Revoke the test ticket before expiry, then test normal expiration separately. Check actual resource access with previously issued credentials and measure revocation delay. Ticket expiry alone cannot establish loss of access.</li>
+<li>Repeat the review pattern for MongoDB, Redis, Kafka and Elasticsearch.</li>
+<li>Obtain independent SRE/DBRE/security review before any real recovery exercise.</li>
+</ol>
+<h2 id="12-troubleshooting-scenarios">12. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing identity</td>
+<td>auth failure</td>
+<td>deny</td>
+</tr>
+<tr>
+<td>Cross-tenant request</td>
+<td>scope mismatch</td>
+<td>deny</td>
+</tr>
+<tr>
+<td>Self-approval</td>
+<td>requester=approver</td>
+<td>deny</td>
+</tr>
+<tr>
+<td>Expired approval</td>
+<td>timestamp</td>
+<td>reapprove</td>
+</tr>
+<tr>
+<td>Plan hash mismatch</td>
+<td>digest comparison</td>
+<td>stop</td>
+</tr>
+<tr>
+<td>Policy service outage</td>
+<td>missing decision</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Audit sink outage</td>
+<td>missing receipt</td>
+<td>halt</td>
+</tr>
+<tr>
+<td>Overprivileged runner</td>
+<td>IAM audit</td>
+<td>revoke</td>
+</tr>
+<tr>
+<td>Credential leak</td>
+<td>secret scan</td>
+<td>rotate</td>
+</tr>
+<tr>
+<td>Unpinned module</td>
+<td>dependency scan</td>
+<td>pin version</td>
+</tr>
+<tr>
+<td>State lock contention</td>
+<td>lock record</td>
+<td>investigate</td>
+</tr>
+<tr>
+<td>Kill switch fails</td>
+<td>execution continues</td>
+<td>isolate executor</td>
+</tr>
+<tr>
+<td>In-flight apply uncertain</td>
+<td>timeout</td>
+<td>reconcile state</td>
+</tr>
+<tr>
+<td>GitOps conflicts</td>
+<td>drift loop</td>
+<td>fix source of truth</td>
+</tr>
+<tr>
+<td>SLO regression</td>
+<td>burn alert</td>
+<td>stop rollout and assess rollback safety</td>
+</tr>
+<tr>
+<td>Break-glass abuse</td>
+<td>unusual privilege</td>
+<td>incident escalation</td>
+</tr>
+<tr>
+<td>Missing DBRE approval</td>
+<td>change record</td>
+<td>deny</td>
+</tr>
+<tr>
+<td>PITR unavailable</td>
+<td>backup audit</td>
+<td>block</td>
+</tr>
+<tr>
+<td>Incomplete evidence</td>
+<td>audit gap</td>
+<td>NO-GO</td>
+</tr>
+<tr>
+<td>Approval policy drift</td>
+<td>version mismatch</td>
+<td>revalidate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>RB-01 Unauthorized automation:</strong> disable executor, revoke identity, preserve evidence.</p>
+<p><strong>RB-02 Policy outage:</strong> fail closed and restore policy service.</p>
+<p><strong>RB-03 Approval mismatch:</strong> stop action, regenerate plan and request fresh approval.</p>
+<p><strong>RB-04 Kill-switch activation:</strong> halt dispatch, reconcile in-flight effects and alert on-call.</p>
+<p><strong>RB-05 Credential compromise:</strong> revoke/rotate, audit scope and assess data exposure.</p>
+<p><strong>RB-06 Terraform state incident:</strong> preserve locks, verify snapshot and reconcile through reviewed plan.</p>
+<p><strong>RB-07 GitOps conflict:</strong> identify competing controllers and restore Git authority.</p>
+<p><strong>RB-08 DBRE unsafe operation:</strong> preserve database state, backup and fencing evidence; escalate.</p>
+<p><strong>RB-09 Break-glass review:</strong> expire emergency access, collect evidence and perform retrospective.</p>
+<p><strong>RB-10 Governance acceptance:</strong> audit policies, negative tests, sign-offs and exception expiry.</p>
+<h2 id="14-enterprise-acceptance-100-points">14. Enterprise acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity, tenant isolation and least privilege</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Deterministic policy and action allowlist</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Approval binding, expiry and separation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, evidence integrity and traceability</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Kill switch and failure containment</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu and GitOps safeguards</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE and emergency governance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Negative tests, rollback and drills</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Acceptance:</strong> at least 90/100 and mandatory native proof of identity/tenant isolation, no self-approval, immutable plan binding, fail-closed policy/audit behavior, kill-switch effectiveness, scoped executor credentials and DBRE approval for data-impacting changes. Any missing mandatory evidence is <strong>NO-GO</strong>.</p>
+<h2 id="15-cleanup-and-next-chapter">15. Cleanup and next chapter</h2>
+<p>Preserve sanitized audit events, signed approval records, plan hashes, negative test results and independent reviewer decisions. Do not use production credentials or customer data in synthetic labs.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Only one listed environment reviewer needs to approve a GitHub Actions job. If both Security and SRE must sign off, verify two role-specific decisions before dispatch. <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments">GitHub Actions deployment environments and required reviewers</a>.</p>
+</blockquote>
+<h2 id="16-official-references">16. Official references</h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">NIST SP 800-53 Rev. 5 — Separation of duties and least privilege</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments">GitHub Actions deployment environments and required reviewers</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect">GitHub Actions OpenID Connect</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plans</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Organizations service control policies</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control">Google Cloud IAM inheritance</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC good practices</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD project restrictions</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and point-in-time recovery</a></li>
+</ul>
+<p><a href="113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">← 113</a> · <a href="../index.html#part-23">Part 23</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-114/index.html">Lab 114</a> · <a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">115 →</a></p>
+</main><aside><a href="#1-learning-objectives-and-prerequisites">1. Learning objectives and prerequisites</a><a href="#2-governance-architecture">2. Governance architecture</a><a href="#3-mandatory-automation-invariants">3. Mandatory automation invariants</a><a href="#4-human-in-the-loop-operating-model">4. Human-in-the-loop operating model</a><a href="#5-policy-enforcement-points">5. Policy enforcement points</a><a href="#6-approval-integrity-and-time">6. Approval integrity and time</a><a href="#7-kill-switches-and-safe-rollback">7. Kill switches and safe rollback</a><a href="#8-lab-a--offline-governance-gate">8. Lab A — Offline governance gate</a><a href="#9-lab-b--negative-tests-and-artifact-substitution">9. Lab B — Negative tests and artifact substitution</a><a href="#10-lab-c--human-approval-and-kill-switch-rehearsal-manual">10. Lab C — Human approval and kill-switch rehearsal (manual)</a><a href="#11-lab-d--dbre-and-emergency-governance-manual">11. Lab D — DBRE and emergency governance (manual)</a><a href="#12-troubleshooting-scenarios">12. Troubleshooting scenarios</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-enterprise-acceptance-100-points">14. Enterprise acceptance (100 points)</a><a href="#15-cleanup-and-next-chapter">15. Cleanup and next chapter</a><a href="#16-official-references">16. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">← Previous 113</a><a href="../index.html">IaC · 114 of 120</a><a href="115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">Next 115 →</a></nav></body></html>

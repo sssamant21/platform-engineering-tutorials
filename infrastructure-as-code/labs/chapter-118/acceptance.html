@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staging recovery drill record</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="staging-recovery-drill-record">Staging recovery drill record</h1>
+<p><strong>Pending live execution.</strong> Record the hypothesis, drill ID, tenant, exact target identifiers, owner, approved fault, duration, cost cap, revision, UTC window, RTO and RPO before starting. Confirm disposable inventory and synthetic data. Attach independent approvals and name the operator responsible for stopping the experiment.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Required evidence</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Preflight</td>
+<td>Healthy baseline, quotas, protected snapshots, scope deny tests, independent watchdog and rollback rehearsal</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Injection</td>
+<td>Actual target count, fault start and stop, measured exposure, alert receipt and monitoring continuity</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Containment</td>
+<td>Stop request, last active effect, unaffected tenants, incident owner and unresolved operations</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>State and GitOps</td>
+<td>Lock ownership, isolated state comparison, reviewed revision and convergence</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Recovery chain, commit sequence, lost acknowledgments, writer isolation and application invariants</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>Disruption and verified service times, client probes, latency, error rate and stable observation window</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Closure</td>
+<td>Restored routes and capacity, fault removal, cleanup, cost, independent sign-offs and follow-up owners</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Record observed values alongside approved limits. Include clock uncertainty and restricted evidence links. Keep an aborted experiment separate from a completed recovery result. Retain failed runs and assign remediation owners before a new review. Release the freeze only after service health, data integrity and removal of the injected fault are confirmed.</p>
+</main></html>

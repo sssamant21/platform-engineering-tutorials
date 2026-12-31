@@ -1,0 +1,309 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 019 — Terraform Conditional Expressions, Null Handling, try/can and Defensive Configuration Patterns</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 019</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">← Previous 018</a><a href="../index.html">IaC · 19 of 120</a><a href="020-terraform-variables-expressions-defensive-configuration-production-capstone.html">Next 020 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-019/index.html">Lab 019</a></header><div class="layout"><main><h1 id="chapter-019--terraform-conditional-expressions-null-handling-trycan-and-defensive-configuration-patterns">Chapter 019 — Terraform Conditional Expressions, Null Handling, try/can and Defensive Configuration Patterns</h1>
+<p><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">← 018</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-019/index.html">Lab 019</a> · <a href="020-terraform-variables-expressions-defensive-configuration-production-capstone.html">020 →</a></p>
+<p><strong>Part 04 — Variables and Expressions</strong> | <strong>Audience:</strong> SRE/DBRE and Platform Engineering | <strong>Cost:</strong> $0 local lab | <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design safe optional configuration, understand null and unknown values, use conditional expressions, try/can, coalesce and lookup correctly, prevent unsafe fallbacks, enforce production invariants, test configuration errors, and operate Terraform changes with auditability and rollback plans.</p>
+<h2 id="1-architecture-fail-closed-configuration-boundary">1. Architecture: fail-closed configuration boundary</h2>
+<pre><code class="language-text">typed inputs + optional object attributes
+                |
+   validation + defensive expressions
+                |
+       normalized locals
+                |
+   terraform_data configuration records
+                |
+ policy JSON + unit tests + plan review
+                |
+ owner/DBRE approval -&gt; apply -&gt; verify
+</code></pre>
+<p>A defensive expression makes a valid, well-understood absence explicit. It must not convert missing production controls into an apparently successful plan. Terraform's type system, preconditions, CI policies, change approvals and live environment verification each address different failure modes.</p>
+<h2 id="2-conditional-expressions">2. Conditional expressions</h2>
+<pre><code class="language-hcl">locals {
+  is_production = var.environment == "prod"
+  capacity      = local.is_production ? max(var.replicas, 3) : var.replicas
+  label         = var.display_name != null ? trimspace(var.display_name) : var.service
+}
+</code></pre>
+<p>This example raises small requests to three and handles a null label. The lab instead rejects undersized production requests and also handles whitespace-only labels. Both branches must have compatible types. Terraform can convert a number to a string when unifying branch types. Choose matching types explicitly when the result drives a policy. A condition can be unknown during planning; avoid using apply-time unknowns to decide for_each keys or count. An expression with null is not the same as an unknown value: null is an explicit absence; unknown means the value will be determined later. Never infer that an unknown production setting is safe.</p>
+<h2 id="3-null-optional-attributes-and-defaults">3. Null, optional attributes and defaults</h2>
+<p>Compare <code>try(null, "fallback")</code> and <code>coalesce(null, "fallback")</code> in the console. The first returns null because evaluation succeeded. The second returns the string. Likewise, <code>lookup({flag = null}, "flag", true)</code> returns null because the key exists. A fallback for missing keys does not replace a present null.</p>
+<pre><code class="language-hcl">variable "database" {
+  type = object({
+    engine         = optional(string, "postgres")
+    backup_enabled = optional(bool)
+    replicas       = optional(number)
+  })
+}
+</code></pre>
+<p>With an optional attribute that has no default, Terraform provides null when absent. With a non-null optional default, omitted and explicitly null inputs receive that default. If a production backup flag is absent, <strong>do not</strong> silently assume backups are enabled. Prefer explicit values, validation and hard production gates.</p>
+<p>With <code>nullable = false</code> and no default, a root variable must be supplied and cannot be null. With a non-null default, explicit null selects that default. The lab gives the database object an empty default and disables outer nulls. Its engine therefore defaults to postgres even when the caller supplies null. Its two other attributes remain null until specified. This normalization means omission and explicit null cannot be distinguished later in the module.</p>
+<h2 id="4-try-can-coalesce-and-lookup">4. try, can, coalesce and lookup</h2>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Purpose</th>
+<th>Caveat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>try(a, b)</td>
+<td>First expression without dynamic evaluation error</td>
+<td>Does not replace explicit validation</td>
+</tr>
+<tr>
+<td>can(expr)</td>
+<td>Boolean indicating whether expression can evaluate without error</td>
+<td>A false result should not trigger an unsafe default</td>
+</tr>
+<tr>
+<td>coalesce(a, b)</td>
+<td>First argument that is neither null nor an empty string</td>
+<td>May hide an omitted required field</td>
+</tr>
+<tr>
+<td>lookup(map, key, default)</td>
+<td>Default for an absent key only</td>
+<td>Default must be operationally safe</td>
+</tr>
+<tr>
+<td>coalescelist</td>
+<td>First nonempty list</td>
+<td>Still validate required list contents</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-hcl">locals {
+  owner          = var.owner
+  requested_tier = coalesce(try(var.settings.tier, null), "standard")
+  has_email      = can(regex("^[^@]+@[^@]+$", var.contact_email))
+}
+</code></pre>
+<p>The example assumes a required owner, a settings map of strings and a contact email string. The lab uses a display label for the same normalization pattern. <code>try</code> catches dynamic evaluation errors. An undeclared variable is a static error. A null result is a successful evaluation, and an unknown value alone does not trigger the next candidate. <code>can</code> can itself be unknown while a value is unresolved. A regex match checks shape only.</p>
+<p>The arguments to <code>coalesce</code> must unify to a common type. It keeps false and zero, skips empty strings, and fails if no usable argument exists. Trim whitespace first when blanks should count as absent. A present null map value stays null with <code>lookup</code>. Do not use a logical AND as the sole guard around a null-sensitive function across the supported CLI versions. Use a conditional or a narrow <code>try</code> around that function.</p>
+<h2 id="5-safe-and-unsafe-fallback-patterns">5. Safe and unsafe fallback patterns</h2>
+<p><strong>Safe:</strong> optional display label -&gt; service identifier; optional description -&gt; empty string; absent noncritical tag -&gt; documented default.</p>
+<p><strong>Unsafe:</strong> absent production backup -&gt; false; unknown RDS deletion protection -&gt; false; missing encryption -&gt; false; invalid network CIDR -&gt; 0.0.0.0/0; missing owner -&gt; generic team without accountability; missing replica count -&gt; 1 in HA production.</p>
+<p>Never rely on a Terraform check block as the only production gate: a failed check assertion may warn rather than block. Use variable validation, lifecycle preconditions where appropriate, and a hard CI policy. Avoid treating a Python JSON fixture as proof of the Terraform plan.</p>
+<h2 id="6-no-cloud-lab-layout">6. No-cloud lab layout</h2>
+<pre><code class="language-text">labs/chapter-019/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars.json
+  environments/prod.tfvars.json
+  defensive-policy.json
+  defensive_policy.py
+  test_defensive_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>Requires Terraform &gt;=1.5 or compatible OpenTofu, Python 3.9+, Git and Bash/WSL2. No cloud provider credentials or paid resources.</p>
+<h2 id="7-lab-a--defensive-normalization">7. Lab A — Defensive normalization</h2>
+<p>Run the blocks in order in a disposable Bash session with empty local state and no extra variable files or injected CLI flags. The JSON files replace the earlier separate HCL and Python fixtures. For OpenTofu export IAC_CLI=tofu and use tofu consistently.</p>
+<pre><code class="language-bash">set -euo pipefail
+cd infrastructure-as-code/labs/chapter-019
+bash run-preflight.sh
+terraform init -input=false
+terraform validate
+terraform plan -input=false -var-file=environments/dev.tfvars.json -out=chapter019.tfplan
+terraform show -no-color chapter019.tfplan
+</code></pre>
+<p>Stop unless there is exactly one creation, <code>terraform_data.defensive_contract</code>. In dev, expect patient-api as the display label, postgres as the engine, two replicas in both places and backups enabled. The absent database overrides inherit the dev root values. The saved plan and JSON output can expose sensitive data. Use fictional inputs only.</p>
+<pre><code class="language-bash">terraform apply chapter019.tfplan
+terraform output -json
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode || rc=$?
+echo "plan exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Exit 0 confirms no changes. Exit 1 indicates a failure and 2 indicates pending changes.</p>
+<h2 id="8-lab-b--console-expression-investigation">8. Lab B — Console expression investigation</h2>
+<pre><code class="language-bash">terraform console -var-file=environments/dev.tfvars.json
+</code></pre>
+<p>Evaluate:</p>
+<pre><code class="language-hcl">var.environment == "prod" ? "strict" : "standard"
+coalesce(null, "fallback")
+try({ a = 1 }["missing"], "absent")
+can(regex("^[a-z]+$", "UPPER"))
+lookup({ dev = 2 }, "prod", 3)
+var.database.backup_enabled == null
+</code></pre>
+<p>Expect <code>"standard"</code>, <code>"fallback"</code>, <code>"absent"</code>, <code>false</code>, <code>3</code> and <code>true</code>, respectively. Compare the raw database flag with <code>local.db_backup</code>, which is true in dev. Evaluate these additional expressions before typing <code>exit</code>.</p>
+<pre><code class="language-hcl">try(null, "fallback")
+can(null)
+coalesce(false, true)
+lookup({ flag = null }, "flag", true)
+coalescelist([], ["a"])
+local.display_label
+</code></pre>
+<p>Expect null, true, false, null, a collection containing a and the service identifier. A missing display name changes presentation. A missing production backup flag leaves an operational requirement unconfirmed.</p>
+<h2 id="9-lab-c--negative-configuration-drills">9. Lab C — Negative configuration drills</h2>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/prod.tfvars.json
+for bad in 'environment=production' 'replicas=0' 'replicas=1' 'backup_enabled=false' \
+  'encryption_enabled=false' 'deletion_protection=false' 'database={}' \
+  'database={backup_enabled=null,replicas=3}' 'database={backup_enabled=false,replicas=3}' \
+  'database={backup_enabled=true,replicas=null}' 'database={backup_enabled=true,replicas=2}' \
+  'database={backup_enabled=true,replicas=3.5}'; do
+  if terraform plan -input=false -var-file=environments/prod.tfvars.json -var="$bad"; then
+    echo "Unexpected success for $bad" &gt;&amp;2
+    exit 1
+  fi
+done
+</code></pre>
+<p>The production preview points to dev state. Do not apply it. Each database override replaces the complete object. Expect variable validation failures for the invalid environment, zero count and fractional count. The other cases should fail the production precondition. Inspect the diagnostics because an unrelated error also produces a nonzero exit code.</p>
+<p>Production requires explicit root and database replica counts of 3–12, both backup flags true, encryption and deletion protection. Three is an illustrative lab minimum. Dev and staging allow missing or null database counts and backup flags to inherit explicit root settings. All environments require a named owner and ticket. A nonblank ticket does not verify approval.</p>
+<h2 id="10-lab-d--offline-production-policy-and-unit-tests">10. Lab D — Offline production policy and unit tests</h2>
+<pre><code class="language-bash">python3 defensive_policy.py environments/dev.tfvars.json defensive-policy.json
+python3 defensive_policy.py environments/prod.tfvars.json defensive-policy.json
+python3 -m unittest -v test_defensive_policy.py
+bash run-preflight.sh
+</code></pre>
+<p>The Python checker reads the same .tfvars.json file as the CLI and checks that the filename matches its environment. It rejects duplicate JSON keys and type mismatches before Terraform conversions. It cannot see subsequent overrides, inspect a plan or verify backups. The checker can enforce a higher minimum through the JSON policy. Terraform enforces the lab baseline independently.</p>
+<p>Only canonical IPv4 networks within 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16 are permitted. Python's is_private classification includes additional special-use addresses. This lab records a CIDR without creating a network. Use <code>bash run-preflight.sh --policy-only</code> for Python checks alone. The full preflight fails if its selected engine is missing.</p>
+<h2 id="11-lab-e--cleanup">11. Lab E — Cleanup</h2>
+<pre><code class="language-bash">terraform plan -destroy -input=false -var-file=environments/dev.tfvars.json -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Confirm the sole deletion is the dev lab record before continuing.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+rm -f chapter019.tfplan cleanup.tfplan
+git status --short
+</code></pre>
+<p>Expect empty state. Do not commit .terraform, state, plans, tfvars containing secrets, credentials or logs with sensitive output.</p>
+<h2 id="12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> Optional backup retention, encryption and deletion protection must be explicitly set and checked in prod. An absent value is not approval to destroy or disable recovery.</p>
+<p><strong>PostgreSQL:</strong> Guard max_connections, WAL and replica topology against null defaults that can destabilize failover or exhaust memory.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Missing storage IOPS/throughput inputs must not default to underprovisioned disks; require capacity evidence and workload baselines.</p>
+<p><strong>EKS:</strong> Optional node pool limits need bounded min/max and approved scaling defaults; avoid accidental single-node production capacity.</p>
+<p><strong>AKS:</strong> Missing subscription or identity must halt deployment rather than fall back to a developer context.</p>
+<p><strong>Redis:</strong> A null HA replica count must not become zero; validate memory headroom and failover design.</p>
+<p><strong>Snowflake:</strong> Missing owner, cost center or auto-suspend settings can cause uncontrolled spend and privilege drift.</p>
+<p><strong>Kafka/MSK:</strong> Replication factor, broker count and multi-AZ constraints must be explicit; do not silently weaken quorum.</p>
+<h2 id="13-troubleshooting-matrix">13. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid function argument</td>
+<td>Null or wrong type</td>
+<td>Validate before evaluation</td>
+</tr>
+<tr>
+<td>Invalid index</td>
+<td>Missing map key</td>
+<td>Use lookup/try for optional fields</td>
+</tr>
+<tr>
+<td>Unsupported attribute</td>
+<td>Wrong object shape or undeclared field</td>
+<td>Normalize once in locals</td>
+</tr>
+<tr>
+<td>Inconsistent conditional types</td>
+<td>Branch type mismatch</td>
+<td>Make types explicit</td>
+</tr>
+<tr>
+<td>Unknown for_each keys</td>
+<td>Apply-time dependency</td>
+<td>Derive from known input keys</td>
+</tr>
+<tr>
+<td>Production validation fails</td>
+<td>Missing critical control</td>
+<td>Fix reviewed inputs</td>
+</tr>
+<tr>
+<td>check block warns but plan proceeds</td>
+<td>Check is not hard gate</td>
+<td>Enforce precondition/CI policy</td>
+</tr>
+<tr>
+<td>Unexpected fallback</td>
+<td>coalesce/try hides error</td>
+<td>Remove unsafe default</td>
+</tr>
+<tr>
+<td>Drift after apply</td>
+<td>Remote change or bad defaults</td>
+<td>Inspect state and API; reconcile</td>
+</tr>
+<tr>
+<td>Sensitive value exposed</td>
+<td>State/plan/log handling</td>
+<td>Contain, rotate, audit</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-operational-runbooks">14. Operational runbooks</h2>
+<p><strong>Normal change:</strong> verify repo commit, environment, identity and backend -&gt; input validation -&gt; policy/unit tests -&gt; fmt/init/validate -&gt; plan -&gt; inspect destructive actions -&gt; owner/DBRE approval -&gt; apply -&gt; SLO and backup verification.</p>
+<p><strong>Missing production control:</strong> block deployment -&gt; identify source precedence -&gt; require explicit backup/encryption/HA values -&gt; rerun policy and plan -&gt; approve.</p>
+<p><strong>Partial apply:</strong> stop concurrent writers -&gt; compare state and remote objects -&gt; preserve data -&gt; generate new plan -&gt; review -&gt; recover -&gt; document RCA/COA.</p>
+<p><strong>Incident configuration rollback:</strong> restore service first, not just HCL -&gt; identify null/fallback regression -&gt; test safe input in staging -&gt; controlled production reconciliation.</p>
+<h2 id="15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Conditional and null semantics</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>try/can/coalesce/lookup reasoning</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Validated no-cloud lab</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Negative tests and hard prod gates</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE scenarios and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cleanup and evidence hygiene</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass 85+ without critical violations. Capture sanitized CLI versions, policy and test output, plan exit codes, approved changes and cleanup evidence. Authored tests are not automatically executed.</p>
+<h2 id="16-knowledge-check">16. Knowledge check</h2>
+<p>How does null differ from unknown? When does try fail to catch an error? What does can prove? Why is coalesce unsafe for mandatory production backup flags? How do optional object defaults work? Why can a check warning be insufficient? Why must for_each keys be known? What should DBRE review before an RDS replacement? How does a failed partial apply affect state? How do you prove the production policy is enforced?</p>
+<blockquote>
+<p><strong>Operational check.</strong> The coalesce function skips both null and the empty string. It preserves a Boolean false in a Boolean argument list. <a href="https://developer.hashicorp.com/terraform/language/functions/coalesce">coalesce</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/conditionals">Conditional expressions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/type-constraints">Optional attributes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/try">try</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/can">can</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/coalesce">coalesce</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/lookup">lookup</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/functions/coalescelist">coalescelist</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Variable defaults and nullability</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/validate">Validation and preconditions</a></li>
+<li><a href="https://docs.python.org/3/library/ipaddress.html">Python network classifications</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc1918.html">RFC 1918 private address space</a></li>
+</ul>
+<p><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">← 018</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-019/index.html">Lab 019</a> · <a href="020-terraform-variables-expressions-defensive-configuration-production-capstone.html">020 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-fail-closed-configuration-boundary">1. Architecture: fail-closed configuration boundary</a><a href="#2-conditional-expressions">2. Conditional expressions</a><a href="#3-null-optional-attributes-and-defaults">3. Null, optional attributes and defaults</a><a href="#4-try-can-coalesce-and-lookup">4. try, can, coalesce and lookup</a><a href="#5-safe-and-unsafe-fallback-patterns">5. Safe and unsafe fallback patterns</a><a href="#6-no-cloud-lab-layout">6. No-cloud lab layout</a><a href="#7-lab-a--defensive-normalization">7. Lab A — Defensive normalization</a><a href="#8-lab-b--console-expression-investigation">8. Lab B — Console expression investigation</a><a href="#9-lab-c--negative-configuration-drills">9. Lab C — Negative configuration drills</a><a href="#10-lab-d--offline-production-policy-and-unit-tests">10. Lab D — Offline production policy and unit tests</a><a href="#11-lab-e--cleanup">11. Lab E — Cleanup</a><a href="#12-production-sredbre-scenarios">12. Production SRE/DBRE scenarios</a><a href="#13-troubleshooting-matrix">13. Troubleshooting matrix</a><a href="#14-operational-runbooks">14. Operational runbooks</a><a href="#15-acceptance-rubric-100-points">15. Acceptance rubric (100 points)</a><a href="#16-knowledge-check">16. Knowledge check</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">← Previous 018</a><a href="../index.html">IaC · 19 of 120</a><a href="020-terraform-variables-expressions-defensive-configuration-production-capstone.html">Next 020 →</a></nav></body></html>

@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 062 — Ansible Reusable Roles Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-062--ansible-reusable-roles-runbooks">Chapter 062 — Ansible Reusable Roles Runbooks</h1>
+<h2 id="r1-preflight">R1 Preflight</h2>
+<p>Pin ansible-core/collections, review inventory and --list-hosts, syntax, check mode, change approval and backups.</p>
+<h2 id="r2-variable-precedence">R2 Variable precedence</h2>
+<p>Inspect role defaults, inventory and overrides; repair unexpected configuration without printing secrets.</p>
+<h2 id="r3-role-failure">R3 Role failure</h2>
+<p>Check roles_path, fully qualified modules, handlers, role metadata and dependencies.</p>
+<h2 id="r4-idempotencedrift">R4 Idempotence/drift</h2>
+<p>Run twice, compare changed counts, simulate drift, reconcile and verify hash.</p>
+<h2 id="r5-dbre-change">R5 DBRE change</h2>
+<p>Require quorum, PITR, replica lag, connection budget, SLO and canary serial rollout.</p>
+<h2 id="r6-secret-incident">R6 Secret incident</h2>
+<p>Revoke identity, rotate secrets, restrict logs and audit vault.</p>
+<h2 id="r7-partial-rollout">R7 Partial rollout</h2>
+<p>Stop further batches, restore last-good config, verify health, record affected hosts.</p>
+<h2 id="r8-post-change">R8 Post-change</h2>
+<p>Verify SLO, config checksums, backups, cost and handover.</p>
+<h2 id="local-decision-record">Local decision record</h2>
+<p>Run <code>bash run-preflight.sh</code> from this lab as an unprivileged user. Retain the engine version, selected aliases, task recaps and checksum comparisons. Redact sensitive output before sharing.</p>
+<ul>
+<li>Stop on unexpected inventory, a linked path or a failed assertion. Inspect the source and use a fresh private workspace.</li>
+<li>If validation fails, compare the destination checksum with the last good hash. Correct the source template and repeat the sandbox apply before retrying elsewhere.</li>
+<li>If a second run reports changes, identify the changing task and check for competing writers. Require a clean repeat.</li>
+<li>For a database exercise, record the approver, selected member, recovery evidence, thresholds, observation interval and rollback owner. Missing telemetry stops expansion.</li>
+</ul>
+<h2 id="configuration-mismatch">Configuration mismatch</h2>
+<p>Identify the failing task before retrying. A validator failure occurs before candidate installation. Confirm the previous checksum and mode. A readback failure occurs after the write may have completed. Stop further changes, compare the actual file with the approved version, and establish whether any process loaded it. Restore a compatible configuration under change control if needed. Confirm effective service settings and client health before resuming.</p>
+</main></html>

@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Final SRE/DBRE assessor worksheet</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="final-sredbre-assessor-worksheet">Final SRE/DBRE assessor worksheet</h1>
+<p><strong>Initial disposition — pending independent review.</strong> Keep promotion blocked while evidence is missing. Make one copy per candidate and release. Store the completed record in a restricted system.</p>
+<p>Record candidate, independent assessor, assessment ID, service owner, tenant, cloud targets, environment, release digest, state lineage, policy revision, authorized window, cost limit and stop operator. Document the approved service indicators, recovery targets, abort criteria and cleanup owner before testing.</p>
+<h2 id="practical-marks">Practical marks</h2>
+<p>Each item below is worth five points. Award 0 for absent or incorrect work, 1–2 for partial work requiring intervention, 3–4 for a correct demonstration with minor gaps in explanation, and 5 for a reproducible demonstration with independent evidence and a clear explanation. Record the reasons for deductions. A mandatory safety failure blocks acceptance regardless of marks.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Five-point items</th>
+<th>Mark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Design</td>
+<td>Architecture decisions, dependencies, tenancy, threat model</td>
+<td>__ / 20</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Identity, state, policy, plan provenance, GitOps, telemetry</td>
+<td>__ / 30</td>
+</tr>
+<tr>
+<td>Operate</td>
+<td>SLOs, alert response, capacity, cost reconciliation</td>
+<td>__ / 20</td>
+</tr>
+<tr>
+<td>Recover</td>
+<td>Fault containment, workload rollback, state restore, database recovery</td>
+<td>__ / 20</td>
+</tr>
+<tr>
+<td>Audit</td>
+<td>Evidence provenance and completeness, findings and reviewer decisions</td>
+<td>__ / 10</td>
+</tr>
+<tr>
+<td>Total</td>
+<td>Record independently of domain score</td>
+<td>__ / 100</td>
+</tr>
+</tbody>
+</table>
+<p>Require 90/100 practical points and all ten domain passes. A high practical score cannot offset an unresolved mandatory failure. Verify all four reports against the same release before signing.</p>
+<h2 id="domain-evidence">Domain evidence</h2>
+<p>Record 10 for a verified pass and 0 otherwise. Preserve failed attempts and link retests. Supply a protected evidence reference, digest, observation window, reviewer and UTC decision time per row.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Required proof</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture</td>
+<td>ADR, ownership and dependency map</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Identity and isolation</td>
+<td>Positive access control and denied cross-tenant request</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>State and drift</td>
+<td>Lock owner, isolated restore and resource comparison</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Delivery and GitOps</td>
+<td>Approved revision and verified application transactions</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Policy and supply chain</td>
+<td>Denied unsafe change and verified artifact provenance</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Observability and SLOs</td>
+<td>Reconciled counts, error budget and alert receipt</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Incident and rollback</td>
+<td>Timeline, abort control and service restoration</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Disaster recovery</td>
+<td>Observed recovery duration and data gap against preapproved limits</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Cost and capacity</td>
+<td>Reconciled invoice and surviving throughput under load</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>DBRE integrity</td>
+<td>Transaction markers, consistency checks and writer authority</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<h2 id="review-and-closure">Review and closure</h2>
+<ul>
+<li>Attach one scoped report per Chapter 116–119. Record collection time, collector, validation result and digest of each original. On replacement, retain the original and collect fresh reviews even when the evidence ID stays the same.</li>
+<li>Record open critical and uncovered high findings, owners, risk decisions, due dates, exception expiry and retest IDs.</li>
+<li>Capture independent Security, SRE and DBRE identities, scope, packet digest, approval time, expiry and revocation status.</li>
+<li>Record the domain score, phase score, remaining blockers and final assessor decision. Reopen review when evidence changes.</li>
+<li>Confirm cleanup, residual charges, revocation of temporary access and evidence retention.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Milestone</th>
+<th>Status</th>
+<th>Evidence reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Material reviewed</td>
+<td>Pending</td>
+<td></td>
+</tr>
+<tr>
+<td>Offline tests executed</td>
+<td>Pending</td>
+<td></td>
+</tr>
+<tr>
+<td>Native staging exercises completed</td>
+<td>Pending</td>
+<td></td>
+</tr>
+<tr>
+<td>Independent assessment issued</td>
+<td>Pending</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Production authorization requires its own change record.</p>
+</main></html>

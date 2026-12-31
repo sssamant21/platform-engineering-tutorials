@@ -1,0 +1,305 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 063 — Ansible Advanced Execution, Error Handling, Delegation and Rolling Operations</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 063</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">← Previous 062</a><a href="../index.html">IaC · 63 of 120</a><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">Next 064 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-063/index.html">Lab 063</a></header><div class="layout"><main><h1 id="chapter-063--ansible-advanced-execution-error-handling-delegation-and-rolling-operations">Chapter 063 — Ansible Advanced Execution, Error Handling, Delegation and Rolling Operations</h1>
+<p><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">← 062</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-063/index.html">Lab 063</a> · <a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">064 →</a></p>
+<p><strong>Part 13 — Ansible · Chapter 063/120 · SRE/DBRE operations</strong></p>
+<h2 id="objectives-and-scope">Objectives and scope</h2>
+<p>Run a two-batch rollout, identify exactly where a delegated check executes and prove what happens when a canary fails after a file write. You will also track a background job to completion. Start with Chapters 061–062. Use Python 3.12, Bash and a private Linux or WSL2 checkout as a non-root user. The exercises use ansible-core 2.20.12, local files and synthetic approvals.</p>
+<h2 id="1-enterprise-architecture">1. Enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Ansible mechanism</th>
+<th>What the operator must still verify</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Which hosts are eligible?</td>
+<td>Inventory group intersected with <code>--limit</code></td>
+<td>Host identity, reviewed scope and nonempty selection</td>
+</tr>
+<tr>
+<td>Which host runs first?</td>
+<td><code>order: sorted</code> in this play</td>
+<td>The first alias really is the approved canary</td>
+</tr>
+<tr>
+<td>How many hosts enter a batch?</td>
+<td><code>serial: 1</code></td>
+<td>Remaining capacity, replication health and quorum</td>
+</tr>
+<tr>
+<td>How many tasks can run concurrently?</td>
+<td>Worker limit <code>forks</code>, task or block <code>throttle</code>, active batch size</td>
+<td>Shared systems can also receive traffic from other jobs</td>
+</tr>
+<tr>
+<td>When can the next host proceed?</td>
+<td>Current batch completes under <code>strategy: linear</code></td>
+<td>Health evidence and any required human approval</td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-063/playbooks/rolling.yml">rolling play</a> selects two aliases on one machine. The controller writes one file per alias. A delegated task reads that file on localhost. The play checks the contents before it accepts the batch. On a normal task failure the rescue path records the alias and fails again. A successful run proceeds automatically to the next batch.</p>
+<p>For a real approval pause, run a separate canary job with a narrow limit. Have a protected workflow verify the host, revision, health window and approval before authorizing another job. A batch size of one still permits the entire inventory to run sequentially.</p>
+<h2 id="2-advanced-execution-controls">2. Advanced execution controls</h2>
+<h3 id="scheduling-and-delegation">Scheduling and delegation</h3>
+<p>With the linear strategy, hosts in the active batch normally finish each task before the next task begins. The free strategy lets each host progress independently. Avoid relying on batch-wide task barriers or <code>run_once</code> under free. With eight eligible hosts, batches of four and two forks, at most two ordinary synchronous host tasks run concurrently in a batch. A throttle of one further serializes the task. Background jobs can outlive the worker that launched them.</p>
+<p>Under linear execution, <code>run_once</code> runs on the first available host in each batch and shares its result across that batch. The lab prints two batch events. For one controller action across the entire run, use a dedicated localhost play and ensure its limit includes localhost. Make external changes safe to repeat across job retries.</p>
+<p><code>delegate_to</code> selects the execution host. The originating alias remains <code>inventory_hostname</code>. Connection and interpreter settings can come from the delegate. Use <code>hostvars[inventory_hostname]</code> for the original host's settings. Delegated facts normally belong to the original host. Set <code>delegate_facts: true</code> to assign gathered facts to the delegate. Delegation alone allows concurrent writers. Serialize updates to a shared file or aggregate them in one task.</p>
+<p>In this lab the controller sees both files because the aliases use local connections. With remote hosts, run the file check on the managed node or deliberately query a controller-visible service endpoint.</p>
+<h3 id="failure-boundaries">Failure boundaries</h3>
+<ul>
+<li><code>any_errors_fatal: true</code> stops further execution after the fatal task finishes on the current batch. In-flight work can already have changed state.</li>
+<li>As a separate policy, <code>max_fail_percentage</code> trips only when the failed fraction <strong>exceeds</strong> the threshold in a batch. Two failures out of four equal 50%. A threshold of 49 trips at two failures, while 50 requires three. The lab uses the fatal policy.</li>
+<li>A successful <code>rescue</code> can let execution continue. This play calls <code>fail</code> inside rescue to preserve the stop decision. The <code>always</code> message records the attempt. Unreachable hosts and invalid task definitions can bypass both sections. Inspect controller results independently.</li>
+<li><code>failed_when</code> defines failure. <code>changed_when</code> controls change reporting and notifications. A list of conditions combines them with AND. Use one explicit OR expression when either condition must fail. Avoid ignoring a failed health check.</li>
+<li>A changed template queues a handler. A later failure can suppress it. The lab handler only prints the alias. If health depends on an applied reload, arrange a reviewed handler flush before the health check and account for every pending handler. Forcing handlers cannot guarantee execution on unreachable hosts.</li>
+</ul>
+<h3 id="retries-and-asynchronous-work">Retries and asynchronous work</h3>
+<p>The delegated read uses <code>until</code>, two retries and a one-second delay. A persistent mismatch exhausts the initial attempt and two retries. Bound each individual request as well. Retrying a read is different from repeating a side effect whose outcome is unknown.</p>
+<p>In <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-063/playbooks/async.yml">async.yml</a>, <code>async: 30</code> limits the background command to 30 seconds. Positive polling waits for completion. Here <code>poll: 0</code> returns a job ID immediately. The play follows that ID with <code>async_status</code>, checks the exit code and output, then removes the finished record. Cleanup does not cancel a job. If polling expires, reconcile job state under the same user and directory before resubmitting. Check mode skips this exercise.</p>
+<h2 id="3-executable-lab--local-canary-with-deliberate-failure">3. Executable lab — Local canary with deliberate failure</h2>
+<p>The review-only play accepts the local alias a. Selecting b alone also produces a one-host batch, so counting hosts cannot validate the intended canary. The exercise checks the selected alias, host override, local connection and escalation setting. Check the full selected list before execution because a play with no matching hosts can skip every assertion.</p>
+<p>From the repository root, use a trusted checkout. Review inventory and configuration before executing playbooks. A local connection runs as your controller account.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-063
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+ansible-inventory --graph
+ansible-playbook playbooks/rolling.yml --limit sandbox --list-hosts
+ansible-playbook playbooks/rolling.yml --limit sandbox --syntax-check
+bash run-preflight.sh
+</code></pre>
+<p>Expect exactly <code>canary_a</code> and <code>canary_b</code>. The display order can vary. The runner checks actual execution order in a private temporary copy. For an interactive demonstration, use the same shell and an unused sandbox path. Inspect only the public demo files with diff enabled.</p>
+<pre><code class="language-bash">(
+  set -euo pipefail
+  [[ ! -e sandbox &amp;&amp; ! -L sandbox ]] || exit 1
+  play=(ansible-playbook playbooks/rolling.yml --limit sandbox)
+  "${play[@]}" --check --diff
+  "${play[@]}"
+  "${play[@]}"
+  if "${play[@]}" -e '{"inject_failure":true,"service_port":18064}'; then
+    exit 1
+  else
+    [[ $? == 2 ]] || exit 1
+  fi
+  grep -Fx 'failure=canary_a' sandbox/canary_a.failed
+  grep -Fx 'port=18064' sandbox/canary_a.conf
+  grep -Fx 'port=18063' sandbox/canary_b.conf
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th style="text-align:right">A changes</th>
+<th style="text-align:right">B changes</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fresh check</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td>Both predict the absent shared directory and their own file</td>
+</tr>
+<tr>
+<td>First apply</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+<td>A creates the directory. B reuses it</td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>Neither handler fires</td>
+</tr>
+<tr>
+<td>Injected failure</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">No batch</td>
+<td>A writes a new port and a failure marker. B retains the previous port</td>
+</tr>
+</tbody>
+</table>
+<p>Use JSON to preserve Boolean and integer types. Expect <code>INJECTED_CANARY_FAILURE</code>, <code>ROLLOUT_HALTED=canary_a</code> and <code>ATTEMPT_FINISHED=canary_a</code>. The recap shows a rescued task and an outstanding failure. The persisted port proves why rescue alone cannot restore a configuration. The lab refuses another run with an unresolved marker. Preserve the sandbox for review. The automated runner archives its own marker after checking the failure evidence, restores the original value and verifies a clean repeat.</p>
+<h2 id="4-policy-and-automated-testing">4. Policy and automated testing</h2>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>This shorter command checks the synthetic declarations and unit tests. The gate separates <code>inventory_file</code> from the <code>inventory</code> control object. It rejects duplicate JSON keys, changed policy scope, unexpected fields and non-Boolean approvals. A denied fixture returns 1. Malformed input returns 2.</p>
+<p>The full runner also tests invalid inputs, wrong selection, drift repair, linked paths, delegated reads, handler counts and job cleanup. It checks the second file's bytes, inode and modification time after failure. The database example uses two simulated aliases and requires exactly one selected alias. No flag authenticates an approver or measures database health.</p>
+<h2 id="5-sredbre-operational-scenarios">5. SRE/DBRE operational scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Detection</th>
+<th>Containment and recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong inventory</td>
+<td>unexpected <code>--list-hosts</code></td>
+<td>abort and restrict targets</td>
+</tr>
+<tr>
+<td>Too many forks</td>
+<td>API/SSH saturation</td>
+<td>reduce forks and serial</td>
+</tr>
+<tr>
+<td>Batch failure</td>
+<td>failed hosts</td>
+<td>halt subsequent batches. Inspect partial state</td>
+</tr>
+<tr>
+<td>Rescue masks failure</td>
+<td>recap says rescued</td>
+<td>add explicit post-rescue failure/health gate</td>
+</tr>
+<tr>
+<td>Delegation targets wrong host</td>
+<td>unexpected local action</td>
+<td>review delegation and variables</td>
+</tr>
+<tr>
+<td><code>run_once</code> repeats</td>
+<td>repeated per batch</td>
+<td>explicit controller play or guarded condition</td>
+</tr>
+<tr>
+<td>Handler restart storm</td>
+<td>p99 and restarts</td>
+<td>notify on changes. Canary</td>
+</tr>
+<tr>
+<td>Unreachable host</td>
+<td>UNREACHABLE</td>
+<td>treat separately from rescued task failures</td>
+</tr>
+<tr>
+<td>Retry storm</td>
+<td>repeated requests</td>
+<td>bound attempts, jitter upstream, circuit break</td>
+</tr>
+<tr>
+<td>Async orphan</td>
+<td>lingering job</td>
+<td>poll/cancel safely and audit</td>
+</tr>
+<tr>
+<td>PostgreSQL connection exhaustion</td>
+<td>active connections rise</td>
+<td>stop rollout. Pool budget and DBRE</td>
+</tr>
+<tr>
+<td>MongoDB election churn</td>
+<td>primary changes</td>
+<td>preserve replica majority</td>
+</tr>
+<tr>
+<td>Redis replication failure</td>
+<td>stale replicas</td>
+<td>stop parallel restarts</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>under-replicated partitions</td>
+<td>freeze broker rollout</td>
+</tr>
+<tr>
+<td>Elasticsearch disk pressure</td>
+<td>IO queue, high watermark</td>
+<td>defer node restart</td>
+</tr>
+<tr>
+<td>Kubernetes drain stall</td>
+<td>PDB prevents eviction</td>
+<td>pause and review disruption budget</td>
+</tr>
+<tr>
+<td>Secrets in delegated logs</td>
+<td>leaked credentials</td>
+<td>revoke/rotate and restrict logs</td>
+</tr>
+<tr>
+<td>Stale approval</td>
+<td>change scope mismatch</td>
+<td>reapprove revised plan</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-production-design-exercises">6. Production design exercises</h2>
+<p><strong>PostgreSQL</strong> — design a rolling parameter change with connection-budget checks, backup/PITR evidence, replica-lag gates, <code>serial: 1</code>, safe reload and post-change query latency. <strong>MongoDB</strong> — sequence secondary-first maintenance, preserve majority, verify election stability and oplog headroom. <strong>Redis</strong> — guard primary/replica failover and client reconnect load. <strong>Kafka</strong> — preserve ISR, check controller/broker health between batches. <strong>Elasticsearch/OpenSearch</strong> — account for shard allocation, disk IO, write load and delayed rebalancing. These are review-only exercises. No production mutation commands are included.</p>
+<h2 id="7-troubleshooting-and-operational-runbooks">7. Troubleshooting and operational runbooks</h2>
+<p><strong>R1 — Preflight</strong> — verify pinned Ansible version, inventory, <code>--list-hosts</code>, <code>--limit</code>, syntax, check mode, backups, DBRE approvals and SLO.</p>
+<p><strong>R2 — Canary failure</strong> — stop future batches, record changed hosts, preserve logs, diagnose the first failure and obtain a reviewed recovery plan.</p>
+<p><strong>R3 — Delegation</strong> — confirm where delegated tasks run, variable context, credentials, authorization and any <code>delegate_facts</code> effects.</p>
+<p><strong>R4 — Retry/async</strong> — inspect retry budget, job IDs, timeouts and external side effects. Do not launch duplicate destructive work.</p>
+<p><strong>R5 — Rescue</strong> — ensure rescue never silently marks a broken service healthy. Assert readiness after recovery and fail the play if necessary.</p>
+<p><strong>R6 — Database rollout</strong> — verify quorum, replication lag, PITR, connection pools, latency SLO and a DBRE-approved stop condition.</p>
+<p><strong>R7 — Security</strong> — rotate leaked secrets, restrict CI artifacts, audit delegated credentials and prevent plaintext logs.</p>
+<p><strong>R8 — Recovery</strong> — restore last-known-good configuration, reconcile partially changed hosts, recheck SLO and document the incident.</p>
+<p><strong>R9 — Post-change</strong> — verify idempotence, host state, monitoring, backup success, drift and signed handover.</p>
+<h2 id="8-100-point-acceptance">8. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Execution architecture, serial/forks/strategy</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Delegation, retries, async and handlers</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Error handling, rescue and failure containment</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Security, inventory and change controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative injection</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE game days, runbooks and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass <strong>&gt;=85/100</strong> with zero critical findings. Critical findings include unintended production targets, unapproved stateful restart, lost database quorum, secret leak, failure masked as success or missing restore plan. Acceptance requires actual local playbook logs, first/second-run idempotence, failure-injection evidence, policy test output and reviewed DBRE runbook. Publication alone does not satisfy live acceptance.</p>
+<blockquote>
+<p><strong>Operational check.</strong> The failure percentage must be exceeded to abort. With serial execution, calculate the threshold for each batch. <a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html">Failure thresholds and handlers</a>.</p>
+</blockquote>
+<h2 id="official-ansible-references">Official Ansible references</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_strategies.html">Strategies and batching</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html">Failure thresholds and handlers</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_delegation.html">Delegation and facts</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_blocks.html">Blocks and rescue</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_async.html">Async execution</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_loops.html">Retries and loops</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html">Handler timing</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Check and diff modes</a></li>
+</ul>
+<p><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">← 062</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-063/index.html">Lab 063</a> · <a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">064 →</a></p>
+</main><aside><a href="#objectives-and-scope">Objectives and scope</a><a href="#1-enterprise-architecture">1. Enterprise architecture</a><a href="#2-advanced-execution-controls">2. Advanced execution controls</a><a href="#3-executable-lab--local-canary-with-deliberate-failure">3. Executable lab — Local canary with deliberate failure</a><a href="#4-policy-and-automated-testing">4. Policy and automated testing</a><a href="#5-sredbre-operational-scenarios">5. SRE/DBRE operational scenarios</a><a href="#6-production-design-exercises">6. Production design exercises</a><a href="#7-troubleshooting-and-operational-runbooks">7. Troubleshooting and operational runbooks</a><a href="#8-100-point-acceptance">8. 100-point acceptance</a><a href="#official-ansible-references">Official Ansible references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="062-ansible-playbooks-roles-variables-templates-reusable-automation.html">← Previous 062</a><a href="../index.html">IaC · 63 of 120</a><a href="064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">Next 064 →</a></nav></body></html>

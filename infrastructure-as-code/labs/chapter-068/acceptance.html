@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 068 — Azure Bicep Foundations Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-068--azure-bicep-foundations-acceptance">Chapter 068 — Azure Bicep Foundations Acceptance</h1>
+<p><strong>Independent review pending.</strong> Record local and Azure service evidence separately.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ARM/Bicep architecture and language</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Modules, scopes and dependencies</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>What-if, lifecycle and rollback</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>RBAC, secrets, Azure Policy</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and runbooks</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100, zero critical findings. Provide offline test logs, native Bicep build, Azure what-if, approved RBAC, database restore proof and signatures.</p>
+<h2 id="evidence-checklist">Evidence checklist</h2>
+<ul>
+<li>Record the Bicep CLI version, lint results, native template and parameter builds, local policy results and compiled ARM comparison. A policy-only run cannot satisfy the compiler requirement.</li>
+<li>Record the comment regression test, network and authentication settings, retention period, dependency graph and mock CLI denials.</li>
+<li>Attach separate Azure evidence for the actual tenant and identity, resource group, naming availability, what-if coverage, permissions, policy, private connectivity, restore and service health. No local success grants deployment approval.</li>
+</ul>
+</main></html>

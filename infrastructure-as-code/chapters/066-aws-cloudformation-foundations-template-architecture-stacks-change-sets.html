@@ -1,0 +1,437 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 066 — AWS CloudFormation Foundations, Template Architecture, Stacks and Change Sets</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 066</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">← Previous 065</a><a href="../index.html">IaC · 66 of 120</a><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">Next 067 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-066/index.html">Lab 066</a></header><div class="layout"><main><h1 id="chapter-066--aws-cloudformation-foundations-template-architecture-stacks-and-change-sets">Chapter 066 — AWS CloudFormation Foundations, Template Architecture, Stacks and Change Sets</h1>
+<p><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">← 065</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-066/index.html">Lab 066</a> · <a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">067 →</a></p>
+<p><strong>Part 14 — CloudFormation and Bicep · Chapter 066/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="objectives">Objectives</h2>
+<p>Trace one template from input to resource and output, distinguish stack status from change-set status, and decide whether a proposed database update should proceed. The core lab runs locally without AWS credentials. It requires Python 3.12, Bash and the two tools pinned in the lab. Installing dependencies requires package access or a prepared wheel cache.</p>
+<h2 id="1-architecture-and-ownership">1. Architecture and ownership</h2>
+<p>A CloudFormation <strong>template</strong> describes desired resources in JSON or YAML. A <strong>stack</strong> is a managed instance of that template in an AWS account and Region. A <strong>change set</strong> records proposed actions for a particular stack operation. CloudFormation maintains the stack record and emits events as operations progress.</p>
+<p>Imagine two teams using the same template. Each stack has a resource named <code>DemoParameter</code> in its template. That logical ID identifies the resource within its stack. Each actual Systems Manager parameter has its own physical name. Renaming a logical ID can turn an intended edit into a removal and an addition. Check both actions before approval.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Who owns the decision</th>
+<th>Evidence to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Author</td>
+<td>Platform engineer</td>
+<td>Template revision, inputs, resource ownership and lifecycle</td>
+</tr>
+<tr>
+<td>Validate</td>
+<td>CI runner</td>
+<td>Syntax, resource schemas, policy and tests</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>Deployment identity</td>
+<td>Account, Region, stack ARN, change-set ARN and complete resource actions</td>
+</tr>
+<tr>
+<td>Approve</td>
+<td>Service owner, security and DBRE as applicable</td>
+<td>Replacement risk, effective permissions, backups and rollback criteria</td>
+</tr>
+<tr>
+<td>Observe</td>
+<td>Operator</td>
+<td>Stack events, physical IDs, application health and cleanup obligations</td>
+</tr>
+</tbody>
+</table>
+<p>The caller requests CloudFormation operations. A service role, when configured, supplies permissions for CloudFormation to work with resources. A role associated with a stack can also be used by later stack operators who lack direct permission to pass that role. Restrict both stack operations and role permissions. IAM capability flags acknowledge certain template features. They do not grant permissions or establish approval.</p>
+<p>A nested stack is a child stack managed as a resource of its parent. StackSets coordinate separate stack instances across accounts or Regions. Review child changes and partial rollout results independently.</p>
+<h2 id="2-read-the-template-from-input-to-output">2. Read the template from input to output</h2>
+<p>Open <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/template.json">template.json</a>. The file is a real resource definition for offline study. Deploying it would create an AWS Systems Manager Parameter Store entry. No deployment is part of the exercise.</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AWSTemplateFormatVersion</code></td>
+<td>Optional in CloudFormation. The exercise requires the literal string <code>2010-09-09</code></td>
+</tr>
+<tr>
+<td><code>Description</code></td>
+<td>States the scope of the example</td>
+</tr>
+<tr>
+<td><code>Parameters</code></td>
+<td>The input <code>Environment</code> defaults to <code>lab</code> and permits <code>lab</code> or <code>dev</code></td>
+</tr>
+<tr>
+<td><code>Mappings</code></td>
+<td>The static <code>Profiles</code> lookup supplies a tier for each input</td>
+</tr>
+<tr>
+<td><code>Conditions</code></td>
+<td><code>IsDev</code> compares the selected environment with <code>dev</code></td>
+</tr>
+<tr>
+<td><code>Resources</code></td>
+<td>The required section defines an <code>AWS::SSM::Parameter</code> of type <code>String</code></td>
+</tr>
+<tr>
+<td><code>Outputs</code></td>
+<td>The parameter name is always requested. A second output appears only for development</td>
+</tr>
+</tbody>
+</table>
+<p>Predict the result before reading the table. <code>Ref</code> on the input returns the selected value. <code>Fn::FindInMap</code> uses it as a key. <code>Fn::Sub</code> inserts the environment into the description. <code>Ref</code> on the SSM resource returns the parameter <strong>name</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Parameter value</th>
+<th>IsDev</th>
+<th>Output keys</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lab</td>
+<td>sandbox</td>
+<td>false</td>
+<td>ParameterName</td>
+</tr>
+<tr>
+<td>dev</td>
+<td>integration</td>
+<td>true</td>
+<td>ParameterName, DevelopmentTier</td>
+</tr>
+</tbody>
+</table>
+<p>The template accepts both branches. The synthetic approval covers only the lab branch. A valid template can still be outside the approved change scope.</p>
+<p>Other useful functions include <code>Fn::GetAtt</code> for supported resource attributes, <code>Fn::If</code> for conditional values, <code>Fn::Join</code> for combining strings and <code>Fn::ImportValue</code> for consuming an export in the same account and Region. References can impose implicit ordering. Use <code>DependsOn</code> for an additional dependency that a reference does not express. Check consumers before changing or removing an export.</p>
+<p><strong>Keep outputs public-safe.</strong> CloudFormation does not redact outputs. A wait-condition handle is a useful counterexample because its <code>Ref</code> returns a presigned URL. Never publish that URL as an output. A parameter's <code>NoEcho</code> setting cannot protect values copied into outputs or metadata. Keep secrets out of identifiers, logs and templates.</p>
+<h2 id="3-stack-lifecycle-and-change-set-review">3. Stack lifecycle and change-set review</h2>
+<p>The optional diagnostic accepts a commercial-partition stack ARN with a UUID-shaped identifier. This is a local input constraint. Confirm the entire ARN, caller and Region against trusted inventory. The single-add fixture authorizes no live execution. Inspect the actual change set for additional pages, replacements and nested changes.</p>
+<h3 id="read-three-different-statuses">Read three different statuses</h3>
+<p>Suppose an operator prepares a <code>CREATE</code> change set for a new stack. CloudFormation can create a stack record in <code>REVIEW_IN_PROGRESS</code> without provisioning its resources. The change set can then report <code>Status=CREATE_COMPLETE</code> and <code>ExecutionStatus=AVAILABLE</code>. At that point the <strong>preview</strong> is ready. The stack has yet to be provisioned.</p>
+<p>For an existing stack, an <code>UPDATE</code> change set compares the proposal with the stack. After authorized execution, follow stack events through <code>UPDATE_IN_PROGRESS</code> to a terminal status. A failed update can enter <code>UPDATE_ROLLBACK_IN_PROGRESS</code>. If it reaches <code>UPDATE_ROLLBACK_FAILED</code>, preserve events, identify the blocking resource and correct the cause before an approved rollback continuation. Skipping resources can leave the stack inconsistent. Reconcile them before another update.</p>
+<h3 id="read-each-resource-action">Read each resource action</h3>
+<table>
+<thead>
+<tr>
+<th>Field or signal</th>
+<th>Review decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Add</code></td>
+<td>Verify ownership, permissions, cost, quotas and dependencies</td>
+</tr>
+<tr>
+<td><code>Modify</code> with <code>Replacement=False</code></td>
+<td>Review interruption, availability, security and application effects</td>
+</tr>
+<tr>
+<td><code>Modify</code> with <code>Replacement=True</code></td>
+<td>Plan for a new physical resource, data movement and client cutover</td>
+</tr>
+<tr>
+<td><code>Replacement=Conditional</code></td>
+<td>Hold until the triggering conditions and worst-case impact are understood</td>
+</tr>
+<tr>
+<td><code>Remove</code></td>
+<td>Check data disposition, downstream dependencies and cleanup ownership</td>
+</tr>
+<tr>
+<td>Unknown action, missing page or nested change</td>
+<td>Obtain complete evidence before making a decision</td>
+</tr>
+</tbody>
+</table>
+<p>The API represents replacement indicators as strings. Dynamic evaluation can make the final outcome uncertain. Inspect <code>Details</code>, including evaluation and recreation requirements, when available. Review every page, parameter, capability and affected child stack. A preview cannot guarantee successful provisioning or healthy application behavior.</p>
+<h3 id="choose-the-right-protection">Choose the right protection</h3>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>What it covers</th>
+<th>Important limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stack policy</td>
+<td>Permitted updates to specified stack resources</td>
+<td>Does not prevent direct changes outside CloudFormation or deletion of the stack</td>
+</tr>
+<tr>
+<td>Stack termination protection</td>
+<td>Requests to delete a protected stack</td>
+<td>An update can still remove individual resources</td>
+</tr>
+<tr>
+<td><code>DeletionPolicy</code></td>
+<td>Stack deletion or removing a resource from the template</td>
+<td><code>Retain</code> can leave a billable resource outside stack management</td>
+</tr>
+<tr>
+<td><code>UpdateReplacePolicy</code></td>
+<td>Disposition of the old physical resource during replacement</td>
+<td>Does not migrate data to its replacement</td>
+</tr>
+<tr>
+<td>RDS deletion protection</td>
+<td>Deletion of the database instance</td>
+<td>Can block cleanup even when a snapshot policy is configured</td>
+</tr>
+</tbody>
+</table>
+<p>The demo explicitly deletes disposable parameters in both lifecycle cases. For supported stateful resources, evaluate snapshot or retention separately for each case. A snapshot needs a retrieval and restore plan.</p>
+<p>Drift detection compares supported resources and explicitly configured properties with expected values. A successful detection job can still report drift. Review resource-level differences, unsupported resources and nested stacks separately. Resolve ownership before reconciling manual changes.</p>
+<h2 id="4-offline-lab--verify-the-contract-and-review-two-changes">4. Offline lab — Verify the contract and review two changes</h2>
+<p>Run from the repository root. Use a fresh virtual environment.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-066
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+bash run-preflight.sh
+</code></pre>
+<p>The preflight expects both positive and negative cases. A denied example returns 1. Invalid input or usage returns 2. An unexpected success or a parsing failure stops the suite.</p>
+<ol>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/template_gate.py">template_gate.py</a> compares the full exercise template and policy with reviewed baselines. It checks the separate declarations in <code>fixtures/change-safe.json</code> and <code>fixtures/change-unsafe.json</code>. These are synthetic attestations. The word <code>offline</code> is a lab label, never an AWS account number.</li>
+<li><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/review_change.py">review_change.py</a> reads a deliberately narrow subset of a <code>DescribeChangeSet</code> response. It expects one specific synthetic addition and rejects missing fields, extra pages, unexpected actions and different identities. Its fixed timestamp identifies the fixture. It cannot establish freshness or authenticate AWS.</li>
+<li>The unit suite checks the response structures against the installed Botocore model, tests denials and substitutes a recording stub for the AWS CLI. Finally, <code>cfn-lint</code> checks the demo and RDS example against its bundled schemas for <code>us-east-1</code>. These checks require no AWS requests.</li>
+</ol>
+<p>Inspect the two response examples side by side.</p>
+<table>
+<thead>
+<tr>
+<th>Fixture</th>
+<th>Proposed action</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/fixtures/create-demo.json">create-demo.json</a></td>
+<td>Add DemoParameter with the expected stack and change-set IDs</td>
+<td>Pass the narrow exercise only</td>
+</tr>
+<tr>
+<td><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/fixtures/review-database.json">review-database.json</a></td>
+<td>Modify Database with conditional replacement and <code>ReplaceAndSnapshot</code></td>
+<td>Hold for DBRE review</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Worked DBRE decision.</strong> The second fixture omits the property details needed to resolve replacement risk. Obtain the complete proposal and compare physical IDs, engine settings, network placement and application endpoints. Verify backup access, point-in-time recovery and an isolated restore. Establish how to reconcile writes during cutover, when to stop and who owns rollback. Recreate the preview after any material input or stack change. Bind approval to the new identifiers.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/examples/production-rds-policy.json.example">RDS lifecycle example</a> is separate from the synthetic response. It uses RDS-managed master credentials, encrypted storage, private access and snapshot policies. Its subnet group, security group and instance class need independent review. The seven-day backup setting is illustrative. Deletion protection may prevent disposal of the old instance. Escalate that conflict before a replacement. Never interpret a snapshot action as evidence that the new database contains the old records.</p>
+<h2 id="5-optional-aws-diagnostics">5. Optional AWS diagnostics</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-066/examples/readonly-diagnostics.sh.example">read-only example</a> is outside the offline workflow. It requires AWS CLI v2, a trusted CLI configuration and three independently reviewed values.</p>
+<ul>
+<li><code>REVIEW_PROFILE</code> selects the read-only profile.</li>
+<li><code>REVIEW_CALLER_ARN</code> must match the actual caller, including the session name for an assumed role.</li>
+<li><code>REVIEW_STACK_ARN</code> identifies an existing stack in the standard AWS partition and supplies its account and Region.</li>
+</ul>
+<p>The example compares the STS account and caller before requesting CloudFormation diagnostics. It submits the public demo template to <code>ValidateTemplate</code>, reads the selected stack status and requests up to ten events. Validation is separate from the existing stack. It cannot prove the stack uses this template. Event history may contain sensitive operational information. Restrict access and retain only the necessary evidence.</p>
+<p>For a real review, obtain the full change-set ARN from the protected workflow and inspect all pages of <code>DescribeChangeSet</code>. A drift status lookup requires an existing detection ID. The exercise never initiates drift detection, creates a change set, executes an update or deletes a stack.</p>
+<h2 id="6-sredbre-production-design-scenarios">6. SRE/DBRE production design scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Signal</th>
+<th>Investigation and safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RDS replacement proposed</td>
+<td>change-set Replacement</td>
+<td>block, DBRE review, backup/PITR</td>
+</tr>
+<tr>
+<td>Stack update rollback</td>
+<td><code>UPDATE_ROLLBACK_*</code></td>
+<td>inspect events and dependencies</td>
+</tr>
+<tr>
+<td>Drifted security group</td>
+<td>DRIFTED</td>
+<td>review manual change and owner</td>
+</tr>
+<tr>
+<td>IAM privilege escalation</td>
+<td>new IAM action</td>
+<td>review effective permissions and required acknowledgments</td>
+</tr>
+<tr>
+<td>Stack policy denies update</td>
+<td>access failure</td>
+<td>identify the protected logical ID and review intent</td>
+</tr>
+<tr>
+<td>Retained resource orphan</td>
+<td>cost/inventory discrepancy</td>
+<td>tag, ownership and cleanup plan</td>
+</tr>
+<tr>
+<td>OpenSearch disk bottleneck</td>
+<td>latency and IOPS</td>
+<td>avoid concurrent node replacement</td>
+</tr>
+<tr>
+<td>MSK broker maintenance</td>
+<td>ISR/availability risk</td>
+<td>coordinate rollout</td>
+</tr>
+<tr>
+<td>ElastiCache failover</td>
+<td>elevated p99</td>
+<td>verify replicas and client reconnect</td>
+</tr>
+<tr>
+<td>EKS node group replacement</td>
+<td>unavailable pods</td>
+<td>PDB and capacity review</td>
+</tr>
+<tr>
+<td>Secret exposure</td>
+<td>output/parameter leak</td>
+<td>rotate and restrict logs</td>
+</tr>
+<tr>
+<td>Nested stack failure</td>
+<td>nested events</td>
+<td>trace parent/child dependencies</td>
+</tr>
+<tr>
+<td>Quota exceeded</td>
+<td>deployment failure</td>
+<td>service quota and capacity review</td>
+</tr>
+<tr>
+<td>StackSet region mismatch</td>
+<td>partial deployment</td>
+<td>account/region reconciliation</td>
+</tr>
+<tr>
+<td>Missing termination protection</td>
+<td>deletion risk</td>
+<td>protect critical stacks</td>
+</tr>
+<tr>
+<td>Wrong account</td>
+<td>unexpected caller ARN</td>
+<td>stop and correct identity</td>
+</tr>
+<tr>
+<td>Change-set stale</td>
+<td>revision mismatch</td>
+<td>recreate and reapprove</td>
+</tr>
+<tr>
+<td>CloudFormation export in use</td>
+<td>update blocked</td>
+<td>consumer dependency review</td>
+</tr>
+<tr>
+<td>Template limit/size</td>
+<td>validation failure</td>
+<td>package and modularize</td>
+</tr>
+<tr>
+<td>Backup policy gap</td>
+<td>failed restore drill</td>
+<td>block stateful change</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-troubleshooting-runbooks">7. Troubleshooting runbooks</h2>
+<p><strong>R1 Identity and preflight</strong> — verify AWS account/region, caller and execution role, template validation, resource count, quotas and tags.</p>
+<p><strong>R2 Change-set review</strong> — examine actions, replacement, IAM and parameters. Require change ticket and DBRE/security approval.</p>
+<p><strong>R3 Rollback failure</strong> — inspect stack events and dependencies, preserve diagnostics, avoid forceful deletion, establish recovery owner.</p>
+<p><strong>R4 Drift</strong> — capture drift evidence, identify source-of-truth owner, reconcile via reviewed change set.</p>
+<p><strong>R5 Stateful data</strong> — validate RDS snapshots/PITR, encryption, retention, replication and restore before changes.</p>
+<p><strong>R6 IAM incident</strong> — revoke overbroad identity, audit CloudTrail and re-scope permissions.</p>
+<p><strong>R7 StackSet failure</strong> — compare accounts/regions, permissions and operation results. Isolate partial deployment.</p>
+<p><strong>R8 Cost and cleanup</strong> — inspect retained resources, orphaned volumes and tags before removal.</p>
+<p><strong>R9 Post-change</strong> — verify CloudWatch SLOs, backups, stack status, drift and application health.</p>
+<h2 id="8-100-point-acceptance">8. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CloudFormation architecture and template contracts</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Parameters, conditions, resources and lifecycle</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Change-set review and rollback safeguards</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>IAM, secrets and policy security</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE scenarios and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and zero critical findings. Critical failures include unintended destructive replacement, exposed credentials, wrong-account targeting, unauthorized IAM expansion, missing recovery evidence or an unowned rollback.</p>
+<h2 id="9-exit-criteria">9. Exit criteria</h2>
+<p>Attach the offline test results, lint output, change decisions and <a href="../labs/chapter-066/runbook.html">runbook</a>. Keep live account isolation, AWS-generated change sets, IAM review, stack events, database recovery and independent sign-off pending until verified.</p>
+<blockquote>
+<p><strong>Operational check.</strong> CloudFormation can check property syntax, resource name collisions and some service quotas during change-set creation. A successful preview still leaves runtime failures possible. Verify execution permissions and recovery steps separately. <a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets and their limits</a>.</p>
+</blockquote>
+<h2 id="official-aws-references">Official AWS references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-anatomy.html">Template sections</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-waitconditionhandle.html">Wait-condition handle return value</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/outputs-section-structure.html">Output visibility</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">Change sets and their limits</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html">DeletionPolicy</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html">UpdateReplacePolicy</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html">Stack policies</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-protect-stacks.html">Termination protection</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html">Drift coverage</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html">CloudFormation service roles</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-rds-dbinstance.html">RDS instance properties</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ssm-parameter.html">SSM parameter properties</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets-view.html">Viewing changes</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ResourceChange.html">ResourceChange fields</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_DescribeChangeSet.html">DescribeChangeSet</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_ValidateTemplate.html">ValidateTemplate</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets-create.html">Preparing change sets</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_CreateChangeSet.html">CreateChangeSet and stack review status</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/cloudformation/describe-stack-events.html">Stack events CLI</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/cloudformation/describe-change-set.html">Change-set CLI</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html">Continuing rollback</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/parameters-section-structure.html">Parameters and NoEcho</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html">RDS deletion protection</a></li>
+</ul>
+<p><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">← 065</a> · <a href="../index.html#part-14">Part 14</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-066/index.html">Lab 066</a> · <a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">067 →</a></p>
+</main><aside><a href="#objectives">Objectives</a><a href="#1-architecture-and-ownership">1. Architecture and ownership</a><a href="#2-read-the-template-from-input-to-output">2. Read the template from input to output</a><a href="#3-stack-lifecycle-and-change-set-review">3. Stack lifecycle and change-set review</a><a href="#4-offline-lab--verify-the-contract-and-review-two-changes">4. Offline lab — Verify the contract and review two changes</a><a href="#5-optional-aws-diagnostics">5. Optional AWS diagnostics</a><a href="#6-sredbre-production-design-scenarios">6. SRE/DBRE production design scenarios</a><a href="#7-troubleshooting-runbooks">7. Troubleshooting runbooks</a><a href="#8-100-point-acceptance">8. 100-point acceptance</a><a href="#9-exit-criteria">9. Exit criteria</a><a href="#official-aws-references">Official AWS references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">← Previous 065</a><a href="../index.html">IaC · 66 of 120</a><a href="067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">Next 067 →</a></nav></body></html>

@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 058 — Terragrunt SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-058--terragrunt-sredbre-runbooks">Chapter 058 — Terragrunt SRE/DBRE Runbooks</h1>
+<h2 id="preflight">Preflight</h2>
+<p>Review toolchain and module pins, include hierarchy, account/region, backend keys, locks, encrypted backups, restore evidence and DBRE/Security approval.</p>
+<h2 id="graph-failure">Graph failure</h2>
+<p>Stop downstream applies, identify missing output or cycle, repair upstream contracts and re-plan.</p>
+<h2 id="backend-collision">Backend collision</h2>
+<p>Freeze all writers, capture state lineage/serial and CI audit, reconcile authoritative state before any migration.</p>
+<h2 id="partial-graph-apply">Partial graph apply</h2>
+<p>Inventory successful units and actual resources, isolate failed unit, resume only after approved plan.</p>
+<h2 id="database-incident">Database incident</h2>
+<p>Deny unapproved replacement; validate PITR and snapshots, control connection storms and coordinate DBRE.</p>
+<h2 id="secret-incident">Secret incident</h2>
+<p>Revoke identities, rotate leaked secrets, audit generated files, backend and CI logs.</p>
+<h2 id="region-dr">Region DR</h2>
+<p>Restore encrypted state to isolated backend, validate resource IDs and RPO/RTO, authorize cutover.</p>
+<h2 id="post-change">Post-change</h2>
+<p>Verify drift, SLO, database connectivity, backup success, cost and sign-off.</p>
+<h2 id="handoff-after-a-collision-or-partial-run">Handoff after a collision or partial run</h2>
+<p>Freeze scheduled, retry and manual writers. Record the fully resolved backend location, bucket owner, workspace, object versions, lineage, serial and known resource IDs for every affected unit. Preserve restricted snapshots. Changing the key alone can make existing resources appear absent. Stop on an unexpected create.</p>
+<p>Reconcile completed and failed units against actual inventory. Recheck the upstream outputs and health probes, discard stale downstream plans and obtain fresh approval. Resume only the necessary units. A state restore cannot recover lost database transactions.</p>
+<h2 id="valid-network-id-from-the-wrong-environment">Valid network ID from the wrong environment</h2>
+<p>Stop downstream execution. Compare the resolved dependency path, upstream state location and network owner with the approved account, region and environment. Check whether an update was already applied. If only planned, discard affected plans, repair the mapping and review new plans for both units. If applied, involve DBRE and networking owners, verify reachability and data exposure, and reconcile actual attachments before approving recovery. Keep raw state and identifiers in restricted evidence storage.</p>
+</main></html>

@@ -1,0 +1,506 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 077 — Terraform and OpenTofu CI/CD Pipelines, Plan/Apply Controls and State-Safe Delivery</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 077</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">← Previous 076</a><a href="../index.html">IaC · 77 of 120</a><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">Next 078 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-077/index.html">Lab 077</a></header><div class="layout"><main><h1 id="chapter-077--terraform-and-opentofu-cicd-pipelines-planapply-controls-and-state-safe-delivery">Chapter 077 — Terraform and OpenTofu CI/CD Pipelines, Plan/Apply Controls and State-Safe Delivery</h1>
+<p><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">← 076</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-077/index.html">Lab 077</a> · <a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">078 →</a></p>
+<p><strong>Part 16 — IaC CI/CD · Chapter 077/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="learning-objectives">Learning objectives</h2>
+<p>Two jobs produce saved plans against the same state. Both pass review. Job A applies first. Should job B run? This chapter tests that race with Terraform and OpenTofu and shows why an unchanged artifact can still be unsafe to apply.</p>
+<p>Use Python 3.12 and Bash for the offline tests. The optional native exercise runs Linux x86-64 binaries in separate temporary directories and writes local state for a built-in <code>terraform_data</code> resource. No cloud credentials are needed.</p>
+<h2 id="1-enterprise-delivery-architecture">1. Enterprise delivery architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Action</th>
+<th>Evidence to keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unprivileged CI</td>
+<td>Check formatting, tests and dependencies on isolated workers</td>
+<td>Source revision, dependency inventory and test results</td>
+</tr>
+<tr>
+<td>Trusted planning</td>
+<td>Verify identity and backend, initialize the working directory, validate and generate a saved plan</td>
+<td>Tool version, workspace, target, configuration revision and plan digest</td>
+</tr>
+<tr>
+<td>Independent review</td>
+<td>Inspect proposed operations, policy findings and database risks</td>
+<td>Signed approval bound to that exact proposal and expiry</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>Acquire the deployment slot and revalidate the approved inputs before applying</td>
+<td>Actual caller, artifact digest, operation ID and outcome</td>
+</tr>
+<tr>
+<td>Verification</td>
+<td>Check application health, replication, backups and audit capture</td>
+<td>Metrics, service-owner decision and any recovery actions</td>
+</tr>
+</tbody>
+</table>
+<p>A saved plan can contain configuration and sensitive values. Restrict access to the binary, JSON rendering, logs and any temporary copies. Use encryption, a short retention policy and a trusted approval record separate from the artifact. A checksum stored next to a replaceable plan cannot establish who authorized it.</p>
+<h2 id="2-terraform-and-opentofu-execution-semantics">2. Terraform and OpenTofu execution semantics</h2>
+<p>Run <code>fmt -check</code> before initialization. Use <code>init</code> before <code>validate</code> so required modules and provider schemas are available. A validation-only job can initialize with the backend disabled. A job planning against real state needs the intended backend and verified workspace.</p>
+<p>The dependency lock file records provider selections and checksums. Pin remote modules separately. The flag <code>-lockfile=readonly</code> prevents automatic updates to dependency selections. It does not make state read-only or acquire a deployment lock. The native lab uses only a built-in resource, so it cannot test external provider installation.</p>
+<h3 id="interpret-the-plan-exit-code">Interpret the plan exit code</h3>
+<p>The following meanings require <code>plan -detailed-exitcode</code>. Capture the status directly. A shell using <code>set -e</code> can otherwise terminate on a valid change.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>Pipeline action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Successful plan with no changes</td>
+<td>Record the result and skip apply</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Planning error</td>
+<td>Stop and diagnose the cause</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Successful plan with changes</td>
+<td>Review the exact saved artifact</td>
+</tr>
+<tr>
+<td>Other</td>
+<td>Unexpected execution failure</td>
+<td>Stop and investigate the runner</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>plan -out=review.tfplan</code> to save the executable proposal. Render a separate review view with <code>show -json review.tfplan</code>. Inspect affected addresses, action sequences, unknown values, replacements and deletions. Both <code>["delete","create"]</code> and <code>["create","delete"]</code> represent replacement. The latter can still interrupt clients or destroy data. Treat incomplete or unsupported decisions as unresolved.</p>
+<p>Passing the saved binary to <code>apply review.tfplan</code> authorizes execution without the ordinary interactive approval prompt. Running plain <code>apply</code> can produce a different proposal. Keep the same engine, version, provider selections and target throughout each run. Generate a fresh plan and obtain a new approval when any reviewed input changes. Do not exchange binary plans between Terraform and OpenTofu.</p>
+<h2 id="3-state-and-backend-reliability">3. State and backend reliability</h2>
+<p>The initial plan exercise uses JSON format 1.2. Terraform 1.14.4 emits complete and applyable flags. OpenTofu 1.11.4 omits them for this example. The checker verifies engine-specific status, validation results, the unindexed resource identity, expected unknown values and the sole output. Recheck the contract before changing versions.</p>
+<p>Three controls address different failure modes.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>What it detects or prevents</th>
+<th>What remains possible</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Artifact verification</td>
+<td>Changed bytes relative to a trusted digest</td>
+<td>The correct bytes can describe an obsolete change</td>
+</tr>
+<tr>
+<td>Backend lock</td>
+<td>Overlapping access by cooperating operations on a supported backend</td>
+<td>Another operation may finish while approval is pending</td>
+</tr>
+<tr>
+<td>Saved-plan state check</td>
+<td>A change to the state generation since planning</td>
+<td>External infrastructure may change without a state write</td>
+</tr>
+</tbody>
+</table>
+<p>A lock normally ends with the operation. Do not assume the review period is locked. Reconfirm identity, state assumptions and drift after the job obtains the release slot. If the state has changed, discard the old proposal and repeat planning and review. A refresh-only operation updates recorded observations when applied. Review it separately from infrastructure remediation.</p>
+<p>Protect state with backend access controls, encryption, version history and tested recovery. OpenTofu also supports configurable state and plan encryption. Verify the chosen configuration, key access and recovery path. This lab uses disposable local files without that feature. Never bypass a lock to make a blocked pipeline green. Establish who owns it and whether that operation is still active.</p>
+<h2 id="4-enterprise-cicd-and-gitops-boundaries">4. Enterprise CI/CD and GitOps boundaries</h2>
+<p>Use protected deployment environments, independent reviewers and short-lived workload identity. Verify issuer, subject, audience, effective role and cloud account. A workspace name alone cannot establish a security boundary. Restrict state and provider permissions separately.</p>
+<p>Serialize jobs for the same target with a GitLab resource group or equivalent CI control. Coordinate writers outside that CI project as well. Assign clear responsibility for infrastructure and application fields. For example, Terraform can provision the cluster while Argo CD reconciles the application image from Git. A deployment job directly patching the same image creates competing writers.</p>
+<h2 id="5-dbre-safeguards">5. DBRE safeguards</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Change hazard</th>
+<th>Required gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>replacement, reboot, PITR gap</td>
+<td>restore test, lag, DBRE approval</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>quorum loss, replica reconfiguration</td>
+<td>elections, oplog, backup</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>failover or data-loss window</td>
+<td>persistence, clients, latency</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>ISR shrink, broker replacement</td>
+<td>replication and availability</td>
+</tr>
+<tr>
+<td>Elasticsearch/OpenSearch</td>
+<td>disk/IOPS pressure, reindex</td>
+<td>shard size, storage and SLO</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>disruptive rollout</td>
+<td>PDBs, topology, storage</td>
+</tr>
+</tbody>
+</table>
+<p>For a stateful resource, verify recovery coverage before approving the change and reconfirm it immediately before execution. If the plan replaces a primary database, stop until the owner has a tested migration, cutover and recovery path. Restoring infrastructure state cannot recover database transactions.</p>
+<h2 id="6-executable-hands-on-labs">6. Executable hands-on labs</h2>
+<h3 id="lab-a--check-synthetic-evidence">Lab A — Check synthetic evidence</h3>
+<p>From the repository root, run the offline suite.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-077
+bash run-preflight.sh
+</code></pre>
+<p>Expect a pass for the safe fixture, an intentional denial for the unsafe fixture and 85 passing tests. The wrapper distinguishes a policy denial (1) from an input error (2). The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/gate.py">gate</a> compares the entire policy with a fixed baseline, checks the declared target and verifies the digest and contents of <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/fixtures/proposal.json">proposal.json</a>.</p>
+<p>The proposal is a teaching fixture with a synthetic revision. Its digest covers the JSON file only. The fixture represents completed evidence, including health and audit. Never treat such declarations as advance proof of a successful deployment. Lab C separately checks real binary plan files.</p>
+<h3 id="lab-b--invalidate-an-approval">Lab B — Invalidate an approval</h3>
+<p>Stay in the lab directory. Model a changed review record between approval and apply.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from pipeline import Pipeline, STAGES
+p = Pipeline()
+for stage in STAGES:
+    try:
+        p.advance(stage, True, review="B" if stage == "revalidate" else "A")
+    except PermissionError:
+        print("Stopped at", stage)
+        break
+if not p.halted or "apply" in p.completed:
+    raise SystemExit("Unexpected authorization")
+PY
+</code></pre>
+<p>The simulator stops at revalidation. Every stage requires an explicit Boolean decision. The review string models a stable release record and cannot authenticate a human signature. A failed health check after apply stops further delivery but leaves the completed apply recorded.</p>
+<h3 id="lab-c--verify-actual-saved-plans">Lab C — Verify actual saved plans</h3>
+<p>Review <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/run-native.sh">run-native.sh</a>, <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/native.py">native.py</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/examples/main.tf">the HCL example</a> first. The installer needs curl, unzip, sha256sum, network access and an executable temporary filesystem. It downloads Terraform 1.14.4 and OpenTofu 1.11.4 and checks their pinned archive digests. Run only reviewed code.</p>
+<pre><code class="language-bash">bash run-native.sh
+</code></pre>
+<p>If those exact binaries are already available on PATH, the alternative command is <code>bash run-preflight.sh --native</code>. The runner uses a private working directory and home for each tool. It verifies the example file, creates a local lab workspace and omits inherited cloud credentials and CLI overrides.</p>
+<table>
+<thead>
+<tr>
+<th>Experiment</th>
+<th>Required observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Supply the invalid environment prod</td>
+<td>Input validation fails with exit 1</td>
+</tr>
+<tr>
+<td>Save two proposals before either is applied</td>
+<td>Both plans return 2 and describe one metadata creation</td>
+</tr>
+<tr>
+<td>Change a copy of the binary</td>
+<td>Digest verification rejects the copy without applying it</td>
+</tr>
+<tr>
+<td>Apply the first verified saved plan</td>
+<td>The environment output equals lab</td>
+</tr>
+<tr>
+<td>Attempt the sibling plan against the advanced state</td>
+<td>The CLI rejects it as stale</td>
+</tr>
+<tr>
+<td>Plan an explicit replacement</td>
+<td>The narrow lab policy detects and rejects the replacement without applying it</td>
+</tr>
+<tr>
+<td>Hold a Linux file lock on the local state</td>
+<td>Planning times out with a state lock error</td>
+</tr>
+<tr>
+<td>Release the lock and plan again</td>
+<td>Exit 0 and unchanged state bytes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Answer to the opening question.</strong> Job B must stop. The saved file still matches its digest, but job A advanced the state. The controlled stale attempt in this lab tests the CLI safeguard. In a release pipeline, invalidate known stale approvals before invoking apply.</p>
+<p>The JSON check allows exactly one known creation for the reviewed example. It is deliberately narrow and cannot evaluate arbitrary provider schemas. No external provider, remote backend or shared cloud resource participates. The runner deletes its temporary files on exit.</p>
+<h3 id="lab-d--inspect-ci-templates">Lab D — Inspect CI templates</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/github-actions.yml.example">GitHub Actions</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-077/gitlab-ci.yml.example">GitLab CI</a> examples run the offline suite only. Their filenames keep them inactive. GitHub checkout uses a full commit and disables persisted credentials. The hosted runner label and GitLab Python image tag are mutable. Pin or otherwise verify the runner environment before granting deployment authority.</p>
+<h3 id="lab-e--incident-game-day">Lab E — Incident game day</h3>
+<p>A reviewed Aurora plan shows a replacement, PostgreSQL point-in-time recovery has a gap and a different job holds the state lock. Stop the release and identify the lock owner. Preserve restricted evidence, confirm the recovery window, rehearse restoration and ask DBRE to review the replacement trigger. After resolving the lock and recovery issues, plan again against the current target. Require a new approval before scheduling any cutover.</p>
+<h2 id="7-production-sredbre-incident-scenarios">7. Production SRE/DBRE incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Immediate containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Wrong AWS account</td>
+<td>Compare caller account and assumed role with the approved target</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Wrong Azure subscription</td>
+<td>Confirm tenant and subscription before requesting a new session</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Wrong GCP project</td>
+<td>Verify the principal and provider project override</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Incorrect Terraform workspace</td>
+<td>Compare the active workspace and expected state key</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Backend URL mismatch</td>
+<td>Isolate the working directory and verify backend configuration</td>
+</tr>
+<tr>
+<td>6</td>
+<td>OIDC audience mismatch</td>
+<td>Reject the exchange and inspect trust conditions</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Leaked CI static token</td>
+<td>Revoke the token and restrict affected logs</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Compromised runner</td>
+<td>Isolate the worker and invalidate exposed credentials</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Tampered provider plugin</td>
+<td>Quarantine the binary and verify the approved checksum</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Unpinned GitHub Action</td>
+<td>Review the dependency and pin a verified full commit</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Concurrent state lock</td>
+<td>Identify the lock owner and wait for a confirmed outcome</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Force unlock during active apply</td>
+<td>Stop competing writers and compare checkpoint history</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Missing state backup</td>
+<td>Block changes until recovery evidence is available</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Corrupt state snapshot</td>
+<td>Preserve the snapshot and test a known-good version in isolation</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Stale plan artifact</td>
+<td>Discard the proposal and plan against current state</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Plan bound to wrong commit</td>
+<td>Reject the artifact and rebuild from the approved revision</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Plan target changed</td>
+<td>Verify identity and generate a new target-specific plan</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Plan digest mismatch</td>
+<td>Quarantine the artifact and verify the trusted digest source</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Policy engine outage</td>
+<td>Deny apply until policy evaluation succeeds</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Approval bypass</td>
+<td>Freeze the job and audit approval history</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Unauthorized destroy</td>
+<td>Block execution and inspect deletion scope</td>
+</tr>
+<tr>
+<td>22</td>
+<td>RDS instance replacement</td>
+<td>Check replacement triggers and require a tested migration</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Aurora parameter reboot</td>
+<td>Review downtime and failover capacity before scheduling</td>
+</tr>
+<tr>
+<td>24</td>
+<td>PostgreSQL PITR gap</td>
+<td>Restore recovery coverage and repeat the restore drill</td>
+</tr>
+<tr>
+<td>25</td>
+<td>MongoDB election instability</td>
+<td>Preserve a voting majority and inspect replication progress</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Redis failover regression</td>
+<td>Check client reconnection and latency before retrying</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Kafka/MSK ISR shrink</td>
+<td>Halt broker changes and restore replica availability</td>
+</tr>
+<tr>
+<td>28</td>
+<td>OpenSearch storage IOPS bottleneck</td>
+<td>Review queue depth, storage capacity and shard activity</td>
+</tr>
+<tr>
+<td>29</td>
+<td>EKS PDB eviction failure</td>
+<td>Check spare capacity and the disruption budget</td>
+</tr>
+<tr>
+<td>30</td>
+<td>AKS node drain disruption</td>
+<td>Pause drains until workloads regain availability</td>
+</tr>
+<tr>
+<td>31</td>
+<td>GitOps controller ownership conflict</td>
+<td>Stop the competing writer and reconcile desired state</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Cloud API rate limiting</td>
+<td>Bound retries and inspect existing operations first</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Partial apply</td>
+<td>Preserve the checkpoint and compare live inventory</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Canary SLO breach</td>
+<td>Halt promotion and assess customer impact</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Missing audit trail</td>
+<td>Record actual changes and rebuild the evidence trail</td>
+</tr>
+<tr>
+<td>36</td>
+<td>FinOps budget spike</td>
+<td>Verify the planned resources and cost owner</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p><strong>R1 — PR provenance and provider pin validation.</strong> Record change ticket and source revision and fail closed on missing provenance.</p>
+<p><strong>R2 — OIDC account/tenant/project identity verification.</strong> Verify workload identity, least privilege and expiry before any privileged job.</p>
+<p><strong>R3 — Backend encryption and state lock triage.</strong> Identify active operation and preserve state and never force-unlock blindly.</p>
+<p><strong>R4 — Saved plan creation and digest verification.</strong> Inspect creates/deletes/replacements and verify encrypted plan digest and target.</p>
+<p><strong>R5 — Protected approval and separation of duties.</strong> Confirm independent approvals and immutable plan binding.</p>
+<p><strong>R6 — Stateful DBRE backup/PITR/restore evidence.</strong> Verify PITR, backup checksum, replica quorum, RPO/RTO and restore drill.</p>
+<p><strong>R7 — Partial apply and checkpoint preservation.</strong> Freeze pipeline, capture events, assess actual resource state and recovery.</p>
+<p><strong>R8 — GitOps drift and controller ownership.</strong> Compare Git desired state and controller health and resolve ownership.</p>
+<p><strong>R9 — Canary SLO and rollback decision.</strong> Stop promotion on SLO regression and coordinate rollback/forward-fix.</p>
+<p><strong>R10 — Post-deployment audit and handover.</strong> Archive change, plan, execution, state, metrics and owner acceptance.</p>
+<h2 id="9-troubleshooting-and-failure-taxonomy">9. Troubleshooting and failure taxonomy</h2>
+<p>With detailed exit codes enabled, a plan error returns 1 and a change returns 2. Backend lock conflicts demand owner investigation, not disabling locking. Provider checksum failures demand dependency quarantine. Unexpected resource replacement requires graph, lifecycle, provider and DBRE review. A partial apply is not automatically rolled back. A successful pipeline does not prove service reliability or recoverability.</p>
+<h2 id="10-100-point-acceptance-assessment">10. 100-point acceptance assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pipeline architecture and plan/apply separation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Identity, supply chain and artifact integrity</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>State locking, backend recovery and drift</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline lab and automated negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incident recovery and runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>GitOps, SLO and audit handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and zero critical findings. Wrong targets, unauthorized destruction or replacement, exposed secrets, missing recovery evidence, bypassed approval and failed service objectives block acceptance.</p>
+<p><strong>Validation scope</strong> — Offline tests and disposable local plan/apply rehearsals passed. Shared backend locking, provider credentials, production policy enforcement, hosted CI, database restoration and live service health remain open.</p>
+<blockquote>
+<p><strong>Operational check.</strong> A plan exit code of 2 indicates changes only when detailed exit codes are enabled. Preserve the command status through the pipeline. <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a>.</p>
+</blockquote>
+<h2 id="11-official-references">11. Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Terraform apply</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Terraform init</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform JSON format</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Terraform built-in data resource</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/apply/">OpenTofu apply</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/init/">OpenTofu init</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://opentofu.org/docs/internals/json-format/">OpenTofu JSON format</a></li>
+<li><a href="https://opentofu.org/docs/language/resources/tf-data/">OpenTofu built-in data resource</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.gitlab.com/ci/resource_groups/">GitLab resource groups</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Terraform dependency lock file</a></li>
+<li><a href="https://opentofu.org/docs/language/state/encryption/">OpenTofu state and plan encryption</a></li>
+</ul>
+<p><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">← 076</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-077/index.html">Lab 077</a> · <a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">078 →</a></p>
+</main><aside><a href="#learning-objectives">Learning objectives</a><a href="#1-enterprise-delivery-architecture">1. Enterprise delivery architecture</a><a href="#2-terraform-and-opentofu-execution-semantics">2. Terraform and OpenTofu execution semantics</a><a href="#3-state-and-backend-reliability">3. State and backend reliability</a><a href="#4-enterprise-cicd-and-gitops-boundaries">4. Enterprise CI/CD and GitOps boundaries</a><a href="#5-dbre-safeguards">5. DBRE safeguards</a><a href="#6-executable-hands-on-labs">6. Executable hands-on labs</a><a href="#7-production-sredbre-incident-scenarios">7. Production SRE/DBRE incident scenarios</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-troubleshooting-and-failure-taxonomy">9. Troubleshooting and failure taxonomy</a><a href="#10-100-point-acceptance-assessment">10. 100-point acceptance assessment</a><a href="#11-official-references">11. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">← Previous 076</a><a href="../index.html">IaC · 77 of 120</a><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">Next 078 →</a></nav></body></html>

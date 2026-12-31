@@ -1,0 +1,878 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Infrastructure as Code validation record</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="infrastructure-as-code-validation-record">Infrastructure as Code validation record</h1>
+<p><a href="index.html">Course index</a> · 24 parts · 120 chapters · December 30, 2026</p>
+<h2 id="publication-decision">Publication decision</h2>
+<p>This educational release includes the limitations below. This record applies to the consolidated corrections based on revision <code>72c1c2ff0d22ab37e761db4d792c5f0801669a98</code>. It does not grant production access or certify a learner. The original authoring checklist remains in Git history.</p>
+<h2 id="what-passed-locally">What passed locally</h2>
+<ul>
+<li>Chapter 001 completed a disposable Terraform lifecycle with the built-in inventory resource. After apply, a second plan reported no changes. Cleanup left an empty state.</li>
+<li>Chapters 002–120 passed 7,799 Python unit tests in isolated working copies. Preflight reruns are excluded from this count. The final regression pass reran discovery for all 119 Python suites and compared the results with the chapter records.</li>
+<li>All 98 default preflight scripts passed. The 58 lab roots with top-level Terraform files passed initialization and validation, using OpenTofu for 058 and 059. The 16 plan scripts passed with both engines.</li>
+<li>Earlier and current local exercises collectively covered Ansible, Terragrunt, Pulumi file backends, CloudFormation linting, Bicep compilation, policy tests, alert rules, routing and simulated recovery. Synthetic denials are expected in negative cases.</li>
+<li>Navigation was checked against the Markdown files. A separate HTML preview was tested in Chromium at 390 and 1440 pixels. Documentation destinations were checked for retrieval and redirects. Sources and tool versions can change.</li>
+</ul>
+<h2 id="what-still-requires-evidence">What still requires evidence</h2>
+<ul>
+<li><strong>Learner environment.</strong> Follow the tool versions in each chapter. Windows, PowerShell, hosted CI runners and every alternative installation path were outside this run.</li>
+<li><strong>Service owners.</strong> Collect authenticated results for cloud permissions, provider behavior, cluster rollouts, billing, production telemetry and controlled failover. Use disposable staging targets and approved change procedures.</li>
+<li><strong>DBRE and SRE.</strong> Demonstrate recovery objectives, data correctness, fencing, rollback and cleanup with workload evidence. A successful local restore cannot establish these results for a managed service.</li>
+<li><strong>Reviewers.</strong> Verify claim-level source support, security decisions and chapter-specific acceptance criteria independently. Apply the final rubric in Chapter 120 only to the assessed scope. Earlier practice scores do not confer final acceptance.</li>
+<li><strong>Publisher.</strong> Check the hosted routes after each release. Local preview checks alone cannot verify live hosting.</li>
+</ul>
+<h2 id="chapter-evidence">Chapter evidence</h2>
+<p>The unit column counts successful discovery tests. A dash means the check was outside that chapter's run. The final column lists additional successful exercises. Each chapter links to its scope and remaining learner tasks.</p>
+<table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th style="text-align:right">Units</th>
+<th>Root validation</th>
+<th>Preflight</th>
+<th>Additional exercises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="chapters/001-iac-fundamentals-architecture-enterprise-use-cases.html">001</a></td>
+<td style="text-align:right">—</td>
+<td>Terraform</td>
+<td>—</td>
+<td>Create, no-op, cleanup</td>
+</tr>
+<tr>
+<td><a href="chapters/002-iac-tooling-landscape-selection-criteria.html">002</a></td>
+<td style="text-align:right">10</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/003-declarative-imperative-desired-state-drift-idempotence.html">003</a></td>
+<td style="text-align:right">12</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/004-iac-lifecycle-git-workflows-change-management.html">004</a></td>
+<td style="text-align:right">13</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/005-enterprise-iac-architecture-operating-models-governance.html">005</a></td>
+<td style="text-align:right">15</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/006-iac-workstation-setup-cli-installation-toolchain-validation.html">006</a></td>
+<td style="text-align:right">12</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/007-iac-repository-structure-environment-isolation-workspace-standards.html">007</a></td>
+<td style="text-align:right">16</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">008</a></td>
+<td style="text-align:right">21</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/009-provider-installation-plugin-caching-registries-network-troubleshooting.html">009</a></td>
+<td style="text-align:right">21</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/010-iac-development-tooling-ci-preflight-environment-readiness-capstone.html">010</a></td>
+<td style="text-align:right">18</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">011</a></td>
+<td style="text-align:right">16</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/012-terraform-resource-blocks-data-sources-meta-arguments-dependency-graph.html">012</a></td>
+<td style="text-align:right">15</td>
+<td>Terraform</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/013-terraform-plan-apply-refresh-destroy-execution-lifecycle.html">013</a></td>
+<td style="text-align:right">18</td>
+<td>Terraform</td>
+<td>—</td>
+<td>Lifecycle preflight on both engines</td>
+</tr>
+<tr>
+<td><a href="chapters/014-terraform-state-inspection-drift-detection-resource-address-management.html">014</a></td>
+<td style="text-align:right">20</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/015-terraform-language-lifecycle-state-change-management-capstone.html">015</a></td>
+<td style="text-align:right">18</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/016-terraform-input-variables-type-constraints-defaults-validation.html">016</a></td>
+<td style="text-align:right">19</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/017-terraform-local-values-expressions-functions-dynamic-configuration.html">017</a></td>
+<td style="text-align:right">20</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/018-terraform-collections-for-splat-expressions-advanced-data-transformations.html">018</a></td>
+<td style="text-align:right">29</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">019</a></td>
+<td style="text-align:right">26</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/020-terraform-variables-expressions-defensive-configuration-production-capstone.html">020</a></td>
+<td style="text-align:right">37</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/021-terraform-provider-configuration-aliases-version-constraints-authentication.html">021</a></td>
+<td style="text-align:right">24</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/022-terraform-provider-dependencies-implicit-explicit-resource-graphs-lifecycle-ordering.html">022</a></td>
+<td style="text-align:right">31</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/023-terraform-data-sources-external-dependencies-cross-module-data-flow.html">023</a></td>
+<td style="text-align:right">27</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/024-terraform-lifecycle-meta-arguments-preconditions-postconditions-safe-replacement-strategies.html">024</a></td>
+<td style="text-align:right">28</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/025-terraform-providers-dependencies-lifecycle-production-capstone.html">025</a></td>
+<td style="text-align:right">35</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/026-terraform-state-architecture-state-files-metadata-backend-fundamentals.html">026</a></td>
+<td style="text-align:right">32</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/027-terraform-remote-backends-state-locking-encryption-access-control.html">027</a></td>
+<td style="text-align:right">34</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/028-terraform-state-operations-import-move-remove-drift-reconciliation.html">028</a></td>
+<td style="text-align:right">44</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/029-terraform-state-migration-backup-restore-disaster-recovery.html">029</a></td>
+<td style="text-align:right">43</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/030-terraform-state-remote-backend-production-operations-capstone.html">030</a></td>
+<td style="text-align:right">60</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/031-terraform-module-architecture-interfaces-reusable-design-patterns.html">031</a></td>
+<td style="text-align:right">47</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/032-terraform-module-inputs-outputs-validation-contract-testing.html">032</a></td>
+<td style="text-align:right">53</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/033-terraform-module-versioning-registries-dependency-management.html">033</a></td>
+<td style="text-align:right">62</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/034-terraform-module-testing-mock-providers-ci-quality-gates.html">034</a></td>
+<td style="text-align:right">60</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/035-terraform-reusable-modules-production-engineering-capstone.html">035</a></td>
+<td style="text-align:right">79</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/036-aws-infrastructure-as-code-foundations-terraform-aws-provider.html">036</a></td>
+<td style="text-align:right">71</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/037-aws-vpc-subnets-routing-network-security-terraform.html">037</a></td>
+<td style="text-align:right">71</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/038-aws-iam-kms-secrets-secure-infrastructure-terraform.html">038</a></td>
+<td style="text-align:right">86</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/039-aws-compute-eks-application-infrastructure-terraform.html">039</a></td>
+<td style="text-align:right">83</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/040-aws-stateful-data-storage-resilience-production-operations-capstone.html">040</a></td>
+<td style="text-align:right">95</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/041-azure-iac-foundations-terraform-azurerm-provider.html">041</a></td>
+<td style="text-align:right">75</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">042</a></td>
+<td style="text-align:right">77</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/043-azure-identity-key-vault-managed-identities-secure-infrastructure-terraform.html">043</a></td>
+<td style="text-align:right">87</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/044-azure-compute-aks-application-infrastructure-terraform.html">044</a></td>
+<td style="text-align:right">77</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/045-azure-stateful-data-storage-resilience-production-operations-capstone.html">045</a></td>
+<td style="text-align:right">95</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/046-google-cloud-infrastructure-as-code-foundations-terraform-google-provider.html">046</a></td>
+<td style="text-align:right">85</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/047-gcp-vpc-subnets-routing-firewall-rules-private-connectivity-terraform.html">047</a></td>
+<td style="text-align:right">75</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/048-gcp-iam-cloud-kms-secret-manager-secure-infrastructure-terraform.html">048</a></td>
+<td style="text-align:right">104</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/049-gcp-compute-gke-application-infrastructure-terraform.html">049</a></td>
+<td style="text-align:right">85</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/050-gcp-stateful-data-storage-resilience-production-operations-capstone.html">050</a></td>
+<td style="text-align:right">90</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/051-kubernetes-terraform-provider-cluster-bootstrap-resource-management.html">051</a></td>
+<td style="text-align:right">83</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/052-kubernetes-namespaces-rbac-network-policies-multitenancy-terraform.html">052</a></td>
+<td style="text-align:right">92</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/053-kubernetes-workloads-statefulsets-storage-helm-releases-terraform.html">053</a></td>
+<td style="text-align:right">94</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">054</a></td>
+<td style="text-align:right">89</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/055-kubernetes-helm-production-platform-reliability-gitops-capstone.html">055</a></td>
+<td style="text-align:right">107</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">056</a></td>
+<td style="text-align:right">79</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/057-opentofu-state-providers-modules-advanced-terraform-compatibility.html">057</a></td>
+<td style="text-align:right">129</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">058</a></td>
+<td style="text-align:right">129</td>
+<td>OpenTofu</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/059-terragrunt-dependency-graphs-remote-state-cicd-enterprise-orchestration.html">059</a></td>
+<td style="text-align:right">158</td>
+<td>OpenTofu</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/060-opentofu-terragrunt-enterprise-platform-engineering-reliability-migration-capstone.html">060</a></td>
+<td style="text-align:right">195</td>
+<td>Terraform</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/061-ansible-foundations-architecture-inventory-configuration-management.html">061</a></td>
+<td style="text-align:right">88</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/062-ansible-playbooks-roles-variables-templates-reusable-automation.html">062</a></td>
+<td style="text-align:right">104</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">063</a></td>
+<td style="text-align:right">61</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/064-ansible-security-vault-dynamic-inventory-enterprise-automation-governance.html">064</a></td>
+<td style="text-align:right">62</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">065</a></td>
+<td style="text-align:right">66</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/066-aws-cloudformation-foundations-template-architecture-stacks-change-sets.html">066</a></td>
+<td style="text-align:right">71</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/067-aws-cloudformation-advanced-templates-nested-stacks-stacksets-enterprise-operations.html">067</a></td>
+<td style="text-align:right">87</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/068-azure-bicep-foundations-arm-templates-modules-deployment-operations.html">068</a></td>
+<td style="text-align:right">76</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.html">069</a></td>
+<td style="text-align:right">88</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/070-cloudformation-bicep-enterprise-multi-cloud-automation-reliability-capstone.html">070</a></td>
+<td style="text-align:right">104</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/071-pulumi-foundations-architecture-stacks-programming-languages.html">071</a></td>
+<td style="text-align:right">55</td>
+<td>—</td>
+<td>Pass</td>
+<td>Pulumi local</td>
+</tr>
+<tr>
+<td><a href="chapters/072-pulumi-resource-models-providers-components-dependency-management.html">072</a></td>
+<td style="text-align:right">61</td>
+<td>—</td>
+<td>Pass</td>
+<td>Pulumi local</td>
+</tr>
+<tr>
+<td><a href="chapters/073-pulumi-stack-configuration-secrets-state-backends-enterprise-governance.html">073</a></td>
+<td style="text-align:right">54</td>
+<td>—</td>
+<td>Pass</td>
+<td>Pulumi local</td>
+</tr>
+<tr>
+<td><a href="chapters/074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.html">074</a></td>
+<td style="text-align:right">69</td>
+<td>—</td>
+<td>Pass</td>
+<td>Pulumi local</td>
+</tr>
+<tr>
+<td><a href="chapters/075-pulumi-enterprise-platform-automation-multi-cloud-sre-dbre-reliability-capstone.html">075</a></td>
+<td style="text-align:right">86</td>
+<td>—</td>
+<td>Pass</td>
+<td>Pulumi local</td>
+</tr>
+<tr>
+<td><a href="chapters/076-iac-ci-cd-foundations-pipeline-architecture-gitops-integration.html">076</a></td>
+<td style="text-align:right">61</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/077-terraform-opentofu-ci-cd-pipelines-plan-apply-controls-state-safe-delivery.html">077</a></td>
+<td style="text-align:right">85</td>
+<td>—</td>
+<td>Pass</td>
+<td>Saved plans and locking</td>
+</tr>
+<tr>
+<td><a href="chapters/078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">078</a></td>
+<td style="text-align:right">65</td>
+<td>—</td>
+<td>Pass</td>
+<td>Multi-tool previews</td>
+</tr>
+<tr>
+<td><a href="chapters/079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">079</a></td>
+<td style="text-align:right">67</td>
+<td>—</td>
+<td>Pass</td>
+<td>Schema and Ansible</td>
+</tr>
+<tr>
+<td><a href="chapters/080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">080</a></td>
+<td style="text-align:right">107</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">081</a></td>
+<td style="text-align:right">90</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/082-iac-policy-as-code-opa-rego-sentinel-enterprise-guardrails.html">082</a></td>
+<td style="text-align:right">97</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">083</a></td>
+<td style="text-align:right">95</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">084</a></td>
+<td style="text-align:right">95</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/085-enterprise-iac-security-policy-zero-trust-production-readiness-capstone.html">085</a></td>
+<td style="text-align:right">133</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">086</a></td>
+<td style="text-align:right">111</td>
+<td>—</td>
+<td>Pass</td>
+<td>Tests and OPA on both engines</td>
+</tr>
+<tr>
+<td><a href="chapters/087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">087</a></td>
+<td style="text-align:right">129</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/088-iac-compliance-testing-audit-evidence-control-mapping-continuous-assurance.html">088</a></td>
+<td style="text-align:right">116</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">089</a></td>
+<td style="text-align:right">111</td>
+<td>—</td>
+<td>Pass</td>
+<td>Local checks on both engines</td>
+</tr>
+<tr>
+<td><a href="chapters/090-enterprise-iac-testing-compliance-drift-audit-reliability-capstone.html">090</a></td>
+<td style="text-align:right">146</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/091-iac-observability-architecture-telemetry-slos-operational-dashboards.html">091</a></td>
+<td style="text-align:right">120</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/092-iac-drift-observability-state-reconciliation-change-intelligence-automated-detection.html">092</a></td>
+<td style="text-align:right">134</td>
+<td>—</td>
+<td>Pass</td>
+<td>Local checks on both engines</td>
+</tr>
+<tr>
+<td><a href="chapters/093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">093</a></td>
+<td style="text-align:right">131</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/094-iac-slo-engineering-error-budgets-alerting-incident-response-automated-reliability-controls.html">094</a></td>
+<td style="text-align:right">138</td>
+<td>—</td>
+<td>Pass</td>
+<td>Rules and routing</td>
+</tr>
+<tr>
+<td><a href="chapters/095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">095</a></td>
+<td style="text-align:right">158</td>
+<td>—</td>
+<td>Pass</td>
+<td>Rules and routing</td>
+</tr>
+<tr>
+<td><a href="chapters/096-iac-cost-observability-cloud-billing-data-tagging-finops-fundamentals.html">096</a></td>
+<td style="text-align:right">111</td>
+<td>—</td>
+<td>Pass</td>
+<td>Tags on both engines</td>
+</tr>
+<tr>
+<td><a href="chapters/097-iac-cost-allocation-showback-chargeback-shared-platform-cost-models.html">097</a></td>
+<td style="text-align:right">118</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/098-iac-cost-forecasting-budget-governance-anomaly-detection-finops-automation.html">098</a></td>
+<td style="text-align:right">115</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">099</a></td>
+<td style="text-align:right">107</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/100-enterprise-iac-finops-reliability-acceptance-capstone.html">100</a></td>
+<td style="text-align:right">48</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">101</a></td>
+<td style="text-align:right">34</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">102</a></td>
+<td style="text-align:right">41</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">103</a></td>
+<td style="text-align:right">37</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/104-iac-disaster-recovery-automation-chaos-engineering-recovery-drills-continuous-resilience-validation.html">104</a></td>
+<td style="text-align:right">44</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">105</a></td>
+<td style="text-align:right">40</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">106</a></td>
+<td style="text-align:right">40</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/107-enterprise-iac-self-service-portals-service-catalogs-developer-experience.html">107</a></td>
+<td style="text-align:right">42</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">108</a></td>
+<td style="text-align:right">39</td>
+<td>—</td>
+<td>Pass</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">109</a></td>
+<td style="text-align:right">18</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">110</a></td>
+<td style="text-align:right">18</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">111</a></td>
+<td style="text-align:right">22</td>
+<td>—</td>
+<td>—</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/112-enterprise-iac-event-driven-automation-workflow-orchestration-closed-loop-operations.html">112</a></td>
+<td style="text-align:right">26</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/113-enterprise-iac-predictive-operations-drift-intelligence-ai-assisted-change-risk-analysis.html">113</a></td>
+<td style="text-align:right">23</td>
+<td>—</td>
+<td>—</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/114-enterprise-iac-automation-safety-guardrails-human-in-the-loop-governance.html">114</a></td>
+<td style="text-align:right">16</td>
+<td>—</td>
+<td>—</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/115-enterprise-iac-advanced-automation-ai-safety-operational-acceptance-capstone.html">115</a></td>
+<td style="text-align:right">18</td>
+<td>—</td>
+<td>Pass</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/116-enterprise-iac-final-architecture-operational-readiness-reliability-capstone.html">116</a></td>
+<td style="text-align:right">18</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/117-enterprise-iac-production-deployment-multi-cloud-integration-platform-validation.html">117</a></td>
+<td style="text-align:right">19</td>
+<td>—</td>
+<td>—</td>
+<td>Both plan engines</td>
+</tr>
+<tr>
+<td><a href="chapters/118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">118</a></td>
+<td style="text-align:right">20</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/119-enterprise-iac-security-compliance-cost-reliability-final-audit.html">119</a></td>
+<td style="text-align:right">18</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><a href="chapters/120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">120</a></td>
+<td style="text-align:right">20</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</main></html>

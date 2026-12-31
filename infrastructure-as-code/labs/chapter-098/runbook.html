@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 098 — Budget response</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-098--budget-response">Chapter 098 — Budget response</h1>
+<p><strong>R1 — Missing usage</strong></p>
+<p>Data Engineering checks the export manifest, backfills missing partitions and reruns validation. Resume after daily totals reconcile.</p>
+<p><strong>R2 — Duplicate charges</strong></p>
+<p>FinOps isolates the affected revision and compares source keys before and after joins. Release only when allocations conserve total cost.</p>
+<p><strong>R3 — Revised invoice</strong></p>
+<p>Finance preserves the original forecast, posts an auditable correction and reconciles the revised balance.</p>
+<p><strong>R4 — Wrong scope</strong></p>
+<p>The platform owner quarantines the report, verifies account and currency against the registry and reruns for the approved scope.</p>
+<p><strong>R5 — Forecast breach</strong></p>
+<p>The service owner quantifies the remaining daily allowance, checks scheduled demand and records Finance’s decision. In this example $3,090 over 24 days allows $128.75 per day.</p>
+<p><strong>R6 — Actual breach</strong></p>
+<p>Finance confirms the posted amount and contacts the cost owner. Record the approved exception or revised spending plan and its expiry.</p>
+<p><strong>R7 — New service</strong></p>
+<p>The on-call engineer checks first usage against deployment records and an absolute spending limit. Establish a baseline after sufficient complete days.</p>
+<p><strong>R8 — Usage spike</strong></p>
+<p>SRE splits price and quantity effects by SKU, checks traffic and recent releases, then documents the confirmed driver or opens an incident.</p>
+<p><strong>R9 — Missed alert</strong></p>
+<p>The responder uses the alternate channel, traces the failed delivery and tests a new event. Close after confirming receipt with the intended owner.</p>
+<p><strong>R10 — Repeated alert</strong></p>
+<p>The notification owner inspects the deduplication key and retries. Replay a duplicate and a higher severity to verify only the duplicate is suppressed.</p>
+<p><strong>R11 — Unsafe savings proposal</strong></p>
+<p>DBRE blocks the change and models failover and restore capacity. Reopen after capacity tests and owner approval.</p>
+<p><strong>R12 — Reliability regression</strong></p>
+<p>The incident commander stops rollout and invokes the approved rollback. Confirm latency, replication health and recovery objectives before resuming optimization.</p>
+</main></html>

@@ -1,0 +1,398 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 010 — IaC Development Tooling Integration, CI Preflight and Environment Readiness Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 010</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">← Previous 009</a><a href="../index.html">IaC · 10 of 120</a><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">Next 011 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-010/index.html">Lab 010</a></header><div class="layout"><main><h1 id="chapter-010--iac-development-tooling-integration-ci-preflight-and-environment-readiness-capstone">Chapter 010 — IaC Development Tooling Integration, CI Preflight and Environment Readiness Capstone</h1>
+<p><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">← 009</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-010/index.html">Lab 010</a> · <a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">011 →</a></p>
+<p><strong>Part 02 capstone (006–010)</strong> · <strong>Audience:</strong> SRE, DBRE, DevOps, Platform Engineering · <strong>Level:</strong> Intermediate/Advanced · <strong>Cost:</strong> $0 local; optional CI runner minutes · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<ol>
+<li>Integrate Git, Python, Terraform/OpenTofu, formatting, validation, tests and CI into one reproducible workflow.</li>
+<li>Explain the distinction between a developer preflight, a CI gate, a plan approval and a production apply.</li>
+<li>Validate environment boundaries, provider/CLI versions, credential hygiene, state/plan exclusions and ownership.</li>
+<li>Execute a no-cloud Terraform lab and automated Python tests; deliberately trigger and resolve failed gates.</li>
+<li>Produce an evidence-backed go/no-go decision for an SRE/DBRE infrastructure change.</li>
+</ol>
+<h2 id="1-theory-preflight-is-an-independent-safety-boundary">1. Theory: preflight is an independent safety boundary</h2>
+<p>A workstation is not a production deployment environment. Preflight catches errors early; protected CI enforces the organization's approved controls; the production pipeline uses an independently authorized, short-lived deployment identity. Successful formatting and unit tests cannot prove that a cloud change is safe.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Input</th>
+<th>Gate</th>
+<th>Evidence</th>
+<th>Failure response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Developer</td>
+<td>Branch and local tooling</td>
+<td>fmt, syntax, unit tests</td>
+<td>Local transcript</td>
+<td>Fix before PR</td>
+</tr>
+<tr>
+<td>PR CI</td>
+<td>Immutable commit</td>
+<td>policy, secrets scan, provider lock review</td>
+<td>Check results</td>
+<td>Block merge</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>Scoped backend and CI role</td>
+<td>identity, drift, replacement review</td>
+<td>Sanitized plan</td>
+<td>Stop if unsafe</td>
+</tr>
+<tr>
+<td>Approval</td>
+<td>Change ticket and plan</td>
+<td>owner, DBRE, security as needed</td>
+<td>Approval record</td>
+<td>Reject or defer</td>
+</tr>
+<tr>
+<td>Apply</td>
+<td>Approved artifact + protected runner</td>
+<td>exact commit/identity and lock</td>
+<td>Audit log</td>
+<td>Abort on mismatch</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Deployed infrastructure</td>
+<td>SLO smoke tests, health and cost</td>
+<td>Metrics</td>
+<td>Roll back or recover</td>
+</tr>
+<tr>
+<td>Close</td>
+<td>Change evidence</td>
+<td>drift reconciliation, documentation</td>
+<td>Ticket/RCA</td>
+<td>Follow up</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reference-architecture">Reference architecture</h3>
+<pre><code class="language-text">Developer: Git + editor + terraform/tofu + Python
+    |
+    +--&gt; local preflight (format, validate, policy, tests)
+    |
+Pull request --&gt; CI (pinned toolchain, trusted runner, no prod secrets)
+    |
+    +--&gt; static checks / policy / secret scanning
+    +--&gt; nonprod plan --&gt; review --&gt; promote source revision
+    +--&gt; separate production plan --&gt; independent approval
+    |
+Protected prod deployment identity + isolated backend + state lock
+    |
+    +--&gt; apply the exact approved production plan
+    +--&gt; SLO verification / audit / drift monitoring
+</code></pre>
+<p><strong>Core principles:</strong> fail closed; use least privilege; separate dev/staging/prod identities and backends; pin CLI/provider/module versions; commit reviewed provider lockfiles; never commit state, plans or secrets; avoid <code>-auto-approve</code> for production; and preserve human review for data-impacting changes.</p>
+<h2 id="2-toolchain-and-repo-contracts">2. Toolchain and repo contracts</h2>
+<p>Use Git, Python 3.9+, and Terraform &gt;=1.5 or a compatible approved OpenTofu. GitHub Actions is illustrated; equivalent gates can be implemented in GitLab CI/Jenkins. In production, pin third-party CI actions to reviewed full commit SHAs and runners to approved immutable images; the supplied sample uses only first-party checkout and a Python stdlib test path. Its no-cloud job intentionally does not perform a production plan/apply.</p>
+<pre><code class="language-text">labs/chapter-010/
+  main.tf                  # local terraform_data smoke test
+  readiness.json           # fictional change inventory and gate policy
+  preflight.py             # stdlib read-only policy and file checks
+  test_preflight.py        # unit tests and negative cases
+  run-preflight.sh         # optional local shell wrapper
+  .gitignore               # state, plans, caches and secrets exclusions
+  ci-preflight.yml.example # copy into .github/workflows/ after review
+</code></pre>
+<h3 id="identity-and-state-separation">Identity and state separation</h3>
+<p>For each stack, verify <strong>repository path, cloud account/subscription/project, CI role, backend key, environment, service owner and DBRE approval</strong> independently. Terraform CLI workspaces do not provide IAM or account isolation. Do not rely on a workspace name to select a production cloud identity.</p>
+<h2 id="3-prerequisites">3. Prerequisites</h2>
+<ul>
+<li>Windows 11 + WSL2 Ubuntu, native Linux or macOS; use a shell with Git, Python 3 and Terraform/OpenTofu available.</li>
+<li>Use a fresh checkout. Begin Lab A at the repository root and keep the original lab directory free of generated state and saved plans.</li>
+<li>No cloud account, remote backend, credentials or provider downloads are required for the core lab.</li>
+<li>Use one engine throughout a lab; do not switch Terraform and OpenTofu against a shared state.</li>
+</ul>
+<pre><code class="language-bash">git --version
+python3 --version
+terraform version   # or tofu version
+git status --short
+</code></pre>
+<h2 id="4-lab-a--execute-the-local-iac-lifecycle">4. Lab A — Execute the local IaC lifecycle</h2>
+<p><code>main.tf</code> uses built-in <code>terraform_data</code>; no external provider installation or cloud charges.</p>
+<pre><code class="language-bash">lab="$PWD/infrastructure-as-code/labs/chapter-010"
+work=$(mktemp -d) &amp;&amp; cp "$lab/main.tf" "$work/" &amp;&amp; cd "$work"
+</code></pre>
+<p>Stop if setup fails. Confirm that the current directory is the new private directory containing only <code>main.tf</code>. The separate directory keeps state backups and plans out of the preflight scan. Run each command individually. For OpenTofu, replace the executable name throughout Lab A.</p>
+<pre><code class="language-bash">terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=chapter010.tfplan
+terraform show -no-color chapter010.tfplan
+</code></pre>
+<p>Review the plan. Expect only a create for <code>terraform_data.readiness</code>. Stop if any other action appears. Applying a saved plan executes immediately without a second prompt. Use JSON output only with synthetic data.</p>
+<pre><code class="language-bash">terraform apply chapter010.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Read the last status immediately with <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0 for no changes. Investigate 2 for changes and 1 for an error. Confirm the output field <code>readiness_record.value.environment</code> is <code>lab</code>.</p>
+<p>Approve destruction of the single lab resource only.</p>
+<pre><code class="language-bash">terraform destroy
+terraform state list
+</code></pre>
+<p>Confirm the state list is empty. Record sanitized results, return to the source directory with <code>cd "$lab"</code>, then discard only the newly created temporary directory after inspecting its contents. Destroy can leave state backups and the saved plan on disk.</p>
+<h2 id="5-lab-b--run-the-policy-preflight-and-unit-tests">5. Lab B — Run the policy preflight and unit tests</h2>
+<p>The included <code>readiness.json</code> is an intentionally fictional inventory. It describes a nonproduction AWS EKS stack and a production AWS RDS stack; no cloud API is called.</p>
+<p>Run in the original <code>infrastructure-as-code/labs/chapter-010</code> directory. The first two commands run the individual checks. The third runs both together.</p>
+<pre><code class="language-bash">python3 preflight.py readiness.json
+python3 -m unittest -v test_preflight.py
+bash run-preflight.sh --policy-only
+</code></pre>
+<p><strong>Expected result.</strong> The supplied fixture passes the policy checks. The CLI version and runner image are illustrative declarations. The image is a placeholder. A PASS does not establish that this image exists or was used.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Local rule</th>
+<th>Independent evidence needed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stack</td>
+<td>Unique IDs, backend keys and CI identity labels. Match the ID <code>&lt;cloud&gt;-&lt;environment&gt;-&lt;slug&gt;</code> to <code>iac/&lt;cloud&gt;/&lt;environment&gt;/&lt;slug&gt;.tfstate</code> and identity <code>oidc-&lt;environment&gt;-&lt;role&gt;</code></td>
+<td>Real account, role trust, backend storage location and workspace</td>
+</tr>
+<tr>
+<td>Ownership</td>
+<td>Nonempty owner and cost center. Supported services are network, kubernetes, database and rds</td>
+<td>Trusted service catalog and actual plan actions</td>
+</tr>
+<tr>
+<td>Production</td>
+<td>No auto-apply. Require service-owner and, for data-bearing stacks, DBRE approval labels. Database and RDS stacks must declare <code>data_bearing: true</code></td>
+<td>Authorized reviewers bound to the exact revision, target and plan</td>
+</tr>
+<tr>
+<td>State</td>
+<td>Encryption, locking and versioning flags must be true</td>
+<td>Backend configuration and restore drill</td>
+</tr>
+<tr>
+<td>Toolchain</td>
+<td>Stable X.Y.Z version and image digest syntax</td>
+<td>Verified binary, runner provenance and applicable provider lockfile</td>
+</tr>
+</tbody>
+</table>
+<p>The filename check walks the lab directory on disk, independently of Git tracking. For example, an ignored dummy state file can fail a local run yet be absent from a fresh CI checkout. A clean checkout cannot establish that every workstation is clean.</p>
+<p>The scanner checks common filenames in the script directory and its descendants even when the manifest is elsewhere. It skips <code>.terraform</code>, <code>.git</code>, <code>.venv</code> and <code>__pycache__</code> directories. It checks three literal ignore rules. It cannot identify arbitrary credentials, renamed plans, previously tracked files or secrets in history. Use independent secret scanning and review Git tracking.</p>
+<p><strong>Full local check.</strong> After confirming an approved engine and exact stable version in the manifest, run the wrapper without flags.</p>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The wrapper repeats the Python checks, checks the selected binary’s first version line, then runs formatting, backend-disabled initialization and validation. Missing tools, mismatches or failed commands return nonzero. If the example version differs from your approved version, record the mismatch and review a manifest update in a disposable checkout. Do not downgrade to satisfy the example. Neither mode runs a plan or authorizes deployment.</p>
+<h2 id="6-lab-c--negative-and-recovery-drills">6. Lab C — Negative and recovery drills</h2>
+<p>Start each case from a fresh temporary copy of the manifest and run <code>python3 preflight.py /path/to/copy.json</code>, substituting the actual path. Each mutation below must produce <code>DENY</code> and exit 1:</p>
+<ol>
+<li>Set production <code>auto_apply</code> to <code>true</code>.</li>
+<li>Remove the production database <code>dbre</code> approval.</li>
+<li>Duplicate an existing backend key across two stacks.</li>
+<li>Change <code>state.encrypted</code> to <code>false</code>.</li>
+<li>Replace exact <code>cli_version</code> with <code>latest</code>.</li>
+<li>Replace <code>ci_image</code> digest with a mutable tag.</li>
+</ol>
+<p>Run against the unchanged original and confirm PASS. Create a dummy <code>unsafe.tfstate</code> inside the lab directory and rerun preflight: the artifact check should fail; delete the dummy file and rerun. <strong>Never use actual secrets or production state for this drill.</strong></p>
+<h2 id="7-lab-d--ci-integration-and-evidence">7. Lab D — CI integration and evidence</h2>
+<p>Review <code>ci-preflight.yml.example</code> and copy it to <code>.github/workflows/iac-chapter-010-preflight.yml</code> only after confirming repository policy, action pinning, job permissions and path filters. The sample runs Python tests and manifest policy checks with <strong>no cloud credentials</strong>. Add Terraform/OpenTofu formatting and validation only after installing a verified approved binary in a pinned CI runner; do not assume a GitHub-hosted image has the correct version.</p>
+<p>The sample pins checkout to a full commit and disables persisted checkout credentials. The job still has a GitHub token with <code>contents: read</code>. Keep it separate from any cloud deployment identity. The hosted runner label is mutable. Treat a pull request’s scripts and policy as untrusted. Keep this job isolated from deployment secrets and protect changes to the workflow and checks through independent review. A path-filtered workflow can leave a required check pending when it is skipped. If making this a required check, design an always-running workflow with an explicit scope decision. The sample only runs the policy mode. Check the job exit status as well as its output. A declaration check can print PASS before a later CLI check fails in full mode. Record the mode, source revision and final status together.</p>
+<p>PR checklist:</p>
+<ul>
+<li>[ ] Scope and affected stacks documented</li>
+<li>[ ] Owner/DBRE approvals for stateful changes</li>
+<li>[ ] Local and CI tests passing</li>
+<li>[ ] Exact CLI and provider lockfile review completed</li>
+<li>[ ] Plan produced using intended identity and backend</li>
+<li>[ ] Destructive changes and data restore plan reviewed</li>
+<li>[ ] Smoke tests, rollback, monitoring and audit evidence ready</li>
+</ul>
+<h2 id="8-lab-e--part-02-readiness-assessment">8. Lab E — Part 02 readiness assessment</h2>
+<p>Using Chapters 006–009, produce an evidence record containing:</p>
+<ol>
+<li>Host OS/architecture, shell, Git, Python and IaC CLI versions.</li>
+<li>Repository layout, root modules, environment/state boundaries.</li>
+<li>Provider constraints, lockfile, checksum and approved mirror/cache strategy.</li>
+<li>DNS/TLS/proxy diagnostics or documented offline limitation.</li>
+<li>Preflight test output, no-change plan and cleanup.</li>
+<li>Named owner, DBRE contact, escalation and incident runbook.</li>
+</ol>
+<p><strong>Worked decision.</strong> The manifest and tests pass, but the selected engine is absent and no restore test is recorded. Record policy PASS, full local check FAIL, deployment NO-GO. Assign the platform team to verify the toolchain and DBRE to supply recovery evidence before reassessment.</p>
+<p><strong>Go/no-go:</strong> fail if any production environment uses auto-apply, has missing state protection, ambiguous identity, unreviewed provider upgrade, unapproved database replacement, or unverified restore path.</p>
+<h2 id="9-production-sre--dbre-scenarios">9. Production SRE / DBRE scenarios</h2>
+<p><strong>EKS version upgrade:</strong> A PR changes the EKS module and node groups. CI verifies toolchain, per-environment plans and rollback; platform team reviews PDBs, capacity, networking and cluster health before staged rollout.</p>
+<p><strong>AKS identity mismatch:</strong> Local CLI points at one subscription while CI identity targets another. Abort and compare subscription IDs, backend, service principal/workload identity and PR scope; do not use workstation credentials for production.</p>
+<p><strong>RDS/Aurora replacement:</strong> Provider update proposes replacement (<code>-/+</code> or <code>+/-</code>) for a production DB. Halt; DBRE validates snapshots, PITR, RPO/RTO, cutover and data-integrity tests. Git revert alone cannot recover lost data.</p>
+<p><strong>Elasticsearch disk incident:</strong> Emergency IOPS hotfix causes drift. Preserve incident mitigation; temporarily suspend conflicting automation under change control; reconcile code after performance stabilizes.</p>
+<p><strong>Provider registry outage:</strong> CI <code>init</code> fails. Verify DNS/TLS, lockfile and approved mirror/cache; never disable checksum verification or blindly run <code>init -upgrade</code>.</p>
+<p><strong>Shared state lock:</strong> Two pipelines target one backend. Stop competing writers, identify ownership, wait for legitimate apply and coordinate any lock recovery. Never force-unlock without proof.</p>
+<p><strong>FinOps orphan cleanup:</strong> An inventory review identifies potentially stale resources with missing cost centers. Verify inventory and owners, retention, application dependency and backup policy before approved destroy.</p>
+<p><strong>Compromised runner:</strong> Suspected token exposure requires disabling deployments, revoking/rotating credentials, preserving logs, rebuilding trusted runners and auditing provider artifacts.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Diagnosis</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python preflight DENY</td>
+<td>Missing owner/state control/approval</td>
+<td>Correct inventory and rerun</td>
+</tr>
+<tr>
+<td>CI passes but local fails</td>
+<td>Version/path/platform drift</td>
+<td>Compare exact binaries and environment</td>
+</tr>
+<tr>
+<td><code>terraform fmt -check</code> fails</td>
+<td>Unformatted HCL</td>
+<td>Run fmt and review diff</td>
+</tr>
+<tr>
+<td><code>terraform validate</code> fails</td>
+<td>Syntax/module initialization</td>
+<td>Inspect error, run init and fix</td>
+</tr>
+<tr>
+<td>Plan exit 2</td>
+<td>Proposed changes</td>
+<td>Review; not an idempotent no-op</td>
+</tr>
+<tr>
+<td>Provider checksum mismatch</td>
+<td>Wrong package or tampering</td>
+<td>Quarantine; verify trusted source</td>
+</tr>
+<tr>
+<td>Production auto-apply</td>
+<td>Unsafe workflow</td>
+<td>Disable; require approvals</td>
+</tr>
+<tr>
+<td>Duplicate backend</td>
+<td>State ownership conflict</td>
+<td>Stop and design state separation</td>
+</tr>
+<tr>
+<td>Database replacement</td>
+<td>Immutable change or state drift</td>
+<td>Block, DBRE-approved migration</td>
+</tr>
+<tr>
+<td>Git state artifact detected</td>
+<td>Sensitive file in working tree</td>
+<td>Remove, assess exposure and history</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-operational-runbooks">11. Operational runbooks</h2>
+<h3 id="workstation-to-ci-onboarding">Workstation-to-CI onboarding</h3>
+<p>Record approved tool versions → install from trusted sources → validate PATH/architecture → clone repository → run local fmt/validate/tests → verify backend/account boundaries → open PR → run protected CI.</p>
+<h3 id="failed-preflight">Failed preflight</h3>
+<p>Capture sanitized error and commit SHA → identify gate owner → remediate config/policy → rerun tests → update ticket → do not bypass mandatory checks.</p>
+<h3 id="unsafe-production-plan">Unsafe production plan</h3>
+<p>Pause pipeline → verify cloud identity, backend and workspace → inspect plan for replacement/deletion → involve resource owner/DBRE → validate backups and rollback/restore → regenerate reviewed plan.</p>
+<h3 id="emergency-break-glass">Emergency break-glass</h3>
+<p>Declare incident and owner → use time-limited authorized identity → record manual changes → stabilize service and collect metrics → reconcile Git/state through approved PR → revoke elevation → complete RCA/COA.</p>
+<h3 id="recovery-from-exposed-state-or-credentials">Recovery from exposed state or credentials</h3>
+<p>Contain access → preserve audit evidence → revoke exposed tokens → rotate credentials → review state versions and resource access → restore only with approval → validate application and data integrity.</p>
+<h2 id="12-security-testing-and-finops">12. Security, testing and FinOps</h2>
+<p>Prefer short-lived OIDC workload identity, least-privilege roles, separate production backends, encrypted/versioned state, signed or checksum-verified providers, pinned CI artifacts, secret scanning, cost tags and policy-as-code. Avoid leaking plan/state or credentials in CI logs. Track cost impact of changes before apply, especially storage class upgrades, database replacements and node scaling.</p>
+<h2 id="13-acceptance-matrix">13. Acceptance matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Command</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python manifest gate</td>
+<td><code>python3 preflight.py readiness.json</code></td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>Unit tests</td>
+<td><code>python3 -m unittest -v test_preflight.py</code></td>
+<td>All pass</td>
+</tr>
+<tr>
+<td>Terraform format</td>
+<td><code>terraform fmt -check</code></td>
+<td>Exit 0</td>
+</tr>
+<tr>
+<td>Terraform validate</td>
+<td><code>terraform init &amp;&amp; terraform validate</code></td>
+<td>Exit 0</td>
+</tr>
+<tr>
+<td>Idempotence</td>
+<td><code>terraform plan -detailed-exitcode</code> after apply</td>
+<td>Exit 0</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td><code>terraform destroy &amp;&amp; terraform state list</code></td>
+<td>No resources</td>
+</tr>
+<tr>
+<td>Unsafe prod policy</td>
+<td>Negative manifest mutation</td>
+<td>DENY, exit 1</td>
+</tr>
+<tr>
+<td>Forbidden artifact</td>
+<td>Dummy <code>unsafe.tfstate</code></td>
+<td>DENY, exit 1</td>
+</tr>
+<tr>
+<td>CI</td>
+<td>Approved PR workflow</td>
+<td>Checks green; approval evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-part-02-final-assessment">14. Part 02 final assessment</h2>
+<ol>
+<li>Explain the difference between developer validation and a protected CI gate.</li>
+<li>Why does a provider lockfile not pin the CLI binary?</li>
+<li>How do plugin cache and filesystem mirror differ?</li>
+<li>Why do Terraform workspaces not guarantee production isolation?</li>
+<li>Which identity and backend facts must be verified before applying?</li>
+<li>Why is a no-change plan useful but insufficient as a production acceptance test?</li>
+<li>How should a production DB replacement be reviewed?</li>
+<li>What are the recovery steps for a compromised CI runner?</li>
+<li>How do you document a DNS/TLS outage without disabling verification?</li>
+<li>Which evidence proves the environment is ready for a controlled rollout?</li>
+</ol>
+<p>Record Part 02 documentation review separately from native engine, hosted CI and operational acceptance evidence.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Terraform validation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plan execution</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan status codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax">Workflow syntax and path filters</a></li>
+<li><a href="https://github.com/actions/checkout">Checkout configuration</a></li>
+<li><a href="https://git-scm.com/docs/gitignore">Git ignore rules</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/workspaces">CLI workspace isolation</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Terraform validate checks configuration consistency without checking remote services. <a href="https://developer.hashicorp.com/terraform/cli/commands/validate">Terraform validation</a>.</p>
+</blockquote>
+<p><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">← 009</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-010/index.html">Lab 010</a> · <a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">011 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-theory-preflight-is-an-independent-safety-boundary">1. Theory: preflight is an independent safety boundary</a><a href="#2-toolchain-and-repo-contracts">2. Toolchain and repo contracts</a><a href="#3-prerequisites">3. Prerequisites</a><a href="#4-lab-a--execute-the-local-iac-lifecycle">4. Lab A — Execute the local IaC lifecycle</a><a href="#5-lab-b--run-the-policy-preflight-and-unit-tests">5. Lab B — Run the policy preflight and unit tests</a><a href="#6-lab-c--negative-and-recovery-drills">6. Lab C — Negative and recovery drills</a><a href="#7-lab-d--ci-integration-and-evidence">7. Lab D — CI integration and evidence</a><a href="#8-lab-e--part-02-readiness-assessment">8. Lab E — Part 02 readiness assessment</a><a href="#9-production-sre--dbre-scenarios">9. Production SRE / DBRE scenarios</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-operational-runbooks">11. Operational runbooks</a><a href="#12-security-testing-and-finops">12. Security, testing and FinOps</a><a href="#13-acceptance-matrix">13. Acceptance matrix</a><a href="#14-part-02-final-assessment">14. Part 02 final assessment</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="009-provider-installation-plugin-caching-registries-network-troubleshooting.html">← Previous 009</a><a href="../index.html">IaC · 10 of 120</a><a href="011-terraform-configuration-language-blocks-arguments-expressions-hcl-syntax.html">Next 011 →</a></nav></body></html>

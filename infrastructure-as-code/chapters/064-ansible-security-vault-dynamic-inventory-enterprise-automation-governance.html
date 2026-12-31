@@ -1,0 +1,316 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 064 — Ansible Security, Vault, Dynamic Inventory and Enterprise Automation Governance</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 064</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">← Previous 063</a><a href="../index.html">IaC · 64 of 120</a><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">Next 065 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-064/index.html">Lab 064</a></header><div class="layout"><main><h1 id="chapter-064--ansible-security-vault-dynamic-inventory-and-enterprise-automation-governance">Chapter 064 — Ansible Security, Vault, Dynamic Inventory and Enterprise Automation Governance</h1>
+<p><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">← 063</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-064/index.html">Lab 064</a> · <a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">065 →</a></p>
+<p><strong>Part 13 — Ansible · Chapter 064/120 · Enterprise SRE/DBRE</strong></p>
+<h2 id="outcomes-and-prerequisites">Outcomes and prerequisites</h2>
+<p>Learn how to verify automation targets, consume encrypted data without printing it and stop a rollout before a tenant boundary is crossed. Complete Chapters 061–063 first. Use Bash, Python 3.12 and a private Linux or WSL2 checkout with a regular account. The lab uses ansible-core 2.20.12 and two aliases on the same computer. It needs no cloud account, database or real credential.</p>
+<h2 id="1-reference-architecture">1. Reference architecture</h2>
+<p>A deployment request should answer four questions before a runner receives credentials.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence</th>
+<th>Stop when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What code will run?</td>
+<td>Reviewed commit, pinned dependencies and verified execution image digest</td>
+<td>Artifact or configuration differs from the approval</td>
+</tr>
+<tr>
+<td>Who can run it?</td>
+<td>Short-lived runner identity, scoped role and protected workflow</td>
+<td>Untrusted pull request or excessive permissions</td>
+</tr>
+<tr>
+<td>Which resources can change?</td>
+<td>Reviewed discovery source, account, region, tenant, stable IDs and snapshot digest</td>
+<td>Missing, extra, stale or reassigned target</td>
+</tr>
+<tr>
+<td>How will we recover?</td>
+<td>Canary decision, health thresholds, tested restore and rollback owner</td>
+<td>Missing telemetry, failed recovery drill or lost quorum margin</td>
+</tr>
+</tbody>
+</table>
+<p>Separate the author, reviewer and deployment identity. Have the DBRE approver confirm the maintenance window, failure budget and recovery evidence. Bind approval to the code, execution environment, inventory and change ticket. Reapprove any change in scope.</p>
+<h2 id="2-ansible-vault-and-the-secret-lifecycle">2. Ansible Vault and the secret lifecycle</h2>
+<p>Vault encrypts data at rest. Once decrypted, a value may reach a module, process, file, plugin or log. Protect the controller and restrict who can change inventory, playbooks and callbacks. Never pass a literal credential in command arguments.</p>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Use</th>
+<th>Operational consequence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Encrypted file</td>
+<td>Protect an entire variables file</td>
+<td>Decrypt to load it. Use <code>ansible-vault rekey</code> to change its Vault password</td>
+</tr>
+<tr>
+<td>Encrypted variable</td>
+<td>Keep surrounding YAML readable</td>
+<td>Names and adjacent content remain visible. Re-encrypt individual values when changing passwords</td>
+</tr>
+<tr>
+<td>External secret manager</td>
+<td>Retrieve a scoped secret at runtime</td>
+<td>Control access, audit retrieval and test expiration and renewal</td>
+</tr>
+</tbody>
+</table>
+<p>A Vault ID such as <code>lab@prompt</code> pairs a label with a password source. By default a label guides password selection. The lab enables <code>vault_id_match = True</code> and tests labeled ciphertext with a mismatched label. Labels alone cannot authorize access. Use separate passwords and identities across trust boundaries.</p>
+<p>Use <code>no_log: true</code> on tasks that handle sensitive values and <code>diff: false</code> where a diff could reveal them. Avoid printing registered results, storing secret facts in caches or enabling debug tracing. These controls cannot protect against a compromised runner. Review editor backups and temporary storage as well.</p>
+<p><strong>Rekeying and rotation serve different purposes.</strong> If someone copied an encrypted database password and its Vault password yesterday, rekeying today's file leaves yesterday's copy readable. Rotate the database credential, update consumers, verify the old credential is rejected and rekey the current file. Investigate access to historical artifacts.</p>
+<h2 id="3-dynamic-inventory-security-and-tenancy">3. Dynamic inventory security and tenancy</h2>
+<p>For the separate review-only inventory, verify local alias a before recording the approval result. The dynamic inventory exercise instead uses lab_a and lab_b. Keep the inventory code and variable sources under review. With vault_id_match enabled, test a wrong label as well as a wrong password, then confirm that the old password fails after rekeying.</p>
+<p>An inventory plugin discovers targets from a source such as a cloud API or configuration management database. Prefer a reviewed plugin with a read-only discovery identity. Restrict its account and region. Validate tenant and ownership against an independent record because mutable tags can be wrong. Give the cache an expiry, restrict access and invalidate it after ownership changes.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-064/inventory/dynamic_inventory.py">lab inventory</a> is an executable script. Review it before running even a listing command. It returns groups and <code>_meta.hostvars</code> for <code>--list</code>, individual variables for <code>--host NAME</code> and an empty object for unknown hosts. Supplying host variables in the listing avoids separate lookups. The script performs no network discovery.</p>
+<p><strong>Why check both hosts before the first write?</strong> With <code>serial: 1</code>, checking only the current host could let the first batch change state before the second host fails validation. The runner checks the complete resolved inventory against an independent expectation. It writes a minimal static YAML inventory, resolves it again and checks its digest before each normal run. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-064/playbooks/security.yml">playbook</a> checks both aliases before writing. A digest detects changes relative to a trusted reference. It cannot establish who approved that reference.</p>
+<p>A production snapshot can become stale. Reconfirm identity and freshness immediately before deployment. Stop if a resource changed or disappeared. Avoid copying a raw inventory dump into CI logs because host variables can contain secrets.</p>
+<h2 id="4-supply-chain-execution-and-governance">4. Supply chain, execution and governance</h2>
+<ul>
+<li>Pin the engine, roles, collections and Python dependencies. Verify published signatures against trusted keys where supported. Compare artifacts with independently approved digests. Scan and rebuild the execution image through a protected pipeline.</li>
+<li>Isolate untrusted pull requests from deployment credentials. Restrict configuration paths, inventory sources, plugins, callbacks, job parameters and extra variables. Extra variables can override connection settings. Playbook assertions assume trusted code and inputs.</li>
+<li>Keep SSH host key checks enabled for remote Linux hosts. Grant only required escalation rights. A local play with <code>become: false</code> still has all permissions of its launching account.</li>
+<li>Retain a redacted audit record with ticket, reviewer, runner identity, commit, image digest, target identifiers, snapshot digest, timestamps, results and recovery decision. Limit access and retention.</li>
+</ul>
+<h2 id="5-lab-a--inspect-and-validate-inventory">5. Lab A — Inspect and validate inventory</h2>
+<p>Run these commands from the repository root in a trusted checkout. Keep this shell for the next exercises.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-064
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+ansible --version
+test -x inventory/dynamic_inventory.py
+inventory/dynamic_inventory.py --host lab_a
+ansible-inventory -i inventory/dynamic_inventory.py --graph
+ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml --limit sandbox --list-hosts
+ansible-playbook -i inventory/dynamic_inventory.py playbooks/security.yml --limit sandbox --syntax-check
+</code></pre>
+<p>Confirm the active configuration path and exactly two aliases, <code>lab_a</code> and <code>lab_b</code>, under <code>sandbox</code>. If execution permission was lost while copying, verify the script against the reviewed revision before restoring its executable bit. Use a Linux filesystem that supports executable files. Stop on an empty inventory even when the command reports success.</p>
+<h2 id="6-lab-b--vault-policy-and-execution">6. Lab B — Vault, policy and execution</h2>
+<p>Run the Vault rehearsal alone to inspect its outcome, then run the complete suite. The suite repeats the rehearsal with fresh values.</p>
+<pre><code class="language-bash">bash examples/vault-rehearsal.sh.example
+bash run-preflight.sh
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-064/vault_rehearsal.py">Vault rehearsal</a> creates two random disposable passwords in a private temporary directory with file mode <code>0600</code>. It pipes synthetic YAML to the encryption command, checks the labeled header and compares decrypted bytes in memory. It rejects the wrong label and password, rekeys the file, verifies the new password and rejects the previous one. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-064/playbooks/vault.yml">consuming play</a> checks the value without displaying it. The harness scans captured output for the generated values and removes temporary files on normal exit. This exercise does not rotate any live credential.</p>
+<p>For a quick policy check, run <code>bash run-preflight.sh --policy-only</code>. The policy treats <code>inventory_file</code> as the source path and <code>inventory</code> as the control declarations. It checks exact field sets, Boolean types, tenant, ownership, targets and approved lab scope. Exit 1 means a denied declaration and exit 2 indicates invalid input or usage. Passing declarations cannot verify cloud permissions, signatures or a restore.</p>
+<p>The full suite writes public markers in a temporary copy. It verifies their exact bytes, directory mode <code>0750</code> and file mode <code>0640</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th style="text-align:right">lab_a changes</th>
+<th style="text-align:right">lab_b changes</th>
+<th>Explanation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fresh check</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td>Both predict the absent shared directory and their own file</td>
+</tr>
+<tr>
+<td>First apply</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">1</td>
+<td>A creates the directory and B reuses it</td>
+</tr>
+<tr>
+<td>Repeat</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+<td>Both markers match</td>
+</tr>
+<tr>
+<td>Repair after drift on B</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">1</td>
+<td>Only the altered file changes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-lab-c--threat-model-and-game-day">7. Lab C — Threat model and game day</h2>
+<p>The runner changes only the second alias in temporary inventories. It tests a different tenant, SSH transport, privilege escalation and an alternate address. Each must stop before the sandbox directory exists. It also rejects a partial selection and linked destinations. The approval example accepts a single selected alias with strict Boolean declarations. It never calls a database.</p>
+<p>For a separate tabletop exercise, choose one incident below. Record who noticed it, which tenants and credentials were exposed, which job must stop, who can authorize recovery and what evidence permits resumption. Include a case where host count stays constant but the tenant changes. Require a fresh ownership check before release.</p>
+<h2 id="8-production-sredbre-scenarios">8. Production SRE/DBRE scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Detection</th>
+<th>Containment and recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dynamic inventory expands into prod</td>
+<td>target count mismatch</td>
+<td>stop, freeze inventory snapshot</td>
+</tr>
+<tr>
+<td>Inventory cache stale</td>
+<td>absent/new hosts</td>
+<td>invalidate cache and re-review</td>
+</tr>
+<tr>
+<td>Tag spoofing</td>
+<td>unexpected tenant group</td>
+<td>verify account/owner against CMDB</td>
+</tr>
+<tr>
+<td>Vault password leaked</td>
+<td>audit alert</td>
+<td>rotate underlying credentials and rekey</td>
+</tr>
+<tr>
+<td><code>no_log</code> omitted</td>
+<td>token in CI output</td>
+<td>restrict logs, rotate secret</td>
+</tr>
+<tr>
+<td>Collection supply-chain compromise</td>
+<td>digest mismatch</td>
+<td>block execution, quarantine</td>
+</tr>
+<tr>
+<td>CI runner compromised</td>
+<td>anomalous identity use</td>
+<td>revoke workload identity</td>
+</tr>
+<tr>
+<td>Privilege escalation</td>
+<td>unexpected sudo</td>
+<td>remove privilege and audit</td>
+</tr>
+<tr>
+<td>SSH host key mismatch</td>
+<td>host key verification failed</td>
+<td>investigate MITM or rebuild</td>
+</tr>
+<tr>
+<td>Cross-tenant inventory</td>
+<td>tenant or ownership mismatch</td>
+<td>reject environment</td>
+</tr>
+<tr>
+<td>Untrusted PR obtains credentials</td>
+<td>access log</td>
+<td>revoke, isolate runner</td>
+</tr>
+<tr>
+<td>PostgreSQL config leak</td>
+<td>credentials exposed</td>
+<td>rotate DB credentials</td>
+</tr>
+<tr>
+<td>MongoDB replica rollout</td>
+<td>election storm</td>
+<td>halt, preserve majority</td>
+</tr>
+<tr>
+<td>Redis restart storm</td>
+<td>p99 latency</td>
+<td>freeze batch, check replicas</td>
+</tr>
+<tr>
+<td>Kafka broker changes</td>
+<td>ISR shrink</td>
+<td>stop and restore broker health</td>
+</tr>
+<tr>
+<td>Elasticsearch disk pressure</td>
+<td>queue/IOPS</td>
+<td>defer restart, capacity remediation</td>
+</tr>
+<tr>
+<td>Failed backup/PITR</td>
+<td>restore drill fails</td>
+<td>block deployment, repair backup</td>
+</tr>
+<tr>
+<td>Ansible callback exfiltration</td>
+<td>outbound traffic</td>
+<td>disable plugin, rotate identity</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-troubleshooting-and-runbooks">9. Troubleshooting and runbooks</h2>
+<p><strong>R1 Inventory preflight</strong> — protect a minimal inventory snapshot, validate account/tenant/region, host count, owner, --list-hosts, --limit and approval.</p>
+<p><strong>R2 Vault incident</strong> — stop execution, remove password access, rotate dependent secrets, audit logs and re-encrypt using approved process.</p>
+<p><strong>R3 CI identity incident</strong> — revoke OIDC/runner trust, isolate artifact access, inspect provenance and restore signed runner image.</p>
+<p><strong>R4 Supply-chain</strong> — pin and verify collection/role digests, quarantine untrusted dependencies and reproduce in sandbox.</p>
+<p><strong>R5 Privilege escalation</strong> — inspect become rules, host identity and task scope. Remove excess rights before retry.</p>
+<p><strong>R6 DBRE rollout</strong> — verify backups/PITR, replication/quorum, connection pool, SLO and canary approvals. Stop on health regression.</p>
+<p><strong>R7 Secrets in logs</strong> — restrict artifacts, revoke/rotate credentials, review callback/no_log settings and retention.</p>
+<p><strong>R8 Cross-tenant targeting</strong> — freeze playbook, inventory snapshot and access. Reconcile ownership and approval.</p>
+<p><strong>R9 Post-change</strong> — verify host state, SLO, backup, drift, credential audit, incident notes and owner handover.</p>
+<h2 id="10-100-point-assessment">10. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity, RBAC, privilege and secret design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Vault lifecycle and secret disclosure prevention</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Dynamic inventory trust, scope and tenancy</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Supply chain, CI/CD and governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated tests and negative scenarios</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents, runbooks and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 and zero critical findings. Critical findings include a leaked production credential, cross-tenant execution, unreviewed privilege escalation, untrusted collection execution, unapproved DB restart or missing verified backup. Evidence requires real test logs, inventory proof, negative scenarios, credential rotation drill and reviewer sign-off.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Ansible Vault protects data at rest. Protect decrypted values separately in task output and logs. <a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html">Vault overview</a>.</p>
+</blockquote>
+<h2 id="official-ansible-references">Official Ansible references</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault.html">Vault overview</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_encrypting_content.html">Encrypting files and variables</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_managing_passwords.html">Managing Vault passwords</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/vault_guide/vault_using_encrypted_content.html">Using encrypted content</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/script_inventory.html">Script inventory protocol</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_dynamic_inventory.html">Dynamic inventory</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/logging.html">Logging and sensitive output</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/general_precedence.html">Precedence rules</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html">Configuration settings</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_privilege_escalation.html">Privilege escalation</a></li>
+</ul>
+<p><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">← 063</a> · <a href="../index.html#part-13">Part 13</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-064/index.html">Lab 064</a> · <a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">065 →</a></p>
+</main><aside><a href="#outcomes-and-prerequisites">Outcomes and prerequisites</a><a href="#1-reference-architecture">1. Reference architecture</a><a href="#2-ansible-vault-and-the-secret-lifecycle">2. Ansible Vault and the secret lifecycle</a><a href="#3-dynamic-inventory-security-and-tenancy">3. Dynamic inventory security and tenancy</a><a href="#4-supply-chain-execution-and-governance">4. Supply chain, execution and governance</a><a href="#5-lab-a--inspect-and-validate-inventory">5. Lab A — Inspect and validate inventory</a><a href="#6-lab-b--vault-policy-and-execution">6. Lab B — Vault, policy and execution</a><a href="#7-lab-c--threat-model-and-game-day">7. Lab C — Threat model and game day</a><a href="#8-production-sredbre-scenarios">8. Production SRE/DBRE scenarios</a><a href="#9-troubleshooting-and-runbooks">9. Troubleshooting and runbooks</a><a href="#10-100-point-assessment">10. 100-point assessment</a><a href="#official-ansible-references">Official Ansible references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="063-ansible-advanced-execution-error-handling-delegation-rolling-operations.html">← Previous 063</a><a href="../index.html">IaC · 64 of 120</a><a href="065-ansible-enterprise-automation-security-operations-disaster-recovery-capstone.html">Next 065 →</a></nav></body></html>

@@ -1,0 +1,551 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 079 — Ansible, Kubernetes and GitOps CI/CD Automation, Environment Promotion and Production Change Controls</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 079</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">← Previous 078</a><a href="../index.html">IaC · 79 of 120</a><a href="080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">Next 080 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-079/index.html">Lab 079</a></header><div class="layout"><main><h1 id="chapter-079--ansible-kubernetes-and-gitops-cicd-automation-environment-promotion-and-production-change-controls">Chapter 079 — Ansible, Kubernetes and GitOps CI/CD Automation, Environment Promotion and Production Change Controls</h1>
+<p><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">← 078</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-079/index.html">Lab 079</a> · <a href="080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">080 →</a></p>
+<p><strong>Part 16 — IaC CI/CD · Chapter 079/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="objectives-and-prerequisites">Objectives and prerequisites</h2>
+<p>A release has passed staging. Ansible is updating a PostgreSQL connection pool while a GitOps controller rolls out an application image. Replica lag rises to 45 seconds. What should stop, and what changes may already be live?</p>
+<p>This chapter teaches you to verify the execution target, promote the same image through three environments and separate a failed health check from recovery. The offline suite uses Python 3.12 and Bash. The optional local exercise requires Linux, Python 3.12 with venv and internet access for package installation. No cluster or remote inventory is needed.</p>
+<h2 id="1-architecture-and-ownership">1. Architecture and ownership</h2>
+<p>Choose one intended writer for each managed field. Record the handoff between teams before enabling deployment permissions.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Responsible writer</th>
+<th>What the pipeline verifies</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host pool configuration</td>
+<td>Ansible</td>
+<td>Resolved hosts, connection, privilege, batch size and reload behavior</td>
+</tr>
+<tr>
+<td>Cluster infrastructure</td>
+<td>Infrastructure provisioning workflow</td>
+<td>Account, cluster identity, networking and access</td>
+</tr>
+<tr>
+<td>Application image</td>
+<td>Argo CD or Flux</td>
+<td>Reviewed Git revision, destination, namespace and digest</td>
+</tr>
+<tr>
+<td>Replica count under autoscaling</td>
+<td>Horizontal Pod Autoscaler</td>
+<td>Scaling policy and absence of conflicting fixed replica writes</td>
+</tr>
+<tr>
+<td>Data recovery</td>
+<td>DBRE recovery workflow</td>
+<td>Restore rehearsal, recovery objectives and transaction consistency</td>
+</tr>
+</tbody>
+</table>
+<p>CI checks proposed changes on isolated workers. Protected release jobs obtain short-lived credentials and verify their effective permissions. Keep untrusted changes away from privileged runners, kubeconfigs and writable deployment caches. A successful CI job alone cannot establish that the intended revision is serving traffic.</p>
+<h2 id="2-ansible-delivery">2. Ansible delivery</h2>
+<p>Resolve the approved inventory and host pattern before execution. Use <code>--list-hosts</code> with the same inventory and limit as the intended run. Check connection variables, delegation, jump hosts, privilege escalation and extra variables. An empty match or an unexpected target should stop the job. Check which handlers can restart a service and serialize concurrent playbooks that touch the same fleet.</p>
+<ul>
+<li><strong>Check mode</strong> predicts changes where the module supports it. Tasks marked <code>check_mode: false</code> can still execute. Lookups and custom code also require review. Diff output may expose secrets.</li>
+<li><strong>Batching</strong> uses <code>serial</code> to constrain hosts in the current batch. It does not measure service health. Gate subsequent batches on application probes and database metrics.</li>
+<li><strong>Failure limits</strong> apply per batch when using <code>serial</code>. With four hosts, two failures equal 50%. To stop at two failures, set <code>max_fail_percentage</code> to 49 because the threshold must be exceeded.</li>
+<li><strong>Fatal errors</strong> with <code>any_errors_fatal</code> stop further execution after the failing task finishes across the current batch. Inspect partial changes before retrying.</li>
+</ul>
+<p>For a connection pool change, calculate the maximum concurrent connections across old and new application replicas. Include surge capacity, background workers and a reserve for administration. A valid configuration file can still exhaust a database.</p>
+<h2 id="3-kubernetes-delivery-and-progressive-rollout">3. Kubernetes delivery and progressive rollout</h2>
+<p>A Deployment can satisfy the API schema while setting replicas to zero or enabling privileged execution. The lab checks the reviewed rollout settings and selected pod security fields separately. Confirm admission decisions, available capacity and application readiness on the target cluster before promotion.</p>
+<p>Pin an image by digest and verify provenance separately. Resolve the cluster endpoint, effective identity, namespace, resource names and intended field ownership. A context label can point to a different cluster after a kubeconfig change.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it establishes</th>
+<th>Remaining question</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strict local schema validation</td>
+<td>Field names and structure for a selected Kubernetes version</td>
+<td>What do live admission policies and quotas permit?</td>
+</tr>
+<tr>
+<td>Server-side dry run</td>
+<td>API authorization, defaulting and applicable admission checks without persisting the requested change</td>
+<td>Will scheduling, image pulls and runtime health succeed?</td>
+</tr>
+<tr>
+<td><code>kubectl diff</code></td>
+<td>Differences against a live target</td>
+<td>Are the changes authorized and safe?</td>
+</tr>
+<tr>
+<td>Rollout observation</td>
+<td>Controller progress and Pod readiness</td>
+<td>Are users seeing acceptable latency and error rates?</td>
+</tr>
+</tbody>
+</table>
+<p>For <code>kubectl diff</code>, exit 0 means no differences, 1 means differences and values above 1 indicate errors. A client-side dry run can still require API discovery. Keep cluster commands out of the offline validation job.</p>
+<p>The sample Deployment requests two replicas with <code>maxUnavailable: 0</code> and <code>maxSurge: 1</code>. A normal update needs capacity for an extra Pod, and terminating Pods can consume resources longer. PodDisruptionBudgets constrain voluntary evictions using the eviction API. They do not impose the Deployment controller's rolling-update limits. Neither a rolling restart nor a fixed replica count guarantees a particular traffic percentage. For a traffic canary, define routing, observation windows and abort rules.</p>
+<h2 id="4-argo-cd-and-flux">4. Argo CD and Flux</h2>
+<p>Argo CD tracks an Application's desired revision and live state. Automated sync with self-healing can restore a live-only change to an already-synced revision. Without self-healing, drift can persist until another sync. Check sync windows, pruning, additional sources and exclusions before drawing conclusions.</p>
+<p>Flux Kustomizations reconcile source revisions and normally correct drift on their reconciliation interval. For HelmReleases inspect the chart, values, remediation and drift-detection settings separately. A suspended resource needs an explicit owner and resumption plan. Verify controller conditions and the applied revision after promotion.</p>
+<p>If CI patches an image that Git still defines differently, stop the competing job. Preserve the live digest and Git revision, establish which version should run and reconcile a reviewed Git change. An emergency exception should have an owner, expiry and reconciliation procedure. Reverting Git cannot undo a database migration.</p>
+<h2 id="5-environment-promotion">5. Environment promotion</h2>
+<table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>Decision</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Development</td>
+<td>Is the artifact functional?</td>
+<td>Tests, immutable image and intended scope</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td>Can the change run under representative constraints?</td>
+<td>Inventory, admission, resource capacity, smoke tests and recovery evidence</td>
+</tr>
+<tr>
+<td>Production canary</td>
+<td>Can deployment start within a bounded scope?</td>
+<td>Fresh target-specific approval, change window, backup and rollback path</td>
+</tr>
+<tr>
+<td>Production expansion</td>
+<td>Can more traffic move?</td>
+<td>Fresh service and database telemetry, available audit capture and no freeze</td>
+</tr>
+<tr>
+<td>Handover</td>
+<td>Can the release close?</td>
+<td>Actual revision, completed actions, remaining risks and ownership</td>
+</tr>
+</tbody>
+</table>
+<p>Keep the immutable image constant. Inventory, cluster, namespace, configuration and approval change by environment. Bind each review to its specific target, commit, rendered manifests, playbook, image digest, ticket and expiry. Verify the effective OpenID Connect identity and RBAC at execution time. The local simulator represents approvals with strings and cannot authenticate a reviewer.</p>
+<h2 id="6-stateful-sre-and-dbre-safeguards">6. Stateful SRE and DBRE safeguards</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Check before expanding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL or Aurora</td>
+<td>Point-in-time recovery (PITR), replay progress, schema compatibility and connection headroom</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>Voting majority, election stability and oplog coverage</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Persistence requirements, reconnect rates, cache warm-up and upstream capacity</td>
+</tr>
+<tr>
+<td>Kafka or MSK</td>
+<td>In-sync replicas and recovery capacity before draining brokers</td>
+</tr>
+<tr>
+<td>Elasticsearch or OpenSearch</td>
+<td>Shard recovery, disk headroom, queue depth and search latency</td>
+</tr>
+<tr>
+<td>EKS, AKS or GKE</td>
+<td>Eviction budgets, volume attachment, placement and quota</td>
+</tr>
+</tbody>
+</table>
+<p>For a schema change, add compatible structures first, migrate data, verify old and new readers and remove legacy structures only after rollback dependencies expire. Rehearse data restoration independently of application rollback.</p>
+<h2 id="7-hands-on-labs">7. Hands-on labs</h2>
+<h3 id="lab-a--verify-evidence-and-reviewed-sources">Lab A — Verify evidence and reviewed sources</h3>
+<p>From the repository root, run the offline suite.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-079
+bash run-preflight.sh
+</code></pre>
+<p>Expect 49 gate tests and 18 promotion tests. The safe fixture passes. The unsafe fixture must return 1. Malformed input returns 2. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/delivery_gate.py">gate</a> compares source hashes, the pinned image reference, the synthetic lab target and exact Boolean controls. Review changes to the gate and hashes independently. A self-declared control cannot prove that a live backup, signature or authorization exists.</p>
+<h3 id="lab-b--halt-after-a-production-canary">Lab B — Halt after a production canary</h3>
+<p>Stay in the lab directory. The simulation uses only labels. It makes no deployment calls.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from delivery_gate import EXPECTED
+from promotion import Promotion, ENVIRONMENTS, STAGES, healthy
+
+release = Promotion()
+try:
+    for env in ENVIRONMENTS:
+        for stage in STAGES:
+            lag = 45 if env == "prod" else 5
+            ok = healthy(1800, 3, 190, lag) if stage == "health" else True
+            release.advance(env, stage, passed=ok, review=env+"-r1",
+                            artifact=EXPECTED["image_digest"], freeze=False)
+except PermissionError as error:
+    print(error)
+print("Promoted", release.promoted)
+if release.promoted != ("dev", "staging") or ("prod", "canary") not in release.completed:
+    raise SystemExit("Unexpected rollout")
+PY
+</code></pre>
+<p>The example assumes a five-minute window with at least 1,000 requests, errors below 1%, p99 at most 250 ms and lag at most 30 seconds. Three errors in 1,800 requests is about 0.17%. Latency passes, but lag blocks expansion. These are exercise thresholds. Production checks must also establish observation freshness, traffic representativeness and the applicable service objectives.</p>
+<p>The simulator tests denial at each of 36 environment and stage combinations. A failed final audit leaves the completed promotion recorded. A stopped run cannot resume. Reconcile the live state before approving a new run.</p>
+<h3 id="lab-c--local-ansible-and-kubernetes-validation">Lab C — Local Ansible and Kubernetes validation</h3>
+<p>Review <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/run-native.sh">the installer</a>, <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/native.py">the test runner</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/examples/playbook.yml">the playbook</a> before execution. Installation pins direct requirements. Production builds should also lock transitive dependencies and verify package provenance.</p>
+<pre><code class="language-bash">bash run-native.sh
+</code></pre>
+<p>The runner copies the playbook into a private temporary directory and uses an explicit localhost inventory, local connection, no privilege escalation and a disposable configuration. It checks syntax, rejects the prod label, predicts a change without writing a marker, creates a mode-0600 marker and verifies that the second run leaves its contents and modification time unchanged. The final check reports zero changes. The temporary directory is removed on exit.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/examples/deployment.yaml">Deployment</a> is a schema exercise. The pause image is pinned to a registry manifest-list digest. It provides no application endpoint or meaningful readiness signal. Do not deploy it as an application. The runner checks the Kubernetes 1.35 strict schema and rejects twelve altered examples. One fails the schema check. The other eleven fail local checks for namespace, selector, image, rollout availability, replica count, host networking, user ID, seccomp, privileged execution, root filesystem access or capabilities. No image is pulled and no API server is contacted.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/github-actions.yml.example">GitHub Actions</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-079/gitlab-ci.yml.example">GitLab CI</a> templates run the offline suite only. Their filenames keep them inactive. GitHub checkout uses a full commit and disables persisted credentials. The hosted runner label and GitLab Python image tag are mutable. Protect the execution environment independently.</p>
+<h3 id="lab-d--detect-competing-writers">Lab D — Detect competing writers</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'PY'
+from promotion import ownership
+for writers in [("ci", "argocd"), ("argocd",), ("flux",)]:
+    print(writers, ownership(writers, "argocd", False))
+PY
+</code></pre>
+<p>Only the second case passes. The third has one writer but the wrong controller for the declared target. This exercise disallows pruning. In a live incident inspect field managers, controller status and Git history before assigning ownership. The function checks declared writers and cannot discover them.</p>
+<h3 id="lab-e--dbre-incident-exercise">Lab E — DBRE incident exercise</h3>
+<p>At 10:00 UTC the first Ansible batch changes pool settings. At 10:03 Argo CD begins the canary. At 10:08 replica lag reaches 45 seconds while Redis reconnects and OpenSearch disk queues rise.</p>
+<ol>
+<li>Stop further host batches and traffic expansion. Record what each authority has already changed.</li>
+<li>Compare database sessions, replay progress, application p99, Redis reconnects and search queues against the pre-change baseline. Keep competing explanations open.</li>
+<li>Verify the last recoverable transaction, restore evidence and compatibility of the previous application with the current schema. Decide whether to revert pool settings, revert the image or apply a reviewed forward fix.</li>
+<li>Resume only after the incident owner and DBRE verify recovery, fresh telemetry and the intended Git revision. Document unresolved risks and the next observation window.</li>
+</ol>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Wrong Ansible inventory</td>
+<td>Compare resolved hosts and limits with approved inventory</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Ansible become privilege escalation</td>
+<td>Stop execution and inspect effective user and escalation rules</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Unpinned collection supply-chain compromise</td>
+<td>Quarantine the collection and rebuild from approved versions</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Ansible check mode misleading result</td>
+<td>Inspect module support and rehearse in a disposable target</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Non-idempotent playbook rerun</td>
+<td>Find the repeatedly changed task and inspect its inputs</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Concurrent playbook on same hosts</td>
+<td>Identify the active play and serialize overlapping targets</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Unbounded serial rollout</td>
+<td>Limit the next batch and check remaining capacity</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Ansible Vault secret leak</td>
+<td>Restrict logs and rotate exposed secrets</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Kubernetes wrong context</td>
+<td>Verify cluster endpoint and effective identity</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Kubernetes wrong namespace</td>
+<td>Compare rendered namespaces with the release record</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Cluster-admin kubeconfig in CI</td>
+<td>Remove broad credentials and audit their use</td>
+</tr>
+<tr>
+<td>12</td>
+<td>ServiceAccount token exposure</td>
+<td>Invalidate exposed access and inspect affected workloads</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Unreviewed CRD conversion</td>
+<td>Verify stored versions and conversion webhook readiness</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Admission webhook outage</td>
+<td>Restore admission health before retrying</td>
+</tr>
+<tr>
+<td>15</td>
+<td>PodDisruptionBudget eviction block</td>
+<td>Inspect available replicas and eligible disruptions</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Deployment rollout unavailable</td>
+<td>Compare readiness failures, events and surge capacity</td>
+</tr>
+<tr>
+<td>17</td>
+<td>StatefulSet volume attachment conflict</td>
+<td>Confirm previous attachment and writer fencing before recovery</td>
+</tr>
+<tr>
+<td>18</td>
+<td>PersistentVolume reclaim policy error</td>
+<td>Protect existing data and inspect volume lifecycle settings</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Argo CD dual ownership conflict</td>
+<td>Stop the competing writer and compare Git with live fields</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Argo CD auto-sync destructive prune</td>
+<td>Pause expansion and inventory deleted resources and data</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Flux reconciliation drift loop</td>
+<td>Inspect field ownership and the applied source revision</td>
+</tr>
+<tr>
+<td>22</td>
+<td>GitOps secret decryption failure</td>
+<td>Check key access and decryption configuration without printing secrets</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Helm chart value drift</td>
+<td>Compare rendered values and the release revision</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Helm release rollback fails</td>
+<td>Preserve release history and inspect failed hooks</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Git branch promotion bypass</td>
+<td>Stop sync of the unauthorized revision and review protections</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Unsigned image tag mutation</td>
+<td>Resolve the running digest and review registry provenance</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Wrong container registry digest</td>
+<td>Block promotion and verify the approved manifest digest</td>
+</tr>
+<tr>
+<td>28</td>
+<td>OIDC workload identity mismatch</td>
+<td>Reject the identity and verify audience and subject</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Canary SLO burn</td>
+<td>Stop expansion and compare baseline traffic</td>
+</tr>
+<tr>
+<td>30</td>
+<td>PostgreSQL PITR gap</td>
+<td>Recover archive continuity and repeat the restore drill</td>
+</tr>
+<tr>
+<td>31</td>
+<td>MongoDB election/quorum failure</td>
+<td>Preserve a voting majority and check replication</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Redis failover latency spike</td>
+<td>Measure reconnect load and protect downstream services</td>
+</tr>
+<tr>
+<td>33</td>
+<td>MSK ISR shrink</td>
+<td>Pause broker changes and check replica recovery</td>
+</tr>
+<tr>
+<td>34</td>
+<td>OpenSearch storage saturation</td>
+<td>Inspect disk latency and reduce competing work</td>
+</tr>
+<tr>
+<td>35</td>
+<td>EKS node drain blocked</td>
+<td>Check disruption budgets and spare placement capacity</td>
+</tr>
+<tr>
+<td>36</td>
+<td>AKS network policy outage</td>
+<td>Compare allowed network paths with the intended policy</td>
+</tr>
+<tr>
+<td>37</td>
+<td>GKE quota exhaustion</td>
+<td>Check quota and pending Pod events before increasing surge</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Missing audit trail</td>
+<td>Record actual changes and restore evidence capture</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>R1 — Change preflight</strong> — Verify signed source, branch protection, change ticket, inventory, kube-context, namespace and owner.</p>
+<p><strong>R2 — Identity and secrets</strong> — Validate OIDC claims, RBAC, Ansible become scope, Vault access and secret redaction.</p>
+<p><strong>R3 — Ansible execution</strong> — Check inventory, --check limitations, serial/batch settings, handlers and idempotency.</p>
+<p><strong>R4 — Kubernetes rollout</strong> — Inspect Deployment/StatefulSet readiness, PDBs, quotas, PVs and admission controls.</p>
+<p><strong>R5 — Argo CD/Flux reconciliation</strong> — Check desired Git revision, Application/Kustomization health, sync windows and pruning.</p>
+<p><strong>R6 — Promotion gate</strong> — Require immutable digest, staging evidence, security/SRE/DBRE approval and freeze checks.</p>
+<p><strong>R7 — Database recovery</strong> — Verify PITR, backup checksums, replica quorum, lag, RPO/RTO and restore drill.</p>
+<p><strong>R8 — Partial deployment</strong> — Freeze promotion, preserve logs, inspect actual state, and avoid blind rollback.</p>
+<p><strong>R9 — Canary SLO</strong> — Stop rollout on p99, availability, error-budget, queue lag or saturation regression.</p>
+<p><strong>R10 — Handover</strong> — Archive provenance, deployment diff, approval, monitoring, backup and incident timeline.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnosis</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ansible reports changed repeatedly</td>
+<td>non-idempotent task</td>
+<td>inspect module semantics, make task convergent</td>
+</tr>
+<tr>
+<td>Ansible check mode succeeds but apply fails</td>
+<td>unsupported check behavior</td>
+<td>stage rehearsal and bounded rollout</td>
+</tr>
+<tr>
+<td>Kubernetes pods Pending</td>
+<td>quota, scheduler, storage, taints</td>
+<td>inspect events and fix capacity or placement</td>
+</tr>
+<tr>
+<td>GitOps constantly reverts CI changes</td>
+<td>dual resource ownership</td>
+<td>restore one source of truth</td>
+</tr>
+<tr>
+<td>Argo CD sync blocked</td>
+<td>policy, hooks, waves, CRDs</td>
+<td>inspect app health and policy</td>
+</tr>
+<tr>
+<td>Flux reconciliation suspended</td>
+<td>suspend flag and owner</td>
+<td>resolve source, review suspension reason</td>
+</tr>
+<tr>
+<td>Canary SLO breached</td>
+<td>p99, errors, lag, resource pressure</td>
+<td>stop promotion, assess recovery</td>
+</tr>
+<tr>
+<td>DB migration incompatible</td>
+<td>schema/app mismatch</td>
+<td>freeze, use expand/contract and DBRE runbook</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ansible architecture, inventory and safe execution</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Kubernetes delivery and progressive rollout</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>GitOps ownership, policy and environment promotion</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs and automated negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit, SLO and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass with at least 85 points and zero critical findings. Wrong targets, unauthorized privileges, leaked secrets, destructive pruning, approval bypass, missing restore evidence and failed service objectives block acceptance.</p>
+<p><strong>Validation scope</strong> — The offline suite, localhost rehearsal, schema checks and local CI checks passed. Live inventory, cluster admission, reconciliation, service telemetry and restoration require separate evidence.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Pod disruption budgets constrain voluntary evictions. They do not guarantee availability during node failure. <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Pod disruptions</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check and diff modes</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_strategies.html">Ansible execution strategies</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_error_handling.html">Ansible error handling</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_patterns.html">Ansible inventory patterns</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/containers/images/">Kubernetes image references</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Kubernetes Deployments</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Pod disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/using-api/api-concepts/">Kubernetes API and dry-run requests</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_diff/">kubectl diff</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Pod Security Standards</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/sync_windows/">Argo CD sync windows</a></li>
+<li><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Flux Kustomizations</a></li>
+<li><a href="https://fluxcd.io/flux/components/helm/helmreleases/">Flux HelmReleases</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.gitlab.com/ci/environments/deployment_approvals/">GitLab deployment approvals</a></li>
+</ul>
+<p><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">← 078</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-079/index.html">Lab 079</a> · <a href="080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">080 →</a></p>
+</main><aside><a href="#objectives-and-prerequisites">Objectives and prerequisites</a><a href="#1-architecture-and-ownership">1. Architecture and ownership</a><a href="#2-ansible-delivery">2. Ansible delivery</a><a href="#3-kubernetes-delivery-and-progressive-rollout">3. Kubernetes delivery and progressive rollout</a><a href="#4-argo-cd-and-flux">4. Argo CD and Flux</a><a href="#5-environment-promotion">5. Environment promotion</a><a href="#6-stateful-sre-and-dbre-safeguards">6. Stateful SRE and DBRE safeguards</a><a href="#7-hands-on-labs">7. Hands-on labs</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="078-pulumi-cloudformation-bicep-ci-cd-policy-gates-safe-deployment-promotion.html">← Previous 078</a><a href="../index.html">IaC · 79 of 120</a><a href="080-enterprise-iac-ci-cd-reliability-security-disaster-recovery-gitops-production-capstone.html">Next 080 →</a></nav></body></html>

@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 099 — Operational response</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-099--operational-response">Chapter 099 — Operational response</h1>
+<h3 id="r01--aws-ec2eks-rightsizing-and-capacity">R01 — AWS EC2/EKS rightsizing and capacity</h3>
+<p>Service SRE compares peak demand with surviving node capacity. Stop consolidation on rising queues, restore the approved pool size and repeat load and drain tests.</p>
+<h3 id="r02--aws-rdsaurora-storage-and-dbre-safety">R02 — AWS RDS/Aurora storage and DBRE safety</h3>
+<p>DBRE checks storage latency and restore throughput. Suspend tier changes when recovery targets fail. Retain the source and validate a restored copy before cutover. Do not assume an in-place storage decrease is available.</p>
+<h3 id="r03--aws-savings-plans-and-ri-utilization">R03 — AWS Savings Plans and RI utilization</h3>
+<p>FinOps pauses renewal, reconciles eligible hourly usage with benefits and models the remaining term. Finance reviews unused fees and signs off on the revised forecast.</p>
+<h3 id="r04--azure-vmaks-reservations-and-savings-plans">R04 — Azure VM/AKS reservations and savings plans</h3>
+<p>The Azure owner maps each VM and node pool to region, SKU and benefit scope. Replay a move or shutdown, then compare effective rates before selecting a commitment.</p>
+<h3 id="r05--gcp-computegke-committed-use-discounts">R05 — GCP Compute/GKE committed-use discounts</h3>
+<p>The billing owner checks the discount model and project sharing. Reconstruct covered usage after GKE scaling and reconcile the benefit to the export before renewal.</p>
+<h3 id="r06--kubernetes-autoscaling-requests-and-limits">R06 — Kubernetes autoscaling, requests and limits</h3>
+<p>Platform SRE checks pending pods, CPU throttling and HPA metrics. Restore prior requests if scaling regresses. Repeat a node drain with topology constraints in place.</p>
+<h3 id="r07--gpu-spot-and-capacity-reservations">R07 — GPU, Spot and capacity reservations</h3>
+<p>The batch owner measures interruption cost and checkpoint age. Redirect critical work to approved stable capacity and verify restart time and job deadlines.</p>
+<h3 id="r08--postgresqlmongodbredis-stateful-rightsizing">R08 — PostgreSQL/MongoDB/Redis stateful rightsizing</h3>
+<p>DBRE checks write lag, working set, eviction and memory pressure. Stop downsizing on saturation and restore capacity. Verify failover, data integrity and recovery from backup.</p>
+<h3 id="r09--kafkamskelasticsearchopensearch-retention-and-storage">R09 — Kafka/MSK/Elasticsearch/OpenSearch retention and storage</h3>
+<p>Streaming and search owners inspect in-sync replicas, shard placement and disk growth. Freeze lifecycle changes until the data owner confirms retention. Test replay and query completeness.</p>
+<h3 id="r10--snowflake-warehouse-credits-and-query-economics">R10 — Snowflake warehouse credits and query economics</h3>
+<p>Analytics engineering compares completed queries, credits, queue time and resume frequency. Include the 60-second minimum each time compute is provisioned. Reverse scheduling changes if freshness suffers.</p>
+<h3 id="r11--network-storage-backup-and-observability-lifecycle">R11 — Network, storage, backup and observability lifecycle</h3>
+<p>Storage and security owners inventory required copies and audit windows. Suspend expiration on a gap, test retrieval and confirm that savings include transfer and recovery charges.</p>
+<h3 id="r12--finops-change-approval-rollback-audit-and-acceptance">R12 — FinOps change approval, rollback, audit and acceptance</h3>
+<p>The change owner binds evidence to the reviewed revision. Incident command coordinates rollback for regressions. Finance reconciles normalized outcomes after billing closes and records residual risks.</p>
+</main></html>

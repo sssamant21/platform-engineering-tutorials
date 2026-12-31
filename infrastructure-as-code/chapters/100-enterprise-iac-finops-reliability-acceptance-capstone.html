@@ -1,0 +1,300 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 100 — Enterprise IaC FinOps Governance, Cost Optimization and Reliability Acceptance Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 100</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">← Previous 099</a><a href="../index.html">IaC · 100 of 120</a><a href="101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">Next 101 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-100/index.html">Lab 100</a></header><div class="layout"><main><h1 id="chapter-100--enterprise-iac-finops-governance-cost-optimization-and-reliability-acceptance-capstone">Chapter 100 — Enterprise IaC FinOps Governance, Cost Optimization and Reliability Acceptance Capstone</h1>
+<p><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">← 099</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-100/index.html">Lab 100</a> · <a href="101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">101 →</a></p>
+<p><strong>Part 20 · FinOps · Chapter 100 of 120</strong></p>
+<h2 id="1-the-decision">1. The decision</h2>
+<p>A service owner proposes reducing a staging pool from ten nodes to nine and buying a compute discount. Finance expects a lower invoice. DBRE needs proof that a failed node and a restore will still leave the service within its objectives. Decide separately whether to rehearse the resize, purchase the discount or report realized savings.</p>
+<p><strong>Worked verdict</strong> — Allow the nine-node proposal into staging review. Decline the proposed purchase under the example demand pattern. Withhold production approval and any realized savings claim until independent live evidence is available.</p>
+<p>The <a href="../labs/chapter-100/index.html">offline lab</a> combines the methods from Chapters 096–099 in one new synthetic dataset. It runs independently of those labs. All limits, sample identities and timestamps below are training policy choices.</p>
+<h2 id="2-evidence-and-ownership">2. Evidence and ownership</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Accountable reviewer</th>
+<th>Evidence required</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing scope</td>
+<td>Finance</td>
+<td>Account, period, basis, original export, invoice and adjustments</td>
+</tr>
+<tr>
+<td>Shared costs</td>
+<td>Platform owner</td>
+<td>Meter, allocation rule, rounding policy and owner totals</td>
+</tr>
+<tr>
+<td>Forecast</td>
+<td>FinOps</td>
+<td>Closed days, historical predictions, actuals and explanations for outliers</td>
+</tr>
+<tr>
+<td>Capacity</td>
+<td>SRE</td>
+<td>Peak demand, lost-node simulation, saturation and error budget</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>DBRE</td>
+<td>Restore point, elapsed recovery, data integrity, quorum and rollback evidence</td>
+</tr>
+<tr>
+<td>Promotion</td>
+<td>Change owner</td>
+<td>Exact plan, independent approvals, canary outcome and rollback readiness</td>
+</tr>
+</tbody>
+</table>
+<p>Use separate read-only collection and deployment identities. Store invoices, plan files and sensitive telemetry in restricted storage. Retain references, revisions, timestamps and redacted summaries in the review record. A changed plan or evidence bundle requires renewed review.</p>
+<h2 id="3-reconstruct-the-decision">3. Reconstruct the decision</h2>
+<h3 id="31-billing-and-allocation">3.1 Billing and allocation</h3>
+<p>The September invoice is 100,000 USD cents. The ledger uses billed cost. If a provider export uses amortized amounts, reconcile timing differences before comparing with an invoice. In this exercise the three rows already include all applicable adjustments. Real signed credits, refunds, tax and support need a documented reconciliation before entering this nonnegative ledger.</p>
+<table>
+<thead>
+<tr>
+<th>Cost owner</th>
+<th style="text-align:right">Direct cost</th>
+<th style="text-align:right">Share of $100.01 pool</th>
+<th style="text-align:right">Final amount</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search</td>
+<td style="text-align:right">$499.99</td>
+<td style="text-align:right">$60.01</td>
+<td style="text-align:right">$560.00</td>
+</tr>
+<tr>
+<td>Orders</td>
+<td style="text-align:right">$400.00</td>
+<td style="text-align:right">$40.00</td>
+<td style="text-align:right">$440.00</td>
+</tr>
+<tr>
+<td>Total</td>
+<td style="text-align:right">$899.99</td>
+<td style="text-align:right">$100.01</td>
+<td style="text-align:right">$1,000.00</td>
+</tr>
+</tbody>
+</table>
+<p>Split the shared cost using weights 3 and 2. The exact shares are 6,000.6 and 4,000.4 cents. Round down, then give the remaining cent to the largest fractional remainder. Resolve ties by owner name. Remove the shared row from the final ledger. The lab verifies both owner amounts because a balanced total can conceal an incorrect allocation. Showback explains the result to owners. Chargeback requires separate authorization to post it.</p>
+<h3 id="32-forecast-and-anomaly-review">3.2 Forecast and anomaly review</h3>
+<p>The clock is fixed at October 8, 2026, 04:00 UTC. The export arrived at 02:00. Record the export and approval times in fixed-width UTC (YYYY-MM-DDTHH:MM:SSZ). October 1–7 contain $220 of closed-day spend. The projected full month is $220 × 31 ÷ 7, or <strong>$974.29</strong>. The gate compares exact cents against the 80% watch threshold of a $1,250 budget. It blocks at $1,000 or higher. The forecast is below that threshold.</p>
+<p>Compare the last day with the first six. An increase must reach both $20 and 1.5 times the prior mean to trigger review. A zero baseline blocks comparison. Four synthetic weekly forecast and actual pairs give mean absolute error of $5 and signed bias of $0. The limits are $10 and $5 respectively. Balanced positive and negative errors can hide large misses, so test both measures. The example scores supplied pairs. Use dated rolling holdouts and additional seasons before adopting a forecasting model.</p>
+<h3 id="33-price-the-two-proposals-independently">3.3 Price the two proposals independently</h3>
+<p>The monthly quote falls from $1,000 to $800. The <strong>$200 projection</strong> assumes the quoted price is comparable. Removing one of ten identical nodes alone would save only 10% of node cost. Obtain the price breakdown before relying on the difference.</p>
+<p>The trial contract charges $70 per hour for up to $100 of on-demand-equivalent usage. Demand is $0 and $200 in consecutive hours. The unused first hour cannot transfer to the second. Total cost is $140 in fees plus $100 uncovered usage, a <strong>$40 loss</strong> against $200 on demand. This two-hour stress case excludes the purchase from the plan. Never add the hourly loss to the monthly estimate without matching periods. Evaluate actual product eligibility, term, scope and remaining demand after resizing before any separate purchase decision.</p>
+<h3 id="34-check-reliability-under-failure">3.4 Check reliability under failure</h3>
+<p>The historical CPU and memory figures are 52% and 56%. With nine proposed nodes and one failure, eight survivors carry the original load. Assuming identical nodes and even redistribution, CPU reaches 52 × 10 ÷ 8 = 65% and memory reaches 56 × 10 ÷ 8 = 70%. The binding resource leaves <strong>30% headroom</strong>. The eight-node proposal would leave seven survivors and only 20% headroom. Chapter 100 deliberately uses a stricter 30% minimum than Chapter 099. Neither policy is a universal sizing rule.</p>
+<p>For a 99.9% request-success objective, the allowed error fraction is 0.001. Five failures in 10,000 requests produce a burn rate of 0.0005 ÷ 0.001 = <strong>0.5</strong>. The rehearsal requires burn at or below 1, observed p99 CPU at or below 70% and positive traffic. Use multiple windows and compare with a control in live operations.</p>
+<p>The recovery point objective (RPO) allows 300 seconds of data loss. The recovery time objective (RTO) allows 1,800 seconds of interruption. The example reports 120 and 900 seconds respectively. Both pass. A successful backup alone cannot establish recoverability. Verify restoration, point-in-time recovery (PITR), data integrity and service readiness separately.</p>
+<h2 id="4-run-the-offline-labs">4. Run the offline labs</h2>
+<p>Start at the repository root with Bash and Python 3.10 or newer. Keep the same shell for each block. All fixture money values are integer cents.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-100
+bash run-preflight.sh
+</code></pre>
+<p>The safe report must return STAGING_ONLY. The unsafe fixture changes recovery time to 1,801 seconds. Expect BLOCK with recovery and four stale approvals. The command exits successfully only when the expected decisions and tests pass. The CLI uses status 0 for staging eligibility, 1 for policy denial and 2 for usage or input parsing errors.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-100/finops_gate.py">component checks</a> test candidate fields and ledger shape. Use <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-100/capstone.py">the integrated review</a> for the complete exercise. Each simulated role has a distinct allowed identity and references the digest of all evidence except the approvals. A digest alone cannot authenticate a reviewer. Production requires an independently protected approval record.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from capstone import read, review, audit, score, LIMITS, CRITICAL
+d = read("fixtures/safe.json")
+assert review(d)["decision"] == "STAGING_ONLY"
+d["workload"]["memory"] = 57
+result = review(d)
+assert "failover" in result["failed"]
+assert result["decision"] == "BLOCK"
+proof = dict.fromkeys(CRITICAL, True)
+assert score(LIMITS, dict(proof, restore=False)) == "NO_GO"
+print(audit(100000, 100, 96000, 120, True))
+LAB
+</code></pre>
+<p>The audit uses a separate linear variable-cost example. At 100 units for $1,000, unchanged unit cost would imply $1,200 for 120 units. A $960 bill represents a $40 invoice decrease and a $240 demand-adjusted benefit. These estimates overlap. Report them separately. Set the comparable flag only after verifying scope, price basis, demand mix and service outcomes. The function cannot inspect real invoices.</p>
+<p>With both CLIs installed, exercise the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-100/native/main.tf">local plan</a>. The isolated output checks cover owner, staging scope, required metadata, node counts and spare capacity. The unchanged ten-node case is a safe control. The integrated fixture accepts only the reviewed nine-node plan.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Expect two accepted cases and eight rejected cases per engine. The plan has no cloud resources. The CI examples run only the Python preflight.</p>
+<h2 id="5-collect-independent-live-evidence">5. Collect independent live evidence</h2>
+<p>These exercises require authorized environments and are pending.</p>
+<ol>
+<li><strong>Billing.</strong> For each in-scope provider, preserve a complete closed period from AWS Data Exports, Azure Cost Management or Google Cloud Billing export to BigQuery. Record scope, basis, revision and invoice status. Reconcile each currency separately. Investigate late adjustments and duplicate joins before settlement.</li>
+<li><strong>Forecast.</strong> Replay historical cutoffs using data available on each date. Send a synthetic anomaly to an approved test route. Record delivery, acknowledgement, escalation and closure. Model commitment downside without placing an order.</li>
+<li><strong>Kubernetes.</strong> Verify the staging context and namespace. Inspect HPA, disruption budgets, requests, topology, volume placement and scheduling events. A current metrics snapshot cannot establish p99. A disruption budget limits qualifying voluntary evictions and cannot prevent a zone failure. Rehearse representative load and node or zone loss in isolation.</li>
+<li><strong>DBRE.</strong> Restore into an isolated target. Compare a known committed marker with the recovered point. Time recovery from interruption until service checks pass. For PostgreSQL, verify the base backup and uninterrupted required WAL sequence. Check replication, quorum and application-level correctness.</li>
+<li><strong>Delivery.</strong> Inspect the exact reviewed plan for replacements, deletes, drift and backend locking support. Confirm rollback capacity before an authorized staging canary. Stop on latency, error, lag or recovery regression. Use the tested recovery procedure and verify service and data integrity.</li>
+<li><strong>Acceptance.</strong> Gather separate Finance, SRE, DBRE and change-owner decisions. Production promotion requires a new authorized change decision. Reconcile the next comparable closed billing cycle before recording realized savings.</li>
+</ol>
+<h2 id="6-production-incident-scenarios">6. Production incident scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Triage</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing export delayed</td>
+<td>source freshness, row count</td>
+<td>freeze forecasts and backfill</td>
+</tr>
+<tr>
+<td>Duplicate cost lines</td>
+<td>IDs and hashes</td>
+<td>deduplicate and reconcile</td>
+</tr>
+<tr>
+<td>Shared-node chargeback dispute</td>
+<td>allocation weights</td>
+<td>quarantine settlement</td>
+</tr>
+<tr>
+<td>Savings double-counted</td>
+<td>credits and commitment basis</td>
+<td>rebuild cost baseline</td>
+</tr>
+<tr>
+<td>Forecast false positives</td>
+<td>seasonality and holdout errors</td>
+<td>recalibrate</td>
+</tr>
+<tr>
+<td>Commitment underutilization</td>
+<td>eligible coverage</td>
+<td>pause new purchases</td>
+</tr>
+<tr>
+<td>K8s OOM after rightsizing</td>
+<td>p99 memory and events</td>
+<td>revert limits</td>
+</tr>
+<tr>
+<td>PDB blocks consolidation</td>
+<td>disruption budget</td>
+<td>restore nodes</td>
+</tr>
+<tr>
+<td>PostgreSQL checkpoint latency</td>
+<td>IOPS and WAL</td>
+<td>revert capacity</td>
+</tr>
+<tr>
+<td>MongoDB replication lag</td>
+<td>secondary lag/elections</td>
+<td>restore headroom</td>
+</tr>
+<tr>
+<td>Redis evictions</td>
+<td>memory fragmentation</td>
+<td>revert sizing</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>broker disk/network</td>
+<td>restore capacity</td>
+</tr>
+<tr>
+<td>Backup lifecycle error</td>
+<td>retention and PITR</td>
+<td>halt deletion and restore test</td>
+</tr>
+<tr>
+<td>Canary SLO regression</td>
+<td>latency, burn rate</td>
+<td>immediate rollback</td>
+</tr>
+<tr>
+<td>Missing approval</td>
+<td>audit/change record</td>
+<td>block promotion</td>
+</tr>
+<tr>
+<td>Unverifiable realized savings</td>
+<td>invoices and usage</td>
+<td>withhold acceptance</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-production-runbooks">7. Production runbooks</h2>
+<p><strong>RB-01 Billing</strong> — freeze settlement, validate lineage and invoice, correct and obtain Finance approval.</p>
+<p><strong>RB-02 Forecast</strong> — stop automated budget decisions, backfill, backtest and document error.</p>
+<p><strong>RB-03 Allocation</strong> — reproduce deterministic cents, resolve ownership, reconcile total.</p>
+<p><strong>RB-04 Commitments</strong> — inspect utilization, eligibility and term and pause purchases pending review.</p>
+<p><strong>RB-05 Kubernetes</strong> — restore requests/nodes, inspect HPA/PDB/events, verify SLO recovery.</p>
+<p><strong>RB-06 DBRE</strong> — halt optimization, restore capacity, inspect replicas and verify restore/RPO/RTO.</p>
+<p><strong>RB-07 IaC rollback</strong> — compare approved baseline, lock state, revert via reviewed plan, verify telemetry.</p>
+<p><strong>RB-08 Audit</strong> — preserve checksums, UTC times, evidence owners, sanitized exports and decision log.</p>
+<h2 id="8-final-100-point-assessment">8. Final 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Billing provenance and invoice tie-out</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Shared cost allocation and chargeback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Forecast backtesting and anomalies</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Rightsizing and commitment economics</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Kubernetes SLO and failover safety</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE backup, PITR, restore, RPO/RTO</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>IaC policy, approval, canary and rollback</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Immutable evidence and realized savings</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The rubric requires at least 90 points, each category within its maximum and all eight critical controls verified. The controls cover invoice tie-out, restoration, service objectives, rollback, independent approval, integrity, retention and authorization. A missing control gives NO_GO even at 100 points. REVIEW_ONLY indicates eligibility for independent review. The rubric never authorizes a deployment. Keep post-change financial acceptance separate from permission to rehearse.</p>
+<p>Archive the redacted evidence and record unresolved checks in the <a href="../labs/chapter-100/acceptance.html">acceptance checklist</a>. Remove only disposable staging resources after checking ownership and retention. Preserve backups, evidence and contracts.</p>
+<blockquote>
+<p><strong>Operational check.</strong> For first-time Google Cloud usage-cost exports to BigQuery, a US or EU multi-region dataset can include data from the start of the previous month. A supported single-region dataset starts at export enablement. Check coverage and backfill before reporting a zero-cost day. <a href="https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery-tables">Cloud Billing export coverage</a>.</p>
+</blockquote>
+<h2 id="9-official-references">9. Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/cur/latest/userguide/what-is-data-exports.html">AWS Data Exports</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports">Azure Cost Management exports</a></li>
+<li><a href="https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery">Google Cloud Billing export to BigQuery</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/allocation/">FinOps allocation</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/forecasting/">FinOps forecasting</a></li>
+<li><a href="https://www.finops.org/framework/capabilities/rate-optimization/">FinOps rate optimization</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/reference/kubectl/generated/kubectl_top/">kubectl top</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE error budget burn rates</a></li>
+</ul>
+<p><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">← 099</a> · <a href="../index.html#part-20">Part 20</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-100/index.html">Lab 100</a> · <a href="101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">101 →</a></p>
+</main><aside><a href="#1-the-decision">1. The decision</a><a href="#2-evidence-and-ownership">2. Evidence and ownership</a><a href="#3-reconstruct-the-decision">3. Reconstruct the decision</a><a href="#4-run-the-offline-labs">4. Run the offline labs</a><a href="#5-collect-independent-live-evidence">5. Collect independent live evidence</a><a href="#6-production-incident-scenarios">6. Production incident scenarios</a><a href="#7-production-runbooks">7. Production runbooks</a><a href="#8-final-100-point-assessment">8. Final 100-point assessment</a><a href="#9-official-references">9. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="099-iac-cost-optimization-rightsizing-commitments-reliability-aware-finops-engineering.html">← Previous 099</a><a href="../index.html">IaC · 100 of 120</a><a href="101-iac-disaster-recovery-foundations-rpo-rto-backup-architecture-recovery-design.html">Next 101 →</a></nav></body></html>

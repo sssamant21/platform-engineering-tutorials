@@ -1,0 +1,404 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 109 — Enterprise IaC Platform Reliability, SLOs, Capacity and Operational Excellence</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 109</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">← Previous 108</a><a href="../index.html">IaC · 109 of 120</a><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">Next 110 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-109/index.html">Lab 109</a></header><div class="layout"><main><h1 id="chapter-109--enterprise-iac-platform-reliability-slos-capacity-and-operational-excellence">Chapter 109 — Enterprise IaC Platform Reliability, SLOs, Capacity and Operational Excellence</h1>
+<p><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">← 108</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-109/index.html">Lab 109</a> · <a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">110 →</a></p>
+<p><strong>Part 22 — Enterprise Platforms · Chapter 109/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Verification boundary:</strong> The included Python evaluator uses synthetic SLI inputs. It neither queries Prometheus nor deploys infrastructure. Authored tests, live recovery, operational acceptance and production SLO evidence must be independently verified.</p>
+</blockquote>
+<h2 id="1-objectives-and-prerequisites">1. Objectives and prerequisites</h2>
+<p>Operate an enterprise IaC platform as a production service, with measurable reliability across self-service portals, service catalogs, Terraform/OpenTofu plan/apply pipelines, state backends, policy-as-code, GitOps reconciliation, Kubernetes clusters and DBRE provisioning. Define SLIs/SLOs, error budgets, capacity forecasts, toil reduction, incident management, disaster recovery and operational acceptance.</p>
+<p>Prerequisites: Chapters 106–108, Prometheus/OpenTelemetry, Kubernetes, GitOps, Terraform/OpenTofu state, incident command, SRE SLOs, DBRE backup and recovery.</p>
+<h2 id="2-reliability-architecture">2. Reliability architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>What the user experiences</th>
+<th>Evidence to collect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Portal and identity</td>
+<td>Can I submit a valid request?</td>
+<td>External probe and accepted request ID</td>
+</tr>
+<tr>
+<td>Policy and queue</td>
+<td>Is the decision timely and is a worker available?</td>
+<td>Decision, queue age and reserved slots</td>
+</tr>
+<tr>
+<td>Execution and state</td>
+<td>Did one authorized change complete?</td>
+<td>Plan digest, lock owner, state version and provider events</td>
+</tr>
+<tr>
+<td>Delivery and recovery</td>
+<td>Is the service usable and recoverable?</td>
+<td>GitOps health, application probe and isolated restore result</td>
+</tr>
+</tbody>
+</table>
+<p>Follow one request across these boundaries. A green CI job can still leave an unhealthy workload.</p>
+<p>The platform is a dependency of delivery pipelines and recovery operations. A broken state backend or policy engine can block incident remediation even when existing applications continue serving traffic. Track <strong>platform availability</strong> separately from <strong>application availability</strong>.</p>
+<h2 id="3-service-level-indicators-and-objectives">3. Service-level indicators and objectives</h2>
+<table>
+<thead>
+<tr>
+<th>User journey</th>
+<th>SLI</th>
+<th>Illustrative SLO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog discovery</td>
+<td>successful catalog responses / valid requests</td>
+<td>99.9% / 30 days</td>
+</tr>
+<tr>
+<td>Template generation</td>
+<td>successful template runs / valid requests</td>
+<td>99.5% / 30 days</td>
+</tr>
+<tr>
+<td>Plan pipeline</td>
+<td>valid plans completing within 10 min</td>
+<td>99% / 30 days</td>
+</tr>
+<tr>
+<td>Apply pipeline</td>
+<td>approved applies succeeding without platform error</td>
+<td>99% / 30 days</td>
+</tr>
+<tr>
+<td>State backend</td>
+<td>successful state operations / valid operations</td>
+<td>99.99% / 30 days</td>
+</tr>
+<tr>
+<td>Policy service</td>
+<td>valid policy decisions within 2 sec</td>
+<td>99.9% / 30 days</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>desired-state convergence within 10 min</td>
+<td>99% / 30 days</td>
+</tr>
+<tr>
+<td>DBRE provisioning</td>
+<td>requests provisioned and verified within tier target</td>
+<td>tier-specific</td>
+</tr>
+</tbody>
+</table>
+<p>All targets are examples requiring business approval and baselines. Exclude user-invalid requests from platform error rate, but <strong>do not</strong> silently exclude policy engine outages, runner starvation, state errors or missing audit records.</p>
+<h3 id="define-the-population-before-calculating-availability">Define the population before calculating availability</h3>
+<p>For catalog requests, count each eligible logical request once at the gateway, including timeouts. Classify a correct response within the agreed deadline as good. Count other eligible outcomes as bad. Deduplicate internal retries. Reconcile gateway counts with an independent probe and request ledger so an upstream outage cannot disappear from the report. Define how requests crossing the window boundary are finalized. A timely, correct policy denial can be a good policy decision even when no resource is created.</p>
+<p>For plans, measure from acceptance through queue wait to a successful plan. Use all eligible plans as the denominator and count missed deadlines as failures. A p95 over completed jobs alone misses jobs that never finish. Track unfinished work and the age of the oldest queued request separately.</p>
+<h3 id="error-budget">Error budget</h3>
+<p>For a 30-day window with N eligible requests and objective S expressed as a fraction, budget B = N × (1 − S). With F failures, the remaining budget is B − F and the window burn rate is F / B when B is positive. Only whole failures can occur. Compare against the unrounded budget before rounding for display.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Eligible requests</th>
+<th style="text-align:right">Objective</th>
+<th style="text-align:right">Failures</th>
+<th style="text-align:right">Availability</th>
+<th style="text-align:right">Remaining</th>
+<th>Routine change review</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">100,000</td>
+<td style="text-align:right">99.9%</td>
+<td style="text-align:right">20</td>
+<td style="text-align:right">99.98%</td>
+<td style="text-align:right">80</td>
+<td>Eligible if other checks pass</td>
+</tr>
+<tr>
+<td style="text-align:right">100,000</td>
+<td style="text-align:right">99.9%</td>
+<td style="text-align:right">100</td>
+<td style="text-align:right">99.90%</td>
+<td style="text-align:right">0</td>
+<td>Hold, objective met exactly</td>
+</tr>
+<tr>
+<td style="text-align:right">100,000</td>
+<td style="text-align:right">99.9%</td>
+<td style="text-align:right">101</td>
+<td style="text-align:right">99.899%</td>
+<td style="text-align:right">−1</td>
+<td>Hold, objective missed</td>
+</tr>
+</tbody>
+</table>
+<p>This lab requires positive headroom for routine changes. A 100% target always requires a separate review because its budget is zero and burn is undefined. Keep an audited emergency process for authorized security and recovery changes. With zero requests, report insufficient traffic and inspect independent probes.</p>
+<h2 id="4-observability-implementation">4. Observability implementation</h2>
+<p>Propagate trace context across asynchronous steps. Correlate request, change, plan and run identifiers in restricted logs or traces. Avoid these high-cardinality values in metric labels. Keep secrets, state contents and sensitive inputs out of telemetry.</p>
+<p>The lab expects one catalog population. Initialize both good and bad counters at zero for each exporter and increment exactly one per eligible outcome. Filter by the same journey and eligibility on both sides. Apply rate before aggregating so individual counter resets are visible. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-109/rules.yml">recording rules</a> compute the bad fraction for five minutes and one hour. After loading the rules, graph availability with this query.</p>
+<pre><code class="language-promql">100 * (1 - catalog:bad_ratio_5m)
+</code></pre>
+<p>At one successful request per minute, both success and total rates are about 0.0167/s. Clamping the denominator to 1 would report about 1.67% success instead of 100%. These rules leave idle intervals empty. A separate alert detects a globally absent outcome over five minutes. CatalogOutcomeIncomplete checks each observed label set except outcome. Both counters need enough samples for a rate in the last five minutes. If either is missing or too sparse, both ratios are withheld and the fast page cannot fire. Treat the ticket as an evidence gap and check independent service probes immediately. This check cannot establish a complete hour of history. Check expected exporter inventory, scrape health and freshness separately. A single working exporter can mask another exporter going offline.</p>
+<p>For a 99.9% objective, the fast page requires both windows to exceed 14.4 × 0.001 = 1.44% bad requests. At steady traffic that rate consumes about 2% of a 30-day budget in one hour. A newly started rule can evaluate with partial history. Verify coverage before trusting it. Evaluate slow burns separately, for example 6× over both six hours and 30 minutes. At low volumes inspect counts and synthetic probes before paging. The lab includes a fast page and two telemetry tickets. A missing outcome can trigger both tickets. Group related notifications in the receiver.</p>
+<p>Compute the 30-day report from reconciled events. Averaging five-minute percentages gives quiet and busy periods equal weight. For classic histograms, preserve the bucket boundary when aggregating a single journey.</p>
+<pre><code class="language-promql">histogram_quantile(
+  0.95,
+  sum by (le) (rate(platform_provision_duration_seconds_bucket{journey="provision"}[5m]))
+)
+</code></pre>
+<p>Place buckets around the deadline. The percentile is an estimate. Use an explicit deadline bucket and eligible request counts for a threshold SLI, accounting for timeouts outside the histogram.</p>
+<h2 id="5-capacity-and-performance-engineering">5. Capacity and performance engineering</h2>
+<ul>
+<li>Forecast plan/apply arrivals, concurrency, runner slots, queue wait, API throttling and state backend throughput.</li>
+<li>Segment workload by environment, tenant, region, template and database complexity.</li>
+<li>Reserve incident-response capacity and avoid letting bulk developer requests starve emergency recovery.</li>
+<li>Use autoscaling runners with concurrency limits, budget controls, ephemeral credentials and cleanup.</li>
+<li>Rate-limit expensive cloud APIs and provider retries with jitter; avoid thundering herds.</li>
+<li>Capacity-test control-plane dependencies including identity provider, artifact registry, policy service, backend locks and GitOps controllers.</li>
+<li>Model N-1 resilience and regional failover capacity; reserve DBRE recovery IOPS and network bandwidth.</li>
+</ul>
+<h3 id="worked-example-for-runner-capacity">Worked example for runner capacity</h3>
+<p>One slot processes one job at a time. At 120 jobs/hour and 180 seconds of mean occupied time per job, average demand is 120 × 180 / 3,600 = 6 busy slots. At 75% target utilization, provide at least 8 ordinary slots. Reserve 2 additional slots for recovery and allow for losing a 4-slot worker. The minimum is <strong>14 installed slots</strong>. Round up to 16 if every worker has four slots.</p>
+<p>At 121 jobs/hour the model needs 15 slots before worker rounding. Replay a burst and a worker loss together. Verify queue deadlines, emergency dispatch and provider throttling. This average-load estimate cannot predict tail latency or guarantee recovery. For a regional loss, substitute the entire lost pool and include redirected demand.</p>
+<h2 id="6-reliability-guardrails-and-change-safety">6. Reliability guardrails and change safety</h2>
+<p>Require pinned modules/providers, reviewed plans, policy pass, cost estimation, scoped credentials, immutable audit events and state locking. For critical changes use staged rollouts, maintenance windows, canary deployments, SLO gates, abort conditions and rollback. Never bypass security policy or DBRE recovery requirements solely to improve deployment success metrics.</p>
+<h2 id="7-lab-a--offline-platform-reliability-evaluator">7. Lab A — Offline platform reliability evaluator</h2>
+<p>From the repository root, use Python 3.10 or later. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-109/example.py">example</a> supplies synthetic data to the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-109/reliability_gate.py">evaluator</a>. No credentials are required.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-109
+python3 example.py
+</code></pre>
+<p>Expect REVIEW_READY with 80 requests remaining and 0.2× burn, then NO_GO with only budget_headroom failed, followed by a minimum of 14 slots. The script prints examples and exits normally even for the expected denial. Never use its exit code to authorize a deployment.</p>
+<p>The example uses a 30-day report no more than five minutes old. Its age describes report freshness, not the age of the last restore drill. Verify drill dates against the service tier separately. Runner capacity percent means utilization of usable slots. The queue, utilization and latency limits are inclusive. Managed databases require both a verified database restore and DBRE approval.</p>
+<p>The evaluator rejects malformed values with ValueError. Missing required constructor inputs raise TypeError. Block automated promotion on either exception. For valid inputs, examine the decision and every failed check. The caller supplies thresholds and assertions here. A real service must load approved targets and database scope independently, verify evidence provenance and enforce the decision outside the requesting job.</p>
+<h2 id="8-lab-b--automated-negative-tests">8. Lab B — Automated negative tests</h2>
+<p>Stay in the lab directory. Run the Python tests, then use Prometheus promtool (retested with 2.53.3) to evaluate synthetic series locally.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+promtool check rules rules.yml
+promtool test rules rules.test.yml
+</code></pre>
+<p>Expect 18 Python tests, six rules and twelve rule scenarios. Inspect <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-109/test_boundaries.py">boundary tests</a> and <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-109/rules.test.yml">series fixtures</a>. Explain why a brief burst can raise the five-minute ratio without firing the page. Compare an idle exporter with a missing exporter. The former produces flat counters and the latter requires a telemetry investigation.</p>
+<h2 id="9-lab-c--platform-slo-and-capacity-dashboard-manual">9. Lab C — Platform SLO and capacity dashboard (manual)</h2>
+<ol>
+<li>Deploy a disposable staging portal and CI workflow with synthetic service requests.</li>
+<li>Instrument request success, duration, queue depth, runner utilization, state backend latency and policy decisions.</li>
+<li>Generate controlled low-volume synthetic requests and record baselines; avoid production load.</li>
+<li>Define recording rules, 30-day SLO dashboards and multiwindow burn-rate alerts.</li>
+<li>Test a staging policy engine outage and verify fail-closed behavior with a visible alert.</li>
+<li>Saturate staging runners within approved limits; measure queue wait and safe shedding.</li>
+<li>Recover the service, measure detection/mitigation time and validate audit continuity.</li>
+<li>Archive dashboards, traces, alerts, incident timeline and corrective actions.</li>
+</ol>
+<h2 id="10-lab-d--dbre-and-iac-state-recovery-rehearsal-manual">10. Lab D — DBRE and IaC state recovery rehearsal (manual)</h2>
+<ol>
+<li>Establish a disposable staging Terraform/OpenTofu backend with versioning, encryption and locking.</li>
+<li>Disable automatic runs. Preserve the current state and verify snapshot integrity, lineage, serial and resource identities. Restore a copy into a separate backend with a separate lock. A copied state can still reference the original resources. Restrict credentials to read-only staging scope, review provider and external data access and inspect the plan without applying it.</li>
+<li>Interrupt a disposable runner. Fence the prior writer and reconcile provider events, state versions and lock ownership before planning again. Never blindly replay an interrupted apply or force-unlock an active writer. Stop on ambiguous ownership.</li>
+<li>Provision a synthetic database via an approved module; verify credentials, backup and restore.</li>
+<li>Simulate database provisioning failure; confirm the portal reports an actionable error without leaking secrets.</li>
+<li>For PostgreSQL, restore a base backup and replay archived WAL to an agreed point in isolation. Use committed markers on both sides of the target to verify inclusion and exclusion. Confirm application reads, integrity and DBRE approval. A state restore alone cannot recover database rows.</li>
+<li>Compare elapsed time from disruption to verified service recovery with the RTO. Compare the gap from the latest recovered committed marker to disruption with the RPO, recording marker frequency and any uncertainty. Record rollback outcomes and sanitized evidence.</li>
+</ol>
+<h2 id="11-troubleshooting-scenarios">11. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Portal unavailable</td>
+<td>synthetic probe</td>
+<td>fail over or restore</td>
+</tr>
+<tr>
+<td>Catalog stale</td>
+<td>metadata age</td>
+<td>reconcile owners</td>
+</tr>
+<tr>
+<td>OIDC outage</td>
+<td>authentication errors</td>
+<td>incident escalation</td>
+</tr>
+<tr>
+<td>Policy service timeout</td>
+<td>missing decision</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>CI runner saturation</td>
+<td>queue depth</td>
+<td>scale within limits</td>
+</tr>
+<tr>
+<td>Queue starvation</td>
+<td>wait histogram</td>
+<td>reserve priority capacity</td>
+</tr>
+<tr>
+<td>Cloud API throttling</td>
+<td>429 events</td>
+<td>backoff and jitter</td>
+</tr>
+<tr>
+<td>State backend unavailable</td>
+<td>backend errors</td>
+<td>recover isolated backend</td>
+</tr>
+<tr>
+<td>State lock contention</td>
+<td>lock wait</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Corrupt state snapshot</td>
+<td>checksum mismatch</td>
+<td>use verified version</td>
+</tr>
+<tr>
+<td>Plan/apply mismatch</td>
+<td>hash mismatch</td>
+<td>stop apply</td>
+</tr>
+<tr>
+<td>Provider regression</td>
+<td>error spike</td>
+<td>halt rollout and check state compatibility before reverting</td>
+</tr>
+<tr>
+<td>GitOps reconciliation stalled</td>
+<td>sync age</td>
+<td>investigate controller</td>
+</tr>
+<tr>
+<td>Kubernetes admission failure</td>
+<td>deny events</td>
+<td>correct policy</td>
+</tr>
+<tr>
+<td>Secret store outage</td>
+<td>auth/decrypt errors</td>
+<td>invoke recovery runbook</td>
+</tr>
+<tr>
+<td>Database provisioning stuck</td>
+<td>workflow timeout</td>
+<td>DBRE escalation</td>
+</tr>
+<tr>
+<td>Backup freshness breached</td>
+<td>missing recovery point</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>SLO telemetry absent</td>
+<td>scrape gaps</td>
+<td>restore instrumentation</td>
+</tr>
+<tr>
+<td>Error budget exhausted</td>
+<td>remaining budget ≤ 0</td>
+<td>review change risk</td>
+</tr>
+<tr>
+<td>Audit events missing</td>
+<td>evidence gap</td>
+<td>halt privileged workflow</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-production-runbooks">12. Production runbooks</h2>
+<p><strong>RB-01 Platform incident command:</strong> classify impact, appoint commander, communicate and preserve evidence.</p>
+<p><strong>RB-02 Portal recovery:</strong> validate SSO, catalog DB, ingress, dependencies and failover.</p>
+<p><strong>RB-03 CI runner outage:</strong> inspect capacity, job queues, identity and retry idempotency.</p>
+<p><strong>RB-04 State backend incident:</strong> preserve locks, validate snapshots, restore isolated state and review plans.</p>
+<p><strong>RB-05 Policy service outage:</strong> deny privileged operations until authoritative policy decisions recover.</p>
+<p><strong>RB-06 GitOps recovery:</strong> inspect controllers, projects, permissions, sync status and desired-state drift.</p>
+<p><strong>RB-07 Capacity saturation:</strong> throttle noncritical workloads, protect recovery capacity and scale safely.</p>
+<p><strong>RB-08 DBRE provisioning incident:</strong> validate backup, PITR, credentials, data integrity and service SLO.</p>
+<p><strong>RB-09 Error budget breach:</strong> assess customer impact, pause risky changes and document exceptions.</p>
+<p><strong>RB-10 Operational review:</strong> score controls, archive SLO evidence, assign remediation owners and repeat drill.</p>
+<h2 id="13-enterprise-acceptance-assessment-100-points">13. Enterprise acceptance assessment (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service catalog and platform ownership</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>SLI/SLO definitions and accurate measurement</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Error budget policy and alerting</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Capacity forecasting and runner resilience</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>IaC state availability and restore</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Policy and identity service reliability</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>GitOps and Kubernetes recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE provisioning and backup validation</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Incident response, rollback and audit</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Acceptance:</strong> 90+ points and mandatory proof of representative SLO measurement, state restore, policy fail-closed behavior, incident recovery, complete audit trail, and DBRE restore evidence for managed databases. Missing mandatory evidence means <strong>NO-GO</strong>, regardless of score.</p>
+<h3 id="operational-review">Operational review</h3>
+<p>Assign an owner and due date to every failed control. Track weekly manual intervention hours, repeated incident types and time spent waiting for approvals. Automate one frequent, reversible task and compare before and after for toil, failure rate and recovery time. Keep independent approval for privileged changes.</p>
+<h2 id="14-cleanup-and-next-chapter">14. Cleanup and next chapter</h2>
+<p>Remove only approved staging resources, preserve SLO baselines, runbooks, test reports and audit evidence. Publication of this chapter is not production acceptance.</p>
+<blockquote>
+<p><strong>Operational check.</strong> When aggregating classic histogram buckets for histogram_quantile, retain the le label. <a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus query functions</a>.</p>
+</blockquote>
+<h2 id="15-official-references">15. Official references</h2>
+<ul>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">PromQL grouping and set operators</a></li>
+<li><a href="https://sre.google/workbook/implementing-slos/">Google SRE — Implementing SLOs</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE — Alerting on SLOs</a></li>
+<li><a href="https://sre.google/workbook/error-budget-policy/">Google SRE — Example error budget policy</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus query functions</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Prometheus rule unit tests</a></li>
+<li><a href="https://prometheus.io/docs/practices/instrumentation/">Prometheus instrumentation practices</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://opentelemetry.io/docs/concepts/context-propagation/">OpenTelemetry context propagation</a></li>
+<li><a href="https://sre.google/sre-book/handling-overload/">Google SRE — Handling overload</a></li>
+</ul>
+<p><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">← 108</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-109/index.html">Lab 109</a> · <a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">110 →</a></p>
+</main><aside><a href="#1-objectives-and-prerequisites">1. Objectives and prerequisites</a><a href="#2-reliability-architecture">2. Reliability architecture</a><a href="#3-service-level-indicators-and-objectives">3. Service-level indicators and objectives</a><a href="#4-observability-implementation">4. Observability implementation</a><a href="#5-capacity-and-performance-engineering">5. Capacity and performance engineering</a><a href="#6-reliability-guardrails-and-change-safety">6. Reliability guardrails and change safety</a><a href="#7-lab-a--offline-platform-reliability-evaluator">7. Lab A — Offline platform reliability evaluator</a><a href="#8-lab-b--automated-negative-tests">8. Lab B — Automated negative tests</a><a href="#9-lab-c--platform-slo-and-capacity-dashboard-manual">9. Lab C — Platform SLO and capacity dashboard (manual)</a><a href="#10-lab-d--dbre-and-iac-state-recovery-rehearsal-manual">10. Lab D — DBRE and IaC state recovery rehearsal (manual)</a><a href="#11-troubleshooting-scenarios">11. Troubleshooting scenarios</a><a href="#12-production-runbooks">12. Production runbooks</a><a href="#13-enterprise-acceptance-assessment-100-points">13. Enterprise acceptance assessment (100 points)</a><a href="#14-cleanup-and-next-chapter">14. Cleanup and next chapter</a><a href="#15-official-references">15. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">← Previous 108</a><a href="../index.html">IaC · 109 of 120</a><a href="110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.html">Next 110 →</a></nav></body></html>

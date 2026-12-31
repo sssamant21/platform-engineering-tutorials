@@ -1,0 +1,565 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 080 — Enterprise IaC CI/CD Reliability, Security, Disaster Recovery and GitOps Production Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 080</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">← Previous 079</a><a href="../index.html">IaC · 80 of 120</a><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">Next 081 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-080/index.html">Lab 080</a></header><div class="layout"><main><h1 id="chapter-080--enterprise-iac-cicd-reliability-security-disaster-recovery-and-gitops-production-capstone">Chapter 080 — Enterprise IaC CI/CD Reliability, Security, Disaster Recovery and GitOps Production Capstone</h1>
+<p><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">← 079</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-080/index.html">Lab 080</a> · <a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">081 →</a></p>
+<p><strong>Part 16 — IaC CI/CD · Chapter 080/120 · Final enterprise reliability capstone</strong></p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>A database-backed API is rolling out across AWS, Azure and Google Cloud. AWS has passed its checks. Azure has just lost its audit connection. Can you tell which environments changed and whether another promotion is safe?</p>
+<p>Use the <a href="../labs/chapter-080/index.html">offline lab</a> to decide when to stop, account for changes already made, verify a restored ledger and prepare a recovery decision for an independent reviewer.</p>
+<h2 id="1-reference-architecture-and-trust-boundaries">1. Reference architecture and trust boundaries</h2>
+<ol>
+<li><strong>Review source.</strong> Run pull request checks on disposable runners without deployment credentials. Protect workflow and policy changes with independent review. Pin dependencies, verify provenance and retain a software bill of materials.</li>
+<li><strong>Resolve identity.</strong> A trusted job exchanges an OIDC token for short-lived access. Restrict issuer, audience, subject and protected environment. Query the effective principal and destination before preview and again before mutation. Compare tenant, account, subscription, project, region and cluster against an independently maintained inventory.</li>
+<li><strong>Approve a specific change.</strong> Record the commit, tool versions, target, preview digest, state revision, reviewer, expiry and change window. Encrypt plans and restrict log access. A changed input or stale preview requires another review.</li>
+<li><strong>Serialize writers.</strong> Queue by environment and shared resource. A CI queue covers only participating jobs. Use backend locking where supported and coordinate other writers separately. Never cancel a running apply simply because a newer commit arrived.</li>
+<li><strong>Verify and record.</strong> Probe the canary, compare with the control group and check the audit destination before promotion. Record the actual result durably after each mutation. If acknowledgement is lost, inspect live resources before retrying.</li>
+</ol>
+<h2 id="2-enterprise-architecture-decisions">2. Enterprise architecture decisions</h2>
+<p>Assign one desired-state writer per managed field. In this exercise Terraform manages network A and OpenTofu manages network B in separate state. Ansible owns host configuration. Argo CD reconciles the API image and Flux reconciles the worker image. CI proposes Git revisions for these workloads. A direct Helm upgrade against the same release can conflict with reconciliation.</p>
+<p>For an emergency change, identify the owning controller and any parent that can re-enable it. Pause only the affected reconciliation under change control, capture the live diff, commit the repair and verify convergence after resuming. Review the exact deletion set before enabling pruning. The lab permits creates and updates only.</p>
+<h2 id="3-tool-specific-execution-contracts">3. Tool-specific execution contracts</h2>
+<p>Restore to a private candidate file first. Verify SQLite integrity and reconcile the expected ledger rows before publishing the destination. The Linux exercise uses a same-filesystem hard link so an existing destination cannot be overwritten. Reject a dangling symlink too. Preserve the source snapshot and reconcile the later commit separately.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Decision before release</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform and OpenTofu</td>
+<td>Verify backend, workspace and lock owner. With <code>plan -detailed-exitcode</code>, 0 means no changes, 1 means error and 2 means changes requiring review. Handle 2 explicitly in shell. Apply only the approved saved plan with the matching tool and inputs.</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td>Verify organization, project, stack, backend and secrets provider. Review preview and checkpoint history. Reconcile interrupted operations against provider reality before updating.</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>Inspect the change set ID, replacements and retention policies. Execute the reviewed set and monitor stack events. Creation of a change set cannot guarantee successful execution.</td>
+</tr>
+<tr>
+<td>Azure Bicep</td>
+<td>Bind what-if to the deployment scope, parameters and identity. Investigate unresolved expressions and unexpected deletions. Repeat the comparison if inputs or live resources changed.</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>Confirm inventory and limited host list. Check mode depends on module support. Suppress sensitive diffs and rehearse a small batch with a second idempotence pass.</td>
+</tr>
+<tr>
+<td>Kubernetes and Helm</td>
+<td>Check context, namespace, admission and rendered manifests. Server dry-run cannot prove readiness. Plan upgrades of CRDs in Helm’s crds directory separately. A disruption budget constrains voluntary evictions, while Deployment rolling updates use the workload strategy.</td>
+</tr>
+<tr>
+<td>Argo CD and Flux</td>
+<td>Confirm source revision, ownership, health and prune scope. Verify the observed revision after reconciliation before sending more traffic.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-reliability-engineering-and-disaster-recovery">4. Reliability engineering and disaster recovery</h2>
+<p>The recovery point objective (RPO) limits tolerable data loss expressed in time. The recovery time objective (RTO) limits service interruption. Establish a common clock and record the last consistent commit recovered, the outage and the first verified return of service.</p>
+<table>
+<thead>
+<tr>
+<th>Exercise observation</th>
+<th>Calculation</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latest verified recovery point at minute 50, outage at 60</td>
+<td>60 − 50 = 10 minutes</td>
+<td>Within the 15-minute RPO</td>
+</tr>
+<tr>
+<td>Service probes pass at minute 105</td>
+<td>105 − 60 = 45 minutes</td>
+<td>Within the 60-minute RTO</td>
+</tr>
+<tr>
+<td>Restore took 35 minutes</td>
+<td>45 − 35 = 10 minutes for other recovery work</td>
+<td>Include the full interruption</td>
+</tr>
+<tr>
+<td>Replica lag of 3 minutes</td>
+<td>Compare separately with 5 minutes</td>
+<td>Passes the lag check</td>
+</tr>
+</tbody>
+</table>
+<p>Before cutover, fence the old writer, verify quorum and key access, restore into isolation and reconcile business records. Obtain DBRE approval and verify application reads and writes. If the former primary returns, keep it isolated until resynchronized. A Git revert cannot recover lost writes.</p>
+<h2 id="5-sredbre-service-controls">5. SRE/DBRE service controls</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>High-risk change</th>
+<th>Required evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>replacement, storage or parameter reboot</td>
+<td>PITR, restore test, replica lag, DBRE sign-off</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>replica-set/shard reconfiguration</td>
+<td>quorum, oplog, backup</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>persistence/failover change</td>
+<td>durability, reconnect, p99</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>broker/partition change</td>
+<td>ISR, replication, lag</td>
+</tr>
+<tr>
+<td>OpenSearch/Elasticsearch</td>
+<td>node/disk/index migration</td>
+<td>shard size, IOPS, throughput, SLO</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>node, CSI or cluster upgrade</td>
+<td>PDB, volumes, snapshots, rollback</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>prune, CRD or Helm ownership change</td>
+<td>explicit owner, preview, sync window</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-hands-on-lab--offline-capstone">6. Hands-on lab — offline capstone</h2>
+<p>From the repository root, use Bash and Python 3.12 with SQLite support. No cloud credentials are required.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-080
+bash run-preflight.sh
+</code></pre>
+<p>The expected negative case prints DENY. The script requires exit 0 for the safe fixture and 1 for the denied fixture. An unreadable input or JSON parsing failure exits 2 and fails preflight. The suite then runs 107 tests, compiles the modules and executes two exercises.</p>
+<p><strong>Inspect the evidence.</strong> Compare fixtures/safe.json and fixtures/unsafe.json against policy.json. The gate checks typed declarations, expected release content and the SHA-256 digest of fixtures/release.json. These local files share a trust boundary. A matching digest cannot authenticate their author. The flags represent a completed exercise and cannot grant production access.</p>
+<p><strong>Challenge the recovery decision.</strong> Continue in the lab directory. Keep lag and restore duration fixed while changing the verified recovery point and service return.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from capstone_gate import ROOT, read
+from dr import assess
+e = read((ROOT / "fixtures/dr-safe.json").read_bytes())
+assert assess(e) == []
+result = assess(dict(e, last_verified_minute=44, service_restored_minute=121))
+print(result)
+assert result == ["RPO exceeded", "RTO exceeded"]
+LAB
+</code></pre>
+<p>The gap is now 16 minutes and the interruption is 61 minutes. Both miss their objectives. In restore_lab.py, SQLite backs up two committed rows and a third commit arrives later. The drill verifies the snapshot digest, restores into a fresh database, checks integrity and reconciles rows. Record 3 is absent even though the restored database is internally consistent. This measures missing records only. The minute values above come from a separate synthetic timeline.</p>
+<p><strong>Trace the rollout.</strong> Read game_day.py and delivery.py. Each target must pass source, scan, preview, policy, approval, backup, canary, health, audit readiness, promotion and final audit in order. Backup and promotion require recovery evidence. Health and promotion require at least 1,000 samples, errors strictly below 1%, p99 at most 250 ms and lag at most 5 minutes. At 1,000 samples, 9 errors pass and 10 stop the rollout. For a real service define a fresh observation window and thresholds from its SLO.</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Promoted targets</th>
+<th>Operator decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Healthy</td>
+<td>AWS, Azure, GCP</td>
+<td>Confirm final service probes and audit receipts</td>
+</tr>
+<tr>
+<td>Azure lag reaches 8 minutes</td>
+<td>AWS</td>
+<td>Pause Azure at health and inspect canary writes</td>
+</tr>
+<tr>
+<td>Azure loses fencing evidence</td>
+<td>AWS</td>
+<td>Block Azure promotion and verify writer ownership</td>
+</tr>
+<tr>
+<td>Azure final audit fails</td>
+<td>AWS, Azure</td>
+<td>Hold GCP and reconstruct the Azure receipt before any retry</td>
+</tr>
+</tbody>
+</table>
+<p>The in-memory model tracks promotions. A canary may already have changed resources. A real incident requires durable per-target records, inspection of partial changes and fresh authorization for repair. The two CI examples run preflight only. Review mutable runner and image versions before adoption and keep deployment secrets out of these jobs.</p>
+<h2 id="7-production-incident-simulations">7. Production incident simulations</h2>
+<p>For each tabletop scenario, freeze further promotion, name the incident owner and specify evidence required to resume.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Immediate containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Wrong AWS account</td>
+<td>End the session and compare caller identity with the approved account.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Wrong Azure tenant or subscription</td>
+<td>Verify token tenant and active subscription before reissuing access.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Wrong GCP project</td>
+<td>Compare the resource project number and effective service account.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Wrong Terraform workspace</td>
+<td>Inspect backend key and state lineage before replanning.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Wrong Pulumi stack/backend</td>
+<td>Match stack URN and checkpoint history to the approved backend.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>CloudFormation StackSet target mismatch</td>
+<td>Halt further waves and list affected accounts and regions.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Bicep deployment scope mismatch</td>
+<td>Compare deployment ID and scope with the approved resource group.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Ansible production inventory selected</td>
+<td>Stop batches and inventory hosts already changed.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Kubernetes wrong context</td>
+<td>Verify API endpoint, cluster identity and namespace.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>OIDC trust misconfiguration</td>
+<td>Restrict federation and review issued sessions.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Leaked CI credential</td>
+<td>Revoke exposed access and trace subsequent use.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Compromised runner</td>
+<td>Isolate the runner and invalidate its outputs and sessions.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Tampered provider plugin</td>
+<td>Quarantine caches and verify against trusted checksums.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Unpinned CI action</td>
+<td>Block the workflow and review the resolved action revision.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Terraform state lock contention</td>
+<td>Identify the active writer and wait for its result.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Forced unlock during active apply</td>
+<td>Prevent further writes and reconcile state versions with live resources.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>State backend outage</td>
+<td>Suspend applies and verify backend consistency after recovery.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Corrupted checkpoint</td>
+<td>Preserve the damaged copy and inspect a known-good version in isolation.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Lost encryption key</td>
+<td>Preserve ciphertext and escalate to key custodians for authorized recovery.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Saved plan stale or tampered</td>
+<td>Discard the plan and regenerate from trusted inputs.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>CloudFormation rollback failure</td>
+<td>Inspect failed stack events and dependencies before continuing rollback.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Pulumi partial update</td>
+<td>Compare pending operations with provider IDs before repair.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Bicep deployment stack deletion</td>
+<td>Identify detached or deleted resources and preserve remaining backups.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Ansible non-idempotent rerun</td>
+<td>Stop the batch and inspect side effects before rerunning.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>GitOps dual resource ownership</td>
+<td>Identify overlapping fields and suspend the conflicting writer.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Argo CD destructive prune</td>
+<td>Pause sync and inventory deleted objects and persistent data.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Flux source unavailable</td>
+<td>Check source authentication and last successfully reconciled revision.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Helm CRD upgrade failure</td>
+<td>Verify stored versions and conversion webhook health before migration.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>EKS PDB eviction blocked</td>
+<td>Inspect allowed disruptions and restore spare capacity.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>AKS node drain disrupts stateful pod</td>
+<td>Stop drains and check volume attachment and quorum.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>GKE CSI snapshot missing</td>
+<td>Verify snapshot content and provider snapshot handles.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>PostgreSQL PITR unavailable</td>
+<td>Check base backup and WAL continuity to the requested point.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Aurora unintended replacement</td>
+<td>Hold execution and inspect replacement triggers and snapshot options.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>MongoDB election/quorum loss</td>
+<td>Protect voting members and inspect majority availability.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Redis failover latency regression</td>
+<td>Pause traffic expansion and inspect reconnects and tail latency.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kafka/MSK ISR shrink</td>
+<td>Pause broker maintenance and inspect under-replicated partitions.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>OpenSearch disk IOPS saturation</td>
+<td>Throttle approved background work and check disk queue depth.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Cross-region network partition</td>
+<td>Keep a single authorized writer and verify fencing out of band.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Database replication lag exceeds RPO</td>
+<td>Hold failover and measure the last consistent recoverable commit.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Canary error-budget breach</td>
+<td>Stop traffic increases and compare canary and control errors.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Partial cross-cloud promotion</td>
+<td>Inventory promoted targets and reconcile each before restart.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Cost budget overrun</td>
+<td>Pause expansion and review projected spend with FinOps.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Audit chain incomplete</td>
+<td>Preserve independent provider events and reconstruct missing receipts.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Restore drill fails checksum</td>
+<td>Quarantine the copy and validate an independent backup.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Security approval bypass</td>
+<td>Disable the bypass path and review all changes since exposure.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p><strong>R1 — Change intake</strong> — Freeze changes until signed source, ticket, owners, blast radius and maintenance window are recorded.</p>
+<p><strong>R2 — Workload identity</strong> — Verify OIDC audience, subject, target account/subscription/project, expiry and least-privilege role.</p>
+<p><strong>R3 — Supply-chain integrity</strong> — Pin CLI/providers/modules/actions/images, inspect SBOM and quarantine tampered artifacts.</p>
+<p><strong>R4 — Plan and preview</strong> — Inspect resource creates/deletes/replacements, target binding, policy and immutable digest.</p>
+<p><strong>R5 — State and locks</strong> — Identify lock owner, preserve encrypted checkpoints and backups and never force-unlock blindly.</p>
+<p><strong>R6 — Stateful DBRE</strong> — Verify PITR, restore drill, replica quorum, lag, storage, RPO/RTO and DBRE approval.</p>
+<p><strong>R7 — Progressive delivery</strong> — Enforce concurrency limits, canary health and SLO/error-budget stop conditions.</p>
+<p><strong>R8 — GitOps drift</strong> — Compare Git desired state with Argo/Flux health and remove dual writers and unsafe prune.</p>
+<p><strong>R9 — DR failover</strong> — Establish incident command, validate consistency/fencing, restore and application cutover.</p>
+<p><strong>R10 — Partial apply</strong> — Freeze all promotions, capture checkpoints and resource reality and coordinate repair.</p>
+<p><strong>R11 — Security incident</strong> — Revoke credentials, isolate runners, preserve logs and rebuild signed provenance.</p>
+<p><strong>R12 — Post-change acceptance</strong> — Record metrics, audit evidence, restore readiness, FinOps and service-owner handover.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigate</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pipeline approved wrong target</td>
+<td>OIDC claims, target matrix, immutable artifact</td>
+<td>abort and revoke session</td>
+</tr>
+<tr>
+<td>State locked unexpectedly</td>
+<td>operation owner, backend logs</td>
+<td>preserve checkpoint, no blind unlock</td>
+</tr>
+<tr>
+<td>CloudFormation rollback fails</td>
+<td>stack events and dependencies</td>
+<td>freeze, follow recovery procedure</td>
+</tr>
+<tr>
+<td>Pulumi partial update</td>
+<td>stack events, provider failures</td>
+<td>reconcile actual resources</td>
+</tr>
+<tr>
+<td>GitOps fights pipeline</td>
+<td>resource ownership and desired Git state</td>
+<td>remove dual writers</td>
+</tr>
+<tr>
+<td>Canary p99 increases</td>
+<td>RED/USE, traces, replica lag, IOPS</td>
+<td>stop promotion</td>
+</tr>
+<tr>
+<td>Backup appears successful but restore fails</td>
+<td>checksums, key access, recovery chain</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>Cross-region failover risks split brain</td>
+<td>fencing, write ownership, replication</td>
+<td>incident command, no automatic cutover</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-final-100-point-acceptance">10. Final 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, tool boundaries and delivery lifecycle</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Identity, supply chain, policy and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>State safety, previews and artifact integrity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Executable tests and negative scenarios</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stateful DBRE recovery and disaster readiness</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>GitOps, progressive delivery and SLO controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Incident runbooks, audit, FinOps and handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass criteria</strong> — At least 85 points, zero critical findings and signed SRE, DBRE and security acceptance. Wrong targets, unauthorized destruction, leaked credentials, unprotected state, missing restore evidence, split-brain risk, approval bypass or a failed SLO block acceptance regardless of score.</p>
+<h2 id="11-part-16-completion">11. Part 16 completion</h2>
+<p>Submit the test log, reconstructed promotion history, recovery calculation and proposed restart conditions using the <a href="../labs/chapter-080/acceptance.html">acceptance checklist</a> and <a href="../labs/chapter-080/runbook.html">runbook</a>. Live identity, provider operations, reconciliation, database recovery and production acceptance remain separate exercises.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Terraform state locking depends on the backend. Coordinate concurrent deployments across independent states separately. <a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a>.</p>
+</blockquote>
+<h2 id="12-official-references-and-further-reading">12. Official references and further reading</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://www.pulumi.com/docs/iac/concepts/state-and-backends/">Pulumi state and backends</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html">CloudFormation change sets</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if">Azure Bicep what-if</a></li>
+<li><a href="https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html">Ansible check and diff modes</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">Helm CRD practices</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automated sync</a></li>
+<li><a href="https://fluxcd.io/flux/components/kustomize/kustomizations/">Flux Kustomizations</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">Python SQLite backups</a></li>
+<li><a href="https://www.sqlite.org/pragma.html">SQLite integrity checks</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use">GitHub Actions secure use</a></li>
+<li><a href="https://docs.gitlab.com/ci/resource_groups/">GitLab resource groups</a></li>
+<li><a href="https://sre.google/workbook/canarying-releases/">Google SRE canary releases</a></li>
+<li><a href="https://www.postgresql.org/docs/current/warm-standby-failover.html">PostgreSQL failover and fencing</a></li>
+</ul>
+<p><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">← 079</a> · <a href="../index.html#part-16">Part 16</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-080/index.html">Lab 080</a> · <a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">081 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-reference-architecture-and-trust-boundaries">1. Reference architecture and trust boundaries</a><a href="#2-enterprise-architecture-decisions">2. Enterprise architecture decisions</a><a href="#3-tool-specific-execution-contracts">3. Tool-specific execution contracts</a><a href="#4-reliability-engineering-and-disaster-recovery">4. Reliability engineering and disaster recovery</a><a href="#5-sredbre-service-controls">5. SRE/DBRE service controls</a><a href="#6-hands-on-lab--offline-capstone">6. Hands-on lab — offline capstone</a><a href="#7-production-incident-simulations">7. Production incident simulations</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-troubleshooting">9. Troubleshooting</a><a href="#10-final-100-point-acceptance">10. Final 100-point acceptance</a><a href="#11-part-16-completion">11. Part 16 completion</a><a href="#12-official-references-and-further-reading">12. Official references and further reading</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.html">← Previous 079</a><a href="../index.html">IaC · 80 of 120</a><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">Next 081 →</a></nav></body></html>

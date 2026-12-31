@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 081 — Security SRE/DBRE runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-081--security-sredbre-runbooks">Chapter 081 — Security SRE/DBRE runbooks</h1>
+<ol>
+<li><strong>Threat model:</strong> enumerate assets, actors, trust boundaries, STRIDE threats and risk owner.</li>
+<li><strong>Credential leak:</strong> revoke, rotate, isolate runner and preserve logs.</li>
+<li><strong>OIDC federation:</strong> verify exact issuer/audience/subject and least-privilege permissions.</li>
+<li><strong>State leak:</strong> quarantine backend, audit reads, rotate exposed secrets and preserve checkpoint.</li>
+<li><strong>Secret rotation:</strong> prepare/distribute/verify/revoke/audit with application health checks.</li>
+<li><strong>Supply chain:</strong> quarantine untrusted dependencies, pin digest and rebuild provenance.</li>
+<li><strong>Provider-specific:</strong> review Pulumi secrets, CloudFormation dynamic refs and Bicep secure params.</li>
+<li><strong>GitOps/Ansible/K8s:</strong> audit Vault, controller credentials, namespace RBAC and external secrets.</li>
+<li><strong>DBRE:</strong> validate backup isolation, PITR, restore rehearsal, KMS access and RPO/RTO.</li>
+<li><strong>Policy exception:</strong> time-box, approve, record compensating controls and expiry.</li>
+<li><strong>Detection:</strong> correlate IAM, runner, backend access, secret manager and SLO alerts.</li>
+<li><strong>Postmortem:</strong> document blast radius, rotation, recovery, owner and prevention.</li>
+</ol>
+<h2 id="rotation-decision-record">Rotation decision record</h2>
+<p>Record the incident owner, affected workloads, credential version identifiers, fresh connection results, service error rates and audit receipt. Exclude actual secret values. During planned rotation, stop before revocation if verification fails. For confirmed compromise, contain access immediately and track any resulting outage. After revocation, verify rejection on new connections and separately address existing sessions. Resume only after independent review of service health and effective access.</p>
+</main></html>

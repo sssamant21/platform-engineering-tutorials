@@ -1,0 +1,667 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 094</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">← Previous 093</a><a href="../index.html">IaC · 94 of 120</a><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">Next 095 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-094/index.html">Lab 094</a></header><div class="layout"><main><h1 id="chapter-094--iac-slo-engineering-error-budgets-alerting-incident-response-and-automated-reliability-controls">Chapter 094 — IaC SLO Engineering, Error Budgets, Alerting, Incident Response and Automated Reliability Controls</h1>
+<p><a href="093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">← 093</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-094/index.html">Lab 094</a> · <a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">095 →</a></p>
+<p><strong>Part 19 — Observability and Drift · Chapter 094/120 · SRE / DevOps / DBRE</strong></p>
+<blockquote>
+<p><strong>Evidence boundary:</strong> The Python labs are executable offline exercises using synthetic data. They do not execute Terraform/OpenTofu, query Prometheus, send Alertmanager notifications, control Kubernetes, or restore a database. Native integrations, live paging and RPO/RTO acceptance require authorized staging tests.</p>
+</blockquote>
+<h2 id="1-outcomes">1. Outcomes</h2>
+<p>A staging rollout has used 20% of its 30-day error budget. In the last five minutes, 15 of 1,000 payments failed. Would you expand the rollout?</p>
+<p>First check the one-hour window. A five-minute burn of 15 times the permitted rate is serious, but the fast page requires both windows. During the investigation, hold expansion if the canary is harming users. In the <a href="../labs/chapter-094/index.html">lab</a>, calculate the remaining budget, trigger both page paths, break the telemetry feed and verify the proposed change decision.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Responsibility</th>
+<th>Inputs and outputs</th>
+<th>Failure response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service owner</td>
+<td>Defines eligibility, failure criteria, scope and objective</td>
+<td>Reject ambiguous denominators</td>
+</tr>
+<tr>
+<td>Telemetry team</td>
+<td>Collects request outcomes, source timestamps and coverage</td>
+<td>Report missing or stale observations</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Reviews alert conditions, routing and notification receipts</td>
+<td>Escalate a failed delivery through an independent channel</td>
+</tr>
+<tr>
+<td>Platform team</td>
+<td>Binds the decision to a reviewed revision, plan, run and target</td>
+<td>Block a mismatched or unreviewed release</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Checks recovery point, consistency and application readiness</td>
+<td>Quarantine stateful changes until recovery is demonstrated</td>
+</tr>
+<tr>
+<td>Incident commander</td>
+<td>Coordinates containment, exceptions and handoff</td>
+<td>Record decision owner, scope, expiry and restart conditions</td>
+</tr>
+</tbody>
+</table>
+<p>Separate the evidence producer from the release decision. Preserve raw observations under access control. Keep credentials and state out of logs, and keep high-cardinality run IDs out of metric labels. Correlate through restricted event records. A green CI job establishes only the checks it actually performed.</p>
+<h2 id="3-sli-and-slo-engineering">3. SLI and SLO engineering</h2>
+<h3 id="31-define-the-population-before-the-target">3.1 Define the population before the target</h3>
+<p>A service level indicator (SLI) measures behavior. A service level objective (SLO) sets a target over a defined window. For this exercise, count one terminal outcome for each eligible payments request at the service boundary. Include timeouts and server failures. Exclude health probes and avoid counting internal retries as separate user requests. Record how client retries and partial results are treated.</p>
+<table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Numerator</th>
+<th>Denominator</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request availability</td>
+<td>Successful eligible requests</td>
+<td>Eligible requests</td>
+</tr>
+<tr>
+<td>Latency compliance</td>
+<td>Eligible requests completing successfully within the threshold</td>
+<td>Eligible requests including timeouts</td>
+</tr>
+<tr>
+<td>Deployment success</td>
+<td>Approved attempts that reached verified readiness</td>
+<td>Eligible approved attempts</td>
+</tr>
+<tr>
+<td>Change failure rate</td>
+<td>Deployments requiring immediate intervention</td>
+<td>Distinct eligible production deployments</td>
+</tr>
+<tr>
+<td>Drift scan freshness</td>
+<td>Checks completed by deadline</td>
+<td>Scheduled checks due</td>
+</tr>
+<tr>
+<td>Telemetry coverage</td>
+<td>Fresh observations</td>
+<td>Expected observations</td>
+</tr>
+</tbody>
+</table>
+<p>Aggregate counts before computing ratios. Averaging instance percentages gives a lightly loaded instance the same weight as a busy one. Use histogram buckets or request records for latency compliance. Averages of p95 values do not give the fleet p95. Monitor scan completion and actual change detection delay separately.</p>
+<h3 id="32-calculate-the-request-budget">3.2 Calculate the request budget</h3>
+<p>For target S, eligible requests N and bad outcomes B, the budget is N × (1 − S). Subtract B to find the remaining allowance. Divide B by the allowance to get consumption. For any trailing window, divide its bad fraction by (1 − S) to obtain its burn rate.</p>
+<p>At 99.9% over one million requests, 1,000 failures are allowed. With 200 failures, availability is 99.98%, consumption is 20% and 800 remain. At exactly 1,000 failures the objective is still met, but no allowance remains. The lab holds discretionary changes at that boundary. Keep negative remaining values visible after a breach.</p>
+<p>A continuous time-based 99.9% objective permits 43.2 minutes of downtime in 30 days. A request objective depends on traffic. If traffic is uniform, 14.4 times normal burn for one hour consumes about 2% of a 30-day budget. Six times normal for six hours consumes about 5%. Use actual counts when demand varies.</p>
+<h3 id="33-choose-a-response">3.3 Choose a response</h3>
+<p>These are example thresholds for a 30-day objective. Each pair uses the same service, environment, population and end time. Each window needs at least 100 requests. Adjust that floor after examining traffic and the cost of missed incidents.</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5m and 1h both at least 14.4×</td>
+<td>PAGE</td>
+</tr>
+<tr>
+<td>30m and 6h both at least 6×</td>
+<td>PAGE</td>
+</tr>
+<tr>
+<td>No page, complete data, 6h and 3d both at least 1×</td>
+<td>TICKET</td>
+</tr>
+<tr>
+<td>No page and any required window missing, stale or too sparse</td>
+<td>UNKNOWN</td>
+</tr>
+<tr>
+<td>Complete data below these conditions</td>
+<td>OK</td>
+</tr>
+</tbody>
+</table>
+<p>A confirmed page takes priority. An unrelated missing window also triggers a telemetry alert in Prometheus. A stale feed cannot establish a valid page from stale values. A low-volume service needs independent probes and an escalation path for critical single failures. Investigate direct reports of impact regardless of thresholds.</p>
+<h3 id="34-read-the-prometheus-rule">3.4 Read the Prometheus rule</h3>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-094/rules.yml">rule group</a> consumes three custom gauges from one ledger exporter. For each window, publish the computed burn, eligible request count and Unix window end together. The exporter must calculate all windows from one consistent snapshot and advance the end timestamp only after collecting complete data.</p>
+<pre><code class="language-promql">(iac:burn{window="5m"} &gt;= 14.4)
+and ignoring(window)
+(iac:burn{window="1h"} &gt;= 14.4)
+</code></pre>
+<p>The expression matches service and environment while allowing the window labels to differ. The rules reject future or older-than-five-minute observations, require same-scrape inputs and retain the latest common end among valid samples. A mismatched older window drops out. The rule group expects staging payments only. Enumerate each expected target independently in a fleet and monitor evaluator health outside this rule group.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-094/alertmanager.yml">routing example</a> exercises receiver selection only. Its receivers contain no notification integrations. Never deploy it as a working paging configuration. Test real delivery, acknowledgement, escalation and resolution using authorized staging contacts before relying on an alert.</p>
+<h2 id="4-safe-reliability-automation">4. Safe reliability automation</h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Conditions</th>
+<th>Operator action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QUARANTINE</td>
+<td>Invalid input, unavailable telemetry, missing state preservation, high or critical risk, destructive or database operation</td>
+<td>Stop automation and request specialist review</td>
+</tr>
+<tr>
+<td>HOLD</td>
+<td>Page, ticket, exhausted budget, critical incident, unhealthy SLO, missing approval, production target or medium risk</td>
+<td>Resolve the blocker or follow an independently reviewed exception process</td>
+</tr>
+<tr>
+<td>PROCEED</td>
+<td>Approved low-risk nonproduction change with valid evidence, healthy service and remaining budget</td>
+<td>Recommend a limited canary</td>
+</tr>
+</tbody>
+</table>
+<p>The outer gate rejects inconsistent records before issuing advice. No decision invokes apply, rollback or destroy. In production, compare canary and control over equivalent traffic and duration. Check application errors, latency, replication and saturation. Stop expansion on regression. A rollback requires a compatible revision and an assessment of state and schema changes. Bound retry attempts and record cooldown and ownership to prevent repeated reversals.</p>
+<p>For incident response, record first impact, detection, notification, acknowledgement, mitigation and verified recovery separately. The recovery point objective limits acceptable data loss. The recovery time objective limits service interruption. Compare the last verified transaction with outage onset and check the first sustained successful application response. A completed backup alone cannot establish either result.</p>
+<h2 id="5-hands-on-labs">5. Hands-on labs</h2>
+<h3 id="lab-a--run-the-gate">Lab A — Run the gate</h3>
+<p>From the repository root, use Bash and Python 3.10+ and keep the same shell for subsequent steps.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-094
+bash run-preflight.sh
+</code></pre>
+<p>Expect a synthetic pass, deliberate rejection of the unsafe record and 138 passing tests. The gate returns 0 for acceptance, 1 for rejection and 2 for invalid invocation or unreadable primary input. The negative check requires 1. The offline wrapper checks 34 control declarations and cross-checks the observation, burn and change fixtures. These records cannot authenticate themselves.</p>
+<h3 id="lab-b--recalculate-the-budget">Lab B — Recalculate the budget</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from reliability_gate import ROOT, read
+from slo_math import calculate
+o = read(ROOT / 'observations.json')
+errors, m = calculate(o['period_requests'], o['period_bad'], windows=o['windows'])
+assert not errors and m['remaining_bad'] == 800
+print(m['burn_rates'])
+LAB
+</code></pre>
+<p>The healthy fixture has zero bad requests in five minutes and 25 in 50,000 over six hours. The six-hour burn is 0.5×. For trailing windows ending together, both successful and failed counts must be nondecreasing as the window grows.</p>
+<h3 id="lab-c--reproduce-the-opening-incident">Lab C — Reproduce the opening incident</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from slo_math import calculate
+from alert_policy import classify
+from change_gate import decide
+from reliability_gate import ROOT, read
+windows = {'5m':[1000,15], '30m':[5000,75], '1h':[10000,150],
+           '6h':[50000,150], '3d':[250000,150]}
+errors, m = calculate(1000000, 200, windows=windows)
+assert not errors
+alert = classify(m['burn_rates'], {k:v[0] for k,v in windows.items()})
+decision = decide(read(ROOT / 'change-safe.json'), alert=alert,
+                  budget_exhausted=m['exhausted'])
+assert (alert, decision) == ('PAGE', 'HOLD')
+print(alert, decision)
+LAB
+</code></pre>
+<p>Both fast windows burn at 15×. The remaining 800 requests do not justify expanding this canary. Compare old and new revisions, check database health and notify incident command.</p>
+<h3 id="lab-d--challenge-the-evidence">Lab D — Challenge the evidence</h3>
+<pre><code class="language-bash">python3 -m unittest test_integration.Gate.test_exhausted test_integration.Gate.test_forged_burn test_integration.Gate.test_recovery test_integration.Alerts.test_missing
+</code></pre>
+<p>At simulated minute 100 the observation is two minutes old. A test alert fired at 80 and arrived at 81. A separate recovery record shows a verified data point at 5, outage at 10 and readiness at 40. The five-minute data gap and 30-minute interruption are synthetic. The lab uses integer minutes and whole percentage points for summary claims. Production decisions should use unrounded counts and timestamps.</p>
+<h3 id="lab-e--test-alerts-and-routes">Lab E — Test alerts and routes</h3>
+<p>With promtool and amtool on PATH, run the native checks separately.</p>
+<pre><code class="language-bash">bash run-rules.sh
+</code></pre>
+<p>Expect six valid rules, 16 scenarios and five route matches. The DBRE match requires both team=dbre and severity=page. Test an unmatched label set to verify the fallback. The local exercise sends no notifications.</p>
+<h3 id="lab-f--authorized-staging-drill">Lab F — Authorized staging drill</h3>
+<p>Establish baseline traffic and a rollback owner. Inject bounded failures into an isolated canary, record both window values and verify that promotion stops. Check the alert receipt independently. Interrupt the test exporter and verify the unknown state. Restore the feed, verify readiness and retire owned test resources. For a database exercise, use an isolated restore target, reconcile transaction IDs and time application probes. Attach measured results to the <a href="../labs/chapter-094/acceptance.html">assessment</a>.</p>
+<h2 id="6-sixty-production-incident-simulations">6. Sixty production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Terraform apply duration breaches deployment SLO</td>
+<td>Separate queue, lock and provider time before extending the rollout.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>OpenTofu state lock contention exhausts change window</td>
+<td>Identify the current writer and defer conflicting work until the lease clears.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Provider 429 errors drive deployment failure rate</td>
+<td>Inspect retry volume and provider quotas before reducing concurrency.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Terraform plan replacement exceeds blast-radius policy</td>
+<td>Hold the plan and enumerate replacements and dependent objects.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Pulumi preview fails to detect downstream outage</td>
+<td>Compare provider results with independent application probes.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>CloudFormation rollback stalls after timeout</td>
+<td>Identify the blocking stack event and check rollback permissions.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Azure Bicep what-if reports unsafe resource deletion</td>
+<td>Inspect effective deletion scope and dependencies before deployment.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>GCP API quota causes partial deployment</td>
+<td>Inventory completed operations and reconcile quota before retrying.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Ansible rollout causes 5xx spike</td>
+<td>Pause the next batch and compare error rates by host revision.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>GitHub Actions OIDC token expires mid-deployment</td>
+<td>Establish which operations completed before renewing the job identity.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>GitLab CI job retries double-count change attempts</td>
+<td>Deduplicate replayed events by deployment identity and recompute the cohort.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Prometheus scrape target disappears during outage</td>
+<td>Check discovery and scrape errors and confirm impact through independent probes.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>OpenTelemetry collector drops deployment spans</td>
+<td>Inspect refused spans and queue saturation and preserve source logs.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>SLO dashboard silently uses stale series</td>
+<td>Compare the producer timestamp with the panel refresh time.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Error budget calculation uses wrong denominator</td>
+<td>Reconstruct eligible requests using the documented exclusions.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Burn-rate alert fires on one low-volume error</td>
+<td>Check request count, impact and synthetic probes before changing thresholds.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Critical burn-rate alert never reaches on-call</td>
+<td>Trace the firing event through routing, receiver delivery and acknowledgement.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Alertmanager inhibition suppresses DBRE incident</td>
+<td>Inspect source and target matchers and restore necessary DBRE escalation.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Paging route points to off-duty responder</td>
+<td>Verify the current schedule and test the secondary escalation path.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Canary analysis ignores database latency</td>
+<td>Check query latency, waits and replication against the control group.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Progressive rollout advances despite SLO failure</td>
+<td>Pause expansion and inspect the exact decision and evidence consumed.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Rollback trigger references outdated revision</td>
+<td>Match the proposed rollback digest to the last verified compatible release.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Automatic rollback attempts destructive database change</td>
+<td>Block the rollback and require DBRE review of schema and restore safety.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>State backend loses consistency during recovery</td>
+<td>Stop competing writers and preserve backend versions and lineage.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Terraform force-unlock collides with active apply</td>
+<td>Locate the active writer and prevent additional state changes.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Policy-as-code evaluation becomes unavailable</td>
+<td>Block promotion until a trusted policy decision is available.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>OPA deny enforcement is downgraded to audit</td>
+<td>Exercise a known denial and verify the actual admission mode.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Sentinel override lacks independent approval</td>
+<td>Suspend the exception and obtain an independent review of scope and expiry.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>AWS IAM role trust expands to untrusted repo</td>
+<td>Restrict trust and investigate sessions issued to unexpected repositories.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Azure Policy assignment stops enforcing encryption</td>
+<td>Verify assignment scope, enforcement mode and actual storage properties.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>GCP Org Policy exception expires unnoticed</td>
+<td>Reevaluate the effective constraint and revoke stale waivers.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>EKS workload fails readiness after IaC change</td>
+<td>Inspect probe failures and compare endpoints across revisions.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>AKS CNI regression causes pod network errors</td>
+<td>Test DNS and service connectivity from affected and unaffected node pools.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>GKE autoscaler hits regional quota</td>
+<td>Check pending pods and available regional capacity before rescheduling.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Argo CD application stuck OutOfSync</td>
+<td>Compare the desired revision and live diff before initiating sync.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Flux controller loops on invalid desired state</td>
+<td>Correct the protected source and verify a stable reconciliation cycle.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Kubernetes admission webhook latency breaches SLO</td>
+<td>Check webhook dependency latency and timeouts before adjusting limits.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>PostgreSQL replication lag consumes RPO budget</td>
+<td>Compare durable replay positions and recoverable transactions with outage risk.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Aurora failover exceeds RTO</td>
+<td>Measure promotion, client reconnect and application readiness separately.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>RDS backup retention falls below recovery policy</td>
+<td>Confirm the required retention window and test a permitted restore point.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>MongoDB primary election exceeds availability objective</td>
+<td>Check voting majority, election logs and client write availability.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>MongoDB oplog window threatens recovery point</td>
+<td>Compare retained history with the oldest operation needed for recovery.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Redis eviction storm raises latency</td>
+<td>Compare memory limits, policy and cache miss rates against baseline.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Redis failover creates connection failures</td>
+<td>Inspect client topology refresh and reconnect behavior by version.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>Kafka MSK ISR loss threatens durability</td>
+<td>Identify affected partitions and producer acknowledgements before changing guarantees.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Kafka consumer lag exceeds freshness SLO</td>
+<td>Measure event age and compare arrival rate with processing capacity.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Elasticsearch shard relocation saturates IOPS</td>
+<td>Compare relocation traffic with disk latency and search rejections.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>OpenSearch snapshot fails during DR drill</td>
+<td>Check repository access and validate the last usable snapshot separately.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Snowflake warehouse queue breaches query SLO</td>
+<td>Distinguish provisioning delay from workload contention before resizing.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Snowflake CDC task falls behind freshness objective</td>
+<td>Reconcile source and target watermarks and identify missing rows.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Cross-region DR restores wrong encryption key</td>
+<td>Stop cutover and verify key identity, region and restore grants.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>SLO burn rate rises after harmless scheduled maintenance</td>
+<td>Verify real user impact and apply only exclusions agreed before the event.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Low-traffic service has statistically unstable SLI</td>
+<td>Inspect absolute failures and supplement sparse observations with independent probes.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Multi-window alert uses mismatched time windows</td>
+<td>Align target, end timestamps and denominator across the intended pair.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Reliability gate accepts missing metric as zero</td>
+<td>Reject the result and distinguish missing samples from a genuine zero.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Synthetic telemetry fixture falsely certifies live health</td>
+<td>Withdraw the claim and require independently collected staging evidence.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Remediation controller repeatedly toggles resources</td>
+<td>Stop the loop and inspect cooldown, retry limits and competing controllers.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Unmanaged cloud resources inflate monthly spend</td>
+<td>Trace the owner and lease before proposing resource retirement.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Incident evidence timestamps conflict across sources</td>
+<td>Preserve original offsets and flag any ambiguous event ordering.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Post-incident corrective action misses deadline</td>
+<td>Escalate to the accountable owner and set a verified completion milestone.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-twelve-production-runbooks">7. Twelve production runbooks</h2>
+<p><strong>R1 — Incident command</strong></p>
+<p>Declare impact, affected targets and severity. Assign operations and communications leads and publish the next update time.</p>
+<p><strong>R2 — SLI integrity</strong></p>
+<p>Reconcile eligible counts with the request ledger. Verify freshness, duplicates and service scope before trusting the ratio.</p>
+<p><strong>R3 — Budget pressure</strong></p>
+<p>Calculate remaining allowance and both page pairs. Hold discretionary releases at exhaustion and document any approved exception.</p>
+<p><strong>R4 — Delivery failure</strong></p>
+<p>Check silences, inhibition and receiver errors. Use an independent escalation path and confirm the responder received the test.</p>
+<p><strong>R5 — IaC change</strong></p>
+<p>Match plan digest, run, account and approval. Re-plan following any state change and review destructive actions separately.</p>
+<p><strong>R6 — Backend contention</strong></p>
+<p>Identify active leases and competing writers. Preserve versions and verify a single writer before resuming.</p>
+<p><strong>R7 — Canary regression</strong></p>
+<p>Stop expansion and compare equivalent traffic. Validate rollback compatibility and observe sustained recovery before resuming.</p>
+<p><strong>R8 — Kubernetes and GitOps</strong></p>
+<p>Match controller revision to desired state. Verify admission, readiness and traffic after resolving any conflict.</p>
+<p><strong>R9 — Cloud identity</strong></p>
+<p>Confirm effective access and audit unexpected sessions. Test authorized access and expected denials after containment.</p>
+<p><strong>R10 — Database recovery</strong></p>
+<p>Restore to isolation, reconcile committed data and verify client access. Report measured gaps and missed objectives to DBRE.</p>
+<p><strong>R11 — Data pipeline</strong></p>
+<p>Trace broker durability, search availability and analytical freshness separately. Reconcile missing events before resuming consumers.</p>
+<p><strong>R12 — Closure</strong></p>
+<p>Confirm sustained SLI recovery, resolve notifications, remove owned resources and record follow-up owners, deadlines and evidence.</p>
+<h2 id="8-troubleshooting">8. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>False SLO green</td>
+<td>missing series, staleness, denominator</td>
+<td>UNKNOWN; restore telemetry</td>
+</tr>
+<tr>
+<td>Burn-rate noise</td>
+<td>low request volume, short windows</td>
+<td>sample floor, paired windows</td>
+</tr>
+<tr>
+<td>Alert not delivered</td>
+<td>route, receiver, inhibition, silence</td>
+<td>test escalation end to end</td>
+</tr>
+<tr>
+<td>CI green, customer errors</td>
+<td>missing canary/DBRE signal</td>
+<td>block promotion</td>
+</tr>
+<tr>
+<td>Repeated rollbacks</td>
+<td>controller retry loop, state version</td>
+<td>circuit breaker and human review</td>
+</tr>
+<tr>
+<td>Terraform state locked</td>
+<td>active runner, backend lease</td>
+<td>preserve evidence; coordinated recovery</td>
+</tr>
+<tr>
+<td>Database RTO breach</td>
+<td>KMS, WAL/oplog, storage, application readiness</td>
+<td>DBRE DR command</td>
+</tr>
+<tr>
+<td>Emergency exception abused</td>
+<td>approval, TTL, compensating controls</td>
+<td>security review and expiry</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-100-point-assessment">9. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enterprise architecture and SLI definitions</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Error-budget mathematics and SLO policies</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Multi-window alerting and delivery</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and safe automation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>DBRE recovery and incident game days</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Runbooks, audit and independent acceptance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85 with zero critical failures.</strong> Critical failures include wrong-target changes, false-green missing telemetry, undelivered critical alerts, unsafe destructive auto-remediation, unapproved rollback, or missed DBRE RPO/RTO. Operational acceptance requires native evidence, executed drills and SRE/DBRE/security sign-off.</p>
+<blockquote>
+<p><strong>Operational check.</strong> For a multiwindow alert, require the long and short windows in each pair to breach together. Join independent fast and slow pairs with OR. <a href="https://sre.google/workbook/alerting-on-slos/">Alerting on SLOs</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://sre.google/workbook/implementing-slos/">Google SRE on implementing SLOs</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Alerting on SLOs</a></li>
+<li><a href="https://sre.google/workbook/error-budget-policy/">Example error budget policy</a></li>
+<li><a href="https://sre.google/workbook/canarying-releases/">Canary releases</a></li>
+<li><a href="https://sre.google/sre-book/managing-incidents/">Incident management</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">PromQL functions</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/operators/">Vector matching</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/">Prometheus rule tests</a></li>
+<li><a href="https://prometheus.io/docs/alerting/latest/configuration/">Alertmanager routing</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/">Prometheus alerting rules</a></li>
+<li><a href="https://opentelemetry.io/docs/collector/resiliency/">Collector resiliency</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+</ul>
+<p><a href="093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">← 093</a> · <a href="../index.html#part-19">Part 19</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-094/index.html">Lab 094</a> · <a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">095 →</a></p>
+</main><aside><a href="#1-outcomes">1. Outcomes</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-sli-and-slo-engineering">3. SLI and SLO engineering</a><a href="#4-safe-reliability-automation">4. Safe reliability automation</a><a href="#5-hands-on-labs">5. Hands-on labs</a><a href="#6-sixty-production-incident-simulations">6. Sixty production incident simulations</a><a href="#7-twelve-production-runbooks">7. Twelve production runbooks</a><a href="#8-troubleshooting">8. Troubleshooting</a><a href="#9-100-point-assessment">9. 100-point assessment</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="093-iac-incident-correlation-root-cause-analysis-change-failure-detection-reliability-engineering.html">← Previous 093</a><a href="../index.html">IaC · 94 of 120</a><a href="095-enterprise-iac-observability-drift-slo-incident-response-reliability-acceptance-capstone.html">Next 095 →</a></nav></body></html>

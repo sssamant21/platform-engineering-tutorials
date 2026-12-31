@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 073 — Pulumi Stack, Secrets and State Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-073--pulumi-stack-secrets-and-state-runbooks">Chapter 073 — Pulumi Stack, Secrets and State Runbooks</h1>
+<h2 id="r1-identity">R1 Identity</h2>
+<p>Verify project, stack, backend, provider account and environment before preview/update.</p>
+<h2 id="r2-secret-incident">R2 Secret incident</h2>
+<p>Revoke/rotate, restrict state and logs, inspect encryption and access.</p>
+<h2 id="r3-backend-outage">R3 Backend outage</h2>
+<p>Freeze updates, check backend health, preserve evidence, avoid unsafe unlock.</p>
+<h2 id="r4-lock-conflict">R4 Lock conflict</h2>
+<p>Identify active update owner and confirm the job has stopped before any approved unlock.</p>
+<h2 id="r5-checkpoint-recovery">R5 Checkpoint recovery</h2>
+<p>Verify encrypted backup, resource URNs, provider versions and isolated restore.</p>
+<h2 id="r6-dbre-stateful-change">R6 DBRE stateful change</h2>
+<p>Verify PITR, backup, replica quorum, RPO/RTO and restore drill.</p>
+<h2 id="r7-drift">R7 Drift</h2>
+<p>Review refresh impact, reconcile manual changes through approved code.</p>
+<h2 id="r8-key-rotation">R8 Key rotation</h2>
+<p>Inventory stacks, secrets-provider dependencies and decrypt/re-encrypt plan.</p>
+<h2 id="r9-finops">R9 FinOps</h2>
+<p>Review retained/orphaned resources, tags, budgets and owners.</p>
+<h2 id="r10-post-change">R10 Post-change</h2>
+<p>Validate outputs, state protection, monitoring, SLO and handover.</p>
+<h2 id="local-recovery-triage">Local recovery triage</h2>
+<p>On a failed preview, check the CLI and SDK versions, exact project name and generated lab environment. A restore requires both the encrypted settings and matching passphrase. If identity, masking or scope checks fail, stop and inspect the runner in a fresh disposable directory. Never retry against a shared stack. Record only the phase, tool versions and redacted outcome. Keep raw exports, settings and passphrases out of tickets.</p>
+</main></html>

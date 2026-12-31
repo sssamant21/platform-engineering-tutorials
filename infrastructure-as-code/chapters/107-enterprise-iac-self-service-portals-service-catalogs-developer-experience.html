@@ -1,0 +1,468 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 107 — Enterprise IaC Self-Service Portals, Service Catalogs and Developer Experience</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 107</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">← Previous 106</a><a href="../index.html">IaC · 107 of 120</a><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">Next 108 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-107/index.html">Lab 107</a></header><div class="layout"><main><h1 id="chapter-107--enterprise-iac-self-service-portals-service-catalogs-and-developer-experience">Chapter 107 — Enterprise IaC Self-Service Portals, Service Catalogs and Developer Experience</h1>
+<p><a href="106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">← 106</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-107/index.html">Lab 107</a> · <a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">108 →</a></p>
+<p><strong>Part 22 — Enterprise Platforms · Chapter 107/120 · Enterprise SRE/DBRE</strong></p>
+<p>A developer requests three replicas of Orders in staging. The portal times out, so the developer submits again. Meanwhile, a reviewer approves the original estimate. What happens if the second request asks for four replicas?</p>
+<p><strong>Reuse an identical submission. Reject a changed submission under the same request ID.</strong> A revised proposal needs a new request and fresh review, even when it fits the budget.</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Build on Chapter 106 by separating developer intent, service ownership, authorization, plan review and deployment. Generate a catalog descriptor, test concurrent submissions and give the developer a specific recovery action when a request fails.</p>
+<p>The <a href="../labs/chapter-107/index.html">offline lab</a> provides a Python command-line model, synthetic review records and a temporary SQLite request store. The optional Terraform and OpenTofu plans contain no cloud resources. Backstage integration and cloud deployment are manual exercises.</p>
+<h2 id="2-portal-architecture-and-lifecycle">2. Portal architecture and lifecycle</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Responsible component</th>
+<th>What the developer sees</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Discover</td>
+<td>Catalog</td>
+<td>Service owner, support route, lifecycle and available templates</td>
+</tr>
+<tr>
+<td>Submit</td>
+<td>Portal backend</td>
+<td>Request ID, resolved identity and input validation</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>Scoped runner</td>
+<td>Proposed changes, cost, policy results and required reviewers</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Independent approval service</td>
+<td>Pending roles, expiry and reasons for rejection</td>
+</tr>
+<tr>
+<td>Apply</td>
+<td>Protected deployment workflow</td>
+<td>Authorized target, status and change record</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Application team, SRE and DBRE</td>
+<td>Health, successful transactions, SLO and recovery evidence</td>
+</tr>
+<tr>
+<td>Operate or retire</td>
+<td>Service and data owners</td>
+<td>Support, upgrades, retention and closure evidence</td>
+</tr>
+</tbody>
+</table>
+<p>Authenticate the user and resolve the service before generating a change. Use a distinct environment-specific runner for execution. Never accept arbitrary Terraform code, untrusted module URLs, cloud credentials or approval decisions through the form.</p>
+<p>A template may open a proposal pull request before the final execution plan exists. Record the reviewed revision and create the final plan for the exact target. Require independent approval of that plan before apply. Successful provisioning still requires runtime verification.</p>
+<h2 id="3-catalog-identity-and-team-ownership">3. Catalog identity and team ownership</h2>
+<p>A Backstage entity reference identifies a kind, namespace and name. The example uses <strong>component:default/orders-api</strong>. The catalog namespace is independent of a Kubernetes namespace. Development and staging can share one logical component while using separate deployment records and state keys.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-107/fixtures/orders.json">Orders request</a> generates this component descriptor.</p>
+<pre><code class="language-yaml">apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: orders-api
+  namespace: default
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:default/orders-team
+</code></pre>
+<p>Resolve the owner group in the catalog. Verify the signed-in principal and its current entitlements separately. Editing the owner field must never grant access. The example's lifecycle value describes the component's maturity. A pending approval belongs to the request record.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Platform engineering</td>
+<td>Maintains templates, catalog ingestion, runner boundaries and supported releases</td>
+</tr>
+<tr>
+<td>Application owner</td>
+<td>Owns service behavior, dependencies, support and rollout verification</td>
+</tr>
+<tr>
+<td>SRE</td>
+<td>Reviews criticality, SLOs, on-call readiness and rollback</td>
+</tr>
+<tr>
+<td>DBRE</td>
+<td>Reviews durable storage, restore tests, performance and recovery objectives</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Reviews sensitive data, workload identity and privileged changes</td>
+</tr>
+<tr>
+<td>FinOps</td>
+<td>Owns cost allocation and the approved budget process</td>
+</tr>
+<tr>
+<td>Data owner</td>
+<td>Approves retention, disposal and permitted use</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-golden-path-templates">4. Golden-path templates</h2>
+<p>The submitted form contains exactly six fields. The backend resolves all remaining attributes from separate policy inputs.</p>
+<table>
+<thead>
+<tr>
+<th>Form field</th>
+<th>Orders example</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>request_id</td>
+<td>req-101</td>
+<td>Prefix req- and 3–10 digits</td>
+</tr>
+<tr>
+<td>service</td>
+<td>orders-api</td>
+<td>Known service accessible to the principal</td>
+</tr>
+<tr>
+<td>environment</td>
+<td>stage</td>
+<td>dev or stage only</td>
+</tr>
+<tr>
+<td>region</td>
+<td>us-east-1</td>
+<td>Matches the selected service</td>
+</tr>
+<tr>
+<td>template</td>
+<td>v1.2.3</td>
+<td>Exact release in the supported catalog</td>
+</tr>
+<tr>
+<td>replicas</td>
+<td>3</td>
+<td>Whole number from 2 through 6, then capacity and budget checks</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Resolved attribute</th>
+<th>Orders API</th>
+<th>Search UI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Team</td>
+<td>orders-team</td>
+<td>discovery</td>
+</tr>
+<tr>
+<td>Cost center</td>
+<td>CC-100</td>
+<td>CC-510</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>us-east-1</td>
+<td>us-west-2</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>v1.2.3</td>
+<td>v1.4.0</td>
+</tr>
+<tr>
+<td>Tier and classification</td>
+<td>Critical, confidential</td>
+<td>Standard, internal</td>
+</tr>
+<tr>
+<td>Approved monthly ceiling</td>
+<td>$5,000</td>
+<td>$2,000</td>
+</tr>
+<tr>
+<td>Allowed replicas after policy</td>
+<td>3 or 4</td>
+<td>2 through 5</td>
+</tr>
+<tr>
+<td>Required review</td>
+<td>Platform, SRE, Security and DBRE</td>
+<td>Platform</td>
+</tr>
+<tr>
+<td>Database recovery contract</td>
+<td>RPO 15 minutes, RTO 60 minutes</td>
+<td>No database requested</td>
+</tr>
+</tbody>
+</table>
+<p>The classroom cost formula for Orders is $1,000 plus $1,000 per replica. Three replicas cost $4,000 and four reach the ceiling. Search costs $400 per replica. The cost center, budget and database classification cannot be overridden by a request. Real quotes must include storage, transfer, backups and other applicable charges.</p>
+<p>These training records are independent of Chapter 106. A platform review represents the basic review for each service. Criticality adds SRE and Security. Confidential or restricted data requires Security. Database services require DBRE. The component evaluator also requires SRE for production, but the portal rejects production for both users.</p>
+<h2 id="5-security-policy-and-execution">5. Security, policy and execution</h2>
+<ol>
+<li>Map enterprise sign-in to a stable principal. Check group, service, environment and operation at the backend. Restrict Backstage scaffolder parameters, steps and actions using the permission framework. Hiding a field does not secure the action.</li>
+<li>Reserve the request ID within the principal's scope. Store a deterministic digest and the actor. After a timeout, look up the prior result before retrying a downstream operation.</li>
+<li>Generate the catalog entry and constrained IaC inputs from a reviewed release. Compare the proposed resources with the approved scope, including database usage, identity, ingress, encryption, budget and retention.</li>
+<li>Run a target-specific plan with a restricted identity. Bind the review to the revision, policy, engine, target and actual saved plan digest. Keep plan files in protected storage because they may contain sensitive values.</li>
+<li>Before deployment, recheck effective permissions, review expiry and the exact artifact. A changed plan or target requires a new review. Use a protected runner with short-lived credentials and a narrowly constrained trust policy.</li>
+<li>Verify runtime health and business transactions. Publish the result, incident route and remediation instructions without exposing secrets. Keep the request lifecycle separate from the catalog's component lifecycle.</li>
+</ol>
+<p><strong>Developer experience.</strong> For an over-budget request, give the developer the permitted alternatives and a FinOps contact. For access failures, return a consistent message without disclosing another team's private inventory. Record diagnostic detail in the restricted audit log.</p>
+<p>Track median and p95 time from submission to verified service, time spent waiting for review, first-pass success and duplicate work. Count unique requests in a defined cohort, report pending work separately and inspect failures by template version. For example, if 18 of 20 unique requests pass on the first attempt, first-pass success is 90%. Retrying a timed-out request must not inflate that denominator.</p>
+<h2 id="6-lab-a--generate-and-review-a-proposal">6. Lab A — Generate and review a proposal</h2>
+<p>Use Bash and Python 3.10+ with SQLite support. Start at the repository root and keep one shell for all four blocks.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-107
+python3 portal.py fixtures/orders.json dev-11
+python3 portal.py fixtures/orders.json dev-11 fixtures/orders-review.json
+python3 portal.py fixtures/search.json dev-22 fixtures/search-review.json
+</code></pre>
+<p>The first invocation returns AWAITING_REVIEW. Inspect the owner reference, reviewer list, estimated cost and proposed state key. The next two return REVIEW_READY. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-107/portal.py">portal model</a> uses a fixed clock at 12:00 UTC on October 19, 2026. A review is invalid at its expiration time.</p>
+<p>The command-line principal is a fixture supplied by the learner. A live portal must derive it from authenticated context. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-107/catalog_gate.py">resolved request evaluator</a> checks trusted attributes and must never be exposed directly as the user form.</p>
+<pre><code class="language-bash">python3 retry_demo.py
+bash run-preflight.sh
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-107/retry_demo.py">retry demonstration</a> opens a temporary database, submits the request, reconnects and retries. It then changes the replica count under the same ID. Expect one row, a reused retry and a conflict for the change. A separate test races eight SQLite clients. The command-line planning calls themselves are stateless.</p>
+<p>The SQLite table reserves a request and digest. It does not create a pull request or guarantee exactly-once execution in another system. A live worker needs durable status, a downstream operation ID and reconciliation for failures between an external action and local acknowledgement.</p>
+<h2 id="7-lab-b--test-denials-and-changed-plans">7. Lab B — Test denials and changed plans</h2>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from portal import plan, read, review
+f = read("fixtures/orders.json")
+proof = read("fixtures/orders-review.json")
+assert plan(f, "dev-22")["code"] == "access"
+assert plan(dict(f, dbre_approved=True), "dev-11")["code"] == "schema"
+assert plan(dict(f, replicas=5), "dev-11")["code"] == "budget"
+changed = dict(f, request_id="req-201", replicas=4)
+assert plan(changed, "dev-11")["decision"] == "AWAITING_REVIEW"
+assert review(changed, "dev-11", proof)["code"] == "changed"
+print(plan(dict(f, replicas=5), "dev-11")["message"])
+LAB
+</code></pre>
+<p>The CLI returns 0 for a valid proposal or reviewed proposal, 1 for policy denial and 2 for parsing or invocation errors. Inspect the decision field because exit 0 alone cannot distinguish pending review from completed review.</p>
+<p>With Terraform and OpenTofu installed, run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-107/native/main.tf">provider-free plan checks</a>.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine accepts four proposals and rejects twelve. The wrapper compares planned output with the Python projection. For each accepted plan it records the temporary plan digest, checks the unchanged file and rejects a modified copy. It never applies a plan.</p>
+<p>The fixture review binds the proposed inputs and catalog record. The separate local receipt demonstrates artifact comparison. Both are synthetic and can be edited by a local user. Independent approval of actual saved plans remains a live requirement.</p>
+<h2 id="8-lab-c--portal-and-catalog-integration-manual">8. Lab C — Portal and catalog integration (manual)</h2>
+<ol>
+<li>Deploy an approved portal in isolated staging. Configure test sign-in, identity resolution and group entities. Verify owner references and access using two teams.</li>
+<li>Publish a reviewed template with a constrained schema. Resolve the repository and module release on the server. Verify permission checks through both the UI and direct API.</li>
+<li>Generate a pull request and inspect the catalog descriptor and IaC diff. Deny unauthorized repositories, unrelated state locations, public data stores and unsupported inputs.</li>
+<li>Connect scoped CI planning, policy checks and cost estimation. Verify saved-plan binding and stale-approval rejection. Confirm the portal has no direct cloud deployment credential.</li>
+<li>Retry a timed-out request. Confirm the workflow finds the existing pull request and avoids a second deployment. Verify status messages, keyboard navigation, field errors and support links.</li>
+<li>Deploy only the approved staging change. Verify namespace isolation, service identity, health, observability, cost attribution and rollback. Record operational evidence before marking the service verified.</li>
+</ol>
+<h2 id="9-lab-d--stateful-self-service-manual">9. Lab D — Stateful self-service (manual)</h2>
+<p>For Orders, require private networking, TLS, restricted credentials, encryption, storage alerts, an approved maintenance window and DBRE review. Verify a PostgreSQL base backup and continuous required WAL coverage. Restore into an isolated database, compare committed records and run a new transaction. Measure the actual recovery gap and service restoration time against the 15-minute RPO and 60-minute RTO.</p>
+<p>Before retirement, resolve dependencies and obtain the data owner's decision on retention. Revoke access, remove only approved disposable resources, verify remaining backups and billing, and update the catalog. Removing an entity from the catalog does not delete the infrastructure.</p>
+<h2 id="10-troubleshooting-scenarios">10. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Signal</th>
+<th>Safe resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Missing service owner</td>
+<td>catalog validation</td>
+<td>reject request</td>
+</tr>
+<tr>
+<td>Duplicate service ID</td>
+<td>uniqueness check</td>
+<td>reconcile catalog</td>
+</tr>
+<tr>
+<td>Unauthorized environment</td>
+<td>RBAC denial</td>
+<td>block and review</td>
+</tr>
+<tr>
+<td>Expired SSO token</td>
+<td>authentication error</td>
+<td>reauthenticate</td>
+</tr>
+<tr>
+<td>Wrong team group</td>
+<td>entitlement mismatch</td>
+<td>correct IAM</td>
+</tr>
+<tr>
+<td>Unsupported template</td>
+<td>catalog release mismatch</td>
+<td>select an approved release</td>
+</tr>
+<tr>
+<td>Malicious template input</td>
+<td>unsafe generated diff</td>
+<td>reject before generation</td>
+</tr>
+<tr>
+<td>Secrets in PR</td>
+<td>scanning alert</td>
+<td>revoke and remove</td>
+</tr>
+<tr>
+<td>Terraform state conflict</td>
+<td>lock contention</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>Plan changed after approval</td>
+<td>hash mismatch</td>
+<td>require new review</td>
+</tr>
+<tr>
+<td>Policy engine unavailable</td>
+<td>missing result</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Unsupported region</td>
+<td>residency policy</td>
+<td>select approved region</td>
+</tr>
+<tr>
+<td>Budget exceeded</td>
+<td>cost gate</td>
+<td>seek exception</td>
+</tr>
+<tr>
+<td>CI identity overprivileged</td>
+<td>IAM audit</td>
+<td>restrict role</td>
+</tr>
+<tr>
+<td>GitOps drift loop</td>
+<td>reconciliation events</td>
+<td>fix desired state</td>
+</tr>
+<tr>
+<td>Kubernetes quota exceeded</td>
+<td>admission failure</td>
+<td>review quota</td>
+</tr>
+<tr>
+<td>Database backup missing</td>
+<td>restore check</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>RPO/RTO unspecified</td>
+<td>catalog contract</td>
+<td>reject DB request</td>
+</tr>
+<tr>
+<td>Service has no SLO</td>
+<td>observability audit</td>
+<td>add telemetry</td>
+</tr>
+<tr>
+<td>Decommission leaves data</td>
+<td>retention mismatch</td>
+<td>data-owner review</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>RB-01 Portal outage</strong> — preserve queued requests and verify SSO, catalog, CI and Git integrations before resuming.</p>
+<p><strong>RB-02 Catalog ownership</strong> — identify orphaned services and route to accountable owners.</p>
+<p><strong>RB-03 Authorization failure</strong> — check entitlement mapping and record the denial before retrying.</p>
+<p><strong>RB-04 Template rollback</strong> — pin prior approved release and validate generated diffs.</p>
+<p><strong>RB-05 Plan approval mismatch</strong> — halt apply, regenerate plan and obtain new approval.</p>
+<p><strong>RB-06 State lock incident</strong> — verify lock ownership and backend health before any unlock.</p>
+<p><strong>RB-07 Policy engine outage</strong> — fail closed, preserve request and escalate.</p>
+<p><strong>RB-08 DBRE provisioning failure</strong> — validate backup/PITR, access, capacity, SLO and recovery ownership.</p>
+<p><strong>RB-09 Service SLO regression</strong> — correlate portal provisioned changes with traces, metrics, logs and rollbacks.</p>
+<p><strong>RB-10 Service retirement</strong> — confirm retention, owner approval, secrets revocation, resource cleanup and audit record.</p>
+<h2 id="12-enterprise-acceptance-100-points">12. Enterprise acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog ownership and lifecycle</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Authentication, authorization and tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Versioned templates and developer experience</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Plan/policy/cost controls</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Short-lived execution identity and state safety</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Kubernetes and application SLO verification</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE backup, PITR and data recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit, rollback and incident response</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Documentation and onboarding</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../labs/chapter-107/acceptance.html">acceptance checklist</a> requires at least 90/100 plus mandatory live identity authorization, policy enforcement, approved plan hash, state protection, workload SLO, database restore evidence where applicable and independent security/SRE/DBRE review. Any mandatory failure means <strong>NO-GO</strong>.</p>
+<h2 id="13-cleanup-and-next-chapter">13. Cleanup and next chapter</h2>
+<p>Remove only disposable staging resources after service/data-owner approval. Preserve sanitized requests, generated PRs, plans, policy results, cost estimates, approval records, restore evidence and lifecycle events.</p>
+<blockquote>
+<p><strong>Operational check.</strong> A Backstage entity reference includes kind, namespace and name. Use the full reference across tenant boundaries. <a href="https://backstage.io/docs/features/software-catalog/references/">Backstage entity references</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://backstage.io/docs/features/software-catalog/descriptor-format/">Backstage catalog descriptors</a></li>
+<li><a href="https://backstage.io/docs/features/software-catalog/references/">Backstage entity references</a></li>
+<li><a href="https://backstage.io/docs/features/software-templates/writing-templates/">Writing Backstage software templates</a></li>
+<li><a href="https://backstage.io/docs/features/software-templates/authorizing-scaffolder-template-details/">Authorizing scaffolder parameters, steps and actions</a></li>
+<li><a href="https://backstage.io/docs/permissions/overview/">Backstage permissions</a></li>
+<li><a href="https://backstage.io/docs/auth/identity-resolver/">Backstage sign-in identities and resolvers</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform plan</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Terraform apply</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/plan/">OpenTofu plan</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/apply/">OpenTofu apply</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect">GitHub Actions OIDC</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://www.sqlite.org/lang_transaction.html">SQLite transactions</a></li>
+<li><a href="https://backstage.io/docs/features/software-catalog/creating-the-catalog-graph/">Backstage catalog graph</a></li>
+</ul>
+<p><a href="106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">← 106</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-107/index.html">Lab 107</a> · <a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">108 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-portal-architecture-and-lifecycle">2. Portal architecture and lifecycle</a><a href="#3-catalog-identity-and-team-ownership">3. Catalog identity and team ownership</a><a href="#4-golden-path-templates">4. Golden-path templates</a><a href="#5-security-policy-and-execution">5. Security, policy and execution</a><a href="#6-lab-a--generate-and-review-a-proposal">6. Lab A — Generate and review a proposal</a><a href="#7-lab-b--test-denials-and-changed-plans">7. Lab B — Test denials and changed plans</a><a href="#8-lab-c--portal-and-catalog-integration-manual">8. Lab C — Portal and catalog integration (manual)</a><a href="#9-lab-d--stateful-self-service-manual">9. Lab D — Stateful self-service (manual)</a><a href="#10-troubleshooting-scenarios">10. Troubleshooting scenarios</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-enterprise-acceptance-100-points">12. Enterprise acceptance (100 points)</a><a href="#13-cleanup-and-next-chapter">13. Cleanup and next chapter</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="106-enterprise-iac-platform-architecture-multi-team-operating-models-golden-paths.html">← Previous 106</a><a href="../index.html">IaC · 107 of 120</a><a href="108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.html">Next 108 →</a></nav></body></html>

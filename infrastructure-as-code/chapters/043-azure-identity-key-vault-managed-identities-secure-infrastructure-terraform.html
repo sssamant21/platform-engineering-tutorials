@@ -1,0 +1,333 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 043 — Azure Identity, Key Vault, Managed Identities and Secure Infrastructure with Terraform</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 043</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">← Previous 042</a><a href="../index.html">IaC · 43 of 120</a><a href="044-azure-compute-aks-application-infrastructure-terraform.html">Next 044 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-043/index.html">Lab 043</a></header><div class="layout"><main><h1 id="chapter-043--azure-identity-key-vault-managed-identities-and-secure-infrastructure-with-terraform">Chapter 043 — Azure Identity, Key Vault, Managed Identities and Secure Infrastructure with Terraform</h1>
+<p><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">← 042</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-043/index.html">Lab 043</a> · <a href="044-azure-compute-aks-application-infrastructure-terraform.html">044 →</a></p>
+<p><strong>Part 09 — Azure Infrastructure as Code · Chapter 043/120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, Cloud Security, Platform Engineering, DevSecOps<br/>
+<strong>Prerequisites:</strong> Chapters 041–042, Terraform 1.12.2 (tested plan JSON 1.2), Python &gt;=3.9 and Bash. Azure CLI is optional.<br/>
+<strong>Execution boundary:</strong> The core lab is provider-free Terraform and Python. The AzureRM examples are review-only and require explicit authorization, budget, identity review, and approved state storage before any live deployment.</p>
+<h2 id="1-outcomes-and-threat-model">1. Outcomes and threat model</h2>
+<p>Build an enterprise Azure security foundation around Microsoft Entra ID, workload identity federation, managed identities, Azure RBAC, Key Vault, encryption, secret rotation, policy, audit and recovery. Demonstrate least-privilege enforcement, environment isolation, fail-closed checks, and SRE/DBRE incident response.</p>
+<p><strong>Primary threats:</strong> leaked service-principal credentials, OIDC subject confusion, wildcard role assignment, excessive Owner/User Access Administrator privileges, managed identity lateral movement, Key Vault public exposure, secret values leaked into Terraform state or logs, premature key purge, cross-tenant deployment, and outage caused by revoking database encryption keys.</p>
+<h2 id="2-identity-and-authorization-architecture">2. Identity and authorization architecture</h2>
+<pre><code class="language-text">Source control / CI job
+     | OIDC token (issuer + audience + subject)
+     v
+Microsoft Entra application + federated credential
+     | short-lived access token
+     v
+Azure Resource Manager -&gt; Azure RBAC scope -&gt; Azure Policy
+     |
+     +-- Resource Group / Storage / Key Vault / AKS / Database
+     |
+Azure-hosted workload -&gt; managed identity -&gt; Key Vault data-plane RBAC
+                                           -&gt; Storage / database auth
+Audit: Entra sign-in logs + Azure Activity Log + Key Vault diagnostics
+</code></pre>
+<p>A Microsoft Entra tenant is an identity boundary. A service principal represents an application in a tenant. A <strong>system-assigned managed identity</strong> is tied to one Azure resource lifecycle; a <strong>user-assigned managed identity</strong> is independently managed and can be attached to supported resources. Managed identities avoid customer-managed application credentials but still need narrowly scoped permissions.</p>
+<p>Azure RBAC controls management-plane operations at management-group, subscription, resource-group or resource scopes. Key Vault can use Azure RBAC for data-plane authorization; the legacy access-policy model has different behavior. Avoid mixing assumptions between these modes. The principal's Azure RBAC scope and the Key Vault data-plane permission are both important.</p>
+<p>Use the application client ID to select a user-assigned identity in supported SDKs. Use the principal object ID for Azure role assignments. Recreating a system-assigned identity can change its principal ID. Check for stale grants and reauthorize the new principal explicitly. Review who can attach or run code under a shared identity.</p>
+<h2 id="3-federated-ci-authentication">3. Federated CI authentication</h2>
+<p>Test Key Vault from the workload network with the intended data-plane identity. A management-plane role assignment alone cannot establish secret access. When rotating a credential, verify a new client session with the replacement before revoking the previous credential.</p>
+<p>Prefer OIDC workload identity federation over client secrets. Federated identity credentials must bind the <strong>exact</strong> token issuer, audience and subject expected from the CI provider. For GitHub Actions, a protected environment may produce a subject such as <code>repo:ORG/REPO:environment:prod</code>; for branch-scoped credentials the subject is different. GitLab issuer and subject syntax differs: do not copy a GitHub pattern to GitLab. Protect environments, deployment approvals and runner provenance independently.</p>
+<p>Never store <code>ARM_CLIENT_SECRET</code> in the repository. Verify <code>ARM_TENANT_ID</code>, <code>ARM_SUBSCRIPTION_ID</code>, <code>ARM_CLIENT_ID</code>, <code>ARM_USE_OIDC</code> and provider/backend authentication independently. Explicitly check tenant/subscription before <code>terraform plan</code> or <code>apply</code>.</p>
+<p>The sample deliberately models a name-based GitHub subject. GitHub.com repositories created after July 15, 2026 default to a subject containing immutable owner and repository IDs. Inspect the actual subject without logging bearer tokens. Match the exact format and case in the Entra credential, including any customizations. An environment subject alone does not constrain the workflow file. Protect the environment, restrict deployment branches and grant id-token write permission only to the trusted job.</p>
+<h2 id="4-least-privilege-azure-rbac">4. Least-privilege Azure RBAC</h2>
+<p>A role assignment combines a principal ID, role definition and scope. Avoid subscription-level Contributor for narrow resource deployment; avoid Owner and User Access Administrator except approved privileged workflows. Watch <code>Microsoft.Authorization/roleAssignments/write</code>, identity assignment, policy exemptions, Key Vault administration, Storage account keys, and data-plane role grants. Use separate CI identities for planning and applying where feasible, with protected production approvals.</p>
+<p>Custom role actions and dataActions must be reviewed together. Deny assignments and Azure Policy may restrict operations despite an apparent allow. Propagation of RBAC changes can be delayed; do not repeatedly escalate privileges while waiting.</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Example role</th>
+<th>Verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inspect vault object metadata</td>
+<td>Key Vault Reader</td>
+<td>Secret values remain inaccessible</td>
+</tr>
+<tr>
+<td>Read application secrets</td>
+<td>Key Vault Secrets User</td>
+<td>Only the dedicated workload vault is in scope</td>
+</tr>
+<tr>
+<td>Wrap and unwrap a data encryption key</td>
+<td>Key Vault Crypto Service Encryption User</td>
+<td>Verify the consuming service supports the role</td>
+</tr>
+<tr>
+<td>Manage the vault resource</td>
+<td>Key Vault Contributor</td>
+<td>Review management permissions separately from data access</td>
+</tr>
+</tbody>
+</table>
+<p>Use an application-specific vault per environment when granting vault-wide read access. Secrets User can also expose secret material associated with certificates. Check inherited grants, group membership, active privileged roles and conditions. NotActions and NotDataActions subtract permissions from a role definition. Other assignments can still grant them. Before switching from access policies to RBAC, inventory access and pre-stage equivalent data roles to avoid an outage.</p>
+<h2 id="5-key-vault-design">5. Key Vault design</h2>
+<p>Use Azure Key Vault for keys, secrets and certificates, with the appropriate tier and availability design. Enable soft delete (modern vaults have it enabled) and purge protection for production; understand retention and irreversibility implications. Prefer Azure RBAC permission model, restrict public network access, use private endpoints and private DNS, and enable diagnostic logging to an independently controlled destination. Use key rotation policies and monitor expiry, disabled key versions and service access.</p>
+<p><strong>Retention and recovery.</strong> Set the retention interval at creation, from 7 to 90 days. It cannot be changed later. This lab selects 90 for production. Once enabled, purge protection cannot be turned off. It prevents early permanent deletion while still allowing recovery within retention. Vault recovery does not recreate Azure RBAC assignments or Event Grid subscriptions. Reconcile both against approved inventory and test delivery.</p>
+<p><strong>Network and audit.</strong> Confirm private endpoint approval and resolve the ordinary vault hostname through privatelink.vaultcore.azure.net in Azure public cloud. Verify the expected private address from each runtime. Check the service-specific trusted-service requirements separately. Send AuditEvent diagnostics to a protected destination and correlate a permitted synthetic read and denied access with caller ID, result and time. Never record the secret.</p>
+<p><strong>State exposure.</strong> The ordinary value argument of azurerm_key_vault_secret can persist the secret in state. Treat imports, data sources, prior versions, JSON output and plan artifacts as sensitive. Redaction alone leaves stored values intact. AzureRM 4.50.0 documents value_wo and value_wo_version. Write-only arguments require Terraform 1.11 or later. Check the entire input path, including ephemeral variables where appropriate, before relying on them. This example leaves secret injection and rotation outside Terraform.</p>
+<h2 id="6-key-rotation-and-database-encryption">6. Key rotation and database encryption</h2>
+<p>Distinguish key rotation from rotating the underlying encrypted data or application credentials. Check whether the Azure service tracks a versionless Key Vault key URI or pins a specific key version. For customer-managed keys on Storage, Azure SQL or PostgreSQL where supported, grant only the key operations documented for that service. Key deletion, disablement, vault firewall changes or lost role assignments can cause production data unavailability. Plan emergency access and tested recovery before enabling CMK.</p>
+<p>Use managed database identities and approved Microsoft Entra authentication when supported; use short-lived application credentials or controlled Key Vault retrieval otherwise. Rotation requires compatibility with application connection pools and rollback windows.</p>
+<p><strong>CMK drill.</strong> Inventory the consuming identity, key version, expiry and recovery dependencies. For PostgreSQL Flexible Server verify key metadata access, wrap and unwrap operations, trusted-service networking and the recovery region configuration. Confirm the server returns to Ready and run a synthetic read/write and isolated restore. For Azure Storage with automatic version tracking, allow at least 24 hours for discovery and verify adoption before retiring an old version. Retain versions needed for restore. Apply each service’s own timing rules.</p>
+<p><strong>Secret drill.</strong> A key rotation policy does not rotate a database password. When the target supports two credentials, rotate the inactive one, publish a new secret version, refresh a canary pool and open fresh connections. Check authentication errors and latency before draining old pools. Retire the previous credential only after adoption. With a single credential, coordinate target and client updates under a tested maintenance plan. Changing a vault version alone cannot reverse a password change in the database.</p>
+<h2 id="7-terraform-architecture-and-secure-state">7. Terraform architecture and secure state</h2>
+<p>Separate <code>identity</code>, <code>rbac</code>, <code>key_vault</code>, <code>secret_metadata</code>, <code>diagnostics</code>, and <code>policy</code> modules. Limit module outputs: do not export secret values. Pin AzureRM versions and the dependency lockfile; test provider changes in a sandbox. Use Azure Blob remote state with Entra/OIDC authentication, encryption, network restrictions, versioning, and locking; protect saved plans and CI logs as sensitive artifacts.</p>
+<p>Avoid circular dependencies between Terraform's state backend and the vault/identity it needs to initialize. Bootstrap the state and foundational identity in a separate, controlled stack.</p>
+<h2 id="8-executable-lab-layout">8. Executable lab layout</h2>
+<pre><code class="language-text">labs/chapter-043/
+  versions.tf, variables.tf, main.tf, outputs.tf
+  environments/dev.tfvars, environments/prod.tfvars
+  examples/azurerm-identity-keyvault.tf.example
+  examples/azure-security-preflight.sh.example
+  security-policy.json
+  fixtures/security-safe.json, security-unsafe.json
+  fixtures/plan-safe.json, plan-destructive.json
+  security_gate.py, test_security_gate.py, run-preflight.sh
+  runbook.md, acceptance.md, .gitignore
+</code></pre>
+<h2 id="9-lab-a--offline-terraform-security-contracts">9. Lab A — Offline Terraform security contracts</h2>
+<p>Start a fresh Bash session at the repository root with private local storage, a clean Terraform environment and no cloud credentials. All IDs are fictional. The offline root requires Terraform 1.8.0 or later within the configured version range. Use 1.12.2 to reproduce the reference run. Terraform 1.7.5 omits <code>complete</code> and <code>applyable</code> from this plan. The gate requires both flags and compares planned contract values with the reviewed inputs.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-043"
+work=$(mktemp -d)
+cd "$work"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" dev.tfvars
+terraform fmt -check
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=dev.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/security_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Review all four local creations, their attributes and outputs. Stop if the provider, inputs or operations are unexpected.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{audit,identity,rbac,vault}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=dev.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Keep the session for cleanup.</p>
+<h2 id="10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh"
+</code></pre>
+<p>The wrapper independently rejects unsafe metadata and a replacement, runs Python tests and verifies a fresh local dev plan. Use --policy-only to skip Terraform explicitly. The synthetic positive fixture permits an RBAC contract update and three no-ops. Change just the repository in a private copy of the safe manifest and expect exit 1 when paired with the safe plan. Exit 2 indicates unreadable input or bad invocation.</p>
+<p>The Python checks pin the teaching policy and exact input set. Protect the code and fixtures together. The dev gate checks inputs, addresses, provider and actions. Review actual attributes separately. Synthetic claims cannot demonstrate live Azure compliance, effective access or recovery.</p>
+<p>The manifest represents one workload read role on one fictional application vault. It checks the principal, scope, retention, public access and exact subject. It rejects unexpected fields but cannot detect credentials hidden inside ordinary strings. The four local contracts model declarations only. Never supply real credentials or use this checker to authorize AzureRM changes.</p>
+<h2 id="11-lab-c--azure-plan-only-integration">11. Lab C — Azure plan-only integration</h2>
+<p>The isolated sample uses AzureRM 4.50.0 with OIDC and pre-registered providers. Supply a globally unique vault name of 3–24 characters. The provider settings disable automatic recovery and purge on vault destruction for this exercise. Investigate any soft-deleted name collision before proceeding. The example declares a resource group, user-assigned identity and vault. It omits identity attachment, role grants, private connectivity, diagnostics and rotation.</p>
+<p>The optional interactive helper requires EXPECTED_AZURE_TENANT_ID, EXPECTED_AZURE_SUBSCRIPTION_ID and EXPECTED_AZURE_USER_OBJECT_ID from independent approval records. Run it in Bash in a public-cloud user session with access to the Microsoft Graph signed-in user lookup. It checks only that CLI context. For the CI plan verify the runner client ID, tenant and federated credential separately as in Chapter 041.</p>
+<ol>
+<li>Obtain an approved sandbox tenant/subscription and budget.</li>
+<li>Verify <code>az account show</code> identity, tenant and subscription; record the exact service principal or managed identity.</li>
+<li>Inspect <code>examples/azurerm-identity-keyvault.tf.example</code> and its required permissions. Review Key Vault RBAC, purge protection, public access and diagnostics.</li>
+<li>Copy the example into a separate approved root and configure a secure backend. Use the approved federated CI identity; never paste credentials into the example.</li>
+<li>Run <code>terraform init</code>, <code>terraform validate</code> and <code>terraform plan</code> only. Have Security review role assignment scope, principal trust and potential state contents before approval.</li>
+<li>Record live checks as pending. On a separately authorized, provisioned sandbox test private DNS, scoped synthetic secret access, audit delivery and rotation. A plan cannot perform these checks.</li>
+<li>Do not <code>apply</code> without change authorization, operational owner, rollback and data-recovery evidence.</li>
+</ol>
+<h2 id="12-sredbre-production-scenarios">12. SRE/DBRE production scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Failure mode</th>
+<th>Signal</th>
+<th>Recovery strategy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Azure Database for PostgreSQL</td>
+<td>identity loses CMK access</td>
+<td>encryption/key errors, database unavailable</td>
+<td>restore approved key access, verify queries</td>
+</tr>
+<tr>
+<td>Azure SQL</td>
+<td>key version disabled or vault inaccessible</td>
+<td>service errors and failed failover</td>
+<td>restore key and network access</td>
+</tr>
+<tr>
+<td>AKS</td>
+<td>workload identity subject mismatch</td>
+<td>token exchange 401/403</td>
+<td>correct issuer/audience/subject and service account</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>identity loses data-plane role</td>
+<td>403, Terraform backend unavailable</td>
+<td>restore scoped RBAC and blob connectivity</td>
+</tr>
+<tr>
+<td>Key Vault</td>
+<td>private DNS link missing</td>
+<td>resolution failure, 403/timeouts</td>
+<td>repair DNS and network policy</td>
+</tr>
+<tr>
+<td>CI deployment</td>
+<td>federated credential trust drift</td>
+<td><code>AADSTS</code> token errors</td>
+<td>validate exact trust and environment</td>
+</tr>
+<tr>
+<td>Application</td>
+<td>secret rotation breaks connection pool</td>
+<td>authentication failures</td>
+<td>verify previous credential validity before rollback</td>
+</tr>
+<tr>
+<td>DR</td>
+<td>secondary region cannot unwrap CMK</td>
+<td>restore/failover blocked</td>
+<td>validate key access and replication design</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Diagnostic</th>
+<th>Unsafe shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AuthorizationFailed</code></td>
+<td>RBAC role, principal and scope</td>
+<td>subscription-wide Contributor</td>
+</tr>
+<tr>
+<td><code>AADSTS70021</code> or token exchange failure</td>
+<td>federated credential issuer/subject/audience</td>
+<td>static CI client secret</td>
+</tr>
+<tr>
+<td>Key Vault 403</td>
+<td>data-plane RBAC and vault network settings</td>
+<td>opening public access</td>
+</tr>
+<tr>
+<td>Secret version not visible</td>
+<td>permissions, enabled status, expiry and requested version</td>
+<td>exporting secret to logs</td>
+</tr>
+<tr>
+<td>CMK service outage</td>
+<td>key state, key URI, grants/RBAC, vault connectivity</td>
+<td>disabling encryption</td>
+</tr>
+<tr>
+<td>Terraform backend 403</td>
+<td>blob data role, Entra auth and private DNS</td>
+<td>storage account keys</td>
+</tr>
+<tr>
+<td>Role change seems ignored</td>
+<td>token caching and propagation</td>
+<td>escalating to Owner</td>
+</tr>
+<tr>
+<td>Terraform replacement</td>
+<td>plan actions and immutable attributes</td>
+<td>blind apply</td>
+</tr>
+</tbody>
+</table>
+<h2 id="14-production-runbooks">14. Production runbooks</h2>
+<p><strong>Pre-change:</strong> verify tenant/subscription, exact CI subject, role scope, Key Vault network and purge protection, key rotation policy, state backend and audit → run tests and plan → obtain security/DBRE approvals → deploy with controlled lock → validate the intended operation without exposing key material.</p>
+<p><strong>Credential exposure:</strong> revoke/rotate affected credential, invalidate sessions where possible, inspect sign-in and Activity Logs, assess blast radius, rotate dependent secrets, document incident. Never publish compromised values in tickets.</p>
+<p><strong>Key disabled / deleted:</strong> declare high-severity incident, freeze key operations, inspect key versions, soft-delete state, purge protection and service dependencies; restore authorized access or recover soft-deleted key under dual control, then validate database read/write and backups.</p>
+<p><strong>OIDC federation outage:</strong> compare token claims to Entra federated credential, verify branch/environment protection, update narrowly scoped trust, retry; do not create long-lived credentials as a workaround.</p>
+<p><strong>Rotation failure:</strong> stop rollout, identify current/previous approved secret version, coordinate application credential refresh and DB connection pool restart, verify authentication, schedule root-cause fix.</p>
+<p><strong>Terraform state leak:</strong> isolate state storage and CI artifacts, audit access, rotate exposed secrets, restore least-privilege backend controls; state encryption alone does not negate an exposure.</p>
+<h2 id="15-100-point-acceptance">15. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entra identity and OIDC trust architecture</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>RBAC least privilege and Azure Policy</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Key Vault keys, secrets and network security</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terraform and Python positive/negative tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Rotation, CMK recovery and DBRE incident drills</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Monitoring, audit and operational approval</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 with <strong>zero critical failures</strong>. Critical failures include wildcard production federation, static CI credentials, unreviewed privileged role assignment, public vault, purge-protection gap, secret leakage, destructive plan or untested database key recovery. Attach sanitized CI run, Azure role assignment export, vault diagnostics, approved change, rotation evidence and recovery measurements.</p>
+<h2 id="16-cleanup-and-review">16. Cleanup and review</h2>
+<p>In the same shell, verify the disposable local inventory.</p>
+<pre><code class="language-bash">cd "$work"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=dev.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only if the plan removes exactly the four local contracts.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the temporary directory and its state backups according to your storage policy.</p>
+<p>Review: Why does <code>sensitive = true</code> not remove secrets from state? How do managed identities differ from service principals? How does Key Vault data-plane RBAC differ from ARM permissions? Why is purge protection operationally significant? What can break when a database CMK is disabled?</p>
+<blockquote>
+<p><strong>Operational check.</strong> No administrator can override enabled purge protection. Check the retention deadline before planning a recovery that depends on reusing the vault name. <a href="https://learn.microsoft.com/en-us/azure/key-vault/general/key-vault-recovery">Key Vault recovery and purge protection</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview">Vault recovery</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide">Vault RBAC</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/private-link-service">Private Link</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/logging">Vault logging</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/keys/how-to-configure-key-rotation">Key rotation</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/secrets/tutorial-rotation-dual">Two-credential rotation</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/postgresql/security/security-data-encryption">PostgreSQL encryption</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/storage/common/customer-managed-keys-overview">Storage encryption</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/role-definitions">Role definitions</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/key-vault/general/network-security">Vault networking</a></li>
+<li><a href="https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview">Managed identities</a></li>
+<li><a href="https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation">Workload federation</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc">GitHub OIDC</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/azurerm">Azure backend</a></li>
+<li><a href="https://registry.terraform.io/providers/hashicorp/azurerm/4.50.0/docs/resources/key_vault">AzureRM 4.50.0 vault</a></li>
+<li><a href="https://registry.terraform.io/providers/hashicorp/azurerm/4.50.0/docs/resources/key_vault_secret">AzureRM 4.50.0 secret</a></li>
+</ul>
+<p><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">← 042</a> · <a href="../index.html#part-09">Part 09</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-043/index.html">Lab 043</a> · <a href="044-azure-compute-aks-application-infrastructure-terraform.html">044 →</a></p>
+</main><aside><a href="#1-outcomes-and-threat-model">1. Outcomes and threat model</a><a href="#2-identity-and-authorization-architecture">2. Identity and authorization architecture</a><a href="#3-federated-ci-authentication">3. Federated CI authentication</a><a href="#4-least-privilege-azure-rbac">4. Least-privilege Azure RBAC</a><a href="#5-key-vault-design">5. Key Vault design</a><a href="#6-key-rotation-and-database-encryption">6. Key rotation and database encryption</a><a href="#7-terraform-architecture-and-secure-state">7. Terraform architecture and secure state</a><a href="#8-executable-lab-layout">8. Executable lab layout</a><a href="#9-lab-a--offline-terraform-security-contracts">9. Lab A — Offline Terraform security contracts</a><a href="#10-lab-b--policy-gate-and-negative-tests">10. Lab B — Policy gate and negative tests</a><a href="#11-lab-c--azure-plan-only-integration">11. Lab C — Azure plan-only integration</a><a href="#12-sredbre-production-scenarios">12. SRE/DBRE production scenarios</a><a href="#13-troubleshooting">13. Troubleshooting</a><a href="#14-production-runbooks">14. Production runbooks</a><a href="#15-100-point-acceptance">15. 100-point acceptance</a><a href="#16-cleanup-and-review">16. Cleanup and review</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="042-azure-virtual-networks-subnets-nsgs-routing-private-connectivity-terraform.html">← Previous 042</a><a href="../index.html">IaC · 43 of 120</a><a href="044-azure-compute-aks-application-infrastructure-terraform.html">Next 044 →</a></nav></body></html>

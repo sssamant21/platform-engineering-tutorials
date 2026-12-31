@@ -1,0 +1,415 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 119 — Enterprise IaC Security, Compliance, Cost and Reliability Final Audit</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 119</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">← Previous 118</a><a href="../index.html">IaC · 119 of 120</a><a href="120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">Next 120 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-119/index.html">Lab 119</a></header><div class="layout"><main><h1 id="chapter-119--enterprise-iac-security-compliance-cost-and-reliability-final-audit">Chapter 119 — Enterprise IaC Security, Compliance, Cost and Reliability Final Audit</h1>
+<p><a href="118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">← 118</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-119/index.html">Lab 119</a> · <a href="120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">120 →</a></p>
+<p><strong>Part 24 — Final Enterprise Capstone · Chapter 119/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Verification boundary:</strong> This chapter publishes an audit methodology and offline synthetic gate. It does not prove compliance, execute security scans, measure real cloud costs or validate disaster recovery. Native evidence and independent security/SRE/DBRE acceptance remain mandatory.</p>
+</blockquote>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>Perform an integrated enterprise audit across security, compliance, FinOps, SLOs, Terraform/OpenTofu, CI/CD, Kubernetes/GitOps and database reliability. Identify control gaps, assign owners, verify evidence provenance, manage time-bound exceptions and issue an evidence-based GO/NO-GO decision.</p>
+<p>Prerequisites: Chapters 001–118, cloud IAM, policy-as-code, observability, change management, cost management, backup/PITR and recovery testing.</p>
+<h2 id="2-audit-reference-architecture">2. Audit reference architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Audit step</th>
+<th>Evidence to retain</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Establish scope</td>
+<td>Tenant inventory, cloud boundaries, service tier, release and review period</td>
+<td>Confirm what the assessment covers</td>
+</tr>
+<tr>
+<td>Collect</td>
+<td>Restricted source links, collection times, identities and digests</td>
+<td>Identify missing or stale evidence</td>
+</tr>
+<tr>
+<td>Reconcile</td>
+<td>Access tests, billing totals, service events and recovery markers</td>
+<td>Compare observations with the approved criteria</td>
+</tr>
+<tr>
+<td>Investigate</td>
+<td>Finding ID, affected scope, severity, owner and deadline</td>
+<td>Remediate, block or seek a limited exception</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Retest results, reviewer authority and unresolved risks</td>
+<td>Record the disposition for this release</td>
+</tr>
+</tbody>
+</table>
+<p>Use the <a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">NIST control catalog</a> and <a href="https://csrc.nist.gov/pubs/sp/800/53/a/r5/final">assessment procedures</a> as starting points for tailoring the review. For example, inspect role definitions, interview the owner about emergency access and test denial with an isolated identity. Keep the observed results separate from the intended policy.</p>
+<p>Never equate a passed automated gate with regulatory certification. Map controls to the organization's actual contractual and regulatory obligations; do not claim SOC 2, ISO 27001, PCI DSS or HIPAA compliance solely from a training exercise.</p>
+<h2 id="3-security-audit-domains">3. Security audit domains</h2>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Evidence</th>
+<th>Failure action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant isolation</td>
+<td>native deny tests, IAM scopes</td>
+<td>NO-GO</td>
+</tr>
+<tr>
+<td>Least privilege</td>
+<td>role policy, OIDC claims, expiry</td>
+<td>revoke/restrict</td>
+</tr>
+<tr>
+<td>State security</td>
+<td>encryption, locks, snapshots, access logs</td>
+<td>halt state writes</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>secret scans, key rotation, workload identity</td>
+<td>rotate/quarantine</td>
+</tr>
+<tr>
+<td>Supply chain</td>
+<td>signed provenance, pinned modules/images</td>
+<td>block promotion</td>
+</tr>
+<tr>
+<td>Policy-as-code</td>
+<td>CI and cloud admission deny tests</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Change governance</td>
+<td>signed plans, approval binding, separation</td>
+<td>invalidate change</td>
+</tr>
+<tr>
+<td>Audit integrity</td>
+<td>immutable logs, retention and timestamps</td>
+<td>preserve evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-compliance-and-evidence-governance">4. Compliance and evidence governance</h2>
+<p>Maintain an audit evidence register with control ID, scope, tenant, system owner, source, timestamp, retention, collector identity, immutable digest, reviewer and expiry. Record policy version, change ID and linked incident. Validate evidence provenance and freshness independently. Treat missing or unverifiable evidence as a control failure.</p>
+<p><strong>Exceptions:</strong> every accepted high finding requires a named owner, risk rationale, compensating control, approval, expiry and remediation deadline. Critical findings cannot be accepted by the offline gate.</p>
+<h3 id="reconcile-the-evidence-register">Reconcile the evidence register</h3>
+<p>Start with the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-119/evidence-register.csv">register template</a>. Its rows are pending. Match the register against an independently maintained inventory, including resources absent from tagging reports. Record both the source observation period and collection time. Re-exporting an old report does not refresh the underlying evidence.</p>
+<p>For each finding, preserve the original observation, risk owner, remediation ticket and retest result. Verify that approval applies to the same audit, finding, owner and severity. Review compensating controls independently. A changed finding requires a new decision. Escalate an overdue remediation even if the waiver has time remaining.</p>
+<h2 id="5-finops-and-capacity-audit">5. FinOps and capacity audit</h2>
+<p>Audit tags/labels, resource ownership, chargeback/showback, cloud budgets, idle infrastructure, egress, Kubernetes requests/limits, storage growth, reservation commitments and disaster-recovery duplication. Validate that cost optimization does not weaken HA, RPO/RTO, backup retention, SLOs or security controls.</p>
+<p>Measure utilization trends, peak headroom, quota exposure and unit costs per environment or service. Forecasts must be calibrated against actual demand, not assumed accurate.</p>
+<h3 id="worked-monthly-reconciliation">Worked monthly reconciliation</h3>
+<p>For the Orders production profile, use one closed billing period, currency and cost basis. The synthetic invoice is USD 9,800. Direct spend is USD 8,000 and the service's share of common infrastructure is USD 1,800. This leaves zero unallocated spend and USD 200 against a USD 10,000 budget. Check the shared pool separately so the sum allocated across services equals the pool and no line item appears twice.</p>
+<p>Actual exports may include taxes, refunds, discounts, credits and amortized commitments. Document how these reconcile to the chosen basis before using the lab, which accepts nonnegative integer cents only. The lab blocks any unallocated cost or budget overrun. This is an example audit policy. Cloud budget alerts alone do not guarantee a spending cap.</p>
+<p>See <a href="https://www.finops.org/framework/capabilities/allocation/">FinOps allocation</a>, <a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">AWS cost allocation tags</a>, <a href="https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets">Azure budget configuration</a> and <a href="https://docs.cloud.google.com/billing/docs/how-to/budgets">Google Cloud budgets</a>.</p>
+<h2 id="6-reliability-and-dbre-audit">6. Reliability and DBRE audit</h2>
+<p>Verify SLO definitions, alert coverage, error budgets, incident response, deployment rollback, multi-zone resilience and real restore evidence. For PostgreSQL/MongoDB/Redis/Kafka/Elasticsearch, assess replication durability, data integrity, recovery ordering, backup/PITR coverage, retention, encryption, RPO/RTO and ownership. A successful backup job is not proof of recoverability.</p>
+<h3 id="reliability-checks-for-the-orders-profile">Reliability checks for the Orders profile</h3>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Synthetic observation</th>
+<th>Decision rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thirty-day availability</td>
+<td>99,980 good requests out of 100,000</td>
+<td>99.9% objective with positive budget for routine changes</td>
+</tr>
+<tr>
+<td>Capacity after failure</td>
+<td>800 requests/s against 1,000 sustainable requests/s</td>
+<td>At most 80% utilization after loss</td>
+</tr>
+<tr>
+<td>Recovery duration</td>
+<td>480 seconds from service disruption through verified client recovery</td>
+<td>RTO of 600 seconds</td>
+</tr>
+<tr>
+<td>Recovered data</td>
+<td>30-second gap to the last verified commit</td>
+<td>RPO of 60 seconds plus independent transaction and fencing checks</td>
+</tr>
+</tbody>
+</table>
+<p>The availability budget permits 100 failures. Twenty have occurred, leaving 80. At exactly 100 failures the objective is met, but the routine release is held. Missing telemetry and zero eligible traffic also block review. Compare the <a href="https://sre.google/workbook/implementing-slos/">SLO definition</a> with the underlying request ledger.</p>
+<p>Match each drill ID, timeline and objective to its approved service profile. This example uses the Chapter 116 Orders limits. Chapter 118 uses a separate 300-second RTO. A 480-second recovery would fail that stricter contract. Keep both outcomes in their respective records. Check <a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html">RTO and RPO definitions</a> and verify the <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL recovery chain</a> where applicable.</p>
+<h2 id="7-cross-cloud-and-platform-coverage">7. Cross-cloud and platform coverage</h2>
+<ul>
+<li><strong>AWS:</strong> Organizations/SCPs, IAM Access Analyzer, CloudTrail, AWS Config, cost allocation tags and CloudWatch.</li>
+<li><strong>Azure:</strong> Entra ID/RBAC, Azure Policy, Activity Logs, Cost Management and Azure Monitor.</li>
+<li><strong>GCP:</strong> organization policies, IAM, Cloud Audit Logs, Cloud Asset Inventory, Cloud Billing and Monitoring.</li>
+<li><strong>Terraform/OpenTofu:</strong> encrypted locked state, pinned providers, immutable plan digests, drift detection and recovery snapshots.</li>
+<li><strong>Kubernetes/GitOps:</strong> RBAC, admission, network policy, image provenance, Git reconciliation and workload SLOs.</li>
+</ul>
+<p>Review <a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform</a> and <a href="https://opentofu.org/docs/language/state/locking/">OpenTofu</a> backend locking independently of backup retention. Verify <a href="https://developer.hashicorp.com/terraform/cli/commands/plan">saved plan protection</a>, <a href="https://slsa.dev/spec/v1.1/verifying-artifacts">artifact provenance</a> and <a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">effective Kubernetes permissions</a>. Store links to protected originals instead of including secrets or raw state in the audit package.</p>
+<h2 id="8-lab-a--offline-final-audit-gate">8. Lab A — Offline final audit gate</h2>
+<p>Run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-119/review.py">worked audit</a> from the repository root with Python 3.10+. No credentials or external packages are needed.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-119
+python3 review.py
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-119/audit_gate.py">scorecard</a> receives explicit tuples of open critical and high findings and their exceptions. Empty tuples assert that the corresponding register has no entries. A missing register must block the live review. Independently reconcile the register against source systems before accepting that assertion.</p>
+<p>The exercise uses simulated UTC day 100. The assembled report can be at most one day old. Each high finding needs a unique matching decision. H-17 has a named owner, rationale, tested mitigation, Security approval and DBRE review for data impact. Its exception starts on day 90, remediation is due on day 107 and approval expires on day 110. The exercise limits approval to 30 days and requires review before the deadline and expiry. No exception can override a failed mandatory control or a critical finding.</p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th style="text-align:right">Score</th>
+<th>Expected result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Current H-17 exception</td>
+<td style="text-align:right">100</td>
+<td>REVIEW_READY with H-17 still listed</td>
+</tr>
+<tr>
+<td>H-17 expires on the assessment day</td>
+<td style="text-align:right">100</td>
+<td>NO_GO for the expired exception</td>
+</tr>
+<tr>
+<td>Reconciled cost of USD 10,000.01</td>
+<td style="text-align:right">90</td>
+<td>NO_GO for a one-cent overrun</td>
+</tr>
+<tr>
+<td>Exactly 100 failed requests</td>
+<td style="text-align:right">90</td>
+<td>NO_GO for depleted error budget</td>
+</tr>
+<tr>
+<td>Recovery gap of 61 seconds</td>
+<td style="text-align:right">90</td>
+<td>NO_GO for missed RPO</td>
+</tr>
+</tbody>
+</table>
+<p>The demonstration prints intended denials and exits normally. Its exit status cannot authorize promotion. The program assumes synthetic identities, sign-offs and measurements. It cannot authenticate a reviewer, check a real billing export or establish legal compliance.</p>
+<h2 id="9-lab-b--negative-unit-tests">9. Lab B — Negative unit tests</h2>
+<p>Stay in the lab directory and run the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-119/test_audit_gate.py">test suite</a>.</p>
+<pre><code class="language-bash">python3 -m unittest discover -p 'test_*.py' -v
+</code></pre>
+<p>Expect 18 tests. The matrix exercises all 15 Boolean flags for two profiles, giving 65,536 combinations. Additional tests cover mismatched owners, duplicate exceptions, missing approval, revocation, expiry, stale reports, billing reconciliation, capacity, SLO and recovery limits. Malformed evidence raises ValueError. Stop the review on any exception.</p>
+<p><strong>Exercise.</strong> Add a second high finding H-18 while retaining only H-17's exception. The result must list H-18 as unapproved. Copying H-17's record twice must fail validation. Explain why matching the number of findings and approvals cannot establish coverage.</p>
+<h2 id="10-lab-c--multi-cloud-security-compliance-and-finops-audit-manual">10. Lab C — Multi-cloud security, compliance and FinOps audit (manual)</h2>
+<ol>
+<li>Define disposable staging audit scope, owner, tenant and evidence retention.</li>
+<li>Collect IAM policy, OIDC, cloud audit, network and encryption configuration from AWS/Azure/GCP.</li>
+<li>Establish a positive same-tenant access control, then use isolated identities to attempt cross-tenant access to synthetic resources. Require an authorization denial and correlated audit event. Treat a timeout as inconclusive.</li>
+<li>Inspect Terraform/OpenTofu state access, locks, encryption, module pins and approved plan hashes.</li>
+<li>Validate CI security checks, provenance, secret scanning and policy deny behavior.</li>
+<li>Collect Kubernetes RBAC, admission, GitOps drift and SLO evidence.</li>
+<li>Export staging cost allocation, budgets, idle resource findings and capacity headroom.</li>
+<li>Create an evidence register with hashes, timestamps, provenance and reviewers.</li>
+<li>Open findings with owners, severity, due dates and explicit exception expiry.</li>
+<li>Produce a GO/NO-GO recommendation; clean up disposable resources.</li>
+</ol>
+<h2 id="11-lab-d--dbre-reliability-and-recovery-audit-manual">11. Lab D — DBRE reliability and recovery audit (manual)</h2>
+<ol>
+<li>Inventory synthetic database workloads and classify business/data criticality.</li>
+<li>Review backup retention, encryption, PITR windows, restore permissions and replication topology.</li>
+<li>Run an isolated, separately approved restore. Compare measured recovery duration and the gap to the last recovered committed record with the approved RTO and RPO.</li>
+<li>Validate transaction/data integrity and single-writer fencing after recovery.</li>
+<li>Audit database storage/IOPS forecasts and costs without weakening durability.</li>
+<li>Verify change approvals, audit trails, retention requirements and incident runbooks.</li>
+<li>Require independent DBRE and security review of data-impacting exceptions.</li>
+<li>Record unresolved critical gaps as NO-GO and preserve sanitized evidence.</li>
+</ol>
+<h2 id="12-twenty-troubleshooting-scenarios">12. Twenty troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Failure</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>IAM role privilege expansion</td>
+<td>revoke and review blast radius</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Cross-tenant state exposure</td>
+<td>isolate backend and rotate credentials</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Unencrypted state snapshot</td>
+<td>quarantine and restore protected backup</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Secrets in Terraform plan</td>
+<td>restrict artifacts and rotate secrets</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Unsigned module release</td>
+<td>block dependency promotion</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Policy engine outage</td>
+<td>fail closed and restore policy</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Stale compliance evidence</td>
+<td>regenerate authoritative artifacts</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Tampered audit log</td>
+<td>preserve forensic copy and escalate</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Missing owner tags</td>
+<td>repair cost allocation</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Budget threshold breached</td>
+<td>freeze optional spend and investigate</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Cloud egress cost spike</td>
+<td>trace data paths and adjust architecture</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Capacity forecast misses peak</td>
+<td>rebaseline and preserve headroom</td>
+</tr>
+<tr>
+<td>13</td>
+<td>SLO error-budget exhaustion</td>
+<td>pause changes and incident review</td>
+</tr>
+<tr>
+<td>14</td>
+<td>GitOps drift ignored</td>
+<td>reconcile controller ownership</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Unapproved production change</td>
+<td>rollback safely and investigate</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Backup job succeeds but restore fails</td>
+<td>NO-GO and fix restore chain</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Database PITR gap</td>
+<td>DBRE assess recoverability</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Retention policy violates requirement</td>
+<td>halt deletion and review</td>
+</tr>
+<tr>
+<td>19</td>
+<td>High finding without exception</td>
+<td>NO-GO until remediated</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Critical finding falsely waived</td>
+<td>deny acceptance and escalate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-ten-production-runbooks">13. Ten production runbooks</h2>
+<p><strong>RB-01 — Security finding triage:</strong> classify severity, isolate affected scope and preserve evidence.</p>
+<p><strong>RB-02 — Identity and state exposure:</strong> revoke credentials, rotate secrets and assess cross-tenant impact.</p>
+<p><strong>RB-03 — Supply-chain compromise:</strong> quarantine module, runner and unsigned artifacts.</p>
+<p><strong>RB-04 — Compliance evidence outage:</strong> fail closed for affected controls and restore collection.</p>
+<p><strong>RB-05 — Cost anomaly response:</strong> validate tags, budgets, egress and runaway capacity.</p>
+<p><strong>RB-06 — SLO and capacity breach:</strong> freeze unsafe changes and recover headroom.</p>
+<p><strong>RB-07 — Terraform/OpenTofu drift:</strong> inspect locked state and reconcile through reviewed plan.</p>
+<p><strong>RB-08 — GitOps governance failure:</strong> restore authoritative Git and admission policies.</p>
+<p><strong>RB-09 — DBRE audit and recovery:</strong> validate backup, PITR, retention and integrity.</p>
+<p><strong>RB-10 — Final audit disposition:</strong> record finding owners, exceptions, expiry and GO/NO-GO.</p>
+<h2 id="14-enterprise-100-point-final-audit">14. Enterprise 100-point final audit</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Identity and tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>State and secrets protection</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Supply chain and policy</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit and compliance evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cost allocation and budgets</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Capacity and SLOs</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Recovery drill</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Change governance</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE integrity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Acceptance rule.</strong> Divide earned points by applicable points. Retain the 90% minimum. This final audit makes cost allocation, budget, capacity and SLOs mandatory alongside the security and recovery domains. Every applicable domain must therefore pass. Orders needs 100/100. The independently classified stateless Edge staging profile needs 90/90.</p>
+<p>Require verified current evidence, no open critical findings, no uncovered high findings, and independent Security and SRE sign-off. Require DBRE approval and integrity evidence for database scope. Keep approved findings open until remediation and retest. REVIEW_READY means eligible for independent disposition.</p>
+<h2 id="15-closure-and-next-chapter">15. Closure and next chapter</h2>
+<p>Preserve the audit register, signed findings, exception approvals, cost baselines, SLO evidence, restore results and owner acknowledgments. Do not mark live controls as verified until they have been exercised.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Select assessment procedures and evidence for the actual control scope. Record what was examined, tested or established by interview. <a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53Ar5.pdf">NIST SP 800-53A, assessment methods</a>.</p>
+</blockquote>
+<p><a href="118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">← 118</a> · <a href="../index.html#part-24">Part 24</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-119/index.html">Lab 119</a> · <a href="120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">120 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-audit-reference-architecture">2. Audit reference architecture</a><a href="#3-security-audit-domains">3. Security audit domains</a><a href="#4-compliance-and-evidence-governance">4. Compliance and evidence governance</a><a href="#5-finops-and-capacity-audit">5. FinOps and capacity audit</a><a href="#6-reliability-and-dbre-audit">6. Reliability and DBRE audit</a><a href="#7-cross-cloud-and-platform-coverage">7. Cross-cloud and platform coverage</a><a href="#8-lab-a--offline-final-audit-gate">8. Lab A — Offline final audit gate</a><a href="#9-lab-b--negative-unit-tests">9. Lab B — Negative unit tests</a><a href="#10-lab-c--multi-cloud-security-compliance-and-finops-audit-manual">10. Lab C — Multi-cloud security, compliance and FinOps audit (manual)</a><a href="#11-lab-d--dbre-reliability-and-recovery-audit-manual">11. Lab D — DBRE reliability and recovery audit (manual)</a><a href="#12-twenty-troubleshooting-scenarios">12. Twenty troubleshooting scenarios</a><a href="#13-ten-production-runbooks">13. Ten production runbooks</a><a href="#14-enterprise-100-point-final-audit">14. Enterprise 100-point final audit</a><a href="#15-closure-and-next-chapter">15. Closure and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="118-enterprise-iac-failure-injection-chaos-engineering-disaster-recovery-validation.html">← Previous 118</a><a href="../index.html">IaC · 119 of 120</a><a href="120-enterprise-infrastructure-as-code-sre-dbre-final-certification-production-readiness-assessment.html">Next 120 →</a></nav></body></html>

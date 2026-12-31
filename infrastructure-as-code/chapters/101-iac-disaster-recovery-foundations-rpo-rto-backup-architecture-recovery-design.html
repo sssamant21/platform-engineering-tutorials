@@ -1,0 +1,458 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 101 — IaC Disaster Recovery Foundations, RPO/RTO, Backup Architecture and Recovery Design</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 101</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">← Previous 100</a><a href="../index.html">IaC · 101 of 120</a><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">Next 102 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-101/index.html">Lab 101</a></header><div class="layout"><main><h1 id="chapter-101--iac-disaster-recovery-foundations-rporto-backup-architecture-and-recovery-design">Chapter 101 — IaC Disaster Recovery Foundations, RPO/RTO, Backup Architecture and Recovery Design</h1>
+<p><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">← 100</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-101/index.html">Lab 101</a> · <a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">102 →</a></p>
+<p><strong>Part 21 — Disaster Recovery · Chapter 101/120 · Enterprise SRE/DBRE</strong></p>
+<p>An orders service loses its primary site at 12:00 UTC. The database starts at 12:20, but customers cannot complete a validated order until 12:35. A manager asks whether the team met its 15-minute data-loss objective and 60-minute service recovery objective. What evidence would justify saying yes?</p>
+<h2 id="1-learning-objectives">1. Learning objectives</h2>
+<p>By the end of this chapter you can set a service recovery contract, identify dependencies that could prevent a restore, calculate the two recovery intervals and withhold approval when evidence is missing. Review the state, Kubernetes, security and SLO chapters before attempting a live rehearsal.</p>
+<p>The <a href="../labs/chapter-101/index.html">local lab</a> creates and restores a real temporary SQLite database with fictional orders. Its incident times, cloud protections and reviewer identities are simulated. The separate Terraform and OpenTofu plans contain no provider resources.</p>
+<h2 id="2-recovery-theory-and-terminology">2. Recovery theory and terminology</h2>
+<p>The <strong>recovery point objective (RPO)</strong> is the maximum acceptable loss of data expressed in time. The <strong>recovery time objective (RTO)</strong> is the maximum permitted interruption before the agreed business capability returns. Business and service owners set both before an incident. Use a common clock and retain the source of each timestamp.</p>
+<table>
+<thead>
+<tr>
+<th>UTC on October 19, 2026</th>
+<th>Evidence</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11:50</td>
+<td>Last verified recovered commit</td>
+<td>Order 2 is present</td>
+</tr>
+<tr>
+<td>11:57</td>
+<td>Later commit in the source ledger</td>
+<td>Order 3 is absent from the restored copy</td>
+</tr>
+<tr>
+<td>12:00</td>
+<td>Customer impact and write interruption begin</td>
+<td>Both clocks use this event in the exercise</td>
+</tr>
+<tr>
+<td>12:05</td>
+<td>Alert acknowledged</td>
+<td>Five minutes of interruption have already elapsed</td>
+</tr>
+<tr>
+<td>12:20</td>
+<td>Database opens</td>
+<td>Routing and application validation remain</td>
+</tr>
+<tr>
+<td>12:34</td>
+<td>Test write persists across a new connection</td>
+<td>The write path works locally</td>
+</tr>
+<tr>
+<td>12:35</td>
+<td>End-to-end validation completes</td>
+<td>The agreed service has returned</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Recovery point gap</strong> = interruption time − latest verified consistent recovery point = 12:00 − 11:50 = <strong>10 minutes</strong>. This meets the 15-minute objective. One known order is missing. The time gap alone cannot tell you how many transactions were lost.</li>
+<li><strong>Recovery duration</strong> = validated service restoration time − business-impact start = 12:35 − 12:00 = <strong>35 minutes</strong>. This meets the 60-minute objective. Starting at detection would understate the outage by five minutes.</li>
+<li><strong>Unverified evidence</strong> means the result is unknown. Never substitute zero for a missing commit marker or an untested endpoint. For a quiet system, use a verified recovery watermark or a periodic committed marker to distinguish inactivity from data loss.</li>
+</ul>
+<p>The lab reports these measurements as observed_rpo_minutes and observed_rto_minutes. Compare unrounded intervals against the objectives. In a corruption incident, preserve separate times for the first bad write, detection and customer impact. Select the last consistent point before corruption and reconcile later valid writes separately.</p>
+<p>High availability (HA) keeps a service operating through specified faults. Disaster recovery (DR) restores operations after a disruptive event. Their scope can overlap. Mean time to recovery summarizes historical incidents and cannot guarantee a future RTO. Replication can propagate mistakes and deletion. Preserve independently restorable history and validate it.</p>
+<h2 id="3-recovery-architecture">3. Recovery architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Recovery layer</th>
+<th>What must survive</th>
+<th>Proof to collect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootstrap</td>
+<td>Emergency access, key service, network and DNS</td>
+<td>A recovery operator can authenticate and decrypt a test artifact without the primary site</td>
+</tr>
+<tr>
+<td>Infrastructure</td>
+<td>Git revision, providers, modules, registry, backend and state</td>
+<td>A separate backend opens and a reviewed plan matches inventory</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Protected baseline, transaction history, integrity evidence</td>
+<td>A consistent recovery point and application records are readable</td>
+</tr>
+<tr>
+<td>Service</td>
+<td>Cluster capacity, certificates, secrets, routing and identity</td>
+<td>A representative transaction succeeds and meets the service objective</td>
+</tr>
+<tr>
+<td>Return path</td>
+<td>Fencing, replay, reconciliation and audit</td>
+<td>One authorized writer remains and the failback plan preserves new writes</td>
+</tr>
+</tbody>
+</table>
+<p>Map dependencies before a drill. If the only credentials for the state backend are stored in the cluster being rebuilt, provision a separately controlled recovery path. Keep emergency access auditable. Separate production administration, backup administration and recovery approval.</p>
+<h2 id="4-select-a-recovery-strategy">4. Select a recovery strategy</h2>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Typical fit</th>
+<th>Major limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backup and restore</td>
+<td>Cost-sensitive workloads with longer RTO</td>
+<td>Rebuild, data transfer and restore duration</td>
+</tr>
+<tr>
+<td>Pilot light</td>
+<td>Critical data with minimal warm compute</td>
+<td>Scaling, bootstrap and dependency readiness</td>
+</tr>
+<tr>
+<td>Warm standby</td>
+<td>Shorter RTO with reduced duplicate capacity</td>
+<td>Continuous replication and operating expense</td>
+</tr>
+<tr>
+<td>Active/active</td>
+<td>Very low service interruption targets</td>
+<td>Split-brain, conflict resolution, consistency</td>
+</tr>
+<tr>
+<td>Cross-region replica</td>
+<td>Regional loss</td>
+<td>Corruption/deletion may replicate</td>
+</tr>
+<tr>
+<td>Immutable cross-account backup</td>
+<td>Ransomware/credential compromise</td>
+<td>Requires tested key and identity recovery</td>
+</tr>
+</tbody>
+</table>
+<p>Do not assign numeric RPO/RTO guarantees to a pattern without timed drills under realistic load and failure scope.</p>
+<h2 id="5-cloud-and-iac-design-controls">5. Cloud and IaC design controls</h2>
+<h3 id="protect-recovery-copies">Protect recovery copies</h3>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Design review</th>
+<th>Evidence to request</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS</td>
+<td>Check AWS Backup Vault Lock mode, compliance grace period, workload copy support and destination key permissions</td>
+<td>Restore a supported recovery point in the intended account and Region</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Verify vault type, workload support and whether immutability is enabled or locked</td>
+<td>Demonstrate restore access, target capacity and key availability in the selected location</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td>Check Backup and DR vault location, minimum enforced retention and lock status</td>
+<td>Prove that the recovery project can use the copy, identity and key</td>
+</tr>
+</tbody>
+</table>
+<p>Location separation protects against site loss. Administrative separation limits what a compromised identity can alter. Retention controls protect historical versions. None alone guarantees recovery. Review irreversible lock settings with security and retention owners before implementation. This exercise changes no locks.</p>
+<h3 id="terraform-and-opentofu">Terraform and OpenTofu</h3>
+<p>Treat state and plan files as sensitive. Restrict and log access, encrypt stored copies and retain protected versions. Preserve backend bootstrap configuration, the exact code revision, provider locks and versioned module sources. Store recovery key access separately. Test a copied state against isolated credentials and infrastructure. A copied state may still reference production objects. Inspect identity, lineage, serial and resource addresses before any reconciliation. Never push an old state into production as a routine rollback.</p>
+<h3 id="kubernetes">Kubernetes</h3>
+<p>For a self-managed control plane, an etcd backup protects Kubernetes API state. Persistent volume contents and external database records need separate protection. Check the provider recovery interface for managed clusters. Rebuild network and storage integrations, identity, CRDs and controllers in dependency order. Verify admission webhooks are reachable before restoring objects they govern. Check RBAC, secrets, volume attachments, certificates and ingress before admitting traffic.</p>
+<h3 id="database-and-messaging-checks">Database and messaging checks</h3>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Restore requirement</th>
+<th>Acceptance probe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>Compatible base backup and a continuous required WAL sequence for point-in-time recovery (PITR)</td>
+<td>Confirm the intended timeline, recovery target, committed markers and extension availability</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>A deployment-appropriate consistent backup including sharded metadata where applicable</td>
+<td>Verify cross-shard application invariants, replica health and read/write behavior</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>Persistence files that match the configured RDB or AOF durability policy</td>
+<td>Check key values, expiry behavior and the ability to rebuild disposable cache data</td>
+</tr>
+<tr>
+<td>Kafka</td>
+<td>Recoverable records, topic settings, permissions and consumer positions</td>
+<td>Compare offsets with application checkpoints and detect gaps or duplicate processing</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>Supported repository snapshot with compatible indices and required feature state</td>
+<td>Validate shard recovery, aliases, representative searches and document counts</td>
+</tr>
+</tbody>
+</table>
+<p>Fencing prevents the former primary from accepting conflicting writes. Establish it before a replacement takes ownership in a single-writer design. Use an isolated endpoint for write probes. Reconcile missing transactions with the business owner even when the time objective passes.</p>
+<h2 id="6-lab-a--restore-a-disposable-database">6. Lab A — Restore a disposable database</h2>
+<p>Start in the repository root using Bash and Python 3.10+ with SQLite support. Run all blocks in one shell.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-101
+python3 restore.py
+python3 rehearsal.py fixtures/safe.json
+</code></pre>
+<p><a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-101/restore.py">restore.py</a> commits two orders, creates an online backup and commits a third order to the source. It closes the source, verifies the backup digest and restores into a separate file. It checks database integrity, compares order values with expected records, commits a test write and verifies that write through another connection. All temporary databases are removed on exit.</p>
+<p>Expect recovered IDs 1 and 2, missing ID 3 and a successful write probe. The digest detects a changed file against the local reference. It cannot prove authenticity or immutability. The negative test with an incorrect amount shows why a valid SQLite file can still contain the wrong business data.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-101/rehearsal.py">integrated review</a> binds this proof to the orders-db tier-1 exercise and its fixed objectives. It checks the timeline, approvals and controls and returns REVIEW_READY for the safe fixture. This status allows a reviewer to inspect the evidence. The component function in <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-101/dr_gate.py">dr_gate.py</a> only evaluates supplied values.</p>
+<h2 id="7-lab-b--reproduce-failures-and-estimate-the-recovery-path">7. Lab B — Reproduce failures and estimate the recovery path</h2>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The preflight expects both a passing case and a deliberate NO_GO. The unsafe example scores 100 but has no fencing and finishes at 13:00:01, one second late. The CLI returns 0 for review readiness, 1 for a policy denial and 2 for usage or parsing errors. Missing evidence must withhold approval. Malformed input cannot count as a successful negative test.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from rehearsal import read, review
+from restore import restore
+for fault in ("corrupt", "wrong_amount"):
+    try:
+        restore(**{fault: True})
+    except ValueError as exc:
+        print(fault, exc)
+    else:
+        raise RuntimeError("Unsafe restore accepted")
+d = read("fixtures/safe.json")
+d["evidence"]["service_restored"] = d["database_ready"]
+assert review(d)["decision"] == "NO_GO"
+LAB
+</code></pre>
+<p>With Terraform and OpenTofu installed, run the optional <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-101/native/main.tf">design checks</a>.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine exercises 12 cases. The model assumes an on-time recovery point every ten minutes and up to five minutes of additional copy delay. The estimated gap is 15 minutes if no run is missed. Bootstrap consumes ten minutes, then platform recovery and data restoration take 20 and 35 minutes in parallel, followed by 15 minutes of validation. The critical path is <strong>10 + max(20, 35) + 15 = 60 minutes</strong>. If data recovery depends on the platform being ready, the sequential estimate becomes <strong>80 minutes</strong> and fails. Include detection and coordination in the initial phase. Measure actual dependency durations before relying on concurrency. Neither estimate includes spare time for a retry.</p>
+<h2 id="8-hands-on-lab-c--recovery-dependency-inventory-manual">8. Hands-on lab C — Recovery dependency inventory (manual)</h2>
+<ol>
+<li>Inventory service tier, owner, customer impact, regulatory retention, data stores, RPO/RTO targets and recovery region.</li>
+<li>Map Git, Terraform state backend, object storage, IAM/SSO, KMS, DNS, CI/CD, container registry, secrets, network and observability dependencies.</li>
+<li>Identify circular bootstrap dependencies: for example, restoring KMS access cannot depend on a Kubernetes service that itself requires that KMS key.</li>
+<li>Capture backup policy, immutable retention, restore point timestamps, replica lag, encryption key access and regional separation.</li>
+<li>Use an authorized isolated recovery account, project or subscription and staging namespace. Keep production resources outside the drill.</li>
+<li>Restore an approved nonproduction snapshot, rebuild IaC using a separate backend and compare against expected configuration.</li>
+<li>Verify data checksums, read/write transactions, user authentication, service routing, p99 latency and error budget.</li>
+<li>Record start/end timestamps, observed RPO/RTO, incident commander, DBRE owner, SRE reviewer and evidence hashes.</li>
+</ol>
+<p><strong>Acceptance:</strong> A successful API response without restored data correctness or dependency validation is insufficient.</p>
+<h2 id="9-hands-on-lab-d--failure-injection-and-rollback-manual">9. Hands-on lab D — Failure injection and rollback (manual)</h2>
+<p>Run authorized drills for (a) a single node/AZ outage, (b) loss of the primary database, (c) a corrupted backup, (d) inaccessible KMS key, (e) unavailable Terraform backend, (f) DNS propagation delay and (g) compromised production credentials. Test with synthetic or isolated staging data. Use a documented stop condition, business owner approval and clean rollback. For each scenario, measure recovery milestones and record whether objectives were met.</p>
+<p>For each drill record the incident scope, injected condition, expected stop signal, last consistent commit, customer-impact start, validation end and evidence owner. Stop on any unexpected production access, unknown writer ownership, integrity mismatch or missing telemetry. Keep recovery traffic isolated until the incident commander and DBRE resolve the issue. If the recovery site accepted writes, reconcile them before switching back.</p>
+<h2 id="10-troubleshooting-scenarios">10. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Investigation</th>
+<th>Safe recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Backup exists but restore fails</td>
+<td>format, permissions, encryption, integrity</td>
+<td>restore known-good point</td>
+</tr>
+<tr>
+<td>RPO breach</td>
+<td>log archive gap, lag, snapshot age</td>
+<td>stop promotion, repair pipeline</td>
+</tr>
+<tr>
+<td>RTO breach</td>
+<td>bootstrap bottleneck, restore throughput</td>
+<td>increase tested recovery capacity</td>
+</tr>
+<tr>
+<td>Terraform state unavailable</td>
+<td>backend region, IAM, locks</td>
+<td>isolated versioned state recovery</td>
+</tr>
+<tr>
+<td>Recovery key inaccessible</td>
+<td>KMS/IAM grants</td>
+<td>break-glass key procedure</td>
+</tr>
+<tr>
+<td>DNS switch ineffective</td>
+<td>TTL, resolver caches</td>
+<td>validated traffic steering</td>
+</tr>
+<tr>
+<td>Split-brain after failover</td>
+<td>fencing and leader ownership</td>
+<td>fence old primary</td>
+</tr>
+<tr>
+<td>PostgreSQL WAL missing</td>
+<td>archive continuity</td>
+<td>select valid PITR boundary</td>
+</tr>
+<tr>
+<td>MongoDB inconsistent restore</td>
+<td>shard/replica consistency</td>
+<td>restore consistent set</td>
+</tr>
+<tr>
+<td>Redis stale persistence</td>
+<td>RDB/AOF timestamp</td>
+<td>assess tolerated loss</td>
+</tr>
+<tr>
+<td>Kafka ISR collapse</td>
+<td>replicas, disk, network</td>
+<td>restore quorum/replicas</td>
+</tr>
+<tr>
+<td>Kubernetes PV unavailable</td>
+<td>CSI, zone, class</td>
+<td>restore to compatible storage</td>
+</tr>
+<tr>
+<td>CRD restoration blocked</td>
+<td>operator ordering</td>
+<td>restore CRDs first</td>
+</tr>
+<tr>
+<td>Container registry down</td>
+<td>image availability</td>
+<td>use verified mirrored images</td>
+</tr>
+<tr>
+<td>Backup deletion attempt</td>
+<td>immutable policy</td>
+<td>isolate credentials, audit</td>
+</tr>
+<tr>
+<td>Observability blind spot</td>
+<td>telemetry independence</td>
+<td>use out-of-band probes</td>
+</tr>
+<tr>
+<td>App writes fail after DR</td>
+<td>secrets, permissions, routing</td>
+<td>repair dependencies</td>
+</tr>
+<tr>
+<td>Data checksum mismatch</td>
+<td>restore consistency</td>
+<td>quarantine and re-restore</td>
+</tr>
+<tr>
+<td>Recovery site underprovisioned</td>
+<td>quotas and capacity</td>
+<td>pre-reserve resources</td>
+</tr>
+<tr>
+<td>Recovery drill no evidence</td>
+<td>missing timestamps/owner</td>
+<td>classify as unverified</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>RB-01 Declare disaster</strong> — confirm scope, customer impact, incident commander, change freeze, communication and recovery objectives.</p>
+<p><strong>RB-02 Restore IaC state</strong> — validate immutable/versioned state, restore to isolated backend, compare plans, approve controlled reconciliation.</p>
+<p><strong>RB-03 Recover encryption and identity</strong> — use audited break-glass, validate least privilege and revoke emergency credentials after recovery.</p>
+<p><strong>RB-04 Restore Kubernetes platform</strong> — validate cluster, CNI/CSI, CRDs, operators, RBAC, workloads, ingress and external dependencies.</p>
+<p><strong>RB-05 Restore database</strong> — select verified recovery point, run application-consistent restore, validate checksums and replication, obtain DBRE approval.</p>
+<p><strong>RB-06 Regional failover</strong> — verify fencing, activate recovery region, switch traffic, confirm end-to-end transactions and SLO.</p>
+<p><strong>RB-07 RPO/RTO evidence</strong> — record UTC outage start, latest recoverable commit, restored business transaction, gaps and reviewer.</p>
+<p><strong>RB-08 Failback</strong> — assess data divergence, reconcile, schedule reversible migration and preserve audit evidence.</p>
+<p><strong>RB-09 Compromised backup identity</strong> — quarantine credentials, verify immutable copies and independently accessible keys.</p>
+<p><strong>RB-10 Post-incident</strong> — reconcile lost writes, document impact, create remediation owners and schedule a new recovery drill.</p>
+<h2 id="12-enterprise-dr-acceptance-100-points">12. Enterprise DR acceptance (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Business impact and RPO/RTO contracts</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Backup integrity, immutability and isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>IaC state and bootstrap recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cloud and Kubernetes dependency recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE consistent restore and PITR</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Regional failover, fencing and failback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Observed RPO/RTO and service SLO evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Runbooks, approval, audit and security</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Production acceptance</strong> requires at least 90/100 and verification of all mandatory controls including recoverable state, successful application-consistent restore, observed RPO/RTO within target, verified fencing, accessible independent recovery credentials and signed owner, SRE and DBRE approval. See the <a href="../labs/chapter-101/acceptance.html">evidence checklist</a>. A failed mandatory gate is <strong>NO-GO</strong> regardless of score.</p>
+<h2 id="13-cleanup-and-evidence">13. Cleanup and evidence</h2>
+<p>Preserve sanitized test reports, state/backup hashes, UTC timeline, restore validation, approval records, incident notes and RPO/RTO calculations. Delete only explicitly authorized disposable staging resources. Do not delete production backups, rotate live KMS keys or alter production state during this exercise.</p>
+<blockquote>
+<p><strong>Operational check.</strong> RPO concerns tolerated data loss over time. RTO concerns the delay before service recovery. Measure each independently. <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html">AWS recovery strategies</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html">AWS Backup Vault Lock</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/backup/backup-azure-immutable-vault-concept">Azure immutable vaults</a></li>
+<li><a href="https://docs.cloud.google.com/backup-disaster-recovery/docs/concepts/backup-vault">Google Cloud backup vaults</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Terraform sensitive data and state</a></li>
+<li><a href="https://opentofu.org/docs/language/state/encryption/">OpenTofu state and plan encryption</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/">Kubernetes etcd operations</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and point-in-time recovery</a></li>
+<li><a href="https://www.mongodb.com/docs/manual/core/backups/">MongoDB self-managed backups</a></li>
+<li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis persistence</a></li>
+<li><a href="https://kafka.apache.org/41/operations/geo-replication-cross-cluster-data-mirroring/">Apache Kafka cross-cluster mirroring</a></li>
+<li><a href="https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore">Elasticsearch snapshots and restore</a></li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup">Python SQLite backup API</a></li>
+<li><a href="https://www.sqlite.org/pragma.html#pragma_integrity_check">SQLite integrity checks</a></li>
+</ul>
+<p><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">← 100</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-101/index.html">Lab 101</a> · <a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">102 →</a></p>
+</main><aside><a href="#1-learning-objectives">1. Learning objectives</a><a href="#2-recovery-theory-and-terminology">2. Recovery theory and terminology</a><a href="#3-recovery-architecture">3. Recovery architecture</a><a href="#4-select-a-recovery-strategy">4. Select a recovery strategy</a><a href="#5-cloud-and-iac-design-controls">5. Cloud and IaC design controls</a><a href="#6-lab-a--restore-a-disposable-database">6. Lab A — Restore a disposable database</a><a href="#7-lab-b--reproduce-failures-and-estimate-the-recovery-path">7. Lab B — Reproduce failures and estimate the recovery path</a><a href="#8-hands-on-lab-c--recovery-dependency-inventory-manual">8. Hands-on lab C — Recovery dependency inventory (manual)</a><a href="#9-hands-on-lab-d--failure-injection-and-rollback-manual">9. Hands-on lab D — Failure injection and rollback (manual)</a><a href="#10-troubleshooting-scenarios">10. Troubleshooting scenarios</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-enterprise-dr-acceptance-100-points">12. Enterprise DR acceptance (100 points)</a><a href="#13-cleanup-and-evidence">13. Cleanup and evidence</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="100-enterprise-iac-finops-reliability-acceptance-capstone.html">← Previous 100</a><a href="../index.html">IaC · 101 of 120</a><a href="102-iac-backup-automation-cross-region-replication-immutable-recovery-points-recovery-validation.html">Next 102 →</a></nav></body></html>

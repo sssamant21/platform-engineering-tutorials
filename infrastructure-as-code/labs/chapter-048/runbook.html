@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 048 — GCP Security SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-048--gcp-security-sredbre-runbooks">Chapter 048 — GCP Security SRE/DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Verify project, IAM effective grants, WIF trust, service agents, org policy, KMS key versions, Secret Manager metadata, state protection, audit and security/DBRE approval. Deny destructive key actions.</p>
+<h2 id="iam-lockout">IAM lockout</h2>
+<p>Preserve audit logs; inspect inherited allow/deny and org policy. Use audited break-glass approval and time-limited access. Restore least privilege.</p>
+<h2 id="workload-identity-federation-failure">Workload Identity Federation failure</h2>
+<p>Inspect OIDC issuer, audience, subject and attribute mapping, STS and service-account impersonation. Repair trust narrowly; never issue JSON keys as workaround.</p>
+<h2 id="cmek-outage">CMEK outage</h2>
+<p>Freeze changes; check key version state, service-agent IAM, region and KMS availability. Record the deadline for any scheduled destruction. Restore the version before that deadline under incident approval. The restored version is disabled. Obtain authorization to enable it and verify the service agent grant. Test old ciphertext, database reads and writes, and a restored backup. Escalate destroyed material as permanent loss.</p>
+<h2 id="secret-exposure-or-disabled-version">Secret exposure or disabled version</h2>
+<p>Restrict access; rotate source credential; update consumers; revoke the compromised upstream credential and disable its secret version; investigate Terraform state/history and logs without printing payloads.</p>
+<h2 id="terraform-state-leakoutage">Terraform state leak/outage</h2>
+<p>Freeze writers; preserve object versions; rotate compromised credentials; restore GCS IAM/perimeter; validate lock ownership and drift.</p>
+<h2 id="security-dr">Security DR</h2>
+<p>Rebuild IAM, KMS, DNS, private network and data dependencies in tested order. Record RPO/RTO and security sign-off.</p>
+</main></html>

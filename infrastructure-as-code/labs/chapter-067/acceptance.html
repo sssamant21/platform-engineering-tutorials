@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 067 — CloudFormation Advanced StackSets Acceptance</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-067--cloudformation-advanced-stacksets-acceptance">Chapter 067 — CloudFormation Advanced StackSets Acceptance</h1>
+<p><strong>Independent acceptance pending.</strong> Keep local verification separate from AWS deployment evidence.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Max</th>
+<th>Evidence</th>
+<th>Reviewer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Advanced templates and nested-stack architecture</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>StackSet account/region/permission controls</td>
+<td style="text-align:right">20</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Change sets, drift and recovery</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>IAM, secrets and supply chain</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>Automated tests and negative cases</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+<tr>
+<td>SRE/DBRE incidents and runbooks</td>
+<td style="text-align:right">15</td>
+<td>Pending</td>
+<td>Pending</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85/100 with zero critical findings. Attach offline test logs, AWS-native template validation, approved StackSet matrix, operation evidence and DBRE restore sign-off.</p>
+<h2 id="reproduction-evidence">Reproduction evidence</h2>
+<p>Retain the lint versions and Regions, unit results, both declaration decisions and the complete and partial rollout reports. Require four unique synthetic targets in the successful run and explicit identification of the failed pair in the partial run. Record mocked identity tests separately. The example child URL cannot establish artifact availability. Live nested change sets, IAM trust, OU scope, drift, recovery and reviewer signatures remain independent requirements.</p>
+</main></html>

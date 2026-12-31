@@ -1,0 +1,284 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 055 — Kubernetes and Helm Production Platform Engineering, Reliability and GitOps Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 055</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">← Previous 054</a><a href="../index.html">IaC · 55 of 120</a><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">Next 056 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-055/index.html">Lab 055</a></header><div class="layout"><main><h1 id="chapter-055--kubernetes-and-helm-production-platform-engineering-reliability-and-gitops-capstone">Chapter 055 — Kubernetes and Helm Production Platform Engineering, Reliability and GitOps Capstone</h1>
+<p><a href="054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">← 054</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-055/index.html">Lab 055</a> · <a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">056 →</a></p>
+<p><strong>Part 11 — Kubernetes and Helm | Chapter 055/120 — Part 11 final capstone</strong><br/>
+<strong>Audience:</strong> Platform engineering, SRE, DBRE, security and change-management teams.<br/>
+<strong>Prerequisites:</strong> Chapters 051–054, Terraform 1.12.2, Bash 4+, Python &gt;=3.9. Optional live integration requires an approved disposable Kubernetes cluster, Helm and cloud/cluster access.</p>
+<blockquote>
+<p><strong>Evidence boundary:</strong> The mandatory Terraform root contains only <code>terraform_data</code> contracts and creates <strong>no cloud, Kubernetes, Helm, PVC or database resources</strong>. The lab checks one synthetic production scenario and a fresh local dev plan. Neither proves effective controls or live recovery. Use synthetic data only. Review-only manifests are not deployable production infrastructure. Never perform a stateful Helm uninstall, namespace/PVC deletion or forced database failover without authorized DBRE approval.</p>
+</blockquote>
+<h2 id="1-capstone-mission-and-learning-outcomes">1. Capstone mission and learning outcomes</h2>
+<p>Build a production-ready <strong>operating model</strong> for Kubernetes platform provisioning and application delivery: cloud cluster infrastructure, namespace and identity governance, Helm add-ons, GitOps applications, stateful services, observability, change safety, disaster recovery and FinOps. The learner must produce a threat model, dependency architecture, validated Terraform contract, negative tests, operational runbooks, game-day evidence and a 100-point final acceptance report.</p>
+<p>The fictional workload is a patient-facing API backed by PostgreSQL and Redis. It uses an ingress controller, metrics stack and a database operator; availability and consistency are essential. Target SLO <strong>99.9% monthly availability</strong>, latency p95 &lt;=300 ms, <strong>design-target</strong> RPO &lt;=15 minutes and RTO &lt;=60 minutes. These are assessment goals, not achieved measurements.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<p>Use separate Terraform roots and state for the cluster, tenants and shared add-ons. CI exchanges its OIDC identity for short-lived credentials scoped to each stage. Protect remote state with encryption, access controls, audit logging and locking. Approve the exact saved plan that CI will apply.</p>
+<ol>
+<li>Provision networking and the cluster. Verify node readiness, DNS, CNI enforcement and CSI provisioning.</li>
+<li>Establish tenant boundaries and test both permitted and denied access. Stage CRDs, verify discovery and controller readiness, then plan custom resources in a separate run when the provider requires their schema at plan time.</li>
+<li>Install shared add-ons and telemetry. Verify PostgreSQL backup and restore before enabling client writes. Treat Redis as a rebuildable cache here. Test cold-cache database load and prevent stale entries after recovery.</li>
+<li>Hand application delivery to GitOps. Verify probes, traffic, autoscaling and recovery before promotion.</li>
+</ol>
+<p><strong>Threat model exercise</strong> — Trace a compromised CI identity, an overprivileged chart hook and an accidental volume deletion. For each, identify the affected assets, preventive control, detection signal, containment owner and evidence that recovery worked.</p>
+<h2 id="3-ownership-and-reconciliation-boundaries">3. Ownership and reconciliation boundaries</h2>
+<p>During a drain, inspect ready EndpointSlice backends, current disruption allowance and an application request together. A passing plan for the four local contracts cannot establish that the live selector or health probe works. Stop if healthy capacity would fall below the approved floor.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Source of truth</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud networking and managed cluster</td>
+<td>Terraform cloud root</td>
+<td>approved plan and drift</td>
+</tr>
+<tr>
+<td>Platform tenant governance</td>
+<td>Terraform Kubernetes root</td>
+<td>RBAC, quotas, PSA, NetworkPolicy</td>
+</tr>
+<tr>
+<td>Shared Helm infrastructure add-ons</td>
+<td>Terraform <strong>or</strong> GitOps, choose one</td>
+<td>chart pin, provenance, lifecycle</td>
+</tr>
+<tr>
+<td>Application Deployments and charts</td>
+<td>Argo CD / Flux</td>
+<td>Git reconciliation, health</td>
+</tr>
+<tr>
+<td>HPA replica counts</td>
+<td>Kubernetes HPA</td>
+<td>field ownership</td>
+</tr>
+<tr>
+<td>Database operator and data</td>
+<td>approved operator + DBRE</td>
+<td>backup, quorum, restore</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>workload identity + secret manager</td>
+<td>rotation, no plaintext TF state</td>
+</tr>
+</tbody>
+</table>
+<p>The scenario assigns Terraform the shared add-on release and Argo CD the API manifests. Argo CD renders the API chart with Helm and controls its lifecycle. Use Git revisions and Argo CD health for that application. Reserve Helm history for Helm-managed releases. Keep HPA-owned replicas out of repeated manifest writes and verify scaling survives reconciliation.</p>
+<p>Review CRD upgrades and stored-version migration separately. Helm skips existing definitions in the chart’s <code>crds/</code> directory during installation and does not automatically upgrade or delete them. A chart rollback cannot reverse external SQL migrations or recover lost volumes.</p>
+<h2 id="4-security-and-reliability-baseline">4. Security and reliability baseline</h2>
+<ul>
+<li><strong>Identity:</strong> short-lived CI OIDC, dedicated Kubernetes ServiceAccounts, namespace-scoped RBAC, no wildcard ClusterRoleBindings, API access only when needed.</li>
+<li><strong>Admission:</strong> Pod Security Admission restricted where supported, signed/pinned images, reviewed chart hooks and CRDs; least privilege for controllers.</li>
+<li><strong>Network:</strong> CNI-enforced default-deny ingress/egress, explicit DNS and database traffic, TLS/mTLS as appropriate, controlled ingress and egress.</li>
+<li><strong>Capacity:</strong> resource requests/limits, ResourceQuota/LimitRange, PDB, topology spread, node autoscaler and HPA pool-budget calculations.</li>
+<li><strong>Storage:</strong> CSI StorageClass, reclaim policy, zone-aware PVC placement, encryption, snapshots plus database-aware WAL/PITR, tested restore.</li>
+<li><strong>Delivery:</strong> immutable image digests, Helm chart provenance/version, staged CRDs, progressive rollout, health checks and compatible rollback.</li>
+<li><strong>Observability:</strong> golden signals, kube-state-metrics, audit logs, traces, storage alerts, error budgets and deployment annotations.</li>
+<li><strong>Cost:</strong> cluster/node rightsizing, PV orphan detection, ingress egress, observability retention and namespace chargeback.</li>
+</ul>
+<h2 id="5-reliability-math-and-acceptance-thresholds">5. Reliability math and acceptance thresholds</h2>
+<p><strong>Availability and latency.</strong> Count each UTC second of the calendar month once. Define an unavailable second as a failed end-to-end synthetic API transaction against a known record. Missing observations block acceptance. In 30 days, 99.9% allows 2,592 bad seconds (43.2 minutes). The fixture uses 1,800, leaving 792. A 60-minute recovery can meet RTO and still exhaust the monthly budget. Evaluate each target independently. For nearest-rank p95, at least 95% of eligible requests must finish within 300 ms. Count timeouts as misses. The fixture has 9,600 of 10,000 within target. Never average pod percentiles.</p>
+<p><strong>Database sessions.</strong> Start with a 300-session API allowance after reserving capacity for administration, replication, jobs and other clients. Twelve pods with 40 sessions each already need 480. Budget for rollout overlap too. With 12 HPA replicas, two surge pods, one terminating pod still holding connections, two worker processes per pod and ten sessions per process, demand is (12 + 2 + 1) × 2 × 10 = 300. This leaves no headroom. Another draining pod raises demand to 320. Reduce the pool to eight for 240 at the original overlap. Verify terminating concurrency, pool overflow and actual backend sessions under load, especially behind a proxy.</p>
+<p><strong>Disruptions.</strong> With three ready replicas and <code>minAvailable: 2</code>, expect one healthy pod eviction through the Eviction API if no disruption is pending. Check <code>status.disruptionsAllowed</code>. Direct deletes, involuntary failures and controller rollouts can still reduce availability. Check rollout limits, placement, surviving capacity and database quorum independently.</p>
+<p><strong>Recovery.</strong> Fence the old writer. Restore a consistent base backup with uninterrupted WAL through the selected target on the correct timeline. Verify checksums, business invariants and committed markers in isolation. Record UTC timestamps for the recovered point, interruption and verified client service. In the synthetic drill these are 09:50, 10:00 and 10:45 UTC. The recovery gap is 600 seconds against a 900-second RPO. The outage is 2,700 seconds against a 3,600-second RTO. Include detection and client cutover. A snapshot or backup timestamp alone cannot establish either result.</p>
+<h2 id="6-capstone-executable-lab-sequence">6. Capstone executable lab sequence</h2>
+<h3 id="lab-1--isolated-terraform-lifecycle">Lab 1 — Isolated Terraform lifecycle</h3>
+<p>From the repository root, review the four local Terraform files and runner first. Use a clean shell without TF_ overrides or cloud credentials.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-055
+bash run-preflight.sh
+</code></pre>
+<p>The runner checks formatting and validates a private temporary copy. It inspects the initial saved dev plan (Terraform JSON 1.2), tests a synthetic prod plan and 37 single-input failures without applying prod, applies four local contracts, requires a zero-change replan, then destroys only that temporary state’s contracts and checks for an empty inventory. The fresh-plan check allows unknown generated IDs, outputs and downstream dependency IDs. It is specific to the pinned CLI and reviewed source. Protect saved plans and JSON as sensitive artifacts.</p>
+<p><strong>Negative exercise.</strong> In a separate temporary copy of the four Terraform files and prod.tfvars, initialize Terraform and plan with <code>-var-file=prod.tfvars -var='restore_tested=false'</code>. Expect an operations precondition failure. Repeat with <code>-var='environment=prdo'</code> and expect a target failure. All environments require the declared controls. A true flag cannot prove an approval or prevent a real deletion.</p>
+<h3 id="lab-2--policy-and-adversarial-fixtures">Lab 2 — Policy and adversarial fixtures</h3>
+<p>From the same lab directory, run just the synthetic checks and mocked observer tests.</p>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>Compare the two manifests and both plan fixtures. The safe combination passes. An unsafe manifest with the safe plan and a destructive plan with the safe manifest must each return 1. Input errors return 2. Change the safe fixture’s pool to 11 in a scratch copy and predict the result (330 sessions, denied). Identity, ownership, control booleans and the four expected fixture actions are fixed for this exercise. Numeric values are evaluated against the policy. These fixtures are independent of the dev plan. A real pipeline must bind evidence to the reviewed revision, target and plan and validate provider-specific changes separately.</p>
+<h3 id="lab-3--optional-approved-sandbox-integration">Lab 3 — Optional approved sandbox integration</h3>
+<ol>
+<li><strong>Change gate:</strong> confirm approved cluster context, identity, namespace, cost budget, ticket, backup and rollback.</li>
+<li><strong>Cluster and tenant:</strong> validate CNI/CSI, DNS, RBAC impersonation, PSA restricted, quotas, default-deny and scoped DNS/DB connectivity. NetworkPolicies combine additively. Test new connections from allowed and denied pods, checking source egress and destination ingress. Include DNS over UDP and TCP, Redis and required telemetry.</li>
+<li><strong>Helm add-ons:</strong> pin provider/chart/images, render and review manifests, install non-stateful test add-on, validate release health and rollback.</li>
+<li><strong>GitOps handoff:</strong> deploy test API using Argo CD or Flux, prove Terraform does not reconcile its objects, then change a harmless Git-owned test annotation. Verify drift detection and, if automated self-healing is enabled, convergence. Otherwise perform an approved sync.</li>
+<li><strong>Availability:</strong> verify readiness/startup/liveness, PDB, topology spread, HPA and load-test p95 latency.</li>
+<li><strong>Stateful safety:</strong> deploy an approved <strong>disposable</strong> database/operator, perform database-consistent backup with WAL, restore to isolated namespace, measure RPO/RTO.</li>
+<li><strong>Observability:</strong> record SLO, error budget, pod restarts, saturation, database connections, PV utilization and cost.</li>
+<li><strong>Cleanup:</strong> delete only disposable resources after confirming no retained data, backups or shared infrastructure are affected.</li>
+</ol>
+<h3 id="lab-4--tabletop-incident-game-day">Lab 4 — Tabletop incident game day</h3>
+<p>Use simulated events only. Never corrupt a database, disable a zone or create competing controllers for this exercise. Walk through a failing Helm hook, missing CRD, bad network egress, exhausted namespace quota, unavailable zone, Pending PVC, stuck PDB drain, GitOps/Terraform ownership collision, HPA-driven DB connection exhaustion and a corrupted database requiring point-in-time restore. For each, record detection, impact, owner, hypothesis, containment, rollback/restore, validation, timestamps and preventive action.</p>
+<h2 id="7-sredbre-incident-response-matrix">7. SRE/DBRE incident response matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>First diagnostics</th>
+<th>Recovery gate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API 5xx after chart upgrade</td>
+<td>ingress error rate</td>
+<td>Helm history, pods, probes</td>
+<td>compatible rollback and SLO</td>
+</tr>
+<tr>
+<td>CRD/operator upgrade mismatch</td>
+<td>admission failures</td>
+<td>CRD served/storage versions</td>
+<td>stage compatible migration</td>
+</tr>
+<tr>
+<td>GitOps/Terraform oscillation</td>
+<td>perpetual drift</td>
+<td>owner registry, managed fields</td>
+<td>pause one controller</td>
+</tr>
+<tr>
+<td>DNS blocked by NetworkPolicy</td>
+<td>name resolution timeout</td>
+<td>CNI, UDP/TCP 53</td>
+<td>narrow DNS egress</td>
+</tr>
+<tr>
+<td>PostgreSQL connection storm</td>
+<td>max connections</td>
+<td>active and draining pods × processes × pools</td>
+<td>cap fan-out, backpressure</td>
+</tr>
+<tr>
+<td>StatefulSet/PVC Pending</td>
+<td>unschedulable</td>
+<td>CSI, zone, StorageClass</td>
+<td>preserve PV, fix topology</td>
+</tr>
+<tr>
+<td>Node drain blocked by PDB</td>
+<td>eviction denied</td>
+<td>quorum, ready replicas</td>
+<td>restore health before drain</td>
+</tr>
+<tr>
+<td>Leaked Secret in Terraform state</td>
+<td>security alert</td>
+<td>state/Helm values audit</td>
+<td>revoke and rotate</td>
+</tr>
+<tr>
+<td>Namespace/PVC delete planned</td>
+<td>plan delete/replace</td>
+<td>ownership, reclaim policy</td>
+<td>deny, obtain DBRE approval</td>
+</tr>
+<tr>
+<td>Regional outage</td>
+<td>loss of service</td>
+<td>backup/WAL, secondary readiness</td>
+<td>isolated restore/cutover</td>
+</tr>
+<tr>
+<td>Cost spike</td>
+<td>cloud billing anomaly</td>
+<td>idle nodes/PVs/egress</td>
+<td>safe rightsize with SLO check</td>
+</tr>
+<tr>
+<td>Telemetry gap</td>
+<td>missing alerts/traces</td>
+<td>agents, exporters, RBAC</td>
+<td>restore visibility before rollout</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-scoped-diagnostics">8. Scoped diagnostics</h2>
+<p>Review <code>examples/platform-readonly-diagnostics.sh.example</code> in the lab. Check its syntax offline.</p>
+<pre><code class="language-bash">bash -n examples/platform-readonly-diagnostics.sh.example
+</code></pre>
+<p>For an authorized sandbox only, use an immutable, independently reviewed kubeconfig and trusted credential plugins. Obtain the absolute <code>KUBE_FILE</code> path, <code>EXPECTED_FILE_SHA256</code>, <code>EXPECTED_KUBE_CONTEXT</code>, <code>EXPECTED_SERVER</code> and authenticated <code>EXPECTED_USER</code> from the approved inventory. Require TLS verification, review any referenced files and prohibit unapproved proxy overrides. The observer needs identity review, API readiness and scoped read/watch access in <code>capstone-sandbox</code>. Stop on mismatch or denial.</p>
+<p>The observer checks the API Service and searches its <a href="https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/">EndpointSlices</a> for at least one address with explicit <code>ready=true</code>, <code>serving=true</code> and <code>terminating=false</code>. This strict lab check rejects missing conditions and Services that publish unready addresses. A passing result can still hide a wrong port, blocked traffic or a failing database call. Run an authorized client transaction through the normal ingress path and verify the expected synthetic record. Restrict logs, state, release details and incident evidence to approved systems. Redact sensitive data.</p>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p><strong>R1 — Preflight and maintenance:</strong> check exact cluster context, state lock, approved plan, identity, owner, chart pins, RBAC, admission, CNI, CSI, PDB, DB backup, rollback, SLO budget, ticket and DBRE/Security approval. Deny delete/replace.</p>
+<p><strong>R2 — Deployment/Helm failure:</strong> freeze further rollouts, inspect hooks, release history, pod events and readiness, restore compatible chart/image, validate API and database compatibility.</p>
+<p><strong>R3 — GitOps drift:</strong> determine controller ownership, pause the competing reconciler under approval, reconcile Git and Terraform state, verify only one owner remains.</p>
+<p><strong>R4 — Database connection exhaustion:</strong> measure peak sessions including surge and draining workers, reduce retry amplification, cap pools, enable backpressure and validate transaction latency/success.</p>
+<p><strong>R5 — CSI/PVC/StatefulSet incident:</strong> preserve PV/PVC, inspect zone/attachment, operator quorum and backup; coordinate DBRE before detach, migration, snapshot or restore.</p>
+<p><strong>R6 — Security exposure:</strong> revoke exposed identities, audit Terraform state/Helm metadata and Kubernetes API, rotate secrets, validate effective RBAC and egress controls.</p>
+<p><strong>R7 — Disaster recovery:</strong> freeze unsafe writes, choose last consistent backup/WAL, restore isolated environment, validate data and client compatibility, cut over, measure actual RPO/RTO.</p>
+<p><strong>R8 — Postmortem and readiness:</strong> preserve sanitized evidence, error budget, audit trail, runbook changes, owner approvals and prevention actions.</p>
+<h2 id="10-100-point-final-capstone-assessment">10. 100-point final capstone assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+<th>Required proof</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, dependency staging and ownership</td>
+<td style="text-align:right">15</td>
+<td>design, state isolation and handoff</td>
+</tr>
+<tr>
+<td>Identity, RBAC, network policy and admission</td>
+<td style="text-align:right">15</td>
+<td>effective permissions and flow tests</td>
+</tr>
+<tr>
+<td>Helm, GitOps, CRDs and progressive delivery</td>
+<td style="text-align:right">15</td>
+<td>chart audit, rollout and rollback</td>
+</tr>
+<tr>
+<td>Stateful storage, database backups and DR</td>
+<td style="text-align:right">20</td>
+<td>isolated consistent restore, RPO/RTO</td>
+</tr>
+<tr>
+<td>Terraform contracts, policy and negative tests</td>
+<td style="text-align:right">15</td>
+<td>executed CI and plan evidence</td>
+</tr>
+<tr>
+<td>SRE game day, SLO and incident runbooks</td>
+<td style="text-align:right">15</td>
+<td>timeline, telemetry and recovery</td>
+</tr>
+<tr>
+<td>FinOps, change approvals and documentation</td>
+<td style="text-align:right">5</td>
+<td>cost, ticket and sign-offs</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85/100 and zero critical failures.</strong> Critical failures: wildcard cluster-admin, unapproved delete/replace, secrets in state, unreviewed privileged chart, competing Terraform/GitOps ownership, absent database restore or unproven RPO/RTO. Publication, code review and authored tests do <strong>not</strong> constitute live operational acceptance.</p>
+<h2 id="11-deliverables-and-exit-criteria">11. Deliverables and exit criteria</h2>
+<p>Submit: architecture diagram, source-of-truth/ownership table, reviewed Terraform plan, unit-test output, cluster RBAC/CNI/PSA evidence, Helm chart provenance and release history, GitOps handoff proof, SLO/error budget dashboard, DB restore validation with measured RPO/RTO, game-day timeline, 100-point scored acceptance and signed change ticket. Treat any missing live evidence as <strong>pending</strong>, not passed.</p>
+<p>Record each target separately in the lab’s <code>acceptance.md</code>. Missing evidence or a missed mandatory target blocks sign-off regardless of points.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions and PDBs</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployment rollout and terminating pods</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON and unknown values</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/helm/">Argo CD chart rendering</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">NetworkPolicy selection and allowed flows</a></li>
+<li><a href="https://helm.sh/docs/chart_best_practices/custom_resource_definitions/">Helm CRD lifecycle</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automatic reconciliation</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> A disruption budget cannot prevent involuntary disruptions. Account for existing unavailable pods before requesting eviction. <a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions and PDBs</a>.</p>
+</blockquote>
+<p><a href="054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">← 054</a> · <a href="../index.html#part-11">Part 11</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-055/index.html">Lab 055</a> · <a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">056 →</a></p>
+</main><aside><a href="#1-capstone-mission-and-learning-outcomes">1. Capstone mission and learning outcomes</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-ownership-and-reconciliation-boundaries">3. Ownership and reconciliation boundaries</a><a href="#4-security-and-reliability-baseline">4. Security and reliability baseline</a><a href="#5-reliability-math-and-acceptance-thresholds">5. Reliability math and acceptance thresholds</a><a href="#6-capstone-executable-lab-sequence">6. Capstone executable lab sequence</a><a href="#7-sredbre-incident-response-matrix">7. SRE/DBRE incident response matrix</a><a href="#8-scoped-diagnostics">8. Scoped diagnostics</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-100-point-final-capstone-assessment">10. 100-point final capstone assessment</a><a href="#11-deliverables-and-exit-criteria">11. Deliverables and exit criteria</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.html">← Previous 054</a><a href="../index.html">IaC · 55 of 120</a><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">Next 056 →</a></nav></body></html>

@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 095 — Enterprise IaC Observability, Drift, SLO and Incident Response Reliability Acceptance Capstone</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-095--enterprise-iac-observability-drift-slo-and-incident-response-reliability-acceptance-capstone">Chapter 095 — Enterprise IaC Observability, Drift, SLO and Incident Response Reliability Acceptance Capstone</h1>
+<p>Requires Python 3.10+ and Bash. Run <code>bash run-preflight.sh</code>.</p>
+<p><strong>158 Python tests passed locally. The independent native checks use <code>bash run-rules.sh</code> and <code>python3 delivery_lab.py</code>. Run <code>python3 restore_lab.py</code> for the SQLite drill.</strong></p>
+<ul>
+<li><code>acceptance_gate.py</code>: synthetic target, 36 declared controls, inventory/telemetry freshness, no destructive actions, RPO/RTO and SLO claims</li>
+<li><code>drift_assess.py</code>: synthetic desired/managed/actual inventory differences</li>
+<li><code>slo_assess.py</code>: request SLO, error-budget and burn-rate mathematics</li>
+<li><code>incident_assess.py</code>: UTC timeline validation and candidate incident correlation; <strong>not causal proof</strong></li>
+<li><code>remediation_assess.py</code>: advice-only QUARANTINE/HOLD/PROPOSAL_ONLY safety breaker</li>
+<li><code>fixtures/</code>: safe/unsafe synthetic acceptance, drift, incident and change examples</li>
+</ul>
+<p>The webhook uses local Alertmanager with temporary receivers. The checked-in routing example sends nothing. Live infrastructure, telemetry, on-call delivery and managed recovery remain pending.</p>
+</main></html>

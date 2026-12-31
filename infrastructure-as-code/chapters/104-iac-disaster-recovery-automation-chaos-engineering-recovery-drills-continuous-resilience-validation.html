@@ -1,0 +1,461 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 104 — IaC Disaster Recovery Automation, Chaos Engineering, Recovery Drills and Continuous Resilience Validation</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 104</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">← Previous 103</a><a href="../index.html">IaC · 104 of 120</a><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">Next 105 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-104/index.html">Lab 104</a></header><div class="layout"><main><h1 id="chapter-104--iac-disaster-recovery-automation-chaos-engineering-recovery-drills-and-continuous-resilience-validation">Chapter 104 — IaC Disaster Recovery Automation, Chaos Engineering, Recovery Drills and Continuous Resilience Validation</h1>
+<p><a href="103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">← 103</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-104/index.html">Lab 104</a> · <a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">105 →</a></p>
+<p><strong>Part 21 — Disaster Recovery · Chapter 104/120 · Enterprise SRE/DBRE</strong></p>
+<p>Ten seconds into a 30-second experiment, the Orders dashboard stops reporting. The API still responds and the controller says the fault is running. Should the team wait for the dashboard to recover?</p>
+<p><strong>Abort the experiment.</strong> A missing signal removes the team's ability to verify the safety boundary. Stop further injection, confirm that the fault has cleared and verify the service through an independent path. A later healthy reading cannot establish what happened during the gap.</p>
+<h2 id="1-learning-outcomes-and-prerequisites">1. Learning outcomes and prerequisites</h2>
+<p>Apply the recovery objectives, backup verification and fencing practices from Chapters 101–103. You will define a measurable hypothesis, bound an experiment, distinguish a preflight refusal from a runtime abort, test transaction rollback and schedule a review when evidence expires.</p>
+<p>The <a href="../labs/chapter-104/index.html">offline lab</a> replays fictional telemetry. A separate SQLite exercise interrupts a local transaction in a temporary database. No command injects a cloud or Kubernetes fault. The stop decisions are retrospective and cannot stop a live controller.</p>
+<h2 id="2-design-the-exercise">2. Design the exercise</h2>
+<p><strong>Hypothesis.</strong> During a dependency delay affecting one disposable staging target, fewer than 2% of requests fail and p99 latency stays below 500 ms. After the fault ends, the service must return to baseline within the recovery objective. A retried order must produce exactly one charge in the local ledger.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Evidence and decision</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request</td>
+<td>Record the service, experiment revision, target, planned duration and rollback owner</td>
+<td>Service owner</td>
+</tr>
+<tr>
+<td>Preflight</td>
+<td>Verify independent approvals, restored backup, stop mechanism, telemetry and baseline</td>
+<td>SRE and DBRE</td>
+</tr>
+<tr>
+<td>Observe</td>
+<td>Compare actual targets with approved inventory and inspect safety signals throughout the drill</td>
+<td>Experiment operator</td>
+</tr>
+<tr>
+<td>Abort</td>
+<td>Stop injection, confirm removal, restore service and escalate if containment fails</td>
+<td>Incident commander</td>
+</tr>
+<tr>
+<td>Verify</td>
+<td>Test data, writer ownership, end-to-end transactions, routing and service objectives</td>
+<td>DBRE and SRE</td>
+</tr>
+<tr>
+<td>Review</td>
+<td>Retain failure evidence, assign corrective work and request a new rehearsal</td>
+<td>Service owner</td>
+</tr>
+</tbody>
+</table>
+<p>A chaos experiment tests a specific failure hypothesis. A disaster recovery drill demonstrates the recovery of the agreed service and its data. A successful single-Pod experiment supplies evidence about that failure only.</p>
+<h2 id="3-fault-model-and-safety-controls">3. Fault model and safety controls</h2>
+<table>
+<thead>
+<tr>
+<th>Fault family</th>
+<th>Isolated staging example</th>
+<th>Required boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute</td>
+<td>Delay one disposable worker</td>
+<td>Resolve the exact Pod identity before starting</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>Delay a test dependency</td>
+<td>Verify the actual affected endpoints</td>
+</tr>
+<tr>
+<td>Availability zone</td>
+<td>Model loss of one zone</td>
+<td>Use dedicated capacity and verify surviving capacity</td>
+</tr>
+<tr>
+<td>Region</td>
+<td>Simulate loss of a staging endpoint</td>
+<td>Verify authority and fence the former writer before promotion</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>Simulate slow I/O on a test volume</td>
+<td>Confirm volume identity and restore path</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Exercise an unavailable test replica</td>
+<td>Preserve quorum, recovery logs and a known-good copy</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Change an isolated test record</td>
+<td>Keep production zones and clients outside the test</td>
+</tr>
+<tr>
+<td>IAM and keys</td>
+<td>Model denied access with a test identity</td>
+<td>Preserve emergency recovery access</td>
+</tr>
+<tr>
+<td>IaC backend</td>
+<td>Model an unavailable staging state store</td>
+<td>Leave production state and locks untouched</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Suspend a single test reconciliation</td>
+<td>Verify the parent controller cannot recreate the fault</td>
+</tr>
+</tbody>
+</table>
+<h3 id="training-policy">Training policy</h3>
+<p>The fixture targets orders-0 in the orders-dr namespace of isolated-104. The approved fault is dependency-delay. The controller must have an independent stop path and an expiry that does not depend on the operator's terminal. The thresholds below are exercise choices. Set live limits using the service's approved objectives and actual traffic.</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Pass condition</th>
+<th>Failure response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline and final sample</td>
+<td>At least 1,000 requests, errors at most 0.1%, p99 at most 250 ms</td>
+<td>Block before starting or reject recovery</td>
+</tr>
+<tr>
+<td>Active observation</td>
+<td>At least 1,000 requests, errors below 2%, p99 below 500 ms</td>
+<td>Abort at either limit</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Exactly one observation at 0, 10, 20 and 30 seconds</td>
+<td>Abort on a missing, duplicated or out-of-order slot</td>
+</tr>
+<tr>
+<td>Target</td>
+<td>Exactly the approved target throughout</td>
+<td>Abort on expansion or a different target</td>
+</tr>
+<tr>
+<td>Controls</td>
+<td>Telemetry, stop path, quorum, fencing and backup remain valid</td>
+<td>Abort on any failure or operator stop</td>
+</tr>
+<tr>
+<td>Fault lifecycle</td>
+<td>Active at 0, 10 and 20 seconds, cleared by 30</td>
+<td>Abort on missing effect or residual fault</td>
+</tr>
+</tbody>
+</table>
+<p>With 1,000 requests, 19 failures pass the active error check and 20 trigger an abort. A zero-request interval cannot demonstrate availability. A live monitor needs independent deadlines for late samples and continuous stop handling. Four recorded observations cannot establish what happened between samples.</p>
+<h2 id="4-measure-recovery-using-the-right-clock">4. Measure recovery using the right clock</h2>
+<table>
+<thead>
+<tr>
+<th>UTC on October 19, 2026</th>
+<th>Event</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11:59:00</td>
+<td>Last verified recoverable application marker</td>
+</tr>
+<tr>
+<td>12:00:00</td>
+<td>Fault starts and simulated customer impact begins</td>
+</tr>
+<tr>
+<td>12:00:10</td>
+<td>Alert received</td>
+</tr>
+<tr>
+<td>12:00:20</td>
+<td>Authorized response decision</td>
+</tr>
+<tr>
+<td>12:00:30</td>
+<td>Fault cleared</td>
+</tr>
+<tr>
+<td>12:04:00</td>
+<td>End-to-end service and data validation complete</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Detection</strong> takes 10 seconds from onset to alert, within the 20-second exercise limit. The decision takes another 10 seconds.</li>
+<li><strong>Recovery point gap</strong> is impact start minus the recoverable marker, or 60 seconds against a 300-second recovery point objective (RPO).</li>
+<li><strong>Recovery duration</strong> is validation time minus impact start, or 240 seconds against a 900-second recovery time objective (RTO). Removing the fault at 30 seconds leaves another 210 seconds before validation finishes.</li>
+</ul>
+<p>If impact begins later than fault onset, use the actual impact time for both recovery measurements. The marker measures exposure in time. Identify lost transactions from the application ledger. Neither the marker nor the simulated outage is measured by the SQLite test.</p>
+<h2 id="5-platform-implementation-guidance">5. Platform implementation guidance</h2>
+<ul>
+<li><strong>AWS.</strong> Resolve AWS Fault Injection Service targets and limit the experiment identity. Use CloudWatch alarm stop conditions. A stopped experiment cannot resume. Verify the state of each affected resource before requesting another run.</li>
+<li><strong>Azure.</strong> Microsoft recommends Chaos Studio Workspaces for new tests. Review the scenario, targets, supported actions, identities and monitoring in a dedicated subscription. Verify the stop path for the chosen model.</li>
+<li><strong>Google Cloud.</strong> Isolate projects and service accounts. Rehearse recovery using supported workload mechanisms, independent Cloud Monitoring signals and verified quotas.</li>
+<li><strong>Terraform and OpenTofu.</strong> Use reviewed plans for disposable infrastructure, separate state and restricted credentials. Verify backend locking support. A state lock cannot constrain a fault controller.</li>
+<li><strong>Kubernetes.</strong> Nodes are cluster-scoped. A namespace cannot contain node loss. PodDisruptionBudgets limit qualifying voluntary evictions and cannot prevent involuntary failures. NetworkPolicy enforcement depends on the network plugin. Verify actual target membership, service accounts and isolation.</li>
+<li><strong>GitOps.</strong> Keep fault definitions and execution authority separate. Check automatic sync, self-healing and parent controller behavior before rollback. Confirm that reconciliation cannot recreate an expired fault.</li>
+<li><strong>Observability.</strong> Compare request counts and errors over the same window. Inspect latency distributions and error budget burn across relevant service windows. Prometheus absent_over_time can detect an absent series. Check for missing individual targets separately because a surviving series can mask a partial outage.</li>
+<li><strong>DBRE.</strong> Verify PostgreSQL WAL continuity, MongoDB majority and oplog coverage, Redis durability, Kafka controller and partition health, and Elasticsearch snapshot and shard recovery as applicable. Preserve independent restore proof.</li>
+</ul>
+<h2 id="6-lab-a--replay-and-interrupt-a-local-transaction">6. Lab A — Replay and interrupt a local transaction</h2>
+<p>From the repository root, use Bash and Python 3.10+ with SQLite. Run all blocks in the same shell.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-104
+python3 replay.py fixtures/safe.json
+python3 transaction.py
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-104/replay.py">replay</a> checks the scoped record and returns REVIEW_READY when all phases pass. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-104/chaos_gate.py">component evaluator</a> alone cannot establish target membership, chronology or telemetry coverage.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-104/transaction.py">transaction test</a> raises an exception after creating an order and before recording its charge. A new connection verifies both tables are empty. A retry commits both rows. Another submission with the same identifier is rejected. Reopening the database must show one order and one charge of 2,500 cents. This checks a local transaction. An external payment provider requires its own idempotency and reconciliation checks.</p>
+<h2 id="7-lab-b--test-aborts-and-schedule-the-next-review">7. Lab B — Test aborts and schedule the next review</h2>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The unsafe fixture deliberately loses telemetry after ten seconds. Its score of 100 cannot override NO_GO. The phase is BLOCK for a preflight refusal, ABORT for an unsafe observation or REJECT for invalid recovery evidence. The CLI exits 0 for review readiness, 1 for a denied drill and 2 for invocation or parsing errors.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from replay import read, review
+from campaign import status
+d = read("fixtures/safe.json")
+d["samples"][2]["targets"].append("orders-1")
+r = review(d)
+assert (r["phase"], r["slot_seconds"]) == ("ABORT", 20)
+d = read("fixtures/safe.json")
+d["after"]["fault_removed"] = False
+assert review(d)["phase"] == "REJECT"
+history = [("2026-10-19T12:04:00Z", "REVIEW_READY")]
+assert status(history, "2026-10-26T12:04:00Z") == "REQUEST_REVIEW"
+history.append(("2026-10-26T12:05:00Z", "NO_GO"))
+assert status(history, "2026-10-26T12:06:00Z") == "REMEDIATE"
+LAB
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-104/campaign.py">schedule helper</a> assumes one service and policy revision in chronological order. A successful review expires after seven days in this example. An empty list requests review after the clock is validated. A malformed history or clock returns INVALID. Duplicate, future or unordered records invalidate the history. A recent failure takes priority over an earlier success. The helper never starts a drill.</p>
+<p>With both CLIs installed, run the independent <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-104/native/main.tf">design checks</a>.</p>
+<pre><code class="language-bash">bash run-plan.sh terraform
+bash run-plan.sh tofu
+</code></pre>
+<p>Each engine checks 14 proposals. Two valid durations pass. Twelve invalid cases cover production or shared scope, wildcard namespaces, empty or expanded targets, node faults, an unavailable stop switch, automatic start and invalid durations. The plan permits durations from one to 30 seconds. The fixed replay models the 30-second case only.</p>
+<h2 id="8-lab-c--isolated-kubernetes-staging-drill-manual">8. Lab C — Isolated Kubernetes staging drill (manual)</h2>
+<ol>
+<li>Obtain an approved change and an independent observer. Confirm the staging cluster, namespace, target UID, owner and service account. Stop if the selector resolves to any other resource.</li>
+<li>Establish baseline request volume, p99, errors, saturation, replica capacity, storage health and telemetry freshness. Verify backups and a recent application restore.</li>
+<li>Test the stop mechanism and independent expiry before the drill. Confirm that the observer can stop the experiment if the primary dashboard or operator connection fails.</li>
+<li>Rehearse only the authorized, bounded workload fault. Monitor the target and an unaffected control workload. On any abort condition, stop injection immediately and verify removal through an independent path.</li>
+<li>If a fault persists, isolate the responsible controller through the approved incident procedure and escalate. Check remaining policies, taints, routes and reconciliation state. Do not grant a passing result after an abort.</li>
+<li>Verify transactions, service objectives, data consistency and rollback. Archive the timeline. Assign remediation and require a new authorization for the retest.</li>
+</ol>
+<p>A node or zone experiment requires its own isolated infrastructure and approval. Do not expand this single-target exercise to a shared node.</p>
+<h2 id="9-lab-d--multi-region-and-dbre-recovery-drill-manual">9. Lab D — Multi-region and DBRE recovery drill (manual)</h2>
+<ol>
+<li>Set up two isolated staging regions and synthetic stateful workloads. Preserve independent keys and backups.</li>
+<li>Verify single-writer authority and an independently observable fencing mechanism.</li>
+<li>Simulate loss of a staging region or primary database endpoint. Stop if fencing or quorum is ambiguous.</li>
+<li>Establish independent telemetry, recover bootstrap access and verify keys, network, storage, capacity and IaC state ownership.</li>
+<li>Verify the former writer is fenced. Confirm replay position and the permitted loss before a supported promotion or isolated restore. Verify a single writer and reconcile Kubernetes dependencies.</li>
+<li>Re-route <strong>staging</strong> traffic and execute end-to-end reads/writes with integrity assertions.</li>
+<li>Measure observed RPO/RTO and compare to the documented tier objectives.</li>
+<li>Reconcile and fail back only after independent approval. Preserve any divergent-write evidence.</li>
+</ol>
+<h2 id="10-failure-scenarios-and-troubleshooting">10. Failure scenarios and troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Diagnosis</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fault escapes namespace</td>
+<td>labels/RBAC</td>
+<td>abort and isolate controller</td>
+</tr>
+<tr>
+<td>Stop switch unavailable</td>
+<td>independent controller status</td>
+<td>block startup or invoke emergency containment</td>
+</tr>
+<tr>
+<td>No SLO baseline</td>
+<td>missing telemetry</td>
+<td>cancel drill</td>
+</tr>
+<tr>
+<td>Alert delayed</td>
+<td>routing/paging</td>
+<td>fix alert chain</td>
+</tr>
+<tr>
+<td>Voluntary eviction blocked</td>
+<td>disruption allowance and ready replicas</td>
+<td>restore healthy capacity before retrying</td>
+</tr>
+<tr>
+<td>HPA insufficient</td>
+<td>saturation</td>
+<td>revert workload change</td>
+</tr>
+<tr>
+<td>Node pressure spreads</td>
+<td>eviction events</td>
+<td>stop and scale</td>
+</tr>
+<tr>
+<td>Network partition persists</td>
+<td>policy/routing</td>
+<td>remove staged fault</td>
+</tr>
+<tr>
+<td>Region quota exhausted</td>
+<td>capacity errors</td>
+<td>pre-provision</td>
+</tr>
+<tr>
+<td>DNS TTL stalls cutover</td>
+<td>resolver evidence</td>
+<td>validate traffic path</td>
+</tr>
+<tr>
+<td>GitOps undoes recovery</td>
+<td>sync logs</td>
+<td>pause scoped reconciliation</td>
+</tr>
+<tr>
+<td>Terraform state lock held</td>
+<td>backend owner</td>
+<td>investigate. No forced unlock</td>
+</tr>
+<tr>
+<td>KMS unavailable</td>
+<td>grants and key policy</td>
+<td>approved recovery identity</td>
+</tr>
+<tr>
+<td>Backup corrupt</td>
+<td>checksum/restore</td>
+<td>select verified point</td>
+</tr>
+<tr>
+<td>PostgreSQL WAL gap</td>
+<td>archive coverage</td>
+<td>reject PITR target</td>
+</tr>
+<tr>
+<td>MongoDB loses majority</td>
+<td>election status</td>
+<td>restore quorum</td>
+</tr>
+<tr>
+<td>Redis data-loss breach</td>
+<td>RDB/AOF offset</td>
+<td>classify RPO breach</td>
+</tr>
+<tr>
+<td>Kafka ISR shrink</td>
+<td>broker and ISR</td>
+<td>recover replicas</td>
+</tr>
+<tr>
+<td>Elasticsearch shard recovery fails</td>
+<td>snapshot/cluster logs</td>
+<td>re-restore safely</td>
+</tr>
+<tr>
+<td>RTO target exceeded</td>
+<td>event timeline</td>
+<td>record failure and remediate</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>RB-01 Experiment approval</strong> — validate change ID, owner, safety hypothesis, blast radius, approvals and on-call coverage.</p>
+<p><strong>RB-02 Preflight</strong> — verify backups, restore, telemetry, stop switch, SLO baseline, capacity and rollback.</p>
+<p><strong>RB-03 Abort</strong> — halt fault injection, restore known-good state, verify customer-facing SLO and record incident.</p>
+<p><strong>RB-04 Kubernetes recovery</strong> — inspect PDB/HPA, events, PV, scheduling, ingress and application transactions.</p>
+<p><strong>RB-05 DBRE recovery</strong> — validate quorum, fencing, replication, PITR, checksums and write authority.</p>
+<p><strong>RB-06 Regional recovery</strong> — verify IAM/KMS, state, networking, target capacity and traffic cutover.</p>
+<p><strong>RB-07 IaC reconciliation</strong> — review plan and state drift. Use approved Git changes, never ad hoc state edits.</p>
+<p><strong>RB-08 RPO/RTO verification</strong> — collect UTC event timestamps, last recoverable write and restored transaction.</p>
+<p><strong>RB-09 Evidence preservation</strong> — archive experiment definition, approvals, metrics, logs, checksums and stop decisions.</p>
+<p><strong>RB-10 Remediation</strong> — assign action owner, deadline, acceptance criteria and next scheduled drill.</p>
+<h2 id="12-enterprise-acceptance-scorecard-100-points">12. Enterprise acceptance scorecard (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Experiment scope, ownership and authorization</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Blast-radius constraints and stop switch</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Baseline SLOs, alerts and telemetry</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Backup, restore and state recovery</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Kubernetes and cross-region recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE quorum, fencing and data integrity</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Observed RPO/RTO and rollback</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Evidence, findings and remediation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../labs/chapter-104/acceptance.html">acceptance checklist</a> requires at least 90 points and every mandatory control including explicit authorization, limited blast radius, functioning stop switch, recovery evidence, data correctness, observed RPO/RTO within objectives and independent SRE/DBRE sign-off. Any missing gate is <strong>NO-GO</strong>.</p>
+<h2 id="13-cleanup-and-next-chapter">13. Cleanup and next chapter</h2>
+<p>Remove only approved staging fault objects and disposable resources. Confirm the absence of residual network rules, taints or fault controllers. Retain audit evidence and legally required backups.</p>
+<blockquote>
+<p><strong>Operational check.</strong> AWS FIS uses CloudWatch alarms as stop conditions. Prepare separate recovery steps for changes already made. <a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html">AWS FIS stop conditions</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html">AWS FIS stop conditions</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/targets.html">AWS FIS targets</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/chaos-studio/chaos-studio-chaos-experiments">Azure Chaos Studio classic experiments</a></li>
+<li><a href="https://docs.cloud.google.com/architecture/framework/reliability/perform-testing-for-recovery-from-failures">Google Cloud recovery testing</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">Kubernetes namespaces</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE alerting on SLOs</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/querying/functions/">Prometheus query functions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD automatic sync</a></li>
+<li><a href="https://docs.python.org/3/library/sqlite3.html">Python SQLite transactions</a></li>
+<li><a href="https://principlesofchaos.org/">Principles of Chaos Engineering</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/chaos-studio/chaos-studio-workspaces-overview">Azure Chaos Studio Workspaces</a></li>
+</ul>
+<p><a href="103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">← 103</a> · <a href="../index.html#part-21">Part 21</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-104/index.html">Lab 104</a> · <a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">105 →</a></p>
+</main><aside><a href="#1-learning-outcomes-and-prerequisites">1. Learning outcomes and prerequisites</a><a href="#2-design-the-exercise">2. Design the exercise</a><a href="#3-fault-model-and-safety-controls">3. Fault model and safety controls</a><a href="#4-measure-recovery-using-the-right-clock">4. Measure recovery using the right clock</a><a href="#5-platform-implementation-guidance">5. Platform implementation guidance</a><a href="#6-lab-a--replay-and-interrupt-a-local-transaction">6. Lab A — Replay and interrupt a local transaction</a><a href="#7-lab-b--test-aborts-and-schedule-the-next-review">7. Lab B — Test aborts and schedule the next review</a><a href="#8-lab-c--isolated-kubernetes-staging-drill-manual">8. Lab C — Isolated Kubernetes staging drill (manual)</a><a href="#9-lab-d--multi-region-and-dbre-recovery-drill-manual">9. Lab D — Multi-region and DBRE recovery drill (manual)</a><a href="#10-failure-scenarios-and-troubleshooting">10. Failure scenarios and troubleshooting</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-enterprise-acceptance-scorecard-100-points">12. Enterprise acceptance scorecard (100 points)</a><a href="#13-cleanup-and-next-chapter">13. Cleanup and next chapter</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="103-iac-cross-region-disaster-recovery-orchestration-failover-fencing-split-brain-prevention.html">← Previous 103</a><a href="../index.html">IaC · 104 of 120</a><a href="105-enterprise-iac-disaster-recovery-multi-region-resilience-operational-acceptance-capstone.html">Next 105 →</a></nav></body></html>

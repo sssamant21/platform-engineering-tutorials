@@ -1,0 +1,274 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 020 — Terraform Variables, Expressions and Defensive Configuration Production Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 020</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">← Previous 019</a><a href="../index.html">IaC · 20 of 120</a><a href="021-terraform-provider-configuration-aliases-version-constraints-authentication.html">Next 021 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-020/index.html">Lab 020</a></header><div class="layout"><main><h1 id="chapter-020--terraform-variables-expressions-and-defensive-configuration-production-capstone">Chapter 020 — Terraform Variables, Expressions and Defensive Configuration Production Capstone</h1>
+<p><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">← 019</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-020/index.html">Lab 020</a> · <a href="021-terraform-provider-configuration-aliases-version-constraints-authentication.html">021 →</a></p>
+<p><strong>Part 04 — Variables and Expressions (final capstone)</strong> · <strong>Audience:</strong> SRE, DBRE and Platform Engineering · <strong>Cost:</strong> $0 core lab · <strong>Status:</strong> <a href="../STATUS.html">See course evidence</a>.</p>
+<h2 id="1-mission-and-success-criteria">1. Mission and success criteria</h2>
+<p>Implement a production-oriented Terraform input-contract and transformation pipeline using typed variables, locals, comprehensions, conditional expressions, null handling and safe fallbacks. Build a stable service × availability-zone topology with no-cloud terraform_data resources, enforce mandatory production backup, encryption, deletion protection, capacity and ownership requirements, review plan JSON for destructive changes, and demonstrate recovery. A passing local exercise is <strong>not</strong> certification for cloud production.</p>
+<p>The capstone integrates Chapters 016–019. Passing score is 85/100 with no critical safety violation; collect real execution evidence before marking lab acceptance complete.</p>
+<h2 id="2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</h2>
+<pre><code class="language-text">reviewed Git commit / pinned CLI / isolated backend
+                       |
+       typed environment-specific tfvars
+                       |
+     HCL validation + normalized locals
+                       |
+ service × zone matrix / stable for_each keys
+                       |
+ terraform_data resources + lifecycle preconditions
+                       |
+      saved plan -&gt; plan JSON inspection
+                       |
+  Python plan policy + input policy + unit tests
+                       |
+ owner + DBRE approval -&gt; apply -&gt; verify -&gt; audit
+                       |
+      drift check / recovery / destroy
+</code></pre>
+<p><strong>Trust boundaries:</strong> A dev/prod label does not prove AWS account, Azure subscription, GCP project or backend identity. The input policy reads the same JSON variable file as Terraform. The initial plan policy checks the variables, resource identities, actions and proposed input records against that file. It cannot prove that real backups exist or that an approval ticket is authentic. Real production CI must bind approved commit, backend, identity, plan artifact and signed authorization.</p>
+<h2 id="3-theory-synthesis-chapters-016019">3. Theory synthesis: Chapters 016–019</h2>
+<p>Test a null element separately from a null collection. The zone validator handles an invalid element as a failed variable check. Check the reported variable before accepting a failed plan as evidence.</p>
+<p>For this create-only lab, compare <code>change.after</code> with <a href="https://developer.hashicorp.com/terraform/internals/json-format">the JSON unknown-value mask</a>. A nested true under <code>after_unknown.input</code> leaves an input unresolved. Reject it, an unknown replacement trigger, or a non-null <code>triggers_replace</code>. Computed <code>id</code> and <code>output</code> can remain unknown. These restrictions belong to this lab policy.</p>
+<p><strong>Typed variables:</strong> string, number, bool, list, set, map, object and tuple provide contracts. Defaults are explicit policy decisions; nullable=false rejects a null input when there is no default. With a non-null default it can substitute that default. Validate nested fields separately. sensitive=true only redacts some displays and does not remove secrets from state or saved plans.</p>
+<p><strong>Expressions and locals:</strong> locals normalize reusable derived values. Conditional expressions must have compatible result types. for expressions transform/filter collections; grouping mode (...) preserves repeated group keys. flatten, merge, sort, distinct, keys and setproduct require careful deterministic ordering and size limits.</p>
+<p><strong>Stable addresses:</strong> for_each over maps with stable nonsensitive keys minimizes accidental replacement. Rename a key only with a reviewed address migration (moved blocks where applicable). Avoid count index churn and unknown apply-time keys.</p>
+<p><strong>Defensive configuration:</strong> null is absence, unknown is deferred evaluation. try handles dynamic evaluation errors; can tests evaluability; lookup and coalesce provide fallbacks. A fallback for an optional display label may be safe; a fallback disabling database backups is not. Lifecycle preconditions and hard CI gates protect critical invariants. Terraform check assertions can warn rather than fail.</p>
+<p><strong>Change lifecycle:</strong> fmt -&gt; init -&gt; validate -&gt; tests -&gt; plan -&gt; policy -&gt; owner/DBRE approval -&gt; apply -&gt; observe -&gt; audit. plan -detailed-exitcode returns 0 for no changes, 1 for errors, 2 for differences. State is not a data backup; protect it and all plan files as potentially sensitive.</p>
+<h2 id="4-repository-layout-and-prerequisites">4. Repository layout and prerequisites</h2>
+<pre><code class="language-text">labs/chapter-020/
+  versions.tf
+  variables.tf
+  main.tf
+  outputs.tf
+  environments/dev.tfvars.json
+  environments/prod.tfvars.json
+  capstone-policy.json
+  sample-plan.json
+  sample-prod-plan.json
+  capstone_policy.py
+  test_capstone_policy.py
+  run-preflight.sh
+  .gitignore
+</code></pre>
+<p>Terraform &gt;=1.5 or approved compatible OpenTofu; Python 3.9+; Bash, Git and WSL2 on Windows if needed. Built-in terraform_data requires no cloud provider or external plugin. Use a disposable directory and local state; never share state/plan files.</p>
+<h2 id="5-lab-a--typed-input-and-expression-review">5. Lab A — Typed input and expression review</h2>
+<p>Review variables.tf and main.tf. Inputs include environment, owner, change ticket, zones, service map, database backup/encryption/deletion protection and replication settings. Locals expand enabled services into a deterministic service×zone map and attach mandatory tags last. Production resource lifecycle preconditions require database safety and at least three replicas for each enabled service.</p>
+<p>Start in a clean checkout with empty local state. Run the Bash blocks in order in a disposable shell. Remove injected CLI arguments and environment overrides first. Both tools now use .tfvars.json files with a single database object. The former flat database variables and duplicate input files have been retired. The lab limits services to ten, zones to three and each service to 1–12 replicas. Database replicas range from 0 to 12, with a minimum of three in production. These are exercise limits. Each workload repeats the requested service count per zone.</p>
+<p>Use Terraform for the commands below. For an approved OpenTofu build, export IAC_CLI=tofu and substitute tofu consistently. Verify plan JSON and built-in provider compatibility first. Stop on a mismatch. The full preflight fails if its engine is missing. Use <code>bash run-preflight.sh --policy-only</code> for fixture tests alone.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+cd infrastructure-as-code/labs/chapter-020
+bash run-preflight.sh
+terraform init -input=false
+terraform validate
+terraform console -var-file=environments/dev.tfvars.json
+</code></pre>
+<p>In console evaluate:</p>
+<pre><code class="language-hcl">sort(distinct(var.zones))
+[for name, spec in var.services : name if spec.enabled]
+{ for name, spec in var.services : spec.tier =&gt; name... }
+coalesce(null, "safe-display")
+try(var.services["missing"].replicas, 0)
+setproduct(keys(var.services), var.zones)
+</code></pre>
+<p>Expect zones a and b, active services api and worker, a backend group containing worker and a frontend group containing api, the string safe-display, zero and four service-zone pairs. The console product includes disabled keys if present. The actual resource expansion filters them first. Exit with <code>exit</code>.</p>
+<h2 id="6-lab-b--plan-policy-apply-and-idempotence">6. Lab B — Plan, policy, apply and idempotence</h2>
+<p>The sample plans are reduced synthetic examples. They cannot be applied. Test each with its matching input file, then inspect the real dev plan.</p>
+<pre><code class="language-bash">python3 capstone_policy.py environments/dev.tfvars.json sample-plan.json capstone-policy.json
+python3 capstone_policy.py environments/prod.tfvars.json sample-prod-plan.json capstone-policy.json
+python3 -m unittest -v test_capstone_policy.py
+terraform plan -input=false -var-file=environments/dev.tfvars.json -out=chapter020.tfplan
+terraform show -no-color chapter020.tfplan
+terraform show -json chapter020.tfplan | python3 capstone_policy.py environments/dev.tfvars.json - capstone-policy.json
+</code></pre>
+<p>Expect five creations. Verify api@a, api@b, worker@a and worker@b under <code>terraform_data.workload</code>, plus <code>terraform_data.audit</code>. Confirm the audit owner, ticket, database controls and workload keys. Stop on any discrepancy. This checker supports only the first create-only plan from empty state. It rejects updates, moves and no-ops too. It checks selected JSON fields and cannot verify the provenance of a plan or authorize a release. Never substitute the sample for the saved plan. Keep raw JSON out of logs.</p>
+<p>After reviewing the exact plan and recording approval, run the next block. Applying a saved plan does not ask for a second confirmation.</p>
+<pre><code class="language-bash">terraform apply chapter020.tfplan
+terraform state list
+terraform output -json
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode || rc=$?
+echo "plan exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+</code></pre>
+<p>Expect exit 0 and five addresses. The unchanged plan is checked by its exit code. Use a separate change review for existing infrastructure.</p>
+<h2 id="7-lab-c--production-and-negative-drills">7. Lab C — Production and negative drills</h2>
+<p>Use an empty temporary directory for the fictional production preview. Copy only the module source and reviewed inputs. Keep the resulting plan private and never apply it. The subshell cleans up the temporary files.</p>
+<pre><code class="language-bash">(
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  cp versions.tf variables.tf main.tf outputs.tf capstone_policy.py capstone-policy.json "$scratch/"
+  cp environments/prod.tfvars.json "$scratch/"
+  cd "$scratch"
+  terraform init -input=false
+  terraform plan -input=false -var-file=prod.tfvars.json -out=preview.tfplan
+  terraform show -json preview.tfplan | python3 capstone_policy.py prod.tfvars.json - capstone-policy.json
+  for bad in 'environment=production' 'zones=[]' 'zones=["a",null]' 'owner=' 'database=null' \
+    'database={replicas=1,backup_enabled=true,encrypted=true,deletion_protection=true}' \
+    'database={replicas=3,backup_enabled=false,encrypted=true,deletion_protection=true}' \
+    'database={replicas=3,backup_enabled=true,encrypted=false,deletion_protection=true}' \
+    'database={replicas=3,backup_enabled=true,encrypted=true,deletion_protection=false}' \
+    'services={api={replicas=2,enabled=true,tier="frontend"}}' \
+    'services={api={replicas=3,enabled=false,tier="frontend"}}'; do
+    if terraform plan -input=false -var-file=prod.tfvars.json -var="$bad"; then
+      echo "Unexpected success for $bad" &gt;&amp;2
+      exit 1
+    fi
+  done
+)
+</code></pre>
+<p>Expect six workloads and one audit record in the initial preview. Each override replaces the entire named value. Verify every negative case fails for its intended reason. The low counts and false flags should trigger lifecycle preconditions. Invalid variables and an all-disabled map should fail at input validation. An unrelated CLI error earns no credit. The Python suite also tests malformed plans, cross-environment inputs, mismatched records, duplicates, policy limits and destructive actions.</p>
+<h2 id="8-lab-d--address-migration-and-incident-simulation">8. Lab D — Address migration and incident simulation</h2>
+<p>Preview a key rename against the existing disposable dev state. No source files need to change.</p>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/dev.tfvars.json \
+  -var='services={api-v2={replicas=2,enabled=true,tier="frontend"},worker={replicas=2,enabled=true,tier="backend"}}'
+</code></pre>
+<p>Expect two api addresses removed, two api-v2 addresses created and the audit record updated. Do not apply. Run the original dev plan again and require exit 0. For a real rename with unchanged identity, review one moved block for each affected address and inspect remaining changes. A provider may still require replacement.</p>
+<pre><code class="language-bash">terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode
+</code></pre>
+<p>If another operation changes the state serial after planning, discard the stale plan, inspect current state, replan and renew approval. After a partial apply, first establish which changes succeeded. Reverting source alone cannot restore deleted data. Cloud drift and restore testing require a separately authorized environment.</p>
+<h2 id="9-lab-e--cleanup-and-evidence">9. Lab E — Cleanup and evidence</h2>
+<pre><code class="language-bash">terraform plan -destroy -input=false -var-file=environments/dev.tfvars.json -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+</code></pre>
+<p>Cleanup is a separate destructive operation outside the creation checker. Proceed only after confirming the five expected dev deletions in the disposable local state.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list
+rm -f chapter020.tfplan cleanup.tfplan
+git status --short
+</code></pre>
+<p>Expect empty state. Record sanitized CLI versions, fmt/validate output, policy results, resource addresses, plan exit codes, owner approval, recovery steps and cleanup. Keep state, saved plans, credentials and raw JSON out of Git.</p>
+<h2 id="10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS/Aurora:</strong> Generate instance/AZ topology with stable IDs. Require backups, encryption, deletion protection, PITR and restore drill evidence; inspect any replacement for data loss.</p>
+<p><strong>PostgreSQL:</strong> Derive HA replica and connection-pool settings with bounded inputs; validate WAL, synchronous commit, failover and storage growth.</p>
+<p><strong>Elasticsearch/OpenSearch:</strong> Normalize data-node pools and disk tiers. Prevent a missing IOPS input from silently selecting undersized storage; review shard placement, merge pressure and search latency.</p>
+<p><strong>EKS:</strong> Expand node pools across zones with stable for_each keys. Require PDB checks, surge headroom, max-node caps and workload identity verification.</p>
+<p><strong>AKS:</strong> Validate subscription, tenant, managed identity and remote state independently of environment labels; assess node-pool disruptions.</p>
+<p><strong>Redis:</strong> Enforce HA replica and memory headroom constraints, client retry behavior and failover test evidence.</p>
+<p><strong>Snowflake:</strong> Generate warehouse maps with owner/cost center, allowed size and auto-suspend policy; independently verify grants and spend.</p>
+<p><strong>Kafka/MSK:</strong> Build broker/AZ inventory deterministically; enforce replication factor, quorum, partition placement and maintenance sequencing.</p>
+<h2 id="11-troubleshooting-matrix">11. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid variable</td>
+<td>Type, range or enum mismatch</td>
+<td>Fix reviewed inputs</td>
+</tr>
+<tr>
+<td>Invalid index/attribute</td>
+<td>Missing optional map/object key</td>
+<td>Normalize with safe explicit fallback</td>
+</tr>
+<tr>
+<td>Unknown for_each</td>
+<td>Apply-time or sensitive keys</td>
+<td>Use known stable input keys</td>
+</tr>
+<tr>
+<td>Duplicate key</td>
+<td>Canonicalization collision</td>
+<td>Reject ambiguous mapping</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Key rename or immutable field</td>
+<td>Stop and review migration</td>
+</tr>
+<tr>
+<td>Prod safety precondition fails</td>
+<td>Backup/HA/encryption disabled</td>
+<td>Block release; restore required controls</td>
+</tr>
+<tr>
+<td>Policy DENY</td>
+<td>Delete, replace, missing ticket</td>
+<td>Correct change and reapprove</td>
+</tr>
+<tr>
+<td>Stale plan</td>
+<td>State changed after planning</td>
+<td>Replan and obtain fresh approval</td>
+</tr>
+<tr>
+<td>State lock</td>
+<td>Concurrent writer</td>
+<td>Coordinate; never blind force-unlock</td>
+</tr>
+<tr>
+<td>Drift/partial apply</td>
+<td>Remote mutation or interrupted apply</td>
+<td>Preserve data, inspect state and actual resources</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-operational-runbooks">12. Operational runbooks</h2>
+<p><strong>Standard production change:</strong> confirm environment, account/backend and Git SHA -&gt; owner/DBRE ticket -&gt; input and policy tests -&gt; fmt/init/validate -&gt; plan and JSON inspection -&gt; destructive-action review -&gt; backup/PITR/restore evidence -&gt; approval -&gt; apply exact reviewed plan -&gt; verify SLOs, data and cost -&gt; audit.</p>
+<p><strong>Destructive DB change:</strong> halt -&gt; inspect addresses and replacement reason -&gt; validate recovery objectives, snapshots and restore drill -&gt; migrate/reject -&gt; replan -&gt; reapprove -&gt; controlled window.</p>
+<p><strong>Unexpected address churn:</strong> freeze pipeline -&gt; compare old/new keys -&gt; add explicit moved blocks if semantically same resource -&gt; rerun policy -&gt; review state and plan -&gt; controlled apply.</p>
+<p><strong>Partial apply:</strong> prevent concurrent writers -&gt; identify actual remote objects and state entries -&gt; recover service/data first -&gt; reconcile under new approved plan -&gt; RCA/COA.</p>
+<p><strong>Secret or state exposure:</strong> contain artifacts -&gt; revoke/rotate credentials -&gt; inspect logs/runner IAM -&gt; remediate and record incident.</p>
+<h2 id="13-acceptance-rubric-100-points">13. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Typed inputs and defensive validation</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Deterministic collections and resource addresses</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Plan/apply/idempotence evidence</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Python policy and negative tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE runbooks and approvals</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cleanup, evidence and artifact hygiene</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass 85+ with no critical failure. Automatic failure for production data deletion without approval, missing backup/restore strategy, bypassed state locks, or committed secrets/state. Tests are <strong>authored</strong>, not claimed to have run.</p>
+<h2 id="14-final-knowledge-assessment">14. Final knowledge assessment</h2>
+<p>Explain object optional defaults, null vs unknown, try vs can, grouped for expressions, setproduct explosion, for_each key churn, sensitive plan handling, production hard gates, why state is not backup, and the DBRE decision sequence for a destructive RDS plan.</p>
+<p>Chapters 016–020 complete Part 04. Record learner acceptance separately.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Read after_unknown alongside after before concluding that a planned attribute is absent. <a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON format</a>.</p>
+</blockquote>
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON format</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Planning and exit codes</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">Inspecting plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Applying saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/validate">Validations and preconditions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/type-constraints">Type constraints</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/meta-arguments/for_each">Resource iteration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Moved blocks</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/resources/terraform-data">Built-in terraform_data</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/syntax/configuration">Configuration syntax</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/values/variables">Variable inputs</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Sensitive data handling</a></li>
+</ul>
+<p><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">← 019</a> · <a href="../index.html#part-04">Part 04</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-020/index.html">Lab 020</a> · <a href="021-terraform-provider-configuration-aliases-version-constraints-authentication.html">021 →</a></p>
+</main><aside><a href="#1-mission-and-success-criteria">1. Mission and success criteria</a><a href="#2-architecture-and-trust-boundaries">2. Architecture and trust boundaries</a><a href="#3-theory-synthesis-chapters-016019">3. Theory synthesis: Chapters 016–019</a><a href="#4-repository-layout-and-prerequisites">4. Repository layout and prerequisites</a><a href="#5-lab-a--typed-input-and-expression-review">5. Lab A — Typed input and expression review</a><a href="#6-lab-b--plan-policy-apply-and-idempotence">6. Lab B — Plan, policy, apply and idempotence</a><a href="#7-lab-c--production-and-negative-drills">7. Lab C — Production and negative drills</a><a href="#8-lab-d--address-migration-and-incident-simulation">8. Lab D — Address migration and incident simulation</a><a href="#9-lab-e--cleanup-and-evidence">9. Lab E — Cleanup and evidence</a><a href="#10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</a><a href="#11-troubleshooting-matrix">11. Troubleshooting matrix</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-acceptance-rubric-100-points">13. Acceptance rubric (100 points)</a><a href="#14-final-knowledge-assessment">14. Final knowledge assessment</a><a href="#references">References</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="019-terraform-conditional-expressions-null-try-can-defensive-configuration.html">← Previous 019</a><a href="../index.html">IaC · 20 of 120</a><a href="021-terraform-provider-configuration-aliases-version-constraints-authentication.html">Next 021 →</a></nav></body></html>

@@ -1,0 +1,652 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 088 — IaC Compliance Testing, Audit Evidence, Control Mapping and Continuous Assurance</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 088</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">← Previous 087</a><a href="../index.html">IaC · 88 of 120</a><a href="089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">Next 089 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-088/index.html">Lab 088</a></header><div class="layout"><main><h1 id="chapter-088--iac-compliance-testing-audit-evidence-control-mapping-and-continuous-assurance">Chapter 088 — IaC Compliance Testing, Audit Evidence, Control Mapping and Continuous Assurance</h1>
+<p><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">← 087</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-088/index.html">Lab 088</a> · <a href="089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">089 →</a></p>
+<p><strong>Part 18 — Testing and Compliance · Chapter 088/120 · Enterprise SRE/DevOps/DBRE</strong></p>
+<h2 id="outcomes">Outcomes</h2>
+<p>A quarterly report shows eight controls and a successful pipeline. One control has a temporary exception, and the evidence collector sampled just one hour. What can a reviewer conclude? Trace the controls to source records, verify the submitted package and separate a valid exception from a passing control.</p>
+<p>The Python lab uses synthetic records. It never queries cloud services, authenticates reviewers or issues an audit opinion.</p>
+<h2 id="1-compliance-architecture-and-shared-responsibility">1. Compliance architecture and shared responsibility</h2>
+<table>
+<thead>
+<tr>
+<th>Responsibility</th>
+<th>Question</th>
+<th>Work product</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engineering and operations</td>
+<td>Did the required control run on the intended resources?</td>
+<td>Native decisions, provider events and remediation records</td>
+</tr>
+<tr>
+<td>Security and risk oversight</td>
+<td>Are scope, test criteria and deviations justified?</td>
+<td>Reviewed mappings, exception register and challenges</td>
+</tr>
+<tr>
+<td>Internal audit</td>
+<td>Does independent testing support the assurance conclusion?</td>
+<td>Sampling rationale, reperformance and findings</td>
+</tr>
+</tbody>
+</table>
+<p>In the Three Lines Model, internal audit provides independent assurance. External assessors have a separate role. The governing body oversees accountability. Restrict who can modify tests, approve exceptions and administer evidence storage.</p>
+<p>Begin with the in-scope population. Reconcile accounts, clusters, repositories and changes against collector coverage. A missing account is an evidence gap even when every collected result is green.</p>
+<h2 id="2-control-catalog-and-mapping-methodology">2. Control catalog and mapping methodology</h2>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-088/fixtures/catalog-safe.json">exercise catalog</a> uses NIST SP 800-53 Rev. 5 control identifiers checked against the NIST OSCAL catalog version 5.2.0. These are proposed partial alignments. The internal tests cover selected aspects of the referenced controls.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Objective</th>
+<th>NIST reference</th>
+<th>Evidence to examine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IAC-001</td>
+<td>Approve changes</td>
+<td>CM-3 Configuration Change Control</td>
+<td>ticket and revision</td>
+</tr>
+<tr>
+<td>IAC-002</td>
+<td>Limit privileges</td>
+<td>AC-6 Least Privilege</td>
+<td>access decision log</td>
+</tr>
+<tr>
+<td>IAC-003</td>
+<td>Encrypt stored data</td>
+<td>SC-28 Protection of Information at Rest</td>
+<td>key and encryption inventory</td>
+</tr>
+<tr>
+<td>IAC-004</td>
+<td>Enforce configuration</td>
+<td>CM-6 Configuration Settings</td>
+<td>denied test and active policy version</td>
+</tr>
+<tr>
+<td>IAC-005</td>
+<td>Protect audit records</td>
+<td>AU-9 Protection of Audit Information</td>
+<td>access and retention test</td>
+</tr>
+<tr>
+<td>IAC-006</td>
+<td>Recover service</td>
+<td>CP-10 System Recovery and Reconstitution</td>
+<td>restore timeline and reconciliation</td>
+</tr>
+<tr>
+<td>IAC-007</td>
+<td>Monitor drift</td>
+<td>CA-7 Continuous Monitoring</td>
+<td>coverage and drift report</td>
+</tr>
+<tr>
+<td>IAC-008</td>
+<td>Review risk response</td>
+<td>RA-7 Risk Response</td>
+<td>approval and expiration review</td>
+</tr>
+</tbody>
+</table>
+<p>Each identifier is unique. One team can own several controls. For each row document the population, implementation, owner, assessment method, frequency, retention class and response to failure. In production resolve retention classes to approved schedules and legal holds.</p>
+<p>For IAC-004, examine the deployed rule and its attachment, interview the owner about overrides and replay a prohibited change. A passing rule test answers whether the rule behaved correctly on that input. To evaluate operation throughout the period, compare the release population with actual enforcement records, including overrides and outages.</p>
+<h2 id="3-evidence-model-provenance-and-chain-of-custody">3. Evidence model, provenance and chain of custody</h2>
+<p>Reperform one control check from the archived evidence. Compare the account, resource, collection time and policy revision with the approved scope. Recompute the chain against a separately trusted head and count. A matching chain can still contain an expired exception or a false observation, so evaluate the control outcome separately.</p>
+<p>Record the source system, control ID, assessed resource, policy revision, immutable source revision, collector identity, collection time, result, ticket and retention class. Preserve restricted originals and provide redacted copies with traceable identifiers. Record access, transfer, verification and disposal.</p>
+<p>The lab computes SHA-256 over an object containing the payload and the previous digest, starting with <code>GENESIS</code>. It uses sorted keys, compact separators and UTF-8 in Python for a restricted data model. Do not assume this serializer implements RFC 8785. Reject duplicate keys at ingestion.</p>
+<p>Verify both the expected entry count and the final digest against a separately protected checkpoint. Otherwise a shortened chain can look internally consistent. The lab pins its checkpoint in code, so a person who can rewrite the verifier can also replace the checkpoint. In production authenticate the checkpoint independently and verify collector identity, original source records and completeness. A coherent chain can contain inaccurate observations.</p>
+<p>Versioning alone does not enforce immutable retention. For an S3 archive, examine the relevant object version, Object Lock mode, retention date, legal holds and bypass permissions. For CloudTrail, distinguish enabling log integrity validation from actually checking delivered files.</p>
+<h2 id="4-continuous-compliance-and-policy-tests">4. Continuous compliance and policy tests</h2>
+<p>At review time, run known allow and deny cases. At deployment, verify the active policy version, enforcement mode and any authorized overrides. At runtime, reconcile inventory with cloud configuration findings, Kubernetes audit events and GitOps revisions. Investigate collector failures, stale data, skipped resources and unsupported types separately from failed controls.</p>
+<p>Track two clocks. Collection freshness describes when the report was assembled. The control schedule describes when the underlying activity must occur. A fresh report can reference an overdue quarterly restore. Confirm both dates against independent records.</p>
+<h2 id="5-exception-management-and-risk-acceptance">5. Exception management and risk acceptance</h2>
+<p>Bind an exception to a specific control, resource, owner, approver, ticket, reason, compensating measure, issue time and expiry. Require independent approval, retest before renewal and record the final disposition. Limit the full authorized lifetime from issuance. Checking remaining time alone can let an old approval appear valid.</p>
+<p>In this exercise IAC-004 has an exception for a parallel evaluation during migration. Reviewers must verify manual review evidence for every affected plan. The exception does not disable the normal gate or convert the result to PASS. The 30-day lifetime and 24-hour collection window are teaching thresholds.</p>
+<h2 id="6-dbre-specific-continuous-assurance">6. DBRE-specific continuous assurance</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Control</th>
+<th>Independent operating evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>encryption, PITR, restricted roles, approved schema changes</td>
+<td>restore logs, KMS decrypt, RPO/RTO and replication</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>TLS, RBAC, backup encryption, quorum</td>
+<td>audit, replica-set failover, consistent restore</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>TLS, ACL, persistence</td>
+<td>ACL review, reconnect and failover drill</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>IAM/SASL/TLS, ACL, durability</td>
+<td>consumer/producer tests, ISR and lag</td>
+</tr>
+<tr>
+<td>OpenSearch/Elasticsearch</td>
+<td>index permissions, snapshot, capacity</td>
+<td>restore, shard health and query SLO</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>least privilege, lineage, retention, masking</td>
+<td>grants, query history, reconciliation</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>RBAC, admission, network and storage</td>
+<td>native admission, CNI, CSI restore and audit</td>
+</tr>
+</tbody>
+</table>
+<p>A backup status flag is insufficient. Execute isolated restore, validate decryption, data integrity and measured RPO/RTO. Protect clinical or regulated data: use synthetic fixtures and approved de-identified datasets for labs.</p>
+<h2 id="7-hands-on-labs--offline-and-executable">7. Hands-on labs — offline and executable</h2>
+<h3 id="lab-a--evaluate-the-package">Lab A — Evaluate the package</h3>
+<p>Use Python 3.10+ and Bash. Start at the repository root and remain in the <a href="../labs/chapter-088/index.html">lab directory</a> for the next exercises.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-088
+bash run-preflight.sh
+</code></pre>
+<p>Expect a successful package check with IAC-004 still marked EXCEPTION. The unsafe fixture fails for the wrong account, inconsistent exception age and missing audit logging. The script requires a specific denial (exit 1). A malformed primary document or invocation (exit 2) fails the exercise. The suite runs 116 tests.</p>
+<h3 id="lab-b--challenge-a-mapping">Lab B — Challenge a mapping</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from compliance_gate import ROOT, read
+from mapping_gate import assess
+rows = read((ROOT / "catalog-safe.json").read_bytes())
+assert not assess(rows)
+rows[0]["framework"] = "unreviewed reference"
+assert assess(rows) == ["unreviewed control mapping"]
+LAB
+</code></pre>
+<p>The fixed baseline catches a populated but incorrect reference. A new legitimate mapping also requires review and a baseline update. The gate does not infer applicability from text.</p>
+<h3 id="lab-c--check-completeness-and-integrity">Lab C — Check completeness and integrity</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from compliance_gate import ROOT, HEAD, read
+from evidence_chain import assess
+records = read((ROOT / "chain.json").read_bytes())
+def verify(items):
+    return assess(items, expected_head=HEAD, expected_count=8)
+assert not verify(records)
+assert verify(records[:-1]) == ["chain length invalid"]
+records[3]["payload"]["status"] = "PASS"
+assert verify(records) == ["entry or link mismatch"]
+LAB
+</code></pre>
+<p>The first negative case removes a valid final record. The second changes an exception to a pass. The regression suite also recomputes every link after a change and checks that the final digest differs from the pinned checkpoint.</p>
+<h3 id="lab-d--test-the-exception-and-freshness-boundaries">Lab D — Test the exception and freshness boundaries</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from compliance_gate import ROOT, POLICY, read, validate
+from exception_gate import assess
+x = read((ROOT / "exception-safe.json").read_bytes())
+assert not assess(x, now_day=109)
+assert assess(x, now_day=110)
+e = read((ROOT / "safe.json").read_bytes())
+assert not validate(dict(e, evidence_age_hours=24), POLICY, now=2423)
+assert validate(dict(e, evidence_age_hours=25, exception_age_days=6), POLICY, now=2424)
+LAB
+</code></pre>
+<p>The simulated clock uses whole hours from a fictional origin. Day 100 starts at hour 2400. The exception begins on day 95 and is invalid from day 110. Collection occurred at hour 2399. The period label 2026-Q4 is metadata. It cannot establish coverage across the quarter.</p>
+<h3 id="lab-e--independent-staging-review">Lab E — Independent staging review</h3>
+<ol>
+<li>Export the authorized population and reconcile it with source records. Document omissions and sampling criteria.</li>
+<li>Reperform selected policy decisions against the exact revision and target. Trace at least one denial, one approval and one exception.</li>
+<li>Verify archive retention and authenticated checkpoints with a separate reviewer. Reconcile access history and investigate missing intervals.</li>
+<li>Restore synthetic records in isolation. Verify decryption and consistency, then compare the latest recovered commit and verified service return with the agreed recovery objectives.</li>
+<li>Attach findings, accountable owners and retest dates to the <a href="../labs/chapter-088/acceptance.html">acceptance record</a>.</li>
+</ol>
+<p><strong>Conclusion for the opening example</strong> — Seven records claim PASS and one reports EXCEPTION. The package is internally consistent. Quarterly operating effectiveness remains unverified.</p>
+<h2 id="8-production-sredbre-incident-simulations">8. Production SRE/DBRE incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Scenario</th>
+<th>First response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>IaC change lacks approved ticket</td>
+<td>Hold the release and reconcile the ticket with the tested revision.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Evidence archive bucket accidentally public</td>
+<td>Restrict archive access and determine which objects were read.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>CloudTrail logging disabled during rollout</td>
+<td>Restore logging and reconstruct the missing interval from independent events.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Azure Activity Log retention shortened</td>
+<td>Preserve remaining exports and compare retention with the approved schedule.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>GCP audit log sink permission revoked</td>
+<td>Restore sink permissions and verify event delivery with a known event.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>OPA rule changed without policy approval</td>
+<td>Quarantine the bundle and compare the deployed revision with approvals.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Sentinel policy set moved to advisory</td>
+<td>Review workspace enforcement and identify affected runs.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>CIS benchmark mapping references obsolete rule</td>
+<td>Check benchmark version and retest the replacement rule.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>NIST control mapped without technical proof</td>
+<td>Obtain native evidence for the claimed implementation.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>SOC 2 evidence collected from wrong period</td>
+<td>Recollect the sample within the approved assessment window.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>HIPAA safeguard claimed without risk assessment</td>
+<td>Refer the claim to the risk owner for documented assessment.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>PCI scope includes undocumented subnet</td>
+<td>Reconcile network inventory with the approved assessment boundary.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Exception approval expires without remediation</td>
+<td>Reopen the finding and verify enforcement after expiry.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Exception owner leaves organization</td>
+<td>Assign a new accountable owner and review continued need.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Exception compensating control absent</td>
+<td>Suspend reliance on the exception until the measure is tested.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Control test reports PASS from stale fixture</td>
+<td>Repeat collection and verify the underlying test date.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Scanner signature database outdated</td>
+<td>Refresh the database and rerun the affected scans.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Checkov scan skips critical module</td>
+<td>Reconcile discovered modules against the expected repository inventory.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Trivy policy gate bypassed</td>
+<td>Check failure settings and replay a prohibited fixture.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Terraform plan artifact overwritten</td>
+<td>Preserve prior versions and invalidate approvals tied to the changed plan.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>State backend KMS key inaccessible</td>
+<td>Protect encrypted copies and verify recovery access with key custodians.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Terraform state versioning disabled</td>
+<td>Restore version protection and investigate the exposure window.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>OpenTofu plan has unreviewed delete</td>
+<td>Hold execution and identify every deletion and replacement.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Pulumi stack audit misses secret rotation</td>
+<td>Reconcile rotation logs with stack update and consumer records.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>CloudFormation change set lacks required approval</td>
+<td>Bind the exact change set to the required approval record.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Bicep deployment depends on missing exemption</td>
+<td>Check effective policy and hold only if a required exception is absent.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Ansible playbook runs with privileged identity</td>
+<td>Review effective privileges and affected hosts before another run.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>GitHub Actions runner exposes OIDC token</td>
+<td>Isolate the runner, stop issuance and contain active sessions.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>GitLab artifact retained without access controls</td>
+<td>Restrict downloads and audit artifact access.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>SBOM missing provider dependency</td>
+<td>Compare provider locks and installed packages with the inventory.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Provenance attestation signed by unknown identity</td>
+<td>Quarantine the build and validate issuer and subject against policy.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Supply chain build uses mutable action tag</td>
+<td>Resolve the executed commit and rebuild from reviewed dependencies.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Kubernetes admission webhook fail-open</td>
+<td>Review requests admitted during the outage and restore enforcement.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Gatekeeper constraint not deployed to production</td>
+<td>Verify cluster selection and replay a known denial.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Kyverno policy set to Audit</td>
+<td>Check effective enforcement and inspect matching requests.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kubernetes RBAC grants cluster-admin</td>
+<td>Review binding subjects and replace excessive grants.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Argo CD AppProject allows all destinations</td>
+<td>Restrict destinations and inventory affected applications.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Flux reconciliation ignores protected branch</td>
+<td>Verify source revision and suspend unreviewed reconciliation.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>EKS cluster audit logs absent</td>
+<td>Enable required logging and identify gaps by event type.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>AKS Key Vault access policy overbroad</td>
+<td>Scope the secret reader and audit previous retrievals.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>GKE WIF subject wildcard</td>
+<td>Review principal selectors and trace service account impersonation.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>PostgreSQL recovery point exceeds RPO</td>
+<td>Compare the latest recoverable transaction with the outage time.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Aurora PITR restore untested</td>
+<td>Perform a separate restore and reconcile application records.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>MongoDB audit logs missing</td>
+<td>Investigate filters, rotation and collection delivery.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>MongoDB backup encryption key revoked</td>
+<td>Test approved recovery grants against a separate backup copy.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>Redis ACL audit shows admin role</td>
+<td>Replace broad permissions and test representative client commands.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>Kafka/MSK topic ACL drift</td>
+<td>Compare broker ACLs with reviewed topic and group permissions.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>OpenSearch snapshot repository unavailable</td>
+<td>Check repository connectivity and perform an isolated restore.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Elasticsearch data retention exception overdue</td>
+<td>Escalate to the data owner before changing retention or disposing of records.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Snowflake ACCOUNTADMIN used by automation</td>
+<td>Replace elevated automation privileges and inspect query history.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Snowflake query history evidence incomplete</td>
+<td>Reconcile account, role, time window and export gaps.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Database schema change has no DBRE approval</td>
+<td>Pause migration until the responsible DBRE reviews recovery implications.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>DR test exceeds RTO</td>
+<td>Separate detection, restore, validation and cutover delays.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>Recovery evidence omits KMS decrypt</td>
+<td>Obtain proof of actual decryption under the recovery identity.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Canary SLO regression ignored</td>
+<td>Stop rollout and compare canary and control measurements.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>Change freeze bypassed for emergency</td>
+<td>Reconcile emergency authority, scope and retrospective review.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>Compliance evidence includes plaintext secrets</td>
+<td>Restrict originals, rotate exposed values and issue traceable redactions.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Evidence hash mismatches original artifact</td>
+<td>Quarantine the copy and verify an independently preserved original.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Auditor cannot reproduce control result</td>
+<td>Reconstruct tool versions, inputs and decision criteria.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Continuous monitoring stops after deployment</td>
+<td>Restore scheduled collection and identify unobserved resources.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p>Use the <a href="../labs/chapter-088/runbook.html">incident checklist</a>. Record the affected population, time window, evidence source, owner, corrective action and independent retest.</p>
+<p><strong>R1 — Compliance incident</strong> — classify, freeze unsafe change and assign accountable owner.</p>
+<p><strong>R2 — Evidence tampering</strong> — preserve source, quarantine report, recollect independently.</p>
+<p><strong>R3 — OPA/Sentinel drift</strong> — inspect deployed policy bundle, test deny paths, restore enforcement.</p>
+<p><strong>R4 — IAM/OIDC</strong> — verify exact trust, least privilege, access audit and revocation.</p>
+<p><strong>R5 — Secrets exposure</strong> — revoke/rotate, restrict originals and redact copies and preserve investigation logs.</p>
+<p><strong>R6 — Kubernetes/GitOps</strong> — verify admission, RBAC, AppProject/Flux scope and reconciliation.</p>
+<p><strong>R7 — IaC state</strong> — inspect encryption, KMS, versioning, lock, change ticket and backups.</p>
+<p><strong>R8 — Cloud audit</strong> — restore AWS/Azure/GCP logging, document gaps and retention.</p>
+<p><strong>R9 — DBRE restore</strong> — execute isolated PITR, validate KMS, RPO/RTO, SLO and data integrity.</p>
+<p><strong>R10 — Exception</strong> — scope, owner, independent approver, compensating control, expiry.</p>
+<p><strong>R11 — Supply chain</strong> — validate signer, SBOM, dependency pins, scan age and provenance.</p>
+<p><strong>R12 — Auditor handoff</strong> — evidence period, chain of custody, exceptions and signed closure.</p>
+<h2 id="10-troubleshooting-and-false-assurance">10. Troubleshooting and false assurance</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Corrective action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Policy scan PASS but resource insecure</td>
+<td>deployed policy assignment and runtime inventory</td>
+<td>fail closed, reconcile native controls</td>
+</tr>
+<tr>
+<td>Evidence hash mismatch</td>
+<td>canonicalization, source, chain links</td>
+<td>quarantine and recollect independently</td>
+</tr>
+<tr>
+<td>Exception expired</td>
+<td>expiry, scope, owner and approver</td>
+<td>revoke or independently reapprove</td>
+</tr>
+<tr>
+<td>Audit logs missing</td>
+<td>cloud audit sink, IAM, retention</td>
+<td>restore logging and document evidence gap</td>
+</tr>
+<tr>
+<td>Terraform plan differs from approved commit</td>
+<td>artifact and state digest</td>
+<td>stop deployment and regenerate approval</td>
+</tr>
+<tr>
+<td>K8s admission differs by cluster</td>
+<td>webhook mode, namespace labels</td>
+<td>validate each environment natively</td>
+</tr>
+<tr>
+<td>DB backup exists but restore fails</td>
+<td>KMS, permissions, backup chain</td>
+<td>invoke DR, retest RPO/RTO</td>
+</tr>
+<tr>
+<td>Scanner reports stale</td>
+<td>signature DB, version, scope</td>
+<td>rerun fresh and block critical changes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-enterprise-assessment">11. 100-point enterprise assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, governance and framework mapping</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Evidence integrity, provenance and chain of custody</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Multi-cloud/Kubernetes policy and compliance testing</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and exception governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>DBRE restore, SLO and continuous assurance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit handover, runbooks and independent sign-off</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85</strong> with no critical failure. Critical: fabricated or tampered evidence, disabled audit, unapproved wildcard exception, fail-open production policy, exposed secrets, destructive database action without verified restore, or exceeded RPO/RTO. Require independent native cloud/Kubernetes evidence and signed security/SRE/DBRE acceptance. <strong>Publication and synthetic fixtures are not compliance certification.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> S3 Object Lock compliance mode prevents early deletion of the protected object version, including by the root user. <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html">Amazon S3 Object Lock</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final">NIST SP 800-53 Rev. 5</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/53/a/r5/final">NIST SP 800-53A Rev. 5</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/137/final">NIST continuous monitoring guidance</a></li>
+<li><a href="https://www.theiia.org/en/content/position-papers/2020/the-iias-three-lines-model-an-update-of-the-three-lines-of-defense/">IIA Three Lines Model</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html">Amazon S3 Object Lock</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html">AWS CloudTrail log integrity</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8785">RFC 8785 JSON Canonicalization Scheme</a></li>
+<li><a href="https://docs.python.org/3/library/json.html">Python JSON encoding</a></li>
+<li><a href="https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/">Kubernetes auditing</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure">Azure Policy exemptions</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config.html">AWS Config evaluation</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+<li><a href="https://raw.githubusercontent.com/usnistgov/oscal-content/main/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json">NIST OSCAL control catalog, machine-readable source</a></li>
+</ul>
+<p><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">← 087</a> · <a href="../index.html#part-18">Part 18</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-088/index.html">Lab 088</a> · <a href="089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">089 →</a></p>
+</main><aside><a href="#outcomes">Outcomes</a><a href="#1-compliance-architecture-and-shared-responsibility">1. Compliance architecture and shared responsibility</a><a href="#2-control-catalog-and-mapping-methodology">2. Control catalog and mapping methodology</a><a href="#3-evidence-model-provenance-and-chain-of-custody">3. Evidence model, provenance and chain of custody</a><a href="#4-continuous-compliance-and-policy-tests">4. Continuous compliance and policy tests</a><a href="#5-exception-management-and-risk-acceptance">5. Exception management and risk acceptance</a><a href="#6-dbre-specific-continuous-assurance">6. DBRE-specific continuous assurance</a><a href="#7-hands-on-labs--offline-and-executable">7. Hands-on labs — offline and executable</a><a href="#8-production-sredbre-incident-simulations">8. Production SRE/DBRE incident simulations</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-troubleshooting-and-false-assurance">10. Troubleshooting and false assurance</a><a href="#11-100-point-enterprise-assessment">11. 100-point enterprise assessment</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="087-iac-integration-testing-ephemeral-environments-terratest-molecule-cloud-resource-validation.html">← Previous 087</a><a href="../index.html">IaC · 88 of 120</a><a href="089-iac-continuous-compliance-monitoring-drift-detection-remediation-audit-automation.html">Next 089 →</a></nav></body></html>

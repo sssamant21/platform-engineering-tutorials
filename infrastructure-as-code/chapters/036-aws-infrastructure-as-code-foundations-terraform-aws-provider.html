@@ -1,0 +1,325 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 036 — AWS Infrastructure as Code Foundations and Terraform AWS Provider</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 036</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="035-terraform-reusable-modules-production-engineering-capstone.html">← Previous 035</a><a href="../index.html">IaC · 36 of 120</a><a href="037-aws-vpc-subnets-routing-network-security-terraform.html">Next 037 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-036/index.html">Lab 036</a></header><div class="layout"><main><h1 id="chapter-036--aws-infrastructure-as-code-foundations-and-terraform-aws-provider">Chapter 036 — AWS Infrastructure as Code Foundations and Terraform AWS Provider</h1>
+<p><a href="035-terraform-reusable-modules-production-engineering-capstone.html">← 035</a> · <a href="../index.html#part-08">Part 08</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-036/index.html">Lab 036</a> · <a href="037-aws-vpc-subnets-routing-network-security-terraform.html">037 →</a></p>
+<p><strong>Part 08 — AWS Infrastructure as Code · Chapter 036/120</strong><br/>
+<strong>Audience:</strong> Platform Engineering, SRE, DBRE, DevSecOps · <strong>Prerequisites:</strong> Chapters 001–035<br/>
+<strong>Safety:</strong> Offline lab by default. AWS examples are opt-in and may incur cost. Publication is not proof of live execution.</p>
+<h2 id="1-mission-and-outcomes">1. Mission and outcomes</h2>
+<p>Engineer a secure, repeatable AWS Terraform foundation. Understand AWS accounts, organizations, IAM roles, STS, regional boundaries, provider configuration and aliases, remote state, tagging, network and data-plane ownership, and safe plan/apply workflows. Build an offline contract lab, review a real-provider example without applying it, and enforce an automated AWS configuration policy.</p>
+<h2 id="2-enterprise-architecture">2. Enterprise architecture</h2>
+<pre><code class="language-text">Git repository + code owners + signed release
+  -&gt; CI OIDC federation -&gt; AWS STS AssumeRoleWithWebIdentity (short-lived)
+  -&gt; Terraform root configuration
+       |-- aws provider: primary region, allowed account, default tags
+       |-- aws provider alias: DR region, same sandbox account
+       |-- version-constrained modules: network, data, application
+       |-- S3 remote state + versioning + encryption + lockfile
+  -&gt; Plan JSON + policy gate + approval + state lock
+  -&gt; VPC / subnets / routing / SG / KMS / RDS / EKS
+  -&gt; CloudTrail, Config, CloudWatch, cost allocation, DBRE/SRE SLO
+</code></pre>
+<p>AWS provider authentication is an <strong>identity boundary</strong>, not a guarantee of safe infrastructure. A successful Terraform plan does not validate production recovery, workload health or budget. Use separate accounts and identities for dev/staging/prod, and separate state keys and backends. Use organizational guardrails (SCPs, IAM permissions boundaries, session conditions) in addition to IaC policy.</p>
+<h2 id="3-aws-foundations">3. AWS foundations</h2>
+<p>Use the two regional lookups as separate checks of the selected provider configurations. STS returns the caller identity. The region data sources check region selection. Neither result proves the role can change a resource or read the backend. Keep both optional sandbox command blocks in the same separate shell.</p>
+<p><strong>Organizations/accounts:</strong> separate security/logging, shared services and workload accounts. Treat account ID, partition and region as explicit deployment parameters; never rely on the default AWS profile in production. AWS commercial, GovCloud and China partitions differ.</p>
+<p><strong>Regions/AZs:</strong> regions isolate API endpoints and resources; AZ names can map to different physical zones across accounts. Compare AZ IDs when coordinating placement. A second provider alias does not replicate data or make an application multi-region.</p>
+<p><strong>IAM/STS:</strong> prefer CI OIDC federation and short-lived STS sessions. Require least privilege, trust-policy audience/subject restrictions, session audit and approved role chains. Do not embed AWS keys in HCL, environment files or CI logs. Use <code>aws sts get-caller-identity</code> to inspect the caller. The result identifies the account and principal. It cannot establish permissions, the provider region or backend identity.</p>
+<p><strong>Networking:</strong> VPC CIDR, public/private subnet placement, routes, NAT, security groups, VPC endpoints and DNS have availability, security and cost implications. Avoid public database access.</p>
+<p><strong>DBRE/SRE:</strong> RDS/Aurora backups and PITR, KMS key lifecycle, EKS node lifecycle, OpenSearch snapshots, ElastiCache persistence, MSK broker health, quotas and cloud costs require workload-specific verification.</p>
+<h2 id="4-terraform-aws-provider-architecture">4. Terraform AWS provider architecture</h2>
+<p>The separate sandbox example uses two provider configurations in one approved commercial AWS account. Both receive the same default tags. The following excerpt depends on the variables and locals in the full example.</p>
+<pre><code class="language-hcl"># Separate, read-only sandbox root for a commercial AWS account.
+terraform {
+  required_version = "&gt;= 1.7.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  profile             = var.profile
+  region              = "us-east-1"
+  allowed_account_ids = [var.aws_account_id]
+  default_tags {
+    tags = local.tags
+  }
+}
+
+provider "aws" {
+  alias               = "dr"
+  profile             = var.profile
+  region              = "us-west-2"
+  allowed_account_ids = [var.aws_account_id]
+  default_tags {
+    tags = local.tags
+  }
+}
+</code></pre>
+<p>The example targets AWS provider 5.x. This constraint excludes 6.x. Review the provider version and checksums selected in the root lock file before planning. Review upgrades separately. Default tags apply to supported resources and can be overridden. Check effective tags and exceptions such as Auto Scaling groups. Pass aliases explicitly to child modules. Neither an alias nor an account allowlist enforces the caller role or creates replication.</p>
+<h2 id="5-authentication-and-account-guardrails">5. Authentication and account guardrails</h2>
+<p>For human access use a reviewed IAM Identity Center profile. For CI, exchange the OIDC token with STS using <code>AssumeRoleWithWebIdentity</code>. Restrict the trust policy to the intended issuer, audience and subject, including the approved repository and branch or environment. A subsequent role chain can use <code>AssumeRole</code>. Never use root credentials.</p>
+<p>Lab C checks an assumed role by name and account in a dedicated profile session. The shell calls STS with explicit region arguments. The Terraform example separately reads caller and region data through both provider configurations. Set expected values from a trusted account inventory before login. Never derive them from the session being checked.</p>
+<h2 id="6-state-locking-and-disaster-recovery">6. State, locking and disaster recovery</h2>
+<p>Use a separate protected S3 bucket or approved prefix per environment. Bootstrap it independently with versioning, encryption, Block Public Access, a TLS-only policy, audit logging and a tested restore path. Authenticate the backend separately. Provider account restrictions do not guard backend operations.</p>
+<p>The offline configuration requires Terraform 1.7+. The separate S3 template requires Terraform 1.10+ for <code>use_lockfile = true</code>. DynamoDB locking is deprecated. Scope bucket listing to the required prefix. For the default workspace grant GetObject and PutObject on state and GetObject, PutObject and DeleteObject on the corresponding .tflock object. Review workspace-specific paths separately. For SSE-KMS verify key policy and scoped KMS permissions including Encrypt, Decrypt and GenerateDataKey. Replace all placeholders before initialization. Backend blocks cannot use ordinary input variables. Do not place credentials in backend arguments, plans or Git.</p>
+<p>State recovery restores mappings. Test database recovery and regional failover independently.</p>
+<h2 id="7-hands-on-lab-layout">7. Hands-on lab layout</h2>
+<pre><code class="language-text">labs/chapter-036/
+  versions.tf, variables.tf, main.tf, outputs.tf
+  environments/dev.tfvars, environments/prod.tfvars
+  examples/aws-provider.tf.example, examples/s3-backend.tf.example
+  examples/aws-identity-preflight.sh.example
+  aws-foundation-policy.json
+  fixtures/foundation-safe.json, fixtures/foundation-unsafe.json
+  fixtures/plan-safe.json, fixtures/plan-destructive.json
+  aws_foundation_gate.py, test_aws_foundation_gate.py
+  run-preflight.sh, .gitignore
+</code></pre>
+<p>The executable root uses only <code>terraform_data</code> resources. It models account, region, tags and workload controls without provisioning AWS resources.</p>
+<h2 id="8-lab-a--offline-terraform-foundations">8. Lab A — Offline Terraform foundations</h2>
+<p>Use one fresh Bash session starting at the repository root, with encrypted local storage and no Terraform overrides or AWS credentials. The account IDs below are fictional teaching values. They must never select a real deployment. Use the dev fixture only.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-036"
+work=$(mktemp -d)
+mkdir "$work/dev"
+cd "$work/dev"
+cp "$lab"/{main,variables,versions,outputs}.tf .
+cp "$lab/environments/dev.tfvars" inputs.tfvars
+terraform version
+terraform fmt -check -recursive
+terraform init -input=false
+terraform validate
+[[ $(terraform workspace show) == default ]]
+terraform plan -input=false -var-file=inputs.tfvars -out=dev.tfplan
+terraform show -json dev.tfplan &gt; dev-plan.json
+python3 "$lab/aws_foundation_gate.py" --initial-dev dev-plan.json
+terraform show dev.tfplan
+</code></pre>
+<p>Inspect the saved plan and require three local creations, no AWS resources and the exact dev inputs. The initial-dev check covers JSON format 1.2, input values, addresses, provider and actions. Review actual attributes separately.</p>
+<pre><code class="language-bash">printf '%s\n' terraform_data.{aws_identity,region,workload}_contract &gt; expected
+terraform apply dev.tfplan
+terraform state list | LC_ALL=C sort | diff - expected
+terraform output
+terraform plan -input=false -var-file=inputs.tfvars -detailed-exitcode
+</code></pre>
+<p>Require exit 0. Stop on 1 (error) or 2 (changes). Do not reuse this state for another environment.</p>
+<h2 id="9-lab-b--positive-and-negative-policy-gates">9. Lab B — Positive and negative policy gates</h2>
+<pre><code class="language-bash">bash "$lab/run-preflight.sh" --policy-only
+</code></pre>
+<p>Expect a synthetic production update to pass. Unsafe foundation metadata and destructive actions must be rejected independently. For full preflight, run the wrapper without the flag in a clean checkout. It also checks formatting, initializes the local root, validates and inspects a temporary initial dev plan. A missing CLI fails full preflight.</p>
+<p>The policy binds three simulated environments to separate account IDs and checks regions, tags, state namespace and declared controls. A matching namespace cannot prove backend isolation. The synthetic plan allows a workload update and two no-ops. The exercise uses a strict three-replica minimum for prod. This is an example policy. RDS Multi-AZ DB instances and Multi-AZ DB clusters have different standby and read capabilities. Verify the actual service topology, replication and restore behavior.</p>
+<h2 id="10-lab-c--optional-sandbox-inspection-without-apply">10. Lab C — Optional sandbox inspection without apply</h2>
+<p>Skip this entire block for offline work. In a separate clean Bash session at the repository root, use AWS CLI v2 and a dedicated IAM Identity Center profile. Confirm the sandbox budget, expected 12-digit account and exact assumed role name independently. Review profile endpoints, credential sources and region support. Do not copy the backend template into this inspection root.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+examples="$PWD/infrastructure-as-code/labs/chapter-036/examples"
+: "${AWS_PROFILE:?set the approved sandbox profile}"
+: "${EXPECTED_AWS_ACCOUNT_ID:?set the approved sandbox account}"
+: "${EXPECTED_AWS_ROLE:?set the exact assumed role name}"
+export AWS_PROFILE EXPECTED_AWS_ACCOUNT_ID EXPECTED_AWS_ROLE
+aws sso login --profile "$AWS_PROFILE"
+bash "$examples/aws-identity-preflight.sh.example"
+sandbox=$(mktemp -d)
+cd "$sandbox"
+cp "$examples/aws-provider.tf.example" main.tf
+terraform init -input=false
+terraform providers
+terraform validate
+</code></pre>
+<p>Review the selected provider and lock file. Continue only with the expected profile, account and role. Planning performs API reads. The data source postconditions check both provider instances.</p>
+<pre><code class="language-bash">bash "$examples/aws-identity-preflight.sh.example"
+terraform plan -input=false -var="profile=$AWS_PROFILE" \
+  -var="aws_account_id=$EXPECTED_AWS_ACCOUNT_ID" -var="expected_role=$EXPECTED_AWS_ROLE"
+</code></pre>
+<p>Stop on failed reads, mismatches or any managed resource action. Never apply this inspection root. End the temporary session under your access policy and dispose of restricted artifacts. Return to the offline session for cleanup.</p>
+<h2 id="11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Terraform risks</th>
+<th>Operational checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RDS / Aurora / PostgreSQL</td>
+<td>storage/engine replacement, KMS loss, subnet change</td>
+<td>PITR, backups, Multi-AZ, replication lag, queries</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>domain replacement, endpoint/security policy</td>
+<td>snapshots, shard health, p99 latency</td>
+</tr>
+<tr>
+<td>EKS</td>
+<td>cluster/node replacement, IAM and CNI</td>
+<td>PDBs, rollout, nodes, storage, API health</td>
+</tr>
+<tr>
+<td>ElastiCache / Redis</td>
+<td>subnet/replication changes</td>
+<td>failover, persistence, client reconnect</td>
+</tr>
+<tr>
+<td>MSK / Kafka</td>
+<td>broker/network/ACL changes</td>
+<td>ISR, lag, broker health</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>public access, lifecycle deletion, KMS policy</td>
+<td>access audit, version recovery, cost</td>
+</tr>
+<tr>
+<td>Cross-region DR</td>
+<td>alias does not copy data</td>
+<td>replication, RPO/RTO, failover tests</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-troubleshooting-matrix">12. Troubleshooting matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Root cause</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NoCredentialProviders</code> / no valid credential sources</td>
+<td>missing profile/OIDC role</td>
+<td>verify identity and approved auth</td>
+</tr>
+<tr>
+<td><code>AccessDenied</code></td>
+<td>IAM/SCP/KMS policy</td>
+<td>inspect denied API and principal, least-privilege fix</td>
+</tr>
+<tr>
+<td>Account ID mismatch</td>
+<td>wrong role/profile</td>
+<td>stop; verify STS identity</td>
+</tr>
+<tr>
+<td>Provider version conflict</td>
+<td>incompatible constraints</td>
+<td>inspect provider graph and lockfile</td>
+</tr>
+<tr>
+<td>Region unsupported</td>
+<td>wrong endpoint/partition</td>
+<td>verify allowed regions and service support</td>
+</tr>
+<tr>
+<td>S3 backend init failure</td>
+<td>bucket, IAM, KMS, lockfile</td>
+<td>validate backend separately</td>
+</tr>
+<tr>
+<td>State lock contention</td>
+<td>concurrent apply</td>
+<td>wait; do not force unlock without incident approval</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>immutable AWS argument</td>
+<td>freeze, review plan and DBRE impact</td>
+</tr>
+<tr>
+<td>RDS failover/lag</td>
+<td>workload issue after apply</td>
+<td>invoke DBRE service recovery runbook</td>
+</tr>
+<tr>
+<td>High NAT/endpoint cost</td>
+<td>architecture/capacity</td>
+<td>inspect traffic, optimize with approval</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>AWS onboarding:</strong> create approved account and organizational policies → CI OIDC role → scoped permissions → CloudTrail/Config/CloudWatch → state bucket and KMS → tagging/budget → sandbox test.</p>
+<p><strong>Pre-deployment:</strong> verify STS caller and provider regions → validate source/lockfile → inspect backend key and lock → run tests/policy → protect saved plan → review sanitized summary and exact artifact → owner and DBRE approvals.</p>
+<p><strong>Unexpected replacement:</strong> freeze apply → preserve state version/plan securely → inspect change → verify RDS snapshots/PITR → plan reviewed migration or rollback.</p>
+<p><strong>Credential compromise:</strong> revoke sessions/trust, rotate impacted credentials, inspect CloudTrail, quarantine CI artifacts and notify security.</p>
+<p><strong>Regional incident:</strong> declare incident → verify data replication and backup freshness → invoke tested failover plan → validate data integrity, DNS, clients and RPO/RTO; Terraform alone does not restore data.</p>
+<h2 id="14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS account/IAM/region design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Terraform provider, alias and lockfile governance</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>State encryption, locking and separation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated positive/negative policy tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>SRE/DBRE operations and DR runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Audit evidence, tagging and cost guardrails</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 and zero critical failures: wrong account, static secret exposure, unapproved destructive plan, missing state isolation, disabled production backup/encryption, unverified CI role or false DR claim.</p>
+<h2 id="15-cleanup-and-review-questions">15. Cleanup and review questions</h2>
+<p>In the original offline session confirm the dev workspace and inventory.</p>
+<pre><code class="language-bash">cd "$work/dev"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - expected
+terraform plan -destroy -input=false -var-file=inputs.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Proceed only after confirming the three expected local deletions.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of the private offline directory, including saved plans and state backups, under your storage policy.</p>
+<p>Questions: What is an AWS account boundary? Why verify STS before apply? What does <code>allowed_account_ids</code> prevent? What does a provider alias <em>not</em> provide? Why can't backend configuration use input variables? What does the provider lockfile pin? What does S3 state restore not restore? Why is OIDC preferable to static CI keys? What is the DBRE acceptance gate for RDS? How do you distinguish an IaC plan from an operational recovery test?</p>
+<blockquote>
+<p><strong>Operational check.</strong> GetCallerIdentity identifies the caller even without an explicit allow. It does not establish deployment permission. <a href="https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html">STS caller identity</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html">STS caller identity</a></li>
+<li><a href="https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithWebIdentity.html">Web identity federation</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html">CLI environment settings</a></li>
+<li><a href="https://docs.aws.amazon.com/ram/latest/userguide/working-with-az-ids.html">Availability Zone IDs</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html">RDS Multi-AZ options</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3">S3 backend permissions</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/block/provider">Provider alias configuration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lock file</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan options</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+<li><a href="https://github.com/hashicorp/terraform-provider-aws/blob/v5.100.0/website/docs/index.html.markdown">AWS provider 5.x reference</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html">OIDC trust policies</a></li>
+<li><a href="https://github.com/hashicorp/terraform/blob/v1.10.0/CHANGELOG.md">Terraform 1.10 release notes</a></li>
+</ul>
+<p><a href="035-terraform-reusable-modules-production-engineering-capstone.html">← 035</a> · <a href="../index.html#part-08">Part 08</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-036/index.html">Lab 036</a> · <a href="037-aws-vpc-subnets-routing-network-security-terraform.html">037 →</a></p>
+</main><aside><a href="#1-mission-and-outcomes">1. Mission and outcomes</a><a href="#2-enterprise-architecture">2. Enterprise architecture</a><a href="#3-aws-foundations">3. AWS foundations</a><a href="#4-terraform-aws-provider-architecture">4. Terraform AWS provider architecture</a><a href="#5-authentication-and-account-guardrails">5. Authentication and account guardrails</a><a href="#6-state-locking-and-disaster-recovery">6. State, locking and disaster recovery</a><a href="#7-hands-on-lab-layout">7. Hands-on lab layout</a><a href="#8-lab-a--offline-terraform-foundations">8. Lab A — Offline Terraform foundations</a><a href="#9-lab-b--positive-and-negative-policy-gates">9. Lab B — Positive and negative policy gates</a><a href="#10-lab-c--optional-sandbox-inspection-without-apply">10. Lab C — Optional sandbox inspection without apply</a><a href="#11-production-sredbre-scenarios">11. Production SRE/DBRE scenarios</a><a href="#12-troubleshooting-matrix">12. Troubleshooting matrix</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</a><a href="#15-cleanup-and-review-questions">15. Cleanup and review questions</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="035-terraform-reusable-modules-production-engineering-capstone.html">← Previous 035</a><a href="../index.html">IaC · 36 of 120</a><a href="037-aws-vpc-subnets-routing-network-security-terraform.html">Next 037 →</a></nav></body></html>

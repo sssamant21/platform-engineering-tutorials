@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 093 — Incident response</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-093--incident-response">Chapter 093 — Incident response</h1>
+<p><strong>R1 — Incident command</strong></p>
+<p>Declare severity and name the commander, operations lead and communications lead. Publish affected services and the next update time.</p>
+<p><strong>R2 — Change identity</strong></p>
+<p>Match ticket, run, digest and target with provider audit. Hold any release whose identity cannot be established.</p>
+<p><strong>R3 — State integrity</strong></p>
+<p>Preserve backend versions and identify active writers. Check lineage and serial before reviewing a fresh plan.</p>
+<p><strong>R4 — Partial deployment</strong></p>
+<p>Compare completed stack operations or changed hosts with intended scope. Resume only after identifying a safe restart boundary.</p>
+<p><strong>R5 — Telemetry loss</strong></p>
+<p>Compare source and observation times. Restore the collector and reconcile gaps against independent records.</p>
+<p><strong>R6 — User impact</strong></p>
+<p>Confirm traffic, errors, saturation and remaining budget. Verify the responder receives the alert and subsequent resolution.</p>
+<p><strong>R7 — GitOps conflict</strong></p>
+<p>Identify the controller and source revision. Coordinate changes through the owner and verify stable convergence and readiness.</p>
+<p><strong>R8 — Identity incident</strong></p>
+<p>Limit affected access with security. Verify authorized access and negative checks after containment.</p>
+<p><strong>R9 — Database recovery</strong></p>
+<p>Restore to isolation. Reconcile transaction boundaries and balances, then verify application reads and writes before declaring readiness.</p>
+<p><strong>R10 — Data services</strong></p>
+<p>Validate MongoDB majority, Redis client access, Kafka replication, search completeness or Snowflake watermarks as applicable. Reconcile downstream consumers.</p>
+<p><strong>R11 — Mitigation</strong></p>
+<p>Record competing explanations and an expected measurable effect. Canary the approved intervention and halt expansion on regression.</p>
+<p><strong>R12 — Closure</strong></p>
+<p>Verify sustained recovery and record residual risks. Schedule an independent review and track corrective actions through their verification tests.</p>
+</main></html>

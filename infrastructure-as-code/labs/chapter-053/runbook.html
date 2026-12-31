@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 053 — Kubernetes Workloads, Storage and Helm SRE/DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-053--kubernetes-workloads-storage-and-helm-sredbre-runbooks">Chapter 053 — Kubernetes Workloads, Storage and Helm SRE/DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Verify approved cluster/context, provider/chart pins, image digests, workload probes, PDB, HPA pool capacity, PVC topology/reclaim policy, database backup/restore, CI identity, ticket and DBRE/security sign-off. Deny unexpected delete/replace.</p>
+<h2 id="failed-deployment-rollout">Failed Deployment rollout</h2>
+<p>Inspect readiness/liveness/startup, endpoints, image and resources. Roll back compatible image and validate error rate, latency and downstream DB.</p>
+<h2 id="statefulset-or-pvc-incident">StatefulSet or PVC incident</h2>
+<p>Preserve PV/PVC, inspect CSI, zone affinity, operator quorum, backup and WAL. Coordinate DBRE before migration, eviction or restore.</p>
+<h2 id="helm-release-stuck">Helm release stuck</h2>
+<p>Inspect helm history/status, hooks, CRDs and API events. Pause competing controller under approval; recover release without uninstalling stateful data.</p>
+<h2 id="database-connection-storm">Database connection storm</h2>
+<p>Count maximum replicas, overlapping revisions, draining Pods, Jobs and pools per process. Then cap fan-out, apply backpressure, reduce retries and verify transaction success.</p>
+<h2 id="data-corruption--dr">Data corruption / DR</h2>
+<p>Freeze unsafe writes, restore isolated known-good backup with WAL, verify integrity, cut over under change control and measure actual RPO/RTO.</p>
+<h2 id="stop-and-verify">Stop and verify</h2>
+<p>Stop on an unexpected cluster, competing owner, missing backup chain, unknown writer or unexpected storage replacement. Record the namespace and claim UIDs, volume handle, StatefulSet retention fields, bound PV reclaim policy and snapshot deletion policy. Fence former writers before promotion. Check service endpoints, error budget, connection saturation and transaction markers before resuming traffic. Rebuild replication and backups and record the measured loss interval and outage duration.</p>
+<p>For a failed release, identify the last healthy revision and inspect hooks, database migration compatibility and the live resource diff before rollback. Avoid deleting Helm storage records to clear a pending operation. Reconcile the resulting release and Terraform state through a fresh reviewed plan.</p>
+</main></html>

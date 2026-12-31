@@ -1,0 +1,670 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 085 — Enterprise IaC Security, Policy and Zero-Trust Production Readiness Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 085</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">← Previous 084</a><a href="../index.html">IaC · 85 of 120</a><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">Next 086 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-085/index.html">Lab 085</a></header><div class="layout"><main><h1 id="chapter-085--enterprise-iac-security-policy-and-zero-trust-production-readiness-capstone">Chapter 085 — Enterprise IaC Security, Policy and Zero-Trust Production Readiness Capstone</h1>
+<p><a href="084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">← 084</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-085/index.html">Lab 085</a> · <a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">086 →</a></p>
+<p><strong>Part 17 — Security and Policy · Chapter 085/120 · Final capstone for Part 17</strong></p>
+<h2 id="purpose-and-learning-outcomes">Purpose and learning outcomes</h2>
+<p>A release summary reports five minutes of data loss and a 30-minute outage. The backup team supplies a different timeline. Can you approve the release? Use the controls from Chapters 081–084 to reconcile the evidence, explain a stop decision and identify the reviewer responsible for reopening the change.</p>
+<p><strong>Scope</strong> — Terraform/OpenTofu, Pulumi, CloudFormation, Bicep, Ansible, Helm/Kustomize, Kubernetes EKS/AKS/GKE, Argo CD/Flux, PostgreSQL/Aurora/RDS, MongoDB, Redis, Kafka/MSK, OpenSearch/Elasticsearch and Snowflake.</p>
+<p><strong>Lab safety</strong> — The companion Python standard-library lab runs <strong>offline only</strong> with synthetic evidence. Its passing fixture does not verify OIDC tokens, signatures, real policy engines, production access, actual restores or compliance certification.</p>
+<h2 id="1-reference-enterprise-architecture">1. Reference enterprise architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Decision</th>
+<th>Evidence to preserve</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unprivileged review</td>
+<td>Can the change be tested without production credentials?</td>
+<td>Reviewed source, dependencies and scan coverage</td>
+</tr>
+<tr>
+<td>Protected preview</td>
+<td>Is the target correct and every operation understood?</td>
+<td>Effective identity, state version and restricted preview</td>
+</tr>
+<tr>
+<td>Policy and approval</td>
+<td>Did enforced policies pass for this exact release?</td>
+<td>Policy revision, artifact and plan digests, ticket and independent approvals</td>
+</tr>
+<tr>
+<td>Recovery</td>
+<td>Can the service recover within its objectives?</td>
+<td>Isolated restore, key access, consistency and timeline</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Is it safe to increase traffic?</td>
+<td>Fresh control and canary samples, latency and error budget</td>
+</tr>
+<tr>
+<td>Promotion and audit</td>
+<td>Which resources changed?</td>
+<td>Provider events, observed Git revision, application probes and durable receipts</td>
+</tr>
+</tbody>
+</table>
+<p>A new preview changes the approval subject. Repeat review if inputs, state, target or policy changed. Never use a later successful check to erase evidence of an earlier partial deployment.</p>
+<h3 id="security-and-reliability-invariants">Security and reliability invariants</h3>
+<ol>
+<li>Untrusted pull requests cannot access protected deployment credentials.</li>
+<li>A production release is bound to one immutable source commit, artifact digest, plan digest, target account/cluster and change ticket.</li>
+<li>Cloud roles use exact OIDC issuer/audience/subject and minimum permissions. No wildcard administrative trust or persistent cloud keys.</li>
+<li>State is encrypted, versioned, access-scoped, locked and auditable. KMS recovery is tested.</li>
+<li>OPA/Sentinel and cloud-side guardrails fail closed. Advisory-only results never masquerade as enforced policy.</li>
+<li>Kubernetes RBAC is namespace-scoped. Privileged admission and GitOps controllers have independent constraints.</li>
+<li>Secret exposure triggers revoke/rotate and audit, not merely deletion of the latest Git commit.</li>
+<li>Stateful production changes require DBRE approval, verified PITR, restore rehearsal, quorum/replication checks and RPO/RTO.</li>
+<li>Canary SLO and error budget gates block promotion when unhealthy.</li>
+<li>Exceptions are exact-scope, two-person approved, compensating, expiring and auditable.</li>
+</ol>
+<h2 id="2-threat-model-and-zero-trust-boundaries">2. Threat model and zero-trust boundaries</h2>
+<p>Use STRIDE across source repository, CI runner, artifact registry, OIDC issuer, cloud control plane, state backend, KMS, Kubernetes API, GitOps controllers, data stores and backup accounts. Rate likelihood and impact, assign an owner and control, and track residual risk. Focus on credential theft, privilege escalation, policy bypass, state exfiltration, malicious provider dependencies, admission failure and destructive database changes.</p>
+<p><strong>Zero trust is continuous verification</strong> — verify identity, source, target, authorization, runtime state and evidence at each boundary. A passing offline JSON flag is not proof. Real enforcement requires independent native APIs, signed attestations and logs.</p>
+<h2 id="3-identity-iam-and-policy-controls">3. Identity, IAM and policy controls</h2>
+<p>Recheck the target and the approval clock immediately before promotion. In this exercise the same approval is valid at second 1799 and expired at second 1800. A refreshed preview needs a fresh decision even if its human-readable summary looks unchanged. Record the new digest and link the superseded review.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Verification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AWS</td>
+<td>Match the configured OIDC issuer, audience and workload subject. A GitHub environment can change the subject format. Check the effective role, resource policies, permissions boundaries and applicable organization policies.</td>
+</tr>
+<tr>
+<td>Azure</td>
+<td>Confirm tenant, subscription, federated identity and inherited role assignments at the deployment scope.</td>
+</tr>
+<tr>
+<td>Google Cloud</td>
+<td>Validate provider attribute conditions, selected principals and service account impersonation rights.</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Check the actual workload identity, namespace and all applicable bindings. Test admission and network access separately from authorization.</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Scope the controller and restrict sources and destinations. Identify one desired-state writer per managed field.</td>
+</tr>
+</tbody>
+</table>
+<p>Require an explicit allow decision from the reviewed policy. A successful OPA process exit can accompany a false result. Check Sentinel workspace attachment, execution mode and override permissions. Exercise a known denial before relying on either gate. For Terraform plans inspect individual action arrays, including both replacement orders. Hold changes with unknown safety-critical attributes.</p>
+<p>In the lab, the OIDC fields illustrate an AWS branch-based trust rule. Azure and Google Cloud use separate trust configurations in a real deployment. The sample plan is a normalized teaching record.</p>
+<h2 id="4-supply-chain-secrets-and-compliance">4. Supply chain, secrets and compliance</h2>
+<p>Pin and verify dependencies, provider checksums, build runners, action commits and container digests. Generate SBOMs and validate signed provenance against trusted builder identity. Use secret scanners (Gitleaks/TruffleHog), IaC scanners (Checkov/Trivy), vulnerability scanners and runtime CSPM/cloud policy. Correlate their coverage and gaps. Protect plan/state artifacts as sensitive data.</p>
+<p>Compare deployed resources with the approved baseline after each release and on a schedule. Retain rule versions, coverage, decision, remediation owner and closure evidence. For a leaked credential, contain access, inspect historical copies and verify rotation using fresh connections. A compliance reviewer must assess the applicable controls and any gaps.</p>
+<h2 id="5-production-sredbre-safeguards">5. Production SRE/DBRE safeguards</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Guardrails</th>
+<th>Recovery proof</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL/RDS/Aurora</td>
+<td>no unreviewed delete/replacement, encrypted disks, PITR, scoped DB roles</td>
+<td>point-in-time restore, connection/replica health</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>no root automation, TLS, quorum and backup policy</td>
+<td>replica-set recovery and restore</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>scoped ACL, TLS, persistence and failover controls</td>
+<td>reconnect, failover and data integrity</td>
+</tr>
+<tr>
+<td>Kafka/MSK</td>
+<td>TLS/IAM/SASL, topic/group ACL and ISR limits</td>
+<td>broker/consumer recovery and lag</td>
+</tr>
+<tr>
+<td>OpenSearch/Elasticsearch</td>
+<td>index permissions, snapshots, storage/IOPS budget</td>
+<td>snapshot restore, shard health</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>restricted roles, key rotation and network controls</td>
+<td>pipeline/query and access audit</td>
+</tr>
+<tr>
+<td>EKS/AKS/GKE</td>
+<td>admission, RBAC, CNI policy, PDB and CSI backup</td>
+<td>restore, rollback and SLO</td>
+</tr>
+</tbody>
+</table>
+<p>A backup can exist while the recovery identity lacks decryption rights. Rehearse an isolated restore, reconcile business records and verify application traffic. The recovery point objective (RPO) limits tolerable data loss in time. The recovery time objective (RTO) limits service interruption.</p>
+<h2 id="6-executable-capstone-labs">6. Executable capstone labs</h2>
+<h3 id="lab-1--integrated-decision">Lab 1 — Integrated decision</h3>
+<p>Run with Bash and Python 3.10+ from the repository root. Stay in the <a href="../labs/chapter-085/index.html">lab directory</a> for the other examples.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-085
+bash run-preflight.sh
+</code></pre>
+<p>Expect a pass for the baseline and a rejection for the wrong AWS account, conflicting recovery evidence and missing OPA enforcement. The script requires exit 1 for this denial. An invocation or primary JSON parsing failure exits 2 and fails preflight. The 133 tests follow.</p>
+<p>The gate compares the plan and artifact bytes with pinned digests, checks 40 declarations and evaluates the threat and recovery files. The plan binds the target, ticket and artifact. The three synthetic reviewer records reference its digest. At second 1800 their approval expires even though the simulated session remains valid until second 1900.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from readiness_gate import ROOT, read, validate
+e = read((ROOT / "safe.json").read_bytes())
+p = read((ROOT.parent / "policy.json").read_bytes())
+assert not validate(e, p, now=1799)
+assert validate(e, p, now=1800) == ["approval invalid"]
+LAB
+</code></pre>
+<p>Anyone able to edit the verifier can alter the baseline. Protect real policy, time sources, reviewer identities and evidence independently. The examples do not authenticate approvals or evaluate live cloud policy.</p>
+<h3 id="lab-2--stride-risk-register">Lab 2 — STRIDE risk register</h3>
+<p>The register covers all six STRIDE categories. This capstone uses a stricter threshold than Chapter 081. An open risk with likelihood × impact of 12 or more blocks the exercise. Lower scores still require ownership.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from readiness_gate import ROOT, read
+from threat_model import assess
+rows = read((ROOT / "threat-safe.json").read_bytes())
+assert not assess(rows)
+rows[0].update(likelihood=3, impact=4, status="open")
+assert assess(rows) == ["threat 0 high risk open"]
+LAB
+</code></pre>
+<p>Ask the owner for the test record supporting each mitigation. An entry marked mitigated remains a claim until reviewed.</p>
+<h3 id="lab-3--promotion-and-audit">Lab 3 — Promotion and audit</h3>
+<p>The simulation requires a positive decision at every stage. The canary exercise requires at least 1,000 samples, errors strictly below 1%, p99 at most 250 ms and available error budget. These are example thresholds. Define a representative window and compare against a control for a real service.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from promotion import Promotion, STAGES
+from readiness_gate import healthy
+m = dict(samples=1000, errors=9, p99_ms=250, budget_available=True)
+assert healthy(m) and not healthy(dict(m, errors=10))
+for failure in ("slo", "audit"):
+    run = Promotion()
+    for stage in STAGES:
+        try:
+            run.advance(stage, stage != failure)
+        except PermissionError:
+            break
+    assert run.halted and (("promote" in run.completed) == (failure == "audit"))
+    print(failure, run.completed[-1])
+LAB
+</code></pre>
+<p>A failed SLO leaves the canary as the last completed stage. A failed audit leaves promotion completed. Hold further changes and reconstruct the receipt from independent events before retrying. The stage model records supplied decisions in memory. It does not invoke the release gate automatically.</p>
+<h3 id="lab-4--reconcile-the-recovery-timeline">Lab 4 — Reconcile the recovery timeline</h3>
+<p>The last consistent recovered commit is at minute 55, interruption at 60 and verified service return at 90. The gap is 5 minutes and interruption is 30 minutes. Both fit the capstone limits of 15 and 60 minutes. Move the recovery point back and delay service return.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from readiness_gate import ROOT, read
+from dr_gate import assess
+dr = read((ROOT / "dr-safe.json").read_bytes())
+assert not assess(dr)
+assert "timeline mismatch" in assess(dict(dr, last_verified=44))
+dr.update(last_verified=44, service_return=121, rpo_minutes=16, rto_minutes=61)
+assert assess(dr) == ["RPO exceeded", "RTO exceeded"]
+LAB
+</code></pre>
+<p><strong>Decision for the opening scenario</strong> — Hold the release. Resolve conflicting measurements with the DBRE owner. If the revised timeline is correct, both objectives were missed. Repair the recovery path and repeat the drill before seeking approval.</p>
+<h3 id="lab-5--staging-acceptance-plan">Lab 5 — Staging acceptance plan</h3>
+<ol>
+<li>Test intended and rejected workload identities against an isolated target. Record effective permissions and failed requests without tokens.</li>
+<li>Verify signed provenance and policy decisions on native plans. Test a prohibited replacement, a missing scanner report and a policy outage.</li>
+<li>Check Kubernetes authorization, admission and connectivity independently. Confirm GitOps convergence after a controlled change.</li>
+<li>Restore an isolated database with the intended recovery role. Verify key access, writer isolation, consistency and service probes.</li>
+<li>Rehearse canary stop and post-promotion audit failure. Attach the results to the <a href="../labs/chapter-085/acceptance.html">acceptance record</a>. Leave unverified domains pending.</li>
+</ol>
+<h2 id="7-production-incident-simulation-catalog">7. Production incident simulation catalog</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>First action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Compromised CI runner assumes prod role</td>
+<td>Quarantine the runner, stop issuance and contain active sessions.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>OIDC subject wildcard permits fork</td>
+<td>Restrict the subject and identify sessions issued under the old trust.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>AWS PassRole escalation</td>
+<td>Inspect allowed role ARNs and service calls that used them.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Azure subscription Owner overgrant</td>
+<td>Review inherited assignments and narrow the deployment role.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>GCP workload federation principal spoofing</td>
+<td>Verify provider conditions and inspect impersonation logs.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Kubernetes cluster-admin bound to workload</td>
+<td>Identify the binding and replace broad rights with tested grants.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Argo CD controller exceeds AppProject scope</td>
+<td>Compare destination restrictions with actual controller permissions.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Flux controller crosses namespace</td>
+<td>Review reconciliation identities and cross-namespace references.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Terraform state publicly accessible</td>
+<td>Block public reads and inventory exposed versions and credentials.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>OpenTofu lock bypass causes concurrent apply</td>
+<td>Freeze writers and reconcile state lineage with provider resources.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Pulumi secret provider key unavailable</td>
+<td>Preserve encrypted checkpoints and invoke approved key recovery.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>CloudFormation execution role privilege escalation</td>
+<td>Review affected stacks and restrict execution permissions.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Bicep deployment identity cross-subscription</td>
+<td>Verify tenant and subscription before generating a new preview.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Ansible Vault credential leaked</td>
+<td>Rotate the Vault credential and assess exposed historical files.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>Provider dependency checksum mismatch</td>
+<td>Quarantine cached packages and verify publisher checksums.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>SBOM missing transitive library</td>
+<td>Reconcile the inventory against resolved build dependencies.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>Artifact provenance signed by untrusted builder</td>
+<td>Reject the artifact and rebuild with an approved identity.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>Scanner CVE database stale</td>
+<td>Refresh the feed and rescan the identical artifact.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>OPA policy bundle unexpectedly allows all</td>
+<td>Restore a verified policy revision and replay known denials.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>Sentinel advisory misread as blocking</td>
+<td>Inspect workspace scope, enforcement mode and override settings.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Kyverno admission fail-open</td>
+<td>Inspect requests admitted while enforcement was unavailable.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>Gatekeeper webhook outage</td>
+<td>Restore webhook health and repeat a known denial.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Cloud SCP missing in prod</td>
+<td>Check inherited policies and effective permissions.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Azure Policy exemption never expires</td>
+<td>Review the exemption owner, scope and end date.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>GCP org policy drift</td>
+<td>Inspect inherited constraints and reconcile approved changes.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Emergency exception self-approved</td>
+<td>Suspend the exception and obtain independent review.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Policy exception scope wildcard</td>
+<td>Limit the exception to the affected resource and time window.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Production approval bound to wrong commit</td>
+<td>Invalidate the approval and review the exact revision.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Immutable digest changes between plan and apply</td>
+<td>Quarantine both outputs and rebuild from reviewed inputs.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Database replacement proposed without restore</td>
+<td>Block replacement and rehearse isolated recovery.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>RDS PITR retention shortened</td>
+<td>Verify the earliest recoverable point before changing retention.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Aurora KMS key revoked</td>
+<td>Check key status, grants and recovery identity with key custodians.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>PostgreSQL replication lag spikes during rollout</td>
+<td>Hold traffic growth and compare replay progress with write volume.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>MongoDB quorum lost during upgrade</td>
+<td>Pause maintenance and preserve voting members.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Redis ACL rotation causes outage</td>
+<td>Test fresh connections and inspect application pool refresh.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Kafka MSK ISR drops</td>
+<td>Pause broker changes and inspect under-replicated partitions.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>OpenSearch snapshot permission denied</td>
+<td>Verify repository permissions using the restore identity.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Snowflake automation uses ACCOUNTADMIN</td>
+<td>Replace elevated access and review executed queries.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>Kubernetes default deny blocks DNS</td>
+<td>Test DNS paths and allow only required resolver traffic.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Pod Security admission blocks rollback</td>
+<td>Identify the violating fields and prepare a compliant revision.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>GitOps reconciliation reverts emergency fix</td>
+<td>Coordinate a scoped pause and update the owning Git source.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>Secret leaked through Terraform plan logs</td>
+<td>Restrict log access and rotate exposed values.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Kubernetes Secret committed to Git</td>
+<td>Revoke exposed values and review forks and history.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Cross-account state read detected</td>
+<td>Inspect principal, bucket policy and accessible object versions.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>SRE break-glass session not recorded</td>
+<td>Reconstruct the session from independent provider events.</td>
+</tr>
+<tr>
+<td>46</td>
+<td>RPO objective exceeded in drill</td>
+<td>Identify the latest consistent commit and verify recovery continuity.</td>
+</tr>
+<tr>
+<td>47</td>
+<td>RTO objective exceeded in drill</td>
+<td>Separate detection, restore, validation and traffic switch durations.</td>
+</tr>
+<tr>
+<td>48</td>
+<td>Canary SLO burns error budget</td>
+<td>Stop expansion and compare error rates against the control.</td>
+</tr>
+<tr>
+<td>49</td>
+<td>Production deploy bypasses change ticket</td>
+<td>Freeze releases and reconcile provider changes with approvals.</td>
+</tr>
+<tr>
+<td>50</td>
+<td>Backup exists but cannot decrypt</td>
+<td>Test the key recovery path on a separate copy.</td>
+</tr>
+<tr>
+<td>51</td>
+<td>Approval signer identity expired</td>
+<td>Revalidate authorization and obtain fresh approval as required.</td>
+</tr>
+<tr>
+<td>52</td>
+<td>Release evidence overwritten</td>
+<td>Preserve independent receipts and restrict evidence writers.</td>
+</tr>
+<tr>
+<td>53</td>
+<td>Policy engine unavailable during emergency</td>
+<td>Use the documented emergency path only with independent authorization.</td>
+</tr>
+<tr>
+<td>54</td>
+<td>DBRE owner missing on critical change</td>
+<td>Assign an accountable DBRE reviewer before proceeding.</td>
+</tr>
+<tr>
+<td>55</td>
+<td>Disaster recovery region inaccessible</td>
+<td>Validate regional dependencies and alternate recovery targets.</td>
+</tr>
+<tr>
+<td>56</td>
+<td>IAM rollback locks out responders</td>
+<td>Escalate through a separately tested administrative path.</td>
+</tr>
+<tr>
+<td>57</td>
+<td>GitHub action mutable tag hijacked</td>
+<td>Identify executed revisions and quarantine affected build outputs.</td>
+</tr>
+<tr>
+<td>58</td>
+<td>Service account token exfiltrated</td>
+<td>Isolate affected workloads and review token audience and validity.</td>
+</tr>
+<tr>
+<td>59</td>
+<td>Kubernetes webhook cert expired</td>
+<td>Renew trust material and validate admission before reopening.</td>
+</tr>
+<tr>
+<td>60</td>
+<td>CloudTrail/Azure/GCP audit logging disabled</td>
+<td>Restore independent logging and investigate the evidence gap.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-production-runbooks">8. Production runbooks</h2>
+<p>Use the <a href="../labs/chapter-085/runbook.html">incident checklist</a>. Record a named owner, containment evidence and conditions for resuming each affected service.</p>
+<p><strong>R1 — Incident command</strong> — classify, assign incident commander, freeze change and preserve logs.</p>
+<p><strong>R2 — CI/OIDC compromise</strong> — isolate runner, contain issued sessions, verify exact trust and blast radius.</p>
+<p><strong>R3 — Cloud IAM rollback</strong> — inspect SCP/permission boundaries, Azure RBAC, GCP WIF and break-glass.</p>
+<p><strong>R4 — OPA/Sentinel failure</strong> — fail closed, verify signed bundle and enforcement level.</p>
+<p><strong>R5 — Secret leak</strong> — revoke/rotate, audit Git history, state, logs and affected services.</p>
+<p><strong>R6 — Supply-chain attack</strong> — quarantine artifact, validate trusted builder and rebuild.</p>
+<p><strong>R7 — Kubernetes RBAC/admission</strong> — inspect ServiceAccount, webhook, Pod Security and CNI.</p>
+<p><strong>R8 — GitOps drift</strong> — restore one controller owner and protected source reconciliation.</p>
+<p><strong>R9 — State backend</strong> — inspect encryption, KMS, versioning, lock and state lineage before any repair.</p>
+<p><strong>R10 — Database PITR</strong> — test KMS decrypt, backup, restore, replica lag and RPO/RTO.</p>
+<p><strong>R11 — Stateful recovery</strong> — verify MongoDB quorum, Redis failover, Kafka ISR, OpenSearch snapshots.</p>
+<p><strong>R12 — Audit/acceptance</strong> — measure SLO, attach evidence, review exceptions and obtain signatures.</p>
+<h2 id="9-troubleshooting-and-rollback">9. Troubleshooting and rollback</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Diagnostic</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OIDC AssumeRole denied</td>
+<td>issuer/audience/subject and role trust</td>
+<td>fix exact condition, not wildcard</td>
+</tr>
+<tr>
+<td>OPA/Sentinel inconsistent</td>
+<td>bundle version, enforcement level, input schema</td>
+<td>halt, replay negative tests</td>
+</tr>
+<tr>
+<td>Scanner unavailable</td>
+<td>rules DB, runner and network</td>
+<td>fail closed. Recover scanning</td>
+</tr>
+<tr>
+<td>Artifact signature invalid</td>
+<td>signer identity and digest</td>
+<td>quarantine and trusted rebuild</td>
+</tr>
+<tr>
+<td>K8s admission blocks rollback</td>
+<td>webhook health, policy, API audit</td>
+<td>incident-approved scoped rollback</td>
+</tr>
+<tr>
+<td>GitOps keeps reverting fix</td>
+<td>resource owner and sync policy</td>
+<td>coordinate one writer</td>
+</tr>
+<tr>
+<td>State lock conflict</td>
+<td>backend, leases, concurrent runs</td>
+<td>preserve state. Investigate, do not force-unlock casually</td>
+</tr>
+<tr>
+<td>DB restore fails</td>
+<td>KMS, backup metadata, IAM, storage</td>
+<td>invoke DR, verify alternate restore</td>
+</tr>
+<tr>
+<td>Canary burns error budget</td>
+<td>SLO signals, dependencies, saturation</td>
+<td>halt and roll back safely</td>
+</tr>
+<tr>
+<td>Break-glass role expires mid-recovery</td>
+<td>TTL, emergency session audit</td>
+<td>renew via independent approval</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-final-100-point-enterprise-assessment">10. Final 100-point enterprise assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Acceptance domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Architecture, threat model and zero-trust boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Cloud IAM, Kubernetes RBAC and GitOps security</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>OPA/Sentinel, scanning and supply-chain provenance</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Offline labs, negative tests and evidence quality</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stateful DBRE restore, RPO/RTO and incident drills</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Audit, exceptions, approvals and operational handover</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85</strong> and <strong>zero critical failures</strong>. Critical: wildcard production identity, unsigned artifact, policy bypass, exposed production secret, destructive DB change without tested restore, exceeded RPO/RTO, or failed canary SLO. Require actual native security evidence and signed security/SRE/DBRE approval. <strong>Published training content is not a production-readiness certification.</strong></p>
+<h2 id="11-part-17-closure-and-next-chapter">11. Part 17 closure and next chapter</h2>
+<p>Part 17 closes with a local rehearsal. Native controls, restore drills and independent operational acceptance remain pending. Continue to <strong>Part 18 — Testing and Compliance</strong>, starting with <strong>Chapter 086 — IaC Testing Strategy, Static Validation, Unit Tests and Policy Test Automation</strong>.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Azure roles assigned at a parent scope also affect children. Review inherited assignments before granting an exception. <a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws">GitHub OIDC with AWS</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines">Google Cloud workload federation</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/rbac-good-practices/">Kubernetes RBAC good practices</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/cli">OPA CLI</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement/manage-policy-sets">Sentinel enforcement and overrides</a></li>
+<li><a href="https://slsa.dev/spec/v1.1/verifying-artifacts">SLSA artifact verification</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html">AWS recovery objectives</a></li>
+<li><a href="https://sre.google/workbook/canarying-releases/">Google SRE canary releases</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/manage-sensitive-data">Terraform sensitive data</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">AWS policy evaluation</a></li>
+</ul>
+<p><a href="084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">← 084</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-085/index.html">Lab 085</a> · <a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">086 →</a></p>
+</main><aside><a href="#purpose-and-learning-outcomes">Purpose and learning outcomes</a><a href="#1-reference-enterprise-architecture">1. Reference enterprise architecture</a><a href="#2-threat-model-and-zero-trust-boundaries">2. Threat model and zero-trust boundaries</a><a href="#3-identity-iam-and-policy-controls">3. Identity, IAM and policy controls</a><a href="#4-supply-chain-secrets-and-compliance">4. Supply chain, secrets and compliance</a><a href="#5-production-sredbre-safeguards">5. Production SRE/DBRE safeguards</a><a href="#6-executable-capstone-labs">6. Executable capstone labs</a><a href="#7-production-incident-simulation-catalog">7. Production incident simulation catalog</a><a href="#8-production-runbooks">8. Production runbooks</a><a href="#9-troubleshooting-and-rollback">9. Troubleshooting and rollback</a><a href="#10-final-100-point-enterprise-assessment">10. Final 100-point enterprise assessment</a><a href="#11-part-17-closure-and-next-chapter">11. Part 17 closure and next chapter</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="084-iac-least-privilege-zero-trust-cloud-iam-kubernetes-security-hardening.html">← Previous 084</a><a href="../index.html">IaC · 85 of 120</a><a href="086-iac-testing-strategy-static-validation-unit-tests-policy-test-automation.html">Next 086 →</a></nav></body></html>

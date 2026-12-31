@@ -1,0 +1,371 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 033 — Terraform Module Versioning, Registries and Dependency Management</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 033</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">← Previous 032</a><a href="../index.html">IaC · 33 of 120</a><a href="034-terraform-module-testing-mock-providers-ci-quality-gates.html">Next 034 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-033/index.html">Lab 033</a></header><div class="layout"><main><h1 id="chapter-033--terraform-module-versioning-registries-and-dependency-management">Chapter 033 — Terraform Module Versioning, Registries and Dependency Management</h1>
+<p><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">← 032</a> · <a href="../index.html#part-07">Part 07</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-033/index.html">Lab 033</a> · <a href="034-terraform-module-testing-mock-providers-ci-quality-gates.html">034 →</a></p>
+<p><strong>Part 07 — Reusable Modules · Chapter 033/120</strong><br/>
+<strong>Audience:</strong> Platform Engineering, SRE, DBRE, Security · <strong>Prerequisites:</strong> Chapters 001–032<br/>
+<strong>Execution:</strong> Offline Terraform &gt;=1.5, Python &gt;=3.9; no cloud credentials required. Publication does not imply tests or live production drills have run.</p>
+<h2 id="1-mission-and-learning-outcomes">1. Mission and learning outcomes</h2>
+<p>Operate reusable Terraform modules as governed software artifacts: design semantic versions, publish to public/private registries, pin Git module sources, resolve dependency constraints, assess supply-chain provenance, promote releases safely and recover from incompatible upgrades. Produce a repeatable SRE/DBRE acceptance workflow that distinguishes <strong>module source versions</strong>, <strong>provider plugin versions</strong>, <strong>Terraform CLI versions</strong> and <strong>state schema compatibility</strong>.</p>
+<h2 id="2-enterprise-reference-architecture">2. Enterprise reference architecture</h2>
+<pre><code class="language-text">Source repository -&gt; PR review + code owners + security scanning
+                -&gt; contract tests + integration tests + change log
+                -&gt; protected release tag + reviewed commit + signed provenance
+                -&gt; private module registry or approved Git source
+                -&gt; version catalog + policy + promotion manifest
+                -&gt; environment root (dev -&gt; staging -&gt; prod)
+                -&gt; init / validate / plan / approval / apply
+                -&gt; DBRE workload checks + rollback evidence
+</code></pre>
+<p>A registry is a distribution and discovery mechanism, not a replacement for repository review or provenance checks. Terraform <strong>registry module version</strong> is configured with <code>version</code>; a Git module is pinned through a source URL <code>?ref=</code> (prefer a reviewed full commit SHA for immutability). Local module sources are suitable for this offline lab but are not evidence of a published registry release.</p>
+<h2 id="3-versioning-semantics-and-breaking-changes">3. Versioning semantics and breaking changes</h2>
+<p>Read the two consumer examples differently. For Git, <code>//network</code> selects the package subdirectory and <code>?ref=</code> selects the revision. Do not combine a raw commit ID with a shallow <code>depth</code> setting. For the registry example, review the module version in the call separately from the provider selections recorded by Terraform.</p>
+<p>For a stable public interface from 1.0.0 onward, use SemVer <code>MAJOR.MINOR.PATCH</code>: patch for compatible fixes, minor for backward-compatible features, major for breaking interface or behavior changes. A technically additive change may still require major-version treatment if it changes defaults, causes resource replacement, alters IAM or creates unacceptable operational impact.</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Typical classification</th>
+<th>Required acceptance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Documentation/test-only fix</td>
+<td>patch</td>
+<td>static and unit tests</td>
+</tr>
+<tr>
+<td>Optional input with safe default</td>
+<td>minor</td>
+<td>contract regression and plan</td>
+</tr>
+<tr>
+<td>Additional non-sensitive output</td>
+<td>minor</td>
+<td>consumer contract tests</td>
+</tr>
+<tr>
+<td>Rename/remove required input</td>
+<td>major</td>
+<td>coordinated consumer migration</td>
+</tr>
+<tr>
+<td>Rename/remove output</td>
+<td>major</td>
+<td>downstream compatibility tests</td>
+</tr>
+<tr>
+<td>Resource address move</td>
+<td>depends on compatibility</td>
+<td><code>moved</code> block and no-replace plan</td>
+</tr>
+<tr>
+<td>Database engine or subnet change</td>
+<td>operationally breaking</td>
+<td>DBRE review, backup, failover</td>
+</tr>
+<tr>
+<td>Tighten validation</td>
+<td>potentially breaking</td>
+<td>inventory all caller values</td>
+</tr>
+<tr>
+<td>Provider major upgrade</td>
+<td>potentially breaking</td>
+<td>plugin compatibility, state and plan review</td>
+</tr>
+</tbody>
+</table>
+<p>Version 0.y.z denotes initial development. Do not assume compatibility there. SemVer permits prerelease and build identifiers. The fixture deliberately accepts only stable numeric triples.</p>
+<p>Never equate <code>terraform init -upgrade</code> with a safe production deployment. It can update provider selections and module packages within configured constraints; always inspect dependency changes and a fresh plan.</p>
+<h2 id="4-module-source-and-registry-fundamentals">4. Module source and registry fundamentals</h2>
+<h3 id="public-terraform-registry">Public Terraform Registry</h3>
+<pre><code class="language-hcl">module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "5.0.0"
+}
+</code></pre>
+<p>Illustrative only; review actual available versions and source before use. Registry addresses include namespace/name/provider. The <code>version</code> argument applies to registry-sourced modules, not local or generic Git modules.</p>
+<h3 id="private-registry">Private registry</h3>
+<pre><code class="language-hcl">module "database" {
+  source  = "app.terraform.io/example-org/database/aws"
+  version = "2.4.1"
+}
+</code></pre>
+<p>Illustrative: requires a configured registry, authentication and an existing module release. Authenticate module downloads with credentials accepted by the registry host. Configure cloud provider authentication separately; never commit tokens.</p>
+<h3 id="pinned-git-source">Pinned Git source</h3>
+<pre><code class="language-hcl">module "network" {
+  source = "git::https://github.com/example/platform-modules.git//modules/network?ref=0123456789abcdef0123456789abcdef01234567"
+}
+</code></pre>
+<p>The <code>//</code> selects a subdirectory; the query pins a full SHA. Review repository and commit provenance. Branches and tags can move. Do not combine a raw commit ID with a shallow clone depth parameter. For this Git example, the release version in the catalog is descriptive metadata. Only the ref selects the checkout.</p>
+<h3 id="local-development-source">Local development source</h3>
+<pre><code class="language-hcl">module "network" {
+  source = "./modules/network"
+}
+</code></pre>
+<p>The local source example shows only the source argument. Supply environment, cidr and owner as shown in the root main.tf. The lab uses local modules and a separate version catalog fixture to simulate the registry/release gate. This deliberately avoids network calls.</p>
+<h2 id="5-dependency-resolution-and-lockfile-boundaries">5. Dependency resolution and lockfile boundaries</h2>
+<p><code>required_version</code> constrains the Terraform CLI; <code>required_providers</code> constrains provider plugin versions. Root provider selection is recorded in <code>.terraform.lock.hcl</code>; <strong>that lockfile does not lock child module source versions</strong>. Module version selections must be constrained and governed explicitly in the root configuration and release manifest.</p>
+<p>For each provider source address, Terraform must find one version satisfying the root and all child requirements. For example, a root constraint <code>~&gt; 5.40.0</code> allows 5.40.x and conflicts with a child minimum of 5.41.0. A broader <code>~&gt; 5.40</code> allows 5.41.0 and excludes 6.0.0. Review compatibility before changing the constraint. Aliases select configurations of the same provider version.</p>
+<p>A fresh installation can resolve a newer matching registry module even with an unchanged provider lock file. Inventory nested modules as well as direct dependencies. In an initialized directory, use <code>init -upgrade</code> only during a deliberate upgrade review. Compare the old and new versions, lock file and plan. The local lab has no installable provider plugins and may generate no provider lock file.</p>
+<p>A reusable child module usually specifies a compatible minimum provider version rather than forcing a single patch release. Root applications should pin versions more tightly and commit their provider lockfile. Run <code>terraform providers</code> to inspect requirements. Review lockfile hash changes as supply-chain changes.</p>
+<h2 id="6-release-governance-and-promotion">6. Release governance and promotion</h2>
+<p>A production release requires code owner approval, contract tests, plan comparison, SBOM/provenance where available, policy checks, changelog, rollback path, environment-by-environment promotion and runtime SLO verification. Use separate state/identity per environment. Prefer an immutable catalog of approved releases; never auto-promote a new major version into production without DBRE sign-off.</p>
+<p>Chapter 032 consumers still receive schema version 1, including network and application owner fields. The optional labels and settings inputs remain available. Module release numbers, the contract schema number and provider state schema revisions evolve independently. Confirm provider downgrade support before rollback.</p>
+<p>The offline lab includes the following components.</p>
+<ul>
+<li><code>modules/network</code>, <code>modules/database</code>, <code>modules/application</code> with typed output contracts.</li>
+<li>Dev/prod root variables and <code>terraform_data</code> resources only.</li>
+<li>A release manifest, version policy, safe and unsafe fixtures, plan fixtures, Python gate and unit tests.</li>
+<li>An illustrative private registry consumer and Git pinning reference (not executable without external services).</li>
+</ul>
+<h2 id="7-lab-a--run-the-offline-composition">7. Lab A — Run the offline composition</h2>
+<p>Run the following Bash blocks in order from the repository root in one fresh session without Terraform environment overrides. Use encrypted local storage. Keep each root separate from the outset. The lab uses only the built-in terraform_data resource.</p>
+<pre><code class="language-bash">set -euo pipefail
+umask 077
+lab="$PWD/infrastructure-as-code/labs/chapter-033"
+work=$(mktemp -d)
+terraform version
+for stage in dev prod; do
+  mkdir "$work/$stage"
+  cd "$work/$stage"
+  cp "$lab"/{versions,variables,main,outputs}.tf .
+  cp "$lab/environments/$stage.tfvars" inputs.tfvars
+  mkdir modules
+  for child in network database application; do
+    mkdir "modules/$child"
+    cp "$lab/modules/$child"/{versions,variables,main,outputs}.tf "modules/$child/"
+  done
+  terraform fmt -check -recursive
+  terraform init -input=false
+  terraform validate
+  terraform providers
+  [[ $(terraform workspace show) == default ]]
+done
+cd "$work/dev"
+terraform plan -input=false -var-file=inputs.tfvars -out=chapter033.tfplan
+terraform show chapter033.tfplan
+</code></pre>
+<p>Review the dev plan. Continue only for exactly four local creations matching the addresses below. Keep plan files and state private.</p>
+<pre><code class="language-bash">printf '%s\n' module.application.terraform_data.application module.database.terraform_data.database \
+  module.network.terraform_data.network terraform_data.audit &gt; "$work/expected"
+terraform apply chapter033.tfplan
+terraform state list | LC_ALL=C sort | diff - "$work/expected"
+terraform output
+terraform plan -input=false -var-file=inputs.tfvars -detailed-exitcode
+</code></pre>
+<p>The second plan must exit 0. Exit 1 indicates an error and 2 indicates changes. Both stop the shell. Compare the network ID with the database network_id and the database ID with the application database_id.</p>
+<h2 id="8-lab-b--version-policy-and-negative-release-tests">8. Lab B — Version policy and negative release tests</h2>
+<pre><code class="language-bash">(cd "$work/prod" &amp;&amp; terraform plan -input=false -var-file=inputs.tfvars)
+bash "$lab/run-preflight.sh" --policy-only
+</code></pre>
+<p>Keep prod plan-only. Expect a safe pass and two independent denials for the unsafe manifest and destructive plan, followed by unit tests. Full preflight without the flag also checks formatting without rewriting files, initializes without backend access and validates the configuration. Run it in a clean checkout. Missing tools fail full preflight.</p>
+<p>The synthetic promotion checks the three child releases against the separate version-policy.json catalog. It compares exact version, source, major, owner, environment identity and state namespace. It also checks the declared dependency chain, evidence flags and database safeguards. The plan fixture represents one database update with three no-ops. The checker rejects other actions and full Terraform plan JSON. It supports a restricted subset of registry and HTTPS Git addresses. The local Terraform code never downloads the example releases.</p>
+<p>Policy and fixtures share a repository. For production, protect catalog changes through independent review. Verify the resolved artifact and provenance, caller and backend, then bind test results and approvals to the exact artifact, configuration revision and saved plan. Boolean flags and identity names cannot establish those facts.</p>
+<h2 id="9-lab-c--upgrade-and-rollback-simulation">9. Lab C — Upgrade and rollback simulation</h2>
+<p>Run these tests against in-memory copies. Keep the baseline catalog unchanged.</p>
+<pre><code class="language-bash">(
+  cd "$lab"
+  python3 -m unittest -v \
+    test_release_gate.ReleaseGateTests.test_minor_promotion \
+    test_release_gate.ReleaseGateTests.test_self_approval \
+    test_release_gate.ReleaseGateTests.test_unknown_patch \
+    test_release_gate.ReleaseGateTests.test_unpinned_branch \
+    test_release_gate.ReleaseGateTests.test_changed_revision
+)
+</code></pre>
+<ol>
+<li>The database may move from 2.3.1 to cataloged 2.4.1 with all declared attestations. Removing any one must deny the upgrade.</li>
+<li>Changing both the proposed version and its claimed major to 3 must fail. An uncataloged patch, a moving branch and a different full Git revision must also fail.</li>
+<li>In a disposable copy, rename the database contract output without updating its caller. Reinitialize and validate. Confirm the missing attribute diagnostic. Restore the interface and require a fresh clean plan against the unchanged dev baseline.</li>
+<li>Before a real promotion, verify backups and DBRE approval. Preserve state versions and audit evidence. If the upgrade fails, freeze writers and compare the actual objects with state before reverting code or choosing a forward migration. A Git revert cannot restore data.</li>
+</ol>
+<h2 id="10-registry-publication-workflow">10. Registry publication workflow</h2>
+<p><strong>Private registry:</strong> choose approved VCS repository, enforce naming/version tagging rules for the provider's registry implementation, connect registry service, publish immutable release, grant consumer access, validate registry metadata and download, record provenance. Registry naming and tag semantics vary by platform; follow the selected registry's current documentation.</p>
+<p><strong>Public registry</strong> — Use a public GitHub repository named <code>terraform-&lt;PROVIDER&gt;-&lt;NAME&gt;</code>, follow the standard module structure, review documentation and licensing, and tag a semantic release. Test the published version in an isolated consumer. Public release does not imply enterprise security approval.</p>
+<p><strong>Git-only distribution:</strong> pin reviewed commit SHAs; document source subdirectory, provenance and migration. A Git URL with <code>ref=v1.2.3</code> depends on tag governance and immutability controls.</p>
+<h2 id="11-sredbre-production-scenarios">11. SRE/DBRE production scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Module upgrade risk</th>
+<th>Acceptance outside Terraform</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL / Aurora / RDS</td>
+<td>engine, storage, parameter or subnet replacement</td>
+<td>PITR/WAL, replicas, backup and query health</td>
+</tr>
+<tr>
+<td>Elasticsearch / OpenSearch</td>
+<td>domain recreation, node changes</td>
+<td>snapshots, shard health, latency</td>
+</tr>
+<tr>
+<td>EKS / AKS</td>
+<td>cluster or node group replacement</td>
+<td>workload readiness, PDBs, storage</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>failover, endpoint or persistence changes</td>
+<td>replication, RDB/AOF, client reconnect</td>
+</tr>
+<tr>
+<td>Kafka / MSK</td>
+<td>broker or networking changes</td>
+<td>ISR, lag, availability</td>
+</tr>
+<tr>
+<td>Snowflake</td>
+<td>grants, integrations, warehouse config</td>
+<td>privilege audit, queries, cost</td>
+</tr>
+<tr>
+<td>MongoDB</td>
+<td>topology or security changes</td>
+<td>quorum, backups, application health</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Failed to download module</td>
+<td>registry/network/auth</td>
+<td>verify source, token scope, outage</td>
+</tr>
+<tr>
+<td>Module version not found</td>
+<td>tag or registry metadata</td>
+<td>check immutable release catalog</td>
+</tr>
+<tr>
+<td>Invalid module version constraint</td>
+<td>incompatible SemVer range</td>
+<td>inspect declared versions</td>
+</tr>
+<tr>
+<td>Unsupported argument</td>
+<td>breaking input change</td>
+<td>pin old version or migrate caller</td>
+</tr>
+<tr>
+<td>Unsupported attribute</td>
+<td>output contract changed</td>
+<td>restore compatible contract</td>
+</tr>
+<tr>
+<td>Provider constraint conflict</td>
+<td>child/root requirements incompatible</td>
+<td>inspect <code>terraform providers</code></td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>internal address/immutable argument</td>
+<td>use moved blocks for address changes only and review immutable changes separately</td>
+</tr>
+<tr>
+<td>Drift after rollback</td>
+<td>state differs from reverted HCL</td>
+<td>fresh plan and reconcile</td>
+</tr>
+<tr>
+<td>Suspicious source change</td>
+<td>tag moved or supply-chain compromise</td>
+<td>freeze, compare SHA, incident response</td>
+</tr>
+<tr>
+<td>Apply succeeds but DB fails</td>
+<td>infrastructure != data availability</td>
+<td>invoke DBRE recovery and health checks</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-production-runbooks">13. Production runbooks</h2>
+<p><strong>Publish:</strong> owner review → release notes and compatibility matrix → automated tests → source/provenance verification → immutable version → registry publication → isolated consumer test → promotion.</p>
+<p><strong>Upgrade:</strong> inventory roots and stateful dependencies → pin target release → compare manifests/provider locks → static and negative tests → fresh plan → approve replacements explicitly → backup → apply with lock → verify real services and SLO → audit.</p>
+<p><strong>Compromised module:</strong> freeze pipeline → revoke registry credentials → identify affected versions/consumers → pin trusted commit → inspect state and IAM → rotate secrets → incident RCA.</p>
+<p><strong>Failed upgrade:</strong> stop concurrent applies → preserve state/version evidence → restore compatible module version or reviewed migration → fresh plan → DBRE validation. Never force state push or assume Git revert restores data.</p>
+<h2 id="14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Versioning and compatibility model</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Registry and source pinning controls</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Dependency/provider governance</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Automated positive/negative tests</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Upgrade, rollback and incident runbooks</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE production evidence</td>
+<td style="text-align:right">10</td>
+</tr>
+</tbody>
+</table>
+<p>Pass &gt;=85 with zero critical failures. Critical: unpinned production module, unsigned/unreviewed artifact where required, credentials in source, unapproved destructive plan, cross-environment state reuse, missing DB backup or a false recovery claim.</p>
+<h2 id="15-cleanup-and-review-questions">15. Cleanup and review questions</h2>
+<p>Confirm the original dev workspace and inventory before cleanup.</p>
+<pre><code class="language-bash">cd "$work/dev"
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - "$work/expected"
+terraform plan -destroy -input=false -var-file=inputs.tfvars -out=cleanup.tfplan
+terraform show cleanup.tfplan
+</code></pre>
+<p>Only after confirming exactly four expected local deletions, run the following.</p>
+<pre><code class="language-bash">terraform apply cleanup.tfplan
+terraform state list &gt; remaining
+[[ ! -s remaining ]]
+cd "$lab"
+</code></pre>
+<p>Dispose of all temporary roots, plans and logs under your storage policy. The prod exercise never applies resources.</p>
+<p>Questions: Why does the provider lockfile not pin modules? What does <code>version</code> apply to? Why is <code>?ref=main</code> unsafe? How do registry and Git source differ? Which changes are breaking? What does <code>init -upgrade</code> do? Why do module tags need governance? How do you prove provenance? What are DBRE upgrade gates? Why is Git rollback not state/data rollback?</p>
+<blockquote>
+<p><strong>Operational check.</strong> Initialization with the upgrade option can change dependency selections within the allowed constraints. Review the diff. <a href="https://developer.hashicorp.com/terraform/cli/commands/init">Initialization</a>.</p>
+</blockquote>
+<h2 id="official-references">Official references</h2>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/configuration">Module sources</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Dependency lock file</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/expressions/version-constraints">Version constraints</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/providers">Provider inventory</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/providers/requirements">Provider requirements</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/registry/modules/publish">Public registry</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cloud-docs/registry/publish-modules">HCP private registry</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Refactoring</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Plan JSON</a></li>
+<li><a href="https://semver.org/">Semantic Versioning</a></li>
+</ul>
+<p><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">← 032</a> · <a href="../index.html#part-07">Part 07</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-033/index.html">Lab 033</a> · <a href="034-terraform-module-testing-mock-providers-ci-quality-gates.html">034 →</a></p>
+</main><aside><a href="#1-mission-and-learning-outcomes">1. Mission and learning outcomes</a><a href="#2-enterprise-reference-architecture">2. Enterprise reference architecture</a><a href="#3-versioning-semantics-and-breaking-changes">3. Versioning semantics and breaking changes</a><a href="#4-module-source-and-registry-fundamentals">4. Module source and registry fundamentals</a><a href="#5-dependency-resolution-and-lockfile-boundaries">5. Dependency resolution and lockfile boundaries</a><a href="#6-release-governance-and-promotion">6. Release governance and promotion</a><a href="#7-lab-a--run-the-offline-composition">7. Lab A — Run the offline composition</a><a href="#8-lab-b--version-policy-and-negative-release-tests">8. Lab B — Version policy and negative release tests</a><a href="#9-lab-c--upgrade-and-rollback-simulation">9. Lab C — Upgrade and rollback simulation</a><a href="#10-registry-publication-workflow">10. Registry publication workflow</a><a href="#11-sredbre-production-scenarios">11. SRE/DBRE production scenarios</a><a href="#12-troubleshooting">12. Troubleshooting</a><a href="#13-production-runbooks">13. Production runbooks</a><a href="#14-acceptance-rubric-100-points">14. Acceptance rubric (100 points)</a><a href="#15-cleanup-and-review-questions">15. Cleanup and review questions</a><a href="#official-references">Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="032-terraform-module-inputs-outputs-validation-contract-testing.html">← Previous 032</a><a href="../index.html">IaC · 33 of 120</a><a href="034-terraform-module-testing-mock-providers-ci-quality-gates.html">Next 034 →</a></nav></body></html>

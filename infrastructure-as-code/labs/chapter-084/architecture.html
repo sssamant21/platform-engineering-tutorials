@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 084 — Zero-trust architecture</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-084--zero-trust-architecture">Chapter 084 — Zero-trust architecture</h1>
+<p><strong>Source:</strong> protected PR, signed commits and independent reviewers.</p>
+<p><strong>CI:</strong> untrusted code runs without production secrets; pinned toolchain and isolated runner.</p>
+<p><strong>CD:</strong> exact-subject short-lived OIDC identity; distinct AWS/Azure/GCP environment roles; scoped IAM/RBAC, org policies, KMS and state access.</p>
+<p><strong>Kubernetes:</strong> dedicated ServiceAccounts, namespace Roles, admission, NetworkPolicy, Pod Security and GitOps controller isolation.</p>
+<p><strong>DBRE:</strong> separate application/migration/admin roles; credential overlap and connection-pool verification; encrypted backups, PITR, restore rehearsal, RPO/RTO.</p>
+<p><strong>Audit:</strong> CloudTrail, Azure Activity Logs, GCP Cloud Audit Logs, Kubernetes audit and immutable change approvals.</p>
+</main></html>

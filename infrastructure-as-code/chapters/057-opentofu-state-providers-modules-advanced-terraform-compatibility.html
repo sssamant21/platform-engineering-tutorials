@@ -1,0 +1,327 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 057 — OpenTofu State, Providers, Modules and Advanced Terraform Compatibility</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 057</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">← Previous 056</a><a href="../index.html">IaC · 57 of 120</a><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">Next 058 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-057/index.html">Lab 057</a></header><div class="layout"><main><h1 id="chapter-057--opentofu-state-providers-modules-and-advanced-terraform-compatibility">Chapter 057 — OpenTofu State, Providers, Modules and Advanced Terraform Compatibility</h1>
+<p><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">← 056</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-057/index.html">Lab 057</a> · <a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">058 →</a></p>
+<p><strong>Part 12 — OpenTofu and Terragrunt · Chapter 057/120</strong><br/>
+<strong>Audience:</strong> SRE, DBRE, platform engineering, security and IaC owners.<br/>
+<strong>Prerequisites</strong> — Chapter 056, Terraform 1.12.2, OpenTofu 1.11.5, Bash 4+ and Python 3.9+ on Linux. On Windows use WSL2 with the project and temporary directory on the Linux filesystem. The optional provider exercise targets Linux x86-64.</p>
+<blockquote>
+<p><strong>Scope.</strong> The required drill uses temporary local state, built-in resources and a local child module. The optional exercise uses the Random provider in a separate disposable directory. Use reviewed binaries and source, a clean shell without CLI overrides and no cloud credentials. Never run the drill against an existing backend. No production change, forced unlock or state push is part of this chapter.</p>
+</blockquote>
+<h2 id="1-outcomes-and-operational-scope">1. Outcomes and operational scope</h2>
+<p>Understand OpenTofu state lineage and serial, provider schema and source addresses, module interface/version contracts, backend isolation and locking, compatibility testing between Terraform and OpenTofu, and safe state recovery. Build a reproducible contract lab, a JSON plan policy gate, automated negative tests and production incident runbooks. Different OpenTofu/Terraform releases can diverge: do not assume that HCL syntax, state formats, encryption features, provider schemas or plan JSON are bidirectionally compatible.</p>
+<h2 id="2-architecture">2. Architecture</h2>
+<p>For each root, record the commit, executor, backend object and workspace before planning. Initialization selects the backend and resolves providers and modules. Planning reads state and may query real infrastructure. Review the plan and the identity of the target before allowing one authorized runner to apply it. Confirm the resulting state and service health before reopening automation.</p>
+<p><strong>Example.</strong> If a database plan suddenly proposes creating every instance, stop first. Compare the account, workspace, effective backend key and expected resource IDs with the last successful run. A new empty state can produce valid-looking create actions even though the databases already exist.</p>
+<p><strong>Separation:</strong> <code>network/dev</code>, <code>network/prod</code>, <code>database/dev</code>, and <code>database/prod</code> each have a distinct root, backend key, access boundary, pipeline and state lifecycle. Avoid relying solely on CLI workspaces for strong production isolation.</p>
+<h2 id="3-state-model-and-backend-guarantees">3. State model and backend guarantees</h2>
+<p>The optional Random exercise installs two versions in separate engine mirrors. Installation checks archive selection and lock files. Only the full provider run can compare schemas, verify ID preservation and observe replacement after changing byte_length. Keep the replacement plan unapplied.</p>
+<p>State maps configuration addresses to remote object identities, provider addresses, attributes and dependencies. Its <strong>lineage</strong> identifies a state history; <strong>serial</strong> advances on updates. Neither alone proves resource correctness. Backends must provide appropriate locking, versioning, encryption, IAM, audit logs and restore capability. Check whether a particular backend and OpenTofu version support each requirement. An object-store version is not equivalent to a tested recovery.</p>
+<p>Copies of one snapshot can have identical lineage and serial despite living at different keys. Two independent writers can advance copies separately. Compare the effective backend identity, protected digest, version history and change log before choosing an authoritative copy. A state lock protects supported operations while held. Keep an external writer freeze through the review gap between plan and apply.</p>
+<p><strong>State inventory:</strong> capture root, environment, backend type/key, executor version, provider selections, lineage, serial, last successful apply, lock owner, backup identifier, state sensitivity and resource count. Do not print raw state into CI logs; state and plans may contain secrets.</p>
+<p><strong>State repair:</strong> use <code>moved</code> for a tracked object whose address changes. Use a supported import only for a verified existing object that lacks a binding. Check that no other address or state already owns it. Review the full plan before applying. <code>state mv</code>, <code>state rm</code>, <code>state push</code>, and <code>force-unlock</code> require separate, audited procedures. Removing a state address does not delete the infrastructure object, but can lead to recreation or loss of management.</p>
+<h2 id="4-provider-compatibility">4. Provider compatibility</h2>
+<p>Provider <strong>source address</strong>, <strong>version</strong>, <strong>lockfile checksums</strong>, <strong>schema version</strong> and authentication behavior must be verified for each root. Use explicit <code>required_providers</code> and constrained versions; review provider upgrade guides. Provider aliases must be passed explicitly to child modules when required. Prefer OIDC/workload identity over long-lived credentials. Some providers are not published identically across registries and mirrors; test installation and checksums in the same CI runner architecture.</p>
+<pre><code class="language-hcl">terraform {
+  required_version = "&gt;= 1.7.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~&gt; 5.0"
+    }
+  }
+}
+# Illustration only: choose tested versions for the actual root.
+</code></pre>
+<p>The example permits AWS provider versions from 5.0.0 up to but excluding 6.0.0. The CLI constraint is also a range. Neither selects an exact binary. Terraform and OpenTofu can resolve the same shorthand to different hosts. Inspect the fully qualified address in each lock file, the selected version and the trusted hashes for every runner platform. Review changes from <code>init -upgrade</code> separately. Use <code>init -lockfile=readonly</code> in routine CI once the reviewed provider lock file exists.</p>
+<p>Each module declares its own provider requirements. Define configurations in the root. A child needing an alternate configuration declares it via <code>configuration_aliases</code>. The parent maps that name to a configured instance using the module’s <code>providers</code> argument. Keep the old configuration available while state still depends on it.</p>
+<p>The version reported for a resource by <code>providers schema -json</code> is its schema version. It can stay unchanged across provider releases. A schema comparison alone cannot predict every replacement. Inspect the planned actions and replacement paths with representative state. A provider upgrade can change defaults, computed fields and replacement behavior. Block unexpected replacements, especially RDS/Aurora, PostgreSQL, EKS, KMS keys, storage volumes and DNS.</p>
+<h2 id="5-module-contracts-and-compatibility">5. Module contracts and compatibility</h2>
+<p>Modules expose inputs, outputs, version requirements, provider requirements and lifecycle assumptions. Pin full Git commit IDs or exact registry versions. Tags can move and the provider lock file does not pin remote modules. Review local modules with the root commit and review transitive modules and licenses. Design contracts with validated inputs, stable output names and backward-compatible changes. A module upgrade can change resource addresses or <code>for_each</code> keys. Without a mapping, the plan can show a deletion and a creation at different addresses. A replacement at one address instead combines both actions in the same resource change.</p>
+<p><strong>Testing layers:</strong> <code>tofu fmt</code>, <code>tofu validate</code>, static security checks, module unit/contract tests, isolated plan review, sandbox integration and staged promotion. Compare <strong>meaningful actions and identities</strong>, not raw textual plan diffs. Unknown/sensitive values require conservative handling. A real policy engine must parse native <code>tofu show -json</code> and account for module paths, change actions, replace paths, deposed instances and provider-specific risk.</p>
+<h2 id="6-compatibility-matrix">6. Compatibility matrix</h2>
+<table>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Evidence</th>
+<th>Failure</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform ↔ OpenTofu CLI</td>
+<td>pinned versions, release notes</td>
+<td>syntax/state divergence</td>
+<td>isolated reproduction</td>
+</tr>
+<tr>
+<td>Provider registry</td>
+<td>source, checksums, platform</td>
+<td>download/signature failure</td>
+<td>approved mirror/pin</td>
+</tr>
+<tr>
+<td>Provider schema</td>
+<td>schema diff, no replacement</td>
+<td>database replacement</td>
+<td>block apply, verify old reader on a copy before reverting</td>
+</tr>
+<tr>
+<td>Module interface</td>
+<td>input/output/addresses</td>
+<td>unintended rename</td>
+<td>moved blocks + review</td>
+</tr>
+<tr>
+<td>Remote state</td>
+<td>key, lineage, serial, lock</td>
+<td>competing writer</td>
+<td>freeze and reconcile</td>
+</tr>
+<tr>
+<td>Backend restore</td>
+<td>encrypted backup, tested restore</td>
+<td>unreadable state</td>
+<td>isolated restore</td>
+</tr>
+<tr>
+<td>CI identity</td>
+<td>OIDC, scoped role, audit</td>
+<td>wrong account/permissions</td>
+<td>revoke/repair identity</td>
+</tr>
+<tr>
+<td>Native plan adapter</td>
+<td>action/schema tests</td>
+<td>policy bypass</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>DBRE stateful workloads</td>
+<td>snapshot + PITR and cutover</td>
+<td>data loss</td>
+<td>restore drill, DBRE approval</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-executable-labs">7. Executable labs</h2>
+<h3 id="lab-a--state-lock-contention-and-cross-tool-comparison">Lab A — State, lock contention and cross-tool comparison</h3>
+<p>Review the four Terraform files and Python helpers before starting. From the repository root run the following commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-057
+bash run-preflight.sh
+</code></pre>
+<p>The runner checks the exact CLI versions and formatting. It uses only the reviewed files in fresh directories. Both CLIs must accept the simulated production inputs and reject a mutation of each of the 35 inputs. Only local development contracts are applied. A field named <code>backend_key</code> in the contract is metadata and does not select a backend.</p>
+<p>Terraform creates four contracts. OpenTofu reads an isolated copy. The drill compares the four addresses, IDs, values and outputs in the two native no-change plans. An output-only write on the candidate must preserve lineage, advance the serial and leave a clean plan. Compare the resulting IDs, contract values and outputs to the Terraform baseline again. Only the added marker is expected. The drill tests eleven altered copies of that plan in memory, including an ID change and a missing marker. Terraform then recovers from a checksum-verified copy of its original backup. This establishes recovery of the original exercise snapshot only.</p>
+<p>The module exercise also holds a POSIX record lock on its temporary state file. Both CLIs must reject a competing plan and then plan successfully after release. This is a local filesystem test. Test remote locking and CI writer exclusion independently.</p>
+<h3 id="lab-b--policy-and-negative-tests">Lab B — Policy and negative tests</h3>
+<p>From the lab directory, run the fixture tests independently.</p>
+<pre><code class="language-bash">bash run-preflight.sh --policy-only
+</code></pre>
+<p>The safe manifest and complete four-address no-op inventory must pass. Pair the unsafe manifest with the safe plan, then the safe manifest with the replacement plan. Each must return 1. Invalid JSON or invocation returns 2. Try removing one resource or changing the backend key within the same environment. Both must fail. The fixture schema deliberately excludes updates and moves. The separate native drills inspect only their own known plan shapes.</p>
+<h3 id="lab-c--provider-audit-and-optional-upgrade">Lab C — Provider audit and optional upgrade</h3>
+<pre><code class="language-bash">bash examples/opentofu-readonly-audit.sh.example
+</code></pre>
+<p>The audit checks CLI versions, formatting and lock file presence. It avoids initialization, which can download code and write files even when backend initialization is disabled. The built-in provider alone requires no downloaded package.</p>
+<p>For the optional exercise, use approved Linux AMD64 ZIPs from the <a href="https://releases.hashicorp.com/terraform-provider-random/3.6.3/">Random 3.6.3 release</a> and <a href="https://releases.hashicorp.com/terraform-provider-random/3.7.2/">Random 3.7.2 release</a>. Verify the publisher and signed checksums through your approved process before execution. Put both original ZIPs in a directory and set <code>ARCHIVES</code> to its absolute path.</p>
+<pre><code class="language-bash">python3 provider_drill.py "${ARCHIVES:?set the reviewed archive directory}" --install-only
+python3 provider_drill.py "$ARCHIVES"
+</code></pre>
+<p>The first command checks pinned SHA-256 values, installs each release from a temporary filesystem mirror and repeats initialization with a read-only lock file. The mirror uses each CLI’s own default registry hostname. The same reviewed bytes are staged under both. This does not test public registry availability or signatures.</p>
+<p>The second command checks whether the Linux runner can create a local Unix socket for plugin communication. If this fails, record the runtime check as pending and use an approved runner with local plugin support. Keep package verification enabled. It creates a local <code>random_id</code> with 3.6.3, compares schemas and requires an unchanged ID and no changes under 3.7.2. It then changes <code>byte_length</code> from 8 to 16 and expects a replacement plan, which it never applies. An installation success without plugin execution leaves this runtime check pending.</p>
+<h3 id="lab-d--module-refactor-and-incident-drill">Lab D — Module refactor and incident drill</h3>
+<p>The full runner executes this case with each CLI. A local child module accepts a label and returns the ID of its built-in record. Renaming the call from <code>old</code> to <code>new</code> without a mapping must propose two actions, deletion at the old address and creation at the new one. Discard that plan. The exercise then adds this block in the calling module.</p>
+<pre><code class="language-hcl">moved {
+  from = module.old
+  to   = module.new
+}
+</code></pre>
+<p>A move can preserve the ID while changing the resource. The drill changes the module label from <code>stable</code> to <code>changed</code> with the mapping in place. Both plans identify the new address and its predecessor. Check the action to decide whether the plan is safe for this address-only change.</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Expected resource actions</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rename without mapping</td>
+<td>Delete old and create new</td>
+<td>Discard</td>
+</tr>
+<tr>
+<td>Mapping plus changed label</td>
+<td>Update with the same ID</td>
+<td>Discard and restore the original label</td>
+</tr>
+<tr>
+<td>Mapping with the original label</td>
+<td>No-op with matching old and new values</td>
+<td>Apply the address change in the lab</td>
+</tr>
+</tbody>
+</table>
+<p>The final plan must report the previous address and a no-op resource action. Apply the move in the temporary directory. Verify that only <code>module.new.terraform_data.record</code> remains, that the output ID and lineage are unchanged and that the serial advanced. Replan with no changes. Retain historical moves while consumers can upgrade from older addresses.</p>
+<p>For an approved integration exercise, separately test a representative provider major upgrade, competing CI jobs, encrypted backend recovery, database identity and PITR in a disposable environment. Record timestamps, owners, SLO impact and rollback criteria. Copying state alone does not isolate the resources it names.</p>
+<h2 id="8-production-sredbre-scenarios">8. Production SRE/DBRE scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Incident</th>
+<th>Symptoms</th>
+<th>Investigation</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State lock contention</td>
+<td>apply timeout</td>
+<td>CI jobs, lock owner</td>
+<td>freeze writers, never force-unlock active job</td>
+</tr>
+<tr>
+<td>Backend wrong key</td>
+<td>resources appear new</td>
+<td>backend config, root</td>
+<td>stop and correct isolation</td>
+</tr>
+<tr>
+<td>Provider schema upgrade</td>
+<td>unexpected replace</td>
+<td>lockfile/schema diff</td>
+<td>restore tested version</td>
+</tr>
+<tr>
+<td>Module refactor</td>
+<td>address replacement</td>
+<td>module path and <code>for_each</code></td>
+<td>moved block with reviewed plan</td>
+</tr>
+<tr>
+<td>Registry outage</td>
+<td>init fails</td>
+<td>mirror/proxy/checksum</td>
+<td>approved cache/mirror</td>
+</tr>
+<tr>
+<td>Credential expiry</td>
+<td>403/401</td>
+<td>OIDC token/role</td>
+<td>rotate identity without exposing secrets</td>
+</tr>
+<tr>
+<td>Corrupted state</td>
+<td>parse failure</td>
+<td>versioned backup, checksum</td>
+<td>isolated restore and reconciliation</td>
+</tr>
+<tr>
+<td>Concurrent executors</td>
+<td>serial divergence</td>
+<td>pipeline audit</td>
+<td>halt, elect one writer</td>
+</tr>
+<tr>
+<td>DB replacement plan</td>
+<td>potential downtime</td>
+<td>RDS/PG resource lifecycle</td>
+<td>deny, engage DBRE</td>
+</tr>
+<tr>
+<td>Secret in state</td>
+<td>leak risk</td>
+<td>state ACL/audit</td>
+<td>rotate, restrict and investigate</td>
+</tr>
+<tr>
+<td>Drift after hotfix</td>
+<td>unexpected update</td>
+<td>cloud inventory</td>
+<td>review import/reconcile</td>
+</tr>
+<tr>
+<td>Failed rollback</td>
+<td>incompatible state</td>
+<td>format, schema, actual IDs</td>
+<td>forward repair or isolated restore</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-troubleshooting-commands">9. Troubleshooting commands</h2>
+<p>From the lab directory, use these checks to isolate formatting and policy errors.</p>
+<pre><code class="language-bash">tofu fmt -check -recursive
+terraform fmt -check -recursive
+python3 -m unittest -v test_compatibility_gate.py
+</code></pre>
+<p>If a lock test fails, verify local record-lock support and the actual CLI diagnostic. Never disable locking to pass the lab. For a provider failure, distinguish package resolution, checksum mismatch, plugin startup and schema loading. A denied local socket can prevent validation even after successful installation. Keep state, JSON plans and unredacted provider logs out of tickets.</p>
+<h2 id="10-runbooks">10. Runbooks</h2>
+<p><strong>R1 — Baseline:</strong> record tool versions, provider checksums, module revisions, backend key, state lineage/serial, lock owner, resource IDs, DB SLO and backup evidence.</p>
+<p><strong>R2 — Provider upgrade:</strong> freeze changes, review release notes, pin and validate in isolated backend, compare action/replace paths, block stateful deletion, promote through staging.</p>
+<p><strong>R3 — Module refactor:</strong> review address moves and outputs, use declarative moved blocks, run plan, verify IDs unchanged and preserve rollback.</p>
+<p><strong>R4 — Lock/serial conflict:</strong> stop CI writers, determine authoritative state, preserve encrypted versions, reconcile real infrastructure before any recovery.</p>
+<p><strong>R5 — State disaster:</strong> restore an encrypted version to isolated backend, validate checksum, lineage/serial and resource IDs, review a plan using restricted infrastructure permissions, approve cutover.</p>
+<p><strong>R6 — DBRE critical resource:</strong> deny unapproved RDS/PG/KMS/PVC replacement, verify PITR/backups, require maintenance window and recovery owner.</p>
+<p><strong>R7 — Security:</strong> revoke exposed credentials, audit backend/CI access, review provider and module supply chain, rotate secrets.</p>
+<p><strong>R8 — Post-change:</strong> verify drift, SLO, database connectivity, audit trail, FinOps and handover.</p>
+<h2 id="11-100-point-acceptance">11. 100-point acceptance</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State architecture, isolation and locking</td>
+<td style="text-align:right">25</td>
+</tr>
+<tr>
+<td>Provider compatibility, supply chain and schemas</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Module contracts, refactors and versioning</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>OpenTofu/Terraform parity and automated policy</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>SRE/DBRE incident simulation and state restore</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Security, governance, runbooks and FinOps</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Pass <strong>&gt;=85/100</strong> with no critical finding. Critical findings include concurrent writers, unapproved stateful replacement, exposed credentials, absent tested restore or undocumented provider/schema incompatibility. Authored labs and tests are not live operational acceptance.</p>
+<h2 id="12-completion-and-next-chapter">12. Completion and next chapter</h2>
+<p>Submit the compatibility matrix, pinned toolchain, provider/module audit, state backup and restore proof, test logs, negative plan results, incident timeline, SLO evidence and DBRE/security approvals. Pending live evidence blocks sign-off even when the score reaches 85.</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://opentofu.org/docs/language/modules/develop/refactoring/">OpenTofu module refactoring</a></li>
+<li><a href="https://opentofu.org/docs/language/modules/develop/providers/">Passing provider configurations to children</a></li>
+<li><a href="https://opentofu.org/docs/language/files/dependency-lock/">Dependency lock file scope</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">State locking</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/state/push/">Lineage and serial safeguards</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/providers/schema/">Provider schema inspection</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Terraform module refactoring</a></li>
+<li><a href="https://opentofu.org/docs/language/providers/requirements/">Provider requirements and source addresses</a></li>
+<li><a href="https://opentofu.org/docs/cli/commands/init/">Initialization and backend behavior</a></li>
+<li><a href="https://opentofu.org/docs/language/expressions/version-constraints/">Version constraints</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Review the selected provider versions and checksums in the dependency lock file when changing constraints. <a href="https://opentofu.org/docs/language/files/dependency-lock/">Dependency lock file scope</a>.</p>
+</blockquote>
+<p><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">← 056</a> · <a href="../index.html#part-12">Part 12</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-057/index.html">Lab 057</a> · <a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">058 →</a></p>
+</main><aside><a href="#1-outcomes-and-operational-scope">1. Outcomes and operational scope</a><a href="#2-architecture">2. Architecture</a><a href="#3-state-model-and-backend-guarantees">3. State model and backend guarantees</a><a href="#4-provider-compatibility">4. Provider compatibility</a><a href="#5-module-contracts-and-compatibility">5. Module contracts and compatibility</a><a href="#6-compatibility-matrix">6. Compatibility matrix</a><a href="#7-executable-labs">7. Executable labs</a><a href="#8-production-sredbre-scenarios">8. Production SRE/DBRE scenarios</a><a href="#9-troubleshooting-commands">9. Troubleshooting commands</a><a href="#10-runbooks">10. Runbooks</a><a href="#11-100-point-acceptance">11. 100-point acceptance</a><a href="#12-completion-and-next-chapter">12. Completion and next chapter</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.html">← Previous 056</a><a href="../index.html">IaC · 57 of 120</a><a href="058-terragrunt-foundations-dry-configuration-includes-multi-environment-orchestration.html">Next 058 →</a></nav></body></html>

@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 077 — Terraform/OpenTofu CI/CD runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-077--terraformopentofu-cicd-runbooks">Chapter 077 — Terraform/OpenTofu CI/CD runbooks</h1>
+<ol>
+<li><strong>Provenance</strong> — Verify protected branch, commit, provider lockfile, runner digest and reviews.</li>
+<li><strong>Identity</strong> — Verify OIDC audience/subject, account/subscription/project and token expiry.</li>
+<li><strong>Backend</strong> — Preserve encrypted checkpoint and identify active lock owner and do not force-unlock blindly.</li>
+<li><strong>Plan</strong> — Inspect detailed exit code, saved plan, JSON, resource replacement and digest binding.</li>
+<li><strong>Approvals</strong> — Require independent SRE, security and DBRE approval for stateful changes.</li>
+<li><strong>DBRE</strong> — Verify PITR, backup checksums, replica quorum, restore drill, RPO and RTO.</li>
+<li><strong>Partial apply</strong> — Freeze later stages and capture logs and resource reality before recovery.</li>
+<li><strong>GitOps</strong> — Reconcile controller ownership and avoid conflicting Kubernetes writers.</li>
+<li><strong>Canary</strong> — Stop promotion on error-budget burn, lag or latency regression.</li>
+<li><strong>Handover</strong> — Archive change ticket, signed plan, approvals, metrics and recovery evidence.</li>
+</ol>
+<h2 id="stale-proposal-during-a-release">Stale proposal during a release</h2>
+<p>Invalidate the old approval. Establish which operation advanced the state, verify that it completed and confirm the current workspace and backend. Compare live resources with the recorded outcome. Generate a new saved plan and collect fresh approvals. Do not retry an obsolete binary or bypass a lock.</p>
+<h2 id="local-lab-failures">Local lab failures</h2>
+<p>For checksum mismatches, stop and verify the distribution and reviewed source. For unexpected lock behavior, confirm Linux file locking on the temporary filesystem. The local exercise does not validate any remote lock service. Keep plans, JSON exports and state out of shared logs.</p>
+</main></html>

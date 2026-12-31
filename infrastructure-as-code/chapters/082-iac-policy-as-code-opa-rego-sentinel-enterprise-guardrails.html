@@ -1,0 +1,564 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 082 — IaC Policy as Code, OPA/Rego, Sentinel and Enterprise Guardrails</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 082</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">← Previous 081</a><a href="../index.html">IaC · 82 of 120</a><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">Next 083 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-082/index.html">Lab 082</a></header><div class="layout"><main><h1 id="chapter-082--iac-policy-as-code-oparego-sentinel-and-enterprise-guardrails">Chapter 082 — IaC Policy as Code, OPA/Rego, Sentinel and Enterprise Guardrails</h1>
+<p><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">← 081</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-082/index.html">Lab 082</a> · <a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">083 →</a></p>
+<p><strong>Part 17 — Security and Policy · Chapter 082/120 · SRE/DevOps/DBRE</strong></p>
+<h2 id="outcomes-and-scope">Outcomes and scope</h2>
+<p>A proposed database update changes the storage configuration. The summary says zero deletes, but one resource lists create followed by delete. Should the pipeline continue? By the end of this chapter you will be able to resolve that conflict, test the decision in three engines and explain what still requires independent evidence.</p>
+<h2 id="1-enterprise-policy-architecture">1. Enterprise policy architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Decision</th>
+<th>Evidence to retain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source review</td>
+<td>Is the change authorized and the policy independently maintained?</td>
+<td>Commit, ticket, review and policy revision</td>
+</tr>
+<tr>
+<td>Protected preview</td>
+<td>Does this operation affect the expected target?</td>
+<td>Principal, target, tool version, protected plan and digest</td>
+</tr>
+<tr>
+<td>Policy evaluation</td>
+<td>Is the input complete and every action permitted?</td>
+<td>Schema version, verified bundle revision, decision and reason codes</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>Are approval, state protection, restore readiness and service health current?</td>
+<td>Approved artifact identity, backup evidence and canary measurements</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Did the resulting resources match the intent?</td>
+<td>Provider events, admission decisions, drift findings and service probes</td>
+</tr>
+</tbody>
+</table>
+<p>Preventive controls block changes before execution. Detective controls report observed violations. Keep independent cloud and admission controls in place because a direct API request may bypass CI. Reconciliation can reverse emergency changes. Coordinate the controller owner and restore Git to the approved state before resuming.</p>
+<h3 id="trust-boundaries">Trust boundaries</h3>
+<p>Untrusted PR authors must not control policy bundles, privileged runner images, protected approvals, OIDC claims or production exception registries. Policy data may include credentials, database endpoints and private network structure. Terraform <code>show -json</code>, Pulumi exports and Kubernetes diffs may reveal sensitive values. Restrict access, retention and logging.</p>
+<h2 id="2-opa-and-rego-fundamentals">2. OPA and Rego fundamentals</h2>
+<p>Open Policy Agent (OPA) evaluates a query against policy and data. In the <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-082/examples/guardrails.rego">Rego v1 example</a>, <code>input</code> is a normalized staging preview. The decision defaults to false. A single allow rule requires six fields, including a nonempty list of action sequences. The explicit length check matters because <code>every</code> succeeds for an empty collection.</p>
+<table>
+<thead>
+<tr>
+<th>Resource actions</th>
+<th>Staging decision</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>["update"]</code></td>
+<td>Eligible</td>
+<td>One reviewed action type</td>
+</tr>
+<tr>
+<td><code>["delete"]</code></td>
+<td>Deny</td>
+<td>Destruction</td>
+</tr>
+<tr>
+<td><code>["delete","create"]</code></td>
+<td>Deny</td>
+<td>Replacement</td>
+</tr>
+<tr>
+<td><code>["create","delete"]</code></td>
+<td>Deny</td>
+<td>Replacement with the new object created first</td>
+</tr>
+<tr>
+<td>Empty, absent or unknown</td>
+<td>Deny</td>
+<td>The lab requires explicit supported actions</td>
+</tr>
+</tbody>
+</table>
+<p>Each resource contributes one sequence. A single denied sequence blocks the preview even when the aggregate destructive count is zero. A permitted update still requires attribute checks for encryption, public access and backup retention in a production adapter.</p>
+<p><strong>CLI behavior.</strong> A successful query can return false. Even <code>opa eval --fail</code> accepts a defined false result. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-082/check-staging.sh">shell wrapper</a> requires the expected Boolean decision from this rule and stops on undefined results or errors. Keep the policy and query under independent review. Adding another allow rule can broaden access.</p>
+<h2 id="3-sentinel-policy-lifecycle">3. Sentinel policy lifecycle</h2>
+<p>Require a typed decision from each engine. OPA raw output can render both a Boolean and a string as the same text. The wrapper now reads structured JSON and accepts exactly one Boolean result. It returns 0 for approval, 1 for denial and 2 for an invalid result or execution error. The comparison checks Sentinel’s exit status independently.</p>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-082/examples/staging.sentinel">Sentinel example</a> takes the same synthetic preview through a parameter. It checks types, required flags and every action sequence. A condition such as <code>length(resource_changes) &gt;= 0</code> accepts every collection, including one containing a database deletion.</p>
+<p>A hosted Terraform workflow can import <code>tfplan/v2</code>. Inspect each applicable resource change and its action sequence. Account for unknown values, absent fields, incomplete plans and unsupported formats before producing a decision. The local parameter exercise does not implement that import.</p>
+<p>Attach the policy set to the intended workspaces. Advisory policies report failures. Soft-mandatory policies may allow an authorized override. For hard-mandatory policies, verify the execution mode and override settings. HCP Terraform policy evaluations can enable overrides even for hard-mandatory policies. Test the effective configuration with a denied plan and inspect who may override it.</p>
+<p>The Sentinel CLI returns 0 for pass, 1 for failure, 2 for undefined and 3 for error. A negative test should require an explicit failure. A production gate should stop for all three nonzero outcomes.</p>
+<h2 id="4-policy-mapping-across-tools">4. Policy mapping across tools</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Policy surface</th>
+<th>Important limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform/OpenTofu</td>
+<td>validated plan JSON with OPA, hosted Terraform imports for Sentinel</td>
+<td>plan/state can contain secrets</td>
+</tr>
+<tr>
+<td>Pulumi</td>
+<td>policy packs / CrossGuard, OPA adapter</td>
+<td>preview is not an immutable apply guarantee</td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>Guard, hooks, SCP, Config</td>
+<td>stack rollback cannot restore deleted data</td>
+</tr>
+<tr>
+<td>Bicep/Azure</td>
+<td>Azure Policy, what-if, RBAC</td>
+<td>what-if can be incomplete. Require expiry by policy</td>
+</tr>
+<tr>
+<td>Ansible</td>
+<td>ansible-lint, inventory checks, custom rules</td>
+<td>check mode is not fully side-effect free</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Gatekeeper, Kyverno, ValidatingAdmissionPolicy</td>
+<td>webhook failurePolicy and timeout are critical</td>
+</tr>
+<tr>
+<td>Argo CD/Flux</td>
+<td>PR gates, admission, AppProject/RBAC</td>
+<td>controller permissions can bypass CI</td>
+</tr>
+<tr>
+<td>AWS/Azure/GCP</td>
+<td>org policies, IAM boundaries, audit</td>
+<td>organizational guardrails need separate ownership</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-enterprise-guardrail-catalog">5. Enterprise guardrail catalog</h2>
+<ul>
+<li><strong>Identity and provenance</strong> — Verify account, subscription, project, cluster, workload identity, approved artifact and policy bundle. Refresh decisions after changes to any of them.</li>
+<li><strong>Data protection</strong> — Require restricted encrypted state, supported locking, recoverable keys, private access and tested backup retention. Protect the plan JSON as strictly as state.</li>
+<li><strong>Change safety</strong> — Review destruction, replacement, ownership transfers and public exposure. Block missing evidence for protected attributes.</li>
+<li><strong>Operations</strong> — Require an owner, cost center, classification, audit destination, recovery evidence and service thresholds. Stop when health data is missing or stale.</li>
+</ul>
+<h3 id="exceptions-and-break-glass">Exceptions and break-glass</h3>
+<p>Exceptions require an exact control ID, scope, affected resource, ticket, business reason, independent approver, compensating control and expiry. Never allow a blanket production exemption, indefinite waiver, self-approval or policy-bundle modification by the same deployment principal. Break-glass use must be logged, time-bound, reviewed and followed by reconciliation.</p>
+<h2 id="6-sredbre-production-scenarios">6. SRE/DBRE production scenarios</h2>
+<p><strong>PostgreSQL/RDS/Aurora</strong> — deny instance deletion/replacement, unencrypted storage, backup-retention reduction and unsafe parameter changes without DBRE approval. <strong>MongoDB</strong> — deny quorum loss, backup removal and exposed administrative endpoints. <strong>Redis</strong> — protect persistence, ACLs and failover readiness. <strong>Kafka/MSK</strong> — enforce TLS, IAM/SASL and ISR safeguards. <strong>OpenSearch/Elasticsearch</strong> — enforce snapshot and shard/IOPS review. <strong>Snowflake</strong> — enforce restricted network/role changes. <strong>EKS/AKS/GKE</strong> — enforce namespace RBAC, PDB, CSI snapshots, admission and GitOps ownership.</p>
+<p>Policy may block urgent remediation. Design a documented emergency override path with a second approver, compensating safeguards and post-incident audit. Do not silently switch production enforcement to advisory.</p>
+<h2 id="7-executable-hands-on-labs">7. Executable hands-on labs</h2>
+<h3 id="lab-1--offline-release-envelope">Lab 1 — Offline release envelope</h3>
+<p>Start at the repository root with Bash and Python 3.10+. Remain in the lab directory for later commands.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-082
+bash run-preflight.sh
+</code></pre>
+<p>The safe envelope passes. The unsafe envelope fails for an AWS account mismatch, a declared deletion and absent policy enforcement. The script requires an explicit denial (exit 1). An input parsing error (exit 2) fails preflight. The suite then runs 97 tests.</p>
+<p>The outer lab envelope checks 19 declarations, a ticket, exact targets and the preview file digest. The inner staging preview is the object shared by the three evaluators. A digest cannot establish who produced the preview. Boolean claims cannot establish that a restore or an identity check succeeded.</p>
+<h3 id="lab-2--cross-engine-comparison">Lab 2 — Cross-engine comparison</h3>
+<p>Install both CLIs on PATH for this exercise. Local validation used OPA 1.23.3 and Sentinel 0.40.0. The CI examples run Python preflight only.</p>
+<pre><code class="language-bash">opa check --strict examples/*.rego
+opa test --fail-on-empty examples/*.rego
+bash check-staging.sh examples/opa-input.json
+sentinel apply -param "candidate=$(cat examples/opa-input.json)" examples/staging.sentinel
+python3 compare_engines.py
+</code></pre>
+<p>Expect six passing Rego tests and 33 shared cases with two approvals and 31 denials. Each evaluator must match the expected result. The comparison rejects tool errors masquerading as denials. Use synthetic data only because command arguments may be visible to other processes.</p>
+<h3 id="lab-3--exception-lifecycle">Lab 3 — Exception lifecycle</h3>
+<p>The registry exercise permits one staging owner-tag record for db-lab with a named requester and independent approver. Its UTC expiry must be in the future and at most 24 hours away. This limits remaining validity. In production also check original issuance, authorization and renewal history.</p>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from datetime import timedelta
+from exceptions import assess
+from test_exceptions import SAFE, NOW
+assert not assess([SAFE], NOW)
+assert assess([SAFE], NOW + timedelta(hours=24))
+assert assess([dict(SAFE, control_id="deny_destroy")], NOW)
+LAB
+</code></pre>
+<p>A well-formed registry entry grants no authority. The release envelope rejects all waivers. A production service must independently bind any approved exemption to the exact policy, identity, resource, environment, time and change.</p>
+<h3 id="lab-4--promotion-after-an-audit-failure">Lab 4 — Promotion after an audit failure</h3>
+<pre><code class="language-bash">python3 - &lt;&lt;'LAB'
+from promotion import Promotion, STAGES
+p = Promotion()
+for stage in STAGES[:-1]:
+    p.advance(stage, True)
+try:
+    p.advance("audit", False)
+except PermissionError:
+    print("Last completed stage", p.completed[-1])
+assert p.halted and p.completed[-1] == "promote"
+LAB
+</code></pre>
+<p>Promotion already occurred. Freeze further changes, check provider events and recover the missing receipt before deciding whether to repair. The simulator records decisions in memory. Real recovery requires durable evidence.</p>
+<h3 id="lab-5--stateful-incident-tabletop">Lab 5 — Stateful incident tabletop</h3>
+<p>An RDS replacement has no recent point-in-time restore evidence. An Azure exemption has expired and a Kubernetes admission webhook is unreachable. Record three separate blockers. Reject the replacement even if the aggregate count is zero, verify Azure enforcement at the relevant scope and test admission with a known denial after recovery. Require an independently reviewed preview, isolated restore evidence and healthy probes before resuming.</p>
+<h2 id="8-production-incident-simulations">8. Production incident simulations</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Incident</th>
+<th>Containment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>OPA unavailable during deploy</td>
+<td>Hold promotion and replay positive and negative probes after recovery.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Policy bundle signature invalid</td>
+<td>Quarantine the bundle and verify its source, signing key and revision.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Rego rule accidentally permits all</td>
+<td>Disable the affected release path and rerun previously denied cases.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Sentinel advisory mode on production</td>
+<td>Inspect policy enforcement and override rights before resuming.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Sentinel policy set unattached</td>
+<td>Attach the set to intended workspaces and repeat a denied run.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Wrong workspace policy scope</td>
+<td>Inventory affected workspaces and check project inheritance.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Terraform plan JSON secret exposed</td>
+<td>Restrict artifacts and rotate credentials exposed through the plan.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>OpenTofu provider schema change</td>
+<td>Block normalization until the changed fields have contract tests.</td>
+</tr>
+<tr>
+<td>9</td>
+<td>CloudFormation delete bypass</td>
+<td>Inspect stack deletion events, retention settings and independent backups.</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Azure Bicep policy exemption expired</td>
+<td>Check effective assignment and require a new reviewed exemption if needed.</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Pulumi policy pack version drift</td>
+<td>Recover the approved pack version and repeat preview.</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Kubernetes admission fail-open</td>
+<td>Inspect requests admitted during the outage and restore enforcement.</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Gatekeeper webhook timeout</td>
+<td>Check endpoints, certificates and API server connectivity.</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Kyverno background audit only</td>
+<td>Confirm admission mode and test a violating resource at admission.</td>
+</tr>
+<tr>
+<td>15</td>
+<td>GitOps bypass via direct kubectl</td>
+<td>Review direct API permissions and reconcile the live diff into Git.</td>
+</tr>
+<tr>
+<td>16</td>
+<td>GitOps prune protected namespace</td>
+<td>Pause affected reconciliation and inspect dependent objects and volumes.</td>
+</tr>
+<tr>
+<td>17</td>
+<td>IAM policy privilege escalation</td>
+<td>Restrict the changed grants and inspect sessions issued under them.</td>
+</tr>
+<tr>
+<td>18</td>
+<td>S3 state backend public access</td>
+<td>Block public reads and inventory exposed state versions.</td>
+</tr>
+<tr>
+<td>19</td>
+<td>Unencrypted RDS volume</td>
+<td>Stop provisioning and review encrypted migration and restore options.</td>
+</tr>
+<tr>
+<td>20</td>
+<td>PostgreSQL cluster replacement</td>
+<td>Hold replacement and verify restore, replication and cutover plans.</td>
+</tr>
+<tr>
+<td>21</td>
+<td>Aurora backup retention reduced</td>
+<td>Confirm recoverable history before accepting any shorter window.</td>
+</tr>
+<tr>
+<td>22</td>
+<td>MongoDB backup disabled</td>
+<td>Restore backup scheduling and verify the latest usable recovery point.</td>
+</tr>
+<tr>
+<td>23</td>
+<td>Redis persistence disabled</td>
+<td>Check durability requirements and establish a tested recovery copy.</td>
+</tr>
+<tr>
+<td>24</td>
+<td>MSK broker encryption disabled</td>
+<td>Inspect broker and client encryption settings before rollout.</td>
+</tr>
+<tr>
+<td>25</td>
+<td>OpenSearch snapshots missing</td>
+<td>Verify repository access and restore a representative index in isolation.</td>
+</tr>
+<tr>
+<td>26</td>
+<td>Snowflake network policy weakened</td>
+<td>Restrict the new access paths and audit recent logins.</td>
+</tr>
+<tr>
+<td>27</td>
+<td>Unapproved wildcard CIDR</td>
+<td>Remove broad ingress and confirm approved source ranges.</td>
+</tr>
+<tr>
+<td>28</td>
+<td>Production resource without tags</td>
+<td>Identify the service owner and correct classification before release.</td>
+</tr>
+<tr>
+<td>29</td>
+<td>Missing owner on exception</td>
+<td>Suspend the record until accountability is established.</td>
+</tr>
+<tr>
+<td>30</td>
+<td>Exception expiration ignored</td>
+<td>Invalidate cached decisions and review use after expiry.</td>
+</tr>
+<tr>
+<td>31</td>
+<td>Exception approval self-signed</td>
+<td>Require separate requester and reviewer identities.</td>
+</tr>
+<tr>
+<td>32</td>
+<td>Change ticket mismatched</td>
+<td>Rebind the approved ticket to the exact change and target.</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Artifact digest mismatch</td>
+<td>Quarantine the artifact and rebuild from the approved revision.</td>
+</tr>
+<tr>
+<td>34</td>
+<td>Wrong AWS account</td>
+<td>Check caller identity and the target account before replanning.</td>
+</tr>
+<tr>
+<td>35</td>
+<td>Wrong Azure subscription</td>
+<td>Verify tenant and subscription against the approved deployment scope.</td>
+</tr>
+<tr>
+<td>36</td>
+<td>Wrong GCP project</td>
+<td>Verify the resource project and impersonated principal.</td>
+</tr>
+<tr>
+<td>37</td>
+<td>Wrong Kubernetes context</td>
+<td>Check API endpoint, namespace and effective service account.</td>
+</tr>
+<tr>
+<td>38</td>
+<td>Plan destroy not reviewed</td>
+<td>Inspect both replacement orders and the deletion list.</td>
+</tr>
+<tr>
+<td>39</td>
+<td>State lock disabled</td>
+<td>Stop concurrent writers and verify state lineage before continuing.</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Provider download unverified</td>
+<td>Quarantine provider caches and verify trusted checksums.</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Cost threshold bypass</td>
+<td>Recompute projected spend and obtain FinOps review.</td>
+</tr>
+<tr>
+<td>42</td>
+<td>SLO canary unhealthy</td>
+<td>Stop traffic expansion and compare the control group with the canary.</td>
+</tr>
+<tr>
+<td>43</td>
+<td>Emergency break-glass abused</td>
+<td>Contain active sessions and reconcile actions with access approvals.</td>
+</tr>
+<tr>
+<td>44</td>
+<td>Audit log tampering</td>
+<td>Preserve independent event copies and investigate evidence gaps.</td>
+</tr>
+<tr>
+<td>45</td>
+<td>DR restore evidence missing</td>
+<td>Require a fresh isolated restore and business-level verification.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-production-runbooks">9. Production runbooks</h2>
+<p>Record the owner, affected targets, timeline and supporting evidence in the incident ticket. Use the <a href="../labs/chapter-082/runbook.html">standalone checklist</a> during the exercise.</p>
+<p><strong>R1 — OPA unavailable</strong> — freeze privileged promotion, verify bundle and service health, do not fail open. Verify a healthy decision endpoint and retain a denial receipt.</p>
+<p><strong>R2 — Rego regression</strong> — isolate changed rule, replay deny cases, restore signed known-good bundle. Compare the restored decision matrix with the approved baseline.</p>
+<p><strong>R3 — Sentinel bypass</strong> — inspect policy-set attachment, advisory/soft/hard mandatory and overrides. Record the workspace, evaluation mode and effective override permissions.</p>
+<p><strong>R4 — Bundle tampering</strong> — quarantine the bundle, verify trust roots and investigate signer compromise before key rotation. Confirm the approved revision is active on each evaluator.</p>
+<p><strong>R5 — Sensitive plan exposure</strong> — restrict artifacts, revoke access, rotate secrets, audit state. Inventory downloads and review log retention before closing exposure.</p>
+<p><strong>R6 — CloudFormation</strong> — block destructive change sets, inspect stack policies and recovery. Reconcile retained physical resources against stack events.</p>
+<p><strong>R7 — Azure Policy</strong> — validate scope, exemption owner, expiration and RBAC. Verify the assignment applies after revocation or expiry.</p>
+<p><strong>R8 — Pulumi</strong> — pin policy pack, verify stack target and partial update recovery. Compare provider state with the stack before retrying an interrupted update.</p>
+<p><strong>R9 — Kubernetes admission</strong> — verify failurePolicy, webhook availability, Gatekeeper/Kyverno enforcement. Replay an allowed request and a denied request against matching resources.</p>
+<p><strong>R10 — GitOps drift</strong> — verify controller owner and PR-based change authority. Confirm one writer per field and verify the observed revision.</p>
+<p><strong>R11 — DBRE</strong> — stop destructive changes. Verify PITR, backup, restore, lag/quorum, RPO/RTO. Reconcile restored records and measure both recovery objectives.</p>
+<p><strong>R12 — Emergency override</strong> — independent approval, narrow scope, expiry, compensating controls, audit. Review every use and confirm access ends at expiry.</p>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Investigation</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OPA unexpectedly allows</td>
+<td>default rule, input schema, bundle version</td>
+<td>disable deployment and test deny cases</td>
+</tr>
+<tr>
+<td>OPA unexpectedly denies</td>
+<td>missing input, wrong path, bundle mismatch</td>
+<td>correct data. Never bypass silently</td>
+</tr>
+<tr>
+<td>Sentinel reports but does not block</td>
+<td>advisory/soft mandatory, workspace attachment</td>
+<td>verify enforcement level and override rules</td>
+</tr>
+<tr>
+<td>Admission webhook times out</td>
+<td>failurePolicy, API server, webhook pods</td>
+<td>halt risky changes. Restore admission safely</td>
+</tr>
+<tr>
+<td>Exception still effective after expiry</td>
+<td>clock, scope, registry sync</td>
+<td>revoke and audit exception</td>
+</tr>
+<tr>
+<td>Database replacement proposed</td>
+<td>plan actions, dependency graph</td>
+<td>block. Require DBRE and restore evidence</td>
+</tr>
+<tr>
+<td>Policy gate exposes secrets</td>
+<td>logs, plan JSON, artifact retention</td>
+<td>quarantine, rotate and redact</td>
+</tr>
+<tr>
+<td>GitOps repeatedly reverts changes</td>
+<td>resource ownership, reconciliation</td>
+<td>restore single writer and protected Git flow</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-100-point-assessment">11. 100-point assessment</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Policy architecture and trust boundaries</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>OPA/Rego and Sentinel design</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Cloud, Kubernetes and GitOps guardrails</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Executable labs and negative automated tests</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Stateful SRE/DBRE recovery and incident response</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Exception governance, audit and rollout SLO</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Pass &gt;=85</strong>, zero critical failures, independently verified native policy results, signed security/SRE/DBRE approval and tested restore evidence. Critical failures include production allow-all, wrong target, destructive database change, unencrypted exposed state, indefinite exemption, unsigned artifact or failed SLO. <strong>Publication is not production certification.</strong></p>
+<blockquote>
+<p><strong>Operational check.</strong> Use opa test with --fail-on-empty so a discovery mistake cannot produce a passing empty suite. <a href="https://www.openpolicyagent.org/docs/policy-testing">OPA testing</a>.</p>
+</blockquote>
+<h2 id="12-official-references">12. Official references</h2>
+<ul>
+<li><a href="https://www.openpolicyagent.org/docs/cli">OPA CLI</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/policy-testing">OPA testing</a></li>
+<li><a href="https://www.openpolicyagent.org/docs/management-bundles">OPA bundles</a></li>
+<li><a href="https://developer.hashicorp.com/sentinel/docs/commands/apply">Sentinel CLI decisions</a></li>
+<li><a href="https://developer.hashicorp.com/sentinel/docs/configuration">Sentinel configuration</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement/manage-policy-sets">HCP Terraform policy sets and overrides</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement/import-reference/tfplan-v2">Sentinel tfplan/v2</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/internals/json-format">Terraform plan JSON</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/show">Terraform show</a></li>
+<li><a href="https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/">Kubernetes admission webhooks</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/governance/policy/concepts/exemption-structure">Azure Policy exemptions</a></li>
+<li><a href="https://docs.aws.amazon.com/cfn-guard/latest/ug/what-is-guard.html">CloudFormation Guard</a></li>
+<li><a href="https://www.pulumi.com/docs/discovery-governance/concepts/policy-as-code/">Pulumi policies</a></li>
+</ul>
+<p><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">← 081</a> · <a href="../index.html#part-17">Part 17</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-082/index.html">Lab 082</a> · <a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">083 →</a></p>
+</main><aside><a href="#outcomes-and-scope">Outcomes and scope</a><a href="#1-enterprise-policy-architecture">1. Enterprise policy architecture</a><a href="#2-opa-and-rego-fundamentals">2. OPA and Rego fundamentals</a><a href="#3-sentinel-policy-lifecycle">3. Sentinel policy lifecycle</a><a href="#4-policy-mapping-across-tools">4. Policy mapping across tools</a><a href="#5-enterprise-guardrail-catalog">5. Enterprise guardrail catalog</a><a href="#6-sredbre-production-scenarios">6. SRE/DBRE production scenarios</a><a href="#7-executable-hands-on-labs">7. Executable hands-on labs</a><a href="#8-production-incident-simulations">8. Production incident simulations</a><a href="#9-production-runbooks">9. Production runbooks</a><a href="#10-troubleshooting">10. Troubleshooting</a><a href="#11-100-point-assessment">11. 100-point assessment</a><a href="#12-official-references">12. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.html">← Previous 081</a><a href="../index.html">IaC · 82 of 120</a><a href="083-iac-security-scanning-supply-chain-integrity-secrets-detection-continuous-compliance.html">Next 083 →</a></nav></body></html>

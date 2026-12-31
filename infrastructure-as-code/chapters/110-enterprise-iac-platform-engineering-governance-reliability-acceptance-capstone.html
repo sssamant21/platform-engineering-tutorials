@@ -1,0 +1,373 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 110 — Enterprise IaC Platform Engineering, Governance and Reliability Acceptance Capstone</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 110</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">← Previous 109</a><a href="../index.html">IaC · 110 of 120</a><a href="111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">Next 111 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-110/index.html">Lab 110</a></header><div class="layout"><main><h1 id="chapter-110--enterprise-iac-platform-engineering-governance-and-reliability-acceptance-capstone">Chapter 110 — Enterprise IaC Platform Engineering, Governance and Reliability Acceptance Capstone</h1>
+<p><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">← 109</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-110/index.html">Lab 110</a> · <a href="111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">111 →</a></p>
+<p><strong>Part 22 — Enterprise Platforms · Chapter 110/120 · Enterprise SRE/DBRE</strong></p>
+<blockquote>
+<p><strong>Evidence boundary:</strong> This chapter defines an enterprise acceptance framework and offline synthetic evaluator. It does not constitute proof of real identity enforcement, production state recovery, Kubernetes SLO compliance, DBRE restore testing or external security approval. Execute native drills and obtain independent sign-off separately.</p>
+</blockquote>
+<h2 id="1-learning-objectives-and-prerequisites">1. Learning objectives and prerequisites</h2>
+<p>Combine Chapters 106–109 into a production-oriented enterprise platform capstone covering service catalog, self-service templates, multi-tenant governance, RBAC, Terraform/OpenTofu execution, GitOps, Kubernetes, DBRE, FinOps, observability, incident response and reliability acceptance.</p>
+<p><strong>Prerequisites:</strong> Chapters 106–109, cloud IAM, OIDC, policy-as-code, IaC state and recovery, Kubernetes/GitOps, SLO/error budgets, database backup/PITR and change management.</p>
+<h2 id="2-capstone-scenario">2. Capstone scenario</h2>
+<p>A platform engineering organization serves three independent application teams across AWS, Azure and GCP. The platform provides golden paths for stateless APIs and stateful databases, with Terraform/OpenTofu modules, isolated runners, versioned state, GitOps delivery, SLO dashboards and centrally reviewed policies.</p>
+<p>The capstone must show that a tenant cannot reach another tenant's secrets or state, a production deployment cannot bypass review, a database service cannot go live without DBRE recovery evidence, and platform failures are observable and recoverable.</p>
+<h2 id="3-target-architecture">3. Target architecture</h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Decision</th>
+<th>Evidence carried forward</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog and identity (106)</td>
+<td>Which principal may request this service?</td>
+<td>Tenant, owner, tier, database scope and approved template</td>
+</tr>
+<tr>
+<td>Self-service (107)</td>
+<td>What exact change is proposed?</td>
+<td>Validated request, policy revision, plan digest, cost delta and state key</td>
+</tr>
+<tr>
+<td>Tenant controls (108)</td>
+<td>Can this identity perform only its approved action?</td>
+<td>Allow and deny results, isolated runners, key and state access logs</td>
+</tr>
+<tr>
+<td>Reliability (109)</td>
+<td>Can the platform safely absorb the change?</td>
+<td>Complete SLI window, remaining budget, queue headroom and recovery drill</td>
+</tr>
+<tr>
+<td>Release review (110)</td>
+<td>Do all records describe the same release?</td>
+<td>Independent approvals, scoped audit trail and residual risk owner</td>
+</tr>
+</tbody>
+</table>
+<p>Reject stale or mismatched records. Do not combine a staging restore for one service with a production approval for another. Re-plan and obtain fresh approvals after a material change.</p>
+<p>Platform availability is not the same as application availability. Model control-plane dependencies including the IdP, artifact registry, policy engine, state backend, CI runners, KMS and cloud APIs.</p>
+<h2 id="4-enterprise-acceptance-artifacts">4. Enterprise acceptance artifacts</h2>
+<p>Produce a catalog of owners and service tiers; architecture and threat model; tenant isolation matrix; RBAC/IAM and admission policy tests; module versions and plan hashes; IaC state recovery evidence; Kubernetes deployment and SLO evidence; DBRE backup/PITR and data-integrity evidence; cost allocations; incident timeline; and signed acceptance records.</p>
+<p>Do not equate a successful pipeline with a compliant, secure or recoverable deployment.</p>
+<h2 id="5-cross-cloud-and-iac-controls">5. Cross-cloud and IaC controls</h2>
+<p><strong>AWS:</strong> account/OUs, SCPs, workload identity, IAM boundaries, CloudTrail, KMS and isolated state.</p>
+<p><strong>Azure:</strong> subscriptions, management groups, Azure RBAC/Policy, managed identity, Key Vault and Activity Logs.</p>
+<p><strong>GCP:</strong> organization/folder/project boundaries, IAM/org policies, workload identity federation, Cloud KMS and Audit Logs.</p>
+<p><strong>Terraform/OpenTofu:</strong> pinned modules/providers, encrypted locked state, protected backends, reviewable plan artifacts, drift detection, recovery snapshots and rollback documentation.</p>
+<p><strong>Kubernetes/GitOps:</strong> scoped namespaces/projects, Pod Security Admission, NetworkPolicy, quotas, probes, PDB, HPA, resource requests/limits, workload identity, admission controls and SLOs.</p>
+<p><strong>DBRE:</strong> database-specific least privilege, PITR/backup verification, data correctness, capacity, SLO, RPO/RTO, failover fencing and retention ownership.</p>
+<h3 id="what-an-isolation-test-must-demonstrate">What an isolation test must demonstrate</h3>
+<ul>
+<li>On AWS, an SCP limits available permissions and grants none. Check the effective role and resource policies. On Azure, inspect inherited role assignments. On Google Cloud, include inherited allow policies when reviewing access.</li>
+<li>Verify the backend supports locking and test contention. Protect saved Terraform plans as sensitive material. Keep only digests and controlled evidence references in the review packet.</li>
+<li>Constrain Argo CD project sources, destinations and resource permissions. Use a network plugin that enforces NetworkPolicy. Test both permitted and forbidden connections. A PodDisruptionBudget cannot prevent involuntary node loss.</li>
+<li>Reconcile per-tenant cost tags against billing exports. Record the owner of shared charges and the forecast change. Escalate unexplained spending before expanding the rollout.</li>
+</ul>
+<h2 id="6-lab-a--offline-100-point-platform-acceptance-gate">6. Lab A — Offline 100-point platform acceptance gate</h2>
+<p>Use Bash and Python 3.10+ from the repository root. The three synthetic targets represent one staging service per cloud. Orders manages PostgreSQL. Billing and Search are stateless APIs. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-110/review.py">reviewer</a> reads the expected scope from its own training catalog. The packet cannot choose its own database exemption.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-110
+python3 review.py orders fixtures/orders.json
+python3 review.py billing fixtures/billing.json
+python3 review.py search fixtures/search.json
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th style="text-align:right">Earned / applicable</th>
+<th style="text-align:right">Score</th>
+<th>Expected decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Orders on AWS</td>
+<td style="text-align:right">100 / 100</td>
+<td style="text-align:right">100%</td>
+<td>REVIEW_READY with Security, SRE and DBRE</td>
+</tr>
+<tr>
+<td>Billing on Azure</td>
+<td style="text-align:right">90 / 90</td>
+<td style="text-align:right">100%</td>
+<td>REVIEW_READY with Security and SRE</td>
+</tr>
+<tr>
+<td>Search on Google Cloud</td>
+<td style="text-align:right">90 / 90</td>
+<td style="text-align:right">100%</td>
+<td>REVIEW_READY with Security and SRE</td>
+</tr>
+</tbody>
+</table>
+<p>First inspect <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-110/platform_acceptance.py">the scorecard</a>. It validates strict booleans, sums applicable points and identifies mandatory failures and missing sign-offs. Exclude database points entirely for a confirmed stateless service. The threshold uses unrounded values. A stateless service earning 85/90 scores 94.44%.</p>
+<p>Then inspect the final decision. This capstone carries forward versioned templates and a completed incident rehearsal as release requirements, even when the general scorecard would allow a deduction. It also requires complete telemetry and a positive routine change budget. A report must be between zero and five simulated minutes old at minute 1200. This freshness rule applies to the report, not to the duration of the underlying SLO window or the age of a restore drill.</p>
+<p>The exercise hashes a synthetic plan label and binds each simulated approval to the complete report. Anyone able to edit the fixtures can fabricate those records. In a real deployment, obtain the target from protected job configuration, hash the actual saved artifact, authenticate separate reviewers, check expiry and revocation, and verify the submitted release against protected evidence. Recheck immediately before execution. Never use this training program to grant access.</p>
+<h2 id="7-lab-b--negative-tests">7. Lab B — Negative tests</h2>
+<p>Stay in the same directory. The script runs the tests and three good examples, then checks an expected refusal and an invalid document.</p>
+<pre><code class="language-bash">bash run-preflight.sh
+</code></pre>
+<p>The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-110/fixtures/unsafe.json">unsafe packet</a> changes Orders to stateless and removes DBRE approval. Although all weighted checks still claim success, the catalog keeps database recovery in scope. The altered report invalidates both remaining approvals. Expect 100 points, scope_or_plan, three missing sign-offs and NO_GO. The final invalid-input message comes from the deliberately empty document.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">CLI exit</th>
+<th>Meaning</th>
+<th>Required response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>REVIEW_READY</td>
+<td>Continue independent evidence review</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>NO_GO</td>
+<td>Investigate failed checks, signatures and release blockers</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>Invalid input or usage</td>
+<td>Repair the evidence or invocation and retry</td>
+</tr>
+</tbody>
+</table>
+<p>Any other nonzero exit also stops promotion. The <a href="https://github.com/sssamant21/platform-engineering-tutorials/blob/cef2111ccd72aaa6979b95d7843afd45e62adbd3/infrastructure-as-code/labs/chapter-110/test_review.py">matrix tests</a> enumerate all 32,768 combinations of 11 checks, three sign-offs and one scope flag. They also cover cross-target substitution, stale reports, invalid types and changed approvals. A successful test run means the expected refusals occurred.</p>
+<p><strong>Exercise.</strong> Explain why a missing five-point audit record blocks an otherwise 95-point database service. Compare this with a missing five-point rehearsal. The first fails a mandatory scorecard control. The second fails the additional release requirements. Both require remediation.</p>
+<h2 id="8-lab-c--full-staging-platform-build-manual">8. Lab C — Full staging platform build (manual)</h2>
+<ol>
+<li>Provision a disposable staging platform account/project/subscription and isolated IaC backend.</li>
+<li>Integrate enterprise test SSO/OIDC, tenant identities and catalog ownership.</li>
+<li>Publish versioned golden paths for a stateless Kubernetes API and a database-backed service.</li>
+<li>Run a tenant request through schema, policy, cost, plan and approval workflows.</li>
+<li>Verify plan-hash binding, short-lived runner identity and state locking before apply.</li>
+<li>Deploy the approved workload through GitOps and verify SLO, logs, traces and alerts.</li>
+<li>With synthetic resources, demonstrate same-tenant reads first. For three tenants, check all six directed cross-tenant pairs for both state and secrets. Require 12 authorization refusals with correlated evidence. Timeouts and missing objects are inconclusive. Stop immediately on unexpected access.</li>
+<li>Exercise policy rejection for unsupported region, public data storage and privileged IAM.</li>
+<li>Trigger a staging runner or policy-service failure and verify fail-closed behavior and recovery.</li>
+<li>Compare the workload probe with the platform SLI. Verify both alert delivery and recovery, including a missing telemetry case. Capture redacted log references, plan digests, metrics, cost tags and reviewer evidence. Stop on failed isolation, unresolved writer ownership, broken audit continuity or unexpected cost.</li>
+</ol>
+<h2 id="9-lab-d--stateful-dbre-and-dr-capstone-manual">9. Lab D — Stateful DBRE and DR capstone (manual)</h2>
+<ol>
+<li>Request a synthetic PostgreSQL service with approved RPO/RTO, data classification, ownership and retention.</li>
+<li>Verify isolated credentials, encryption, private connectivity, PITR and backup copies.</li>
+<li>Generate synthetic transactions and record consistency markers.</li>
+<li>Restore the PostgreSQL base backup into an isolated instance and replay archived WAL to the target. Verify committed markers before and after the cutoff are respectively present and absent. Measure elapsed time from disruption through successful application checks against RTO. Compare the latest recovered commit with the disruption time against RPO, recording marker uncertainty. Test latest recovery separately if the chosen cutoff intentionally discards newer writes.</li>
+<li>Test DBRE rejection of missing backups or incompatible data-retention settings.</li>
+<li>Freeze automation, fence prior writers and preserve locks. Restore a verified state snapshot into an isolated backend and check lineage, serial, resource identities and drift with read-only staging access. Copied state can still refer to original resources. Never apply from the recovery copy.</li>
+<li>Validate application recovery through Kubernetes/GitOps and service transactions.</li>
+<li>Review database-specific alternatives for MongoDB, Redis, Kafka and Elasticsearch.</li>
+<li>Document rollback/failback, audit records and independent DBRE/SRE approval.</li>
+<li>Clean up only approved disposable resources, preserving evidence.</li>
+</ol>
+<h2 id="10-troubleshooting-scenarios">10. Troubleshooting scenarios</h2>
+<table>
+<thead>
+<tr>
+<th>Failure</th>
+<th>Detection</th>
+<th>Safe action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog ownership missing</td>
+<td>schema check</td>
+<td>reject request</td>
+</tr>
+<tr>
+<td>Unauthorized tenant access</td>
+<td>IAM audit</td>
+<td>revoke and investigate</td>
+</tr>
+<tr>
+<td>OIDC token mismatch</td>
+<td>identity logs</td>
+<td>correct trust</td>
+</tr>
+<tr>
+<td>Privileged runner</td>
+<td>IAM review</td>
+<td>restrict permissions</td>
+</tr>
+<tr>
+<td>Unpinned module</td>
+<td>dependency scan</td>
+<td>pin approved version</td>
+</tr>
+<tr>
+<td>Plan hash mismatch</td>
+<td>CI evidence</td>
+<td>require new review</td>
+</tr>
+<tr>
+<td>State lock contention</td>
+<td>backend lock</td>
+<td>identify owner</td>
+</tr>
+<tr>
+<td>State corruption</td>
+<td>checksum/version</td>
+<td>restore isolated copy</td>
+</tr>
+<tr>
+<td>Policy engine unavailable</td>
+<td>decision timeout</td>
+<td>fail closed</td>
+</tr>
+<tr>
+<td>Unsupported cloud region</td>
+<td>policy denial</td>
+<td>approved alternative</td>
+</tr>
+<tr>
+<td>Public network exposure</td>
+<td>security scan</td>
+<td>block apply</td>
+</tr>
+<tr>
+<td>Kubernetes admission failure</td>
+<td>admission events</td>
+<td>remediate manifest</td>
+</tr>
+<tr>
+<td>GitOps drift</td>
+<td>sync mismatch</td>
+<td>reconcile source</td>
+</tr>
+<tr>
+<td>Runner saturation</td>
+<td>queue latency</td>
+<td>protect capacity</td>
+</tr>
+<tr>
+<td>SLO budget breach</td>
+<td>burn alert</td>
+<td>risk review</td>
+</tr>
+<tr>
+<td>Audit log gap</td>
+<td>evidence check</td>
+<td>block acceptance</td>
+</tr>
+<tr>
+<td>Database PITR missing</td>
+<td>archive check</td>
+<td>DBRE NO-GO</td>
+</tr>
+<tr>
+<td>DB integrity mismatch</td>
+<td>checksum failure</td>
+<td>quarantine restore</td>
+</tr>
+<tr>
+<td>DR RTO exceeded</td>
+<td>recovery timeline</td>
+<td>record breach</td>
+</tr>
+<tr>
+<td>Decommission retention violation</td>
+<td>data inventory</td>
+<td>data-owner review</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-production-runbooks">11. Production runbooks</h2>
+<p><strong>RB-01 Platform incident:</strong> declare severity, incident commander, affected tenants and communications.</p>
+<p><strong>RB-02 Unauthorized access:</strong> isolate principal, revoke credentials, preserve evidence and notify security.</p>
+<p><strong>RB-03 State recovery:</strong> verify backups and locks, restore isolated state, compare plans and reconcile safely.</p>
+<p><strong>RB-04 Policy outage:</strong> fail closed, queue approved requests and recover decision service.</p>
+<p><strong>RB-05 CI runner outage:</strong> inspect queue, credentials, idempotency and safe retries.</p>
+<p><strong>RB-06 Kubernetes/GitOps incident:</strong> inspect admission, controllers, namespaces, PDB, HPA, routing and rollback.</p>
+<p><strong>RB-07 DBRE recovery:</strong> validate backup/PITR, single-writer authority, integrity, RPO/RTO and credentials.</p>
+<p><strong>RB-08 SLO error budget:</strong> inspect burn, pause risky releases and record approved exceptions.</p>
+<p><strong>RB-09 Platform rollback</strong> — Check state and data compatibility before selecting a prior revision. Review a fresh plan for replacements and data loss, obtain approval and verify service transactions. Prefer a forward repair when reversal is unsafe.</p>
+<p><strong>RB-10 Final acceptance:</strong> reconcile scorecard, evidence, signatures, exceptions and remediation owners.</p>
+<h2 id="12-enterprise-acceptance-scorecard-100-points">12. Enterprise acceptance scorecard (100 points)</h2>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th style="text-align:right">Points</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Service catalog ownership</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Versioned golden paths</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Tenant isolation</td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td>Least-privilege identity</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Policy enforcement</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Plan approval binding</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Terraform/OpenTofu state recovery</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Kubernetes SLO verification</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>DBRE recovery validation</td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
+<td>Audit completeness</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>Incident rehearsal</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align:right"><strong>100</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Scorecard threshold</strong> — At least 90% of applicable points with mandatory catalog ownership, tenant isolation, least privilege, policy enforcement, approved plan binding, state recovery, Kubernetes SLO, audit evidence, and DBRE restore evidence when databases are in scope. Security and SRE sign-off are mandatory; DBRE sign-off is mandatory for database services. Any missing mandatory control yields <strong>NO-GO</strong>.</p>
+<h2 id="13-closure-and-next-chapter">13. Closure and next chapter</h2>
+<p>The curriculum publication milestone does not equal independent production acceptance. Retain reproducible lab artifacts, policy test results, state recovery evidence, SLO dashboards and review records.</p>
+<p>Use the <a href="../labs/chapter-110/acceptance.html">live acceptance record</a> for each target. Release approval requires every applicable drill and independent sign-off. Leave unexecuted tests pending.</p>
+<blockquote>
+<p><strong>Operational check.</strong> Check identity grants and organization restrictions independently. An SCP alone never authorizes a request. <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Organizations SCPs</a>.</p>
+</blockquote>
+<h2 id="14-official-references">14. Official references</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">AWS Organizations SCPs</a></li>
+<li><a href="https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview">Azure RBAC scope</a></li>
+<li><a href="https://docs.cloud.google.com/iam/docs/resource-hierarchy-access-control">Google Cloud IAM hierarchy</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Terraform saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/state/locking">Terraform state locking</a></li>
+<li><a href="https://opentofu.org/docs/language/state/locking/">OpenTofu state locking</a></li>
+<li><a href="https://argo-cd.readthedocs.io/en/stable/user-guide/projects/">Argo CD projects</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/security/multi-tenancy/">Kubernetes multi-tenancy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes NetworkPolicy</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes disruptions</a></li>
+<li><a href="https://sre.google/workbook/alerting-on-slos/">Google SRE alerting on SLOs</a></li>
+<li><a href="https://www.postgresql.org/docs/current/continuous-archiving.html">PostgreSQL continuous archiving and PITR</a></li>
+</ul>
+<p><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">← 109</a> · <a href="../index.html#part-22">Part 22</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-110/index.html">Lab 110</a> · <a href="111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">111 →</a></p>
+</main><aside><a href="#1-learning-objectives-and-prerequisites">1. Learning objectives and prerequisites</a><a href="#2-capstone-scenario">2. Capstone scenario</a><a href="#3-target-architecture">3. Target architecture</a><a href="#4-enterprise-acceptance-artifacts">4. Enterprise acceptance artifacts</a><a href="#5-cross-cloud-and-iac-controls">5. Cross-cloud and IaC controls</a><a href="#6-lab-a--offline-100-point-platform-acceptance-gate">6. Lab A — Offline 100-point platform acceptance gate</a><a href="#7-lab-b--negative-tests">7. Lab B — Negative tests</a><a href="#8-lab-c--full-staging-platform-build-manual">8. Lab C — Full staging platform build (manual)</a><a href="#9-lab-d--stateful-dbre-and-dr-capstone-manual">9. Lab D — Stateful DBRE and DR capstone (manual)</a><a href="#10-troubleshooting-scenarios">10. Troubleshooting scenarios</a><a href="#11-production-runbooks">11. Production runbooks</a><a href="#12-enterprise-acceptance-scorecard-100-points">12. Enterprise acceptance scorecard (100 points)</a><a href="#13-closure-and-next-chapter">13. Closure and next chapter</a><a href="#14-official-references">14. Official references</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="109-enterprise-iac-platform-reliability-slos-capacity-operational-excellence.html">← Previous 109</a><a href="../index.html">IaC · 110 of 120</a><a href="111-enterprise-iac-advanced-automation-intelligent-operations-autonomous-remediation.html">Next 111 →</a></nav></body></html>

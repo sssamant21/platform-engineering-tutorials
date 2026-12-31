@@ -1,0 +1,273 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 007 — IaC Repository Structure, Environment Isolation and Workspace Standards</title><link rel="stylesheet" href="../../reader.css"><script defer src="../../reader.js"></script><style>main{overflow-wrap:anywhere}main svg{max-width:100%;height:auto}main blockquote{margin:1em 0;padding:.2em 1em;border-left:4px solid #6652bb;background:#f6f5ff}</style></head><body id="top"><div class="reading" data-course="Infrastructure as Code"><a class="skip" href="#lesson-title">Skip to lesson</a><nav class="mast" aria-label="Site"><a href="../../index.html" class="home"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24"><path fill="#196df5" d="M12 1 24 7 12 13 0 7Z"/><path fill="none" stroke="#196df5" stroke-width="2.5" d="m2 12 10 5 10-5M2 17l10 5 10-5"/></svg>Platform Engineering</a><a href="../index.html">All chapters</a><a class="hub" href="../../index.html">All tutorials</a></nav><div class="banner"><div><nav aria-label="Breadcrumb"><a href="../../index.html">Tutorials</a> / <a href="../index.html">Infrastructure as Code</a> / <span aria-current="page">Chapter 007</span></nav><div id="lesson-title" tabindex="-1"></div></div></div><nav class="steps" aria-label="Chapter navigation"><a href="006-iac-workstation-setup-cli-installation-toolchain-validation.html">← Previous 006</a><a href="../index.html">IaC · 7 of 120</a><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">Next 008 →</a></nav></div><header><a href="../STATUS.html">Validation and limitations</a> · <a href="../labs/chapter-007/index.html">Lab 007</a></header><div class="layout"><main><h1 id="chapter-007--iac-repository-structure-environment-isolation-and-workspace-standards">Chapter 007 — IaC Repository Structure, Environment Isolation and Workspace Standards</h1>
+<p><a href="006-iac-workstation-setup-cli-installation-toolchain-validation.html">← 006</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-007/index.html">Lab 007</a> · <a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">008 →</a></p>
+<p><strong>Part 02 — Development Environment and Tooling</strong> | <strong>Audience:</strong> SRE, DBRE, DevOps and Platform Engineering | <strong>Level:</strong> Intermediate | <strong>Lab cost:</strong> $0</p>
+<h2 id="learning-outcomes">Learning outcomes</h2>
+<p>Design a multi-team IaC repository; distinguish module sources, root modules, state and CLI workspaces; isolate dev/staging/prod credentials and state; implement naming and ownership conventions; validate stack inventories with executable policy tests; and recover safely from workspace or backend mistakes.</p>
+<h2 id="1-architecture-repository-root-module-state-and-workspace">1. Architecture: repository, root module, state and workspace</h2>
+<p>A <strong>repository</strong> stores versioned infrastructure intent. A <strong>reusable module</strong> defines a parameterized collection of resources. A <strong>root module/stack</strong> is an independently initialized deployment unit. A <strong>state backend</strong> persists the mapping between resource addresses and managed infrastructure. A <strong>Terraform CLI workspace</strong> selects a state instance within a backend; it does not by itself isolate cloud accounts, credentials, RBAC or blast radius.</p>
+<p><strong>Enterprise default:</strong> separate production and nonproduction root modules, backend keys, identities and CI approval gates. Use CLI workspaces only when their operational constraints are explicitly understood. Production segregation should not depend solely on <code>terraform workspace select prod</code>.</p>
+<h3 id="reference-architecture">Reference architecture</h3>
+<pre><code class="language-text">Git / Pull request / CODEOWNERS
+  |
+  +-- modules/ (versioned reusable contracts)
+  |      network/     database/     kubernetes/
+  |
+  +-- live/
+  |     aws/dev/network/       -&gt; AWS dev role -&gt; dev state
+  |     aws/staging/eks/       -&gt; AWS staging role -&gt; staging state
+  |     aws/prod/rds/          -&gt; AWS prod DBRE role -&gt; prod DB state
+  |     azure/staging/aks/     -&gt; Azure staging identity -&gt; staging state
+  |     azure/prod/platform/   -&gt; Azure prod identity -&gt; prod state
+  |
+  +-- policies/ and CI pipelines
+         fmt -&gt; validate -&gt; test -&gt; plan -&gt; approval -&gt; apply
+                                     |
+                           audit, SLO and drift checks
+</code></pre>
+<p>Keep each state small enough for safe ownership, review and recovery; split by environment, platform boundary and operational lifecycle, not arbitrarily by every individual resource.</p>
+<h2 id="2-repository-strategies">2. Repository strategies</h2>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Strength</th>
+<th>Limitation</th>
+<th>Best use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Monorepo with live stacks and modules</td>
+<td>Discoverable cross-team changes, shared CI</td>
+<td>Access/ownership complexity</td>
+<td>Small to medium platform</td>
+</tr>
+<tr>
+<td>Separate modules and live repositories</td>
+<td>Independent releases and permissions</td>
+<td>Version coordination</td>
+<td>Larger regulated teams</td>
+</tr>
+<tr>
+<td>Repository per service</td>
+<td>Team autonomy</td>
+<td>Standards and duplication</td>
+<td>Mature platform golden paths</td>
+</tr>
+<tr>
+<td>Environment branches</td>
+<td>Intuitive separation</td>
+<td>Merge drift and promotion complexity</td>
+<td>Only with explicit controls</td>
+</tr>
+<tr>
+<td>Directories per environment</td>
+<td>Visible stack boundaries requiring separate access controls</td>
+<td>Some duplication</td>
+<td>Recommended starting point</td>
+</tr>
+</tbody>
+</table>
+<p>Commit each root’s provider dependency lock file when generated. It records provider selections and checksums. Pin modules separately using a registry version or a reviewed Git commit. Both roots in Lab A read the same local module at the checked-out revision. A module edit can affect both, so review a plan for every consuming root.</p>
+<h2 id="3-naming-and-metadata">3. Naming and metadata</h2>
+<p>Example convention: <code>&lt;org&gt;-&lt;service&gt;-&lt;env&gt;-&lt;region&gt;-&lt;component&gt;</code>. Define allowed lowercase characters, maximum lengths per provider, consistent environment names and ownership tags. Sample tags: <code>owner</code>, <code>service</code>, <code>environment</code>, <code>cost_center</code>, <code>managed_by</code>, <code>data_classification</code>. Avoid embedding secrets or sensitive customer data in names or tags.</p>
+<p>Backend key example: <code>iac/aws/prod/rds.tfstate</code>. The path is a logical example, not a backend configuration. Production backend needs encryption, versioning, locking, restricted access, backup and restore tests. Do not commit state or plan artifacts.</p>
+<h2 id="4-workspaces-when-to-use-and-avoid">4. Workspaces: when to use and avoid</h2>
+<p>The following commands illustrate workspace selection in an initialized disposable root. Skip this example when running the labs. Creating a workspace also selects it.</p>
+<pre><code class="language-bash">terraform workspace list
+terraform workspace new dev
+terraform workspace select dev
+terraform workspace show
+</code></pre>
+<p>These commands select separate state namespaces <strong>inside the same configured backend</strong>. They do not switch IAM roles, provider accounts, variable files or production approval policies. A forgotten workspace selection can target the wrong state. Prefer separate root configurations/backends for production. If using workspaces, validate account/subscription identity and active workspace in the pipeline before any plan/apply.</p>
+<h2 id="5-lab-prerequisites">5. Lab prerequisites</h2>
+<p>Terraform &gt;=1.5 or compatible OpenTofu, Python 3.9+, Git. No cloud credentials required. Use the supplied files in <code>labs/chapter-007</code>. Start each lab at the repository root in a new shell with a fresh checkout and no state, backend overrides or forced workspace. Run commands individually. For OpenTofu replace the executable name with <code>tofu</code> and retain the HCL and resource addresses. The lab uses built-in <code>terraform_data</code> only.</p>
+<h2 id="6-lab-a--reusable-module-and-two-independent-root-stacks">6. Lab A — Reusable module and two independent root stacks</h2>
+<p>Directory structure:</p>
+<pre><code class="language-text">labs/chapter-007/
+  modules/metadata/main.tf
+  live/dev/main.tf
+  live/staging/main.tf
+  workspace-demo/main.tf
+  .gitignore
+  stacks.json
+  validate_stacks.py
+  test_validate_stacks.py
+</code></pre>
+<p>The reusable module accepts environment, owner and service and emits a local metadata object. Each root invokes the module with a distinct environment. Run from the repository root:</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-007/live/dev
+terraform init
+terraform fmt -check -recursive ../../
+terraform validate
+terraform plan -out=dev.tfplan
+terraform show -no-color dev.tfplan
+</code></pre>
+<p>Expect only one create for <code>module.metadata.terraform_data.metadata</code> with environment <code>dev</code>. Stop on any discrepancy. Applying a saved plan executes without another prompt. After review, run the following commands.</p>
+<pre><code class="language-bash">terraform apply dev.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Check the detailed status immediately with <code>echo $?</code> in Bash or <code>$LASTEXITCODE</code> in PowerShell. Expect 0 for no changes, 2 for proposed changes and 1 for an error. Here expect 0 and <code>metadata.value.environment</code> equal to <code>dev</code> in the JSON. Use only synthetic values because JSON output can reveal secrets. Continue in the same shell from <code>live/dev</code>.</p>
+<pre><code class="language-bash">cd ../staging
+terraform init
+terraform validate
+terraform plan -out=staging.tfplan
+terraform show -no-color staging.tfplan
+</code></pre>
+<p>Expect only one create for <code>module.metadata.terraform_data.metadata</code> with environment <code>staging</code>. Stop on any discrepancy. Applying a saved plan executes without another prompt. After review, run the following commands.</p>
+<pre><code class="language-bash">terraform apply staging.tfplan
+terraform output -json
+terraform plan -detailed-exitcode
+</code></pre>
+<p>Expect staging output and a second plan status of 0. Confirm two independent local state files in their respective root directories. <strong>Do not share or copy state between the roots.</strong> In each root check the path and <code>terraform workspace show</code> (expected <code>default</code>). Run <code>terraform destroy</code> and approve only the single expected metadata resource. Run <code>terraform state list</code> and confirm it is empty. Remove each saved plan after verification.</p>
+<h2 id="7-lab-b--workspace-behavior-demonstration-separate-disposable-root">7. Lab B — Workspace behavior demonstration (separate disposable root)</h2>
+<p>Use only the supplied standalone directory. Stop if any initialization or selection fails, if an existing state appears or if the active workspace differs from the expected name.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-007/workspace-demo
+terraform init
+terraform validate
+terraform workspace list
+</code></pre>
+<p>Start with only <code>default</code> selected. Create the first workspace.</p>
+<pre><code class="language-bash">terraform workspace new sandbox-a
+terraform workspace show
+</code></pre>
+<p>Confirm <code>sandbox-a</code>. Run <code>terraform apply</code> interactively. Approve only one new <code>terraform_data.workspace_example</code> with workspace input <code>sandbox-a</code>. Confirm the address and output before switching.</p>
+<pre><code class="language-bash">terraform state list
+terraform output workspace
+terraform workspace new sandbox-b
+terraform workspace show
+</code></pre>
+<p>Confirm <code>sandbox-b</code> before planning. A newly selected local workspace can have no state file yet. In that case <a href="https://developer.hashicorp.com/terraform/cli/commands/state/list">terraform state list</a> can exit 1 with a missing-state diagnostic. Do not use a failed listing as evidence of isolation. In an established workspace, stop and investigate any missing state.</p>
+<pre><code class="language-bash">terraform plan -detailed-exitcode
+</code></pre>
+<p>Read the status immediately. Expect exit 2 and exactly one create with input <code>sandbox-b</code>. Stop on an error, an unexpected address or a proposed deletion. Both workspaces evaluate the same source, but the expression <code>terraform.workspace</code> supplies different values. Separate state means B has no binding for the object in A. No cloud identity was tested. Do not apply this plan.</p>
+<pre><code class="language-bash">terraform workspace select sandbox-a
+terraform workspace show
+terraform state list
+terraform output workspace
+</code></pre>
+<p>Verify the original address and <code>sandbox-a</code> output. Run <code>terraform destroy</code> interactively and approve only that resource. Confirm <code>terraform state list</code> is empty. Return to default and verify it before removing the two empty workspaces.</p>
+<pre><code class="language-bash">terraform workspace select default
+terraform workspace show
+</code></pre>
+<p>Only after confirming <code>default</code>, run the following. If deletion fails, inspect the selected workspace and remaining bindings. Never force deletion in this exercise.</p>
+<pre><code class="language-bash">terraform workspace delete sandbox-a
+terraform workspace delete sandbox-b
+terraform workspace list
+</code></pre>
+<p>Expect only <code>default</code> to remain.</p>
+<h2 id="8-lab-c--inventory-policy-and-automated-tests">8. Lab C — Inventory policy and automated tests</h2>
+<p>The fictional inventory is independent of the local Terraform roots. Its ID convention is <code>&lt;cloud&gt;-&lt;environment&gt;-&lt;slug&gt;</code> with a matching key <code>iac/&lt;cloud&gt;/&lt;environment&gt;/&lt;slug&gt;.tfstate</code>. For example, <code>aws-prod-rds</code> maps to <code>iac/aws/prod/rds.tfstate</code>. This lab requires unique IDs and keys, nonblank ownership and cost metadata, and explicit encryption, locking and versioning flags.</p>
+<p>The example accepts network, kubernetes, database and rds service labels. Database and RDS entries must declare <code>data_bearing: true</code>. Mark other stacks true if changes could affect persistent application data. Production requires manual approval and the <code>service-owner</code> label. Data-bearing production stacks also require <code>dbre</code>.</p>
+<pre><code class="language-bash">cd infrastructure-as-code/labs/chapter-007
+python3 validate_stacks.py stacks.json
+python3 -m unittest -v test_validate_stacks.py
+</code></pre>
+<p>Expect PASS and all tests passing. On separate temporary copies, try a duplicate key, production auto-apply, a dev environment with a production ID, and an RDS stack without DBRE approval. Each validator run should exit 1 with a denial.</p>
+<p><strong>Limits of this exercise.</strong> The validator checks consistency within the file. An author can change multiple declarations together. In CI, independently verify the trusted stack catalog, effective backend storage location and workspace path, cloud principal, plan actions and authenticated approvals. Test access isolation in a controlled sandbox.</p>
+<h2 id="9-lab-d--git-review-and-policy-ownership">9. Lab D — Git review and policy ownership</h2>
+<ol>
+<li>Create a feature branch for a dev-only change.</li>
+<li>Review <code>git status --short</code>, <code>git diff</code>, <code>git diff --cached</code> and the committed changes with <code>git diff main...HEAD</code> against the current base. Check for generated files and affected module consumers.</li>
+<li>Run formatting, validation and inventory policy checks.</li>
+<li>Open a PR with stack owner, environment, blast radius, plan summary and rollback.</li>
+<li>Require platform approval for shared modules and DBRE approval for database changes.</li>
+<li>Promote a pinned module version through dev, staging and production with independent plans.</li>
+</ol>
+<h2 id="10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</h2>
+<p><strong>RDS replacement risk:</strong> An unpinned database module upgrade changes a property that forces replacement. Block the plan, obtain DBRE approval, validate backups/PITR and design migration or restore before any apply.</p>
+<p><strong>EKS and AKS account mix-up:</strong> A CLI workspace says <code>prod</code>, but provider credentials target staging. Confirm actual account/subscription, CI identity, backend key and tags; never infer cloud identity from workspace name.</p>
+<p><strong>Elasticsearch disk hotfix:</strong> Emergency storage throughput increase drifts from Git. Document incident ownership and performance evidence; reconcile desired code after stabilization without auto-reverting a live mitigation.</p>
+<p><strong>Shared network state contention:</strong> A single state manages many teams' networks and creates long locks. Split along ownership boundaries with supported state-move/import procedures, backups and approved migration—not manual JSON edits.</p>
+<p><strong>Cross-region DR:</strong> Separate region stacks and identities; validate state backup access, keys, RPO/RTO, database restore and DNS cutover. A replicated Git repo alone is not disaster recovery.</p>
+<p><strong>Kubernetes dual ownership:</strong> Terraform and Argo CD both manage a ConfigMap. Assign a single controller, stop reconciliation conflict and plan a safe handoff.</p>
+<p><strong>FinOps orphaned resources:</strong> Compare inventory and actual cloud resources; use owner tags, drift scans and retention review before deletion. Never destroy solely because a tag is missing.</p>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>Safe response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Module not found</td>
+<td>Incorrect relative source path</td>
+<td>Check <code>source</code> and directory layout</td>
+</tr>
+<tr>
+<td>Wrong state selected</td>
+<td>Wrong working directory/workspace/backend</td>
+<td>Stop; inspect <code>pwd</code>, workspace and backend</td>
+</tr>
+<tr>
+<td>Duplicate backend key</td>
+<td>Two roots share state</td>
+<td>Block deploy; plan controlled state separation</td>
+</tr>
+<tr>
+<td>Unexpected replacement</td>
+<td>Module upgrade/immutable attribute</td>
+<td>Stop; assess data loss</td>
+</tr>
+<tr>
+<td>Provider access denied</td>
+<td>Wrong account or CI role</td>
+<td>Validate identity and least privilege</td>
+</tr>
+<tr>
+<td>Stale lock</td>
+<td>Active job or abandoned lease</td>
+<td>Coordinate before unlock</td>
+</tr>
+<tr>
+<td>Different plan on second run</td>
+<td>Drift or changed inputs</td>
+<td>Inspect plan; do not auto-apply</td>
+</tr>
+<tr>
+<td>Missing owner</td>
+<td>Inventory violation</td>
+<td>Assign accountable team before deploy</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-operational-runbooks">12. Operational runbooks</h2>
+<p><strong>New stack onboarding:</strong> allocate owner and service → choose environment/account → create isolated root and backend → assign short-lived CI role → register inventory/tags → validate policy → plan/approve → apply → verify SLO and audit.</p>
+<p><strong>Wrong environment prevention:</strong> verify cloud identity, backend key, root path, active workspace and commit SHA; enforce prod approval and protected runner; abort on mismatch.</p>
+<p><strong>State migration.</strong> Freeze writers, protect a versioned backup and map source and destination first. For a backend change, review <code>terraform init -migrate-state</code> and its workspace prompts. For address changes within a state, use reviewed <code>moved</code> blocks. A moved block alone cannot transfer ownership between independent states. For a stack split, coordinate removal and import with a tested recovery procedure. Reconcile both plans and verify a single owner per object before resuming writes.</p>
+<p><strong>Incident recovery:</strong> preserve sanitized logs and state versions → assess blast radius → block competing applies → repair or restore with owner approval → verify services and document RCA/COA.</p>
+<h2 id="13-security-testing-and-acceptance">13. Security, testing and acceptance</h2>
+<ul>
+<li>[ ] Dev/staging roots initialize and validate independently</li>
+<li>[ ] Local module resolves and produces expected environment outputs</li>
+<li>[ ] Each root's second plan exits 0</li>
+<li>[ ] Workspace demonstration confirms separate states but shared configuration</li>
+<li>[ ] Inventory validator and unit tests pass</li>
+<li>[ ] Negative tests reject duplicate backend and unsafe prod auto-apply</li>
+<li>[ ] Cleanup destroys local lab resources and leaves no stateful resources</li>
+<li>[ ] No state, credentials or plan artifacts committed</li>
+</ul>
+<h2 id="14-knowledge-check">14. Knowledge check</h2>
+<p>Why is a workspace not an account boundary? When split root modules? What is the risk of a shared state? Why pin module versions? Who approves DB replacement? How does a Git revert differ from a restore? How should two reconcilers' ownership conflict be resolved? Which metadata is essential for incident response?</p>
+<h3 id="official-references">Official references</h3>
+<ul>
+<li><a href="https://developer.hashicorp.com/terraform/cli/workspaces">Terraform CLI workspaces</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/workspace/new">Workspace creation</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/workspace/delete">Workspace deletion</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/configuration">Module sources</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/files/dependency-lock">Provider lock file</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/plan">Plan status</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/apply">Saved plans</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/cli/commands/init">Backend initialization</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/modules/develop/refactoring">Module refactoring</a></li>
+<li><a href="https://opentofu.org/docs/cli/workspaces/">OpenTofu workspaces</a></li>
+<li><a href="https://git-scm.com/docs/git-diff">Git diff</a></li>
+</ul>
+<blockquote>
+<p><strong>Operational check.</strong> Deleting a workspace with managed objects risks losing their state bindings. Inspect it before deletion. <a href="https://developer.hashicorp.com/terraform/cli/commands/workspace/delete">Workspace deletion</a>.</p>
+</blockquote>
+<p><a href="006-iac-workstation-setup-cli-installation-toolchain-validation.html">← 006</a> · <a href="../index.html#part-02">Part 02</a> · <a href="../index.html">Contents</a> · <a href="../labs/chapter-007/index.html">Lab 007</a> · <a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">008 →</a></p>
+</main><aside><a href="#learning-outcomes">Learning outcomes</a><a href="#1-architecture-repository-root-module-state-and-workspace">1. Architecture: repository, root module, state and workspace</a><a href="#2-repository-strategies">2. Repository strategies</a><a href="#3-naming-and-metadata">3. Naming and metadata</a><a href="#4-workspaces-when-to-use-and-avoid">4. Workspaces: when to use and avoid</a><a href="#5-lab-prerequisites">5. Lab prerequisites</a><a href="#6-lab-a--reusable-module-and-two-independent-root-stacks">6. Lab A — Reusable module and two independent root stacks</a><a href="#7-lab-b--workspace-behavior-demonstration-separate-disposable-root">7. Lab B — Workspace behavior demonstration (separate disposable root)</a><a href="#8-lab-c--inventory-policy-and-automated-tests">8. Lab C — Inventory policy and automated tests</a><a href="#9-lab-d--git-review-and-policy-ownership">9. Lab D — Git review and policy ownership</a><a href="#10-production-sredbre-scenarios">10. Production SRE/DBRE scenarios</a><a href="#11-troubleshooting">11. Troubleshooting</a><a href="#12-operational-runbooks">12. Operational runbooks</a><a href="#13-security-testing-and-acceptance">13. Security, testing and acceptance</a><a href="#14-knowledge-check">14. Knowledge check</a></aside></div><nav class="bottom" aria-label="Continue learning"><a href="006-iac-workstation-setup-cli-installation-toolchain-validation.html">← Previous 006</a><a href="../index.html">IaC · 7 of 120</a><a href="008-terraform-opentofu-version-management-provider-lockfiles-reproducible-toolchains.html">Next 008 →</a></nav></body></html>

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 066 — CloudFormation Foundations Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-066--cloudformation-foundations-runbooks">Chapter 066 — CloudFormation Foundations Runbooks</h1>
+<h2 id="r1-identity-and-preflight">R1 Identity and preflight</h2>
+<p>Verify account/region/caller, scoped execution role, template, quotas and resource ownership.</p>
+<h2 id="r2-change-set-review">R2 Change-set review</h2>
+<p>Inspect Add/Modify/Remove, replacement, IAM, parameters, dependencies and approvals.</p>
+<h2 id="r3-rollback-failure">R3 Rollback failure</h2>
+<p>Review stack events, preserve evidence, avoid force deletion and plan recovery.</p>
+<h2 id="r4-drift">R4 Drift</h2>
+<p>Capture drift report, determine owner and reconcile via reviewed change set.</p>
+<h2 id="r5-stateful-data">R5 Stateful data</h2>
+<p>Verify RDS backup/PITR, encryption, retention, replica health and restore.</p>
+<h2 id="r6-iam-incident">R6 IAM incident</h2>
+<p>Revoke broad role, audit CloudTrail, re-scope and validate.</p>
+<h2 id="r7-stackset-failure">R7 StackSet failure</h2>
+<p>Review account/region targets, permissions and partial results.</p>
+<h2 id="r8-cost-and-cleanup">R8 Cost and cleanup</h2>
+<p>Audit retained/orphaned resources and tag ownership before deletion.</p>
+<h2 id="r9-post-change">R9 Post-change</h2>
+<p>Verify stack status, CloudWatch SLO, backup, drift and application health.</p>
+<h2 id="worked-hold-decision">Worked hold decision</h2>
+<p>For the synthetic Database modification, record the stack and change-set ARNs, conditional replacement and proposed snapshot. Hold the release until the DBRE reviewer can establish the property trigger, deletion protection impact, restore evidence, write reconciliation plan, client cutover and rollback owner. Preserve an independent recovery point.</p>
+<h2 id="rollback-and-drift">Rollback and drift</h2>
+<p>If rollback stalls, find the first causal failure in stack events and distinguish it from cancellations. Check role permissions, resource availability and dependency changes. Escalate before skipping resources. Record skipped logical IDs and reconcile actual state before another update. Review drift coverage separately for nested stacks and properties omitted from the template.</p>
+</main></html>

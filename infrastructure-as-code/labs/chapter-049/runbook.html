@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter 049 — GCP Compute/GKE SRE and DBRE Runbooks</title><style>
+body{max-width:860px;margin:auto;padding:1rem;font:17px/1.62 system-ui;color:#172b42;overflow-wrap:anywhere}header{font-size:14px;letter-spacing:.06em;border-bottom:3px solid #0c766e;padding:12px 0}h1,h2,h3{line-height:1.22;color:#102f50}h1{font-size:clamp(26px,4vw,38px)}h2{margin-top:2em;font-size:1.45em}a{color:#056562;text-underline-offset:.17em}code{font-size:.9em}pre,table{display:block;overflow:auto}pre{padding:1em;background:#102c43;color:#edf8ff;border-radius:6px}table{border-collapse:collapse;font-size:.93em}td,th{padding:.6em;border:1px solid #c2d5da;min-width:8em;text-align:left;vertical-align:top}th{background:#d7ecea}tr:nth-child(even){background:#f3f7fa}blockquote{border-left:4px solid #10847d;background:#eff9f7;margin:1em 0;padding:.2em 1em}img{max-width:100%}
+</style><header><a href="../../index.html">INFRASTRUCTURE AS CODE</a> / SRE &amp; DBRE</header><main><h1 id="chapter-049--gcp-computegke-sre-and-dbre-runbooks">Chapter 049 — GCP Compute/GKE SRE and DBRE Runbooks</h1>
+<h2 id="pre-change">Pre-change</h2>
+<p>Confirm project, API/quota, IAM/WIF, private VPC/GKE endpoint, node pools, MIG capacity, health checks, PDBs, DB connections, backups, SLOs, change ticket and security/DBRE approvals. Block unapproved cluster/node pool replacement.</p>
+<h2 id="mig-unhealthy-rollout">MIG unhealthy rollout</h2>
+<p>Inspect health checks, startup logs, instance template and load balancer. Pause rollout, revert to known-good template, validate latency/5xx.</p>
+<h2 id="gke-nodepod-failures">GKE node/pod failures</h2>
+<p>Inspect node conditions, events, CNI, Pod IP capacity, quota, PDBs, image pulls and disk zone affinity. Restore safe capacity and rollout.</p>
+<h2 id="workload-identity-403">Workload identity 403</h2>
+<p>Verify GKE workload pool, Kubernetes service account mapping, OIDC audience, IAM and audit logs. Restore scoped trust; do not issue static keys.</p>
+<h2 id="cloud-sql-connection-saturation">Cloud SQL connection saturation</h2>
+<p>Measure pool fan-out and max connections, coordinate DBRE, reduce application connection concurrency and validate transactions.</p>
+<h2 id="gke-upgrade-outage">GKE upgrade outage</h2>
+<p>Inspect release channel, maintenance window, surge, PDBs, Pod disruption and control plane version. Recover workloads, then resume only after review.</p>
+<h2 id="region-failure">Region failure</h2>
+<p>Restore private networking, IAM/KMS, compute/GKE and data in dependency order. Measure actual RPO/RTO, app SLO and DB integrity.</p>
+<h2 id="recovery-verification">Recovery verification</h2>
+<p>Compare serving capacity and healthy backend counts per zone with the pre-change baseline. Stop rollout if error budget burn exceeds the approved threshold. Check that autohealing does not recycle instances because of a shared dependency. For GKE, examine eviction events, allowed disruptions, pending Pods and spare quota before retrying. Avoid forced drain as a routine fix.</p>
+<p>During a database incident include overlapping revisions, terminating Pods, jobs and retries in session counts. Throttle arrivals first. Verify connection wait times, an approved synthetic transaction and replica health before gradually restoring traffic. For regional failover fence the former writer, verify replication lag against RPO and confirm one writable primary before routing writes. Record timestamps and sanitized evidence.</p>
+</main></html>
