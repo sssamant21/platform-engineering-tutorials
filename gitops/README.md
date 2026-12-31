@@ -1,5 +1,7 @@
 # GitLab CI/CD, Helm, GitOps & Argo CD — Enterprise Tutorial Series
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](../COPYRIGHT.md)
 
 **100 chapters · 20 modules · EKS / AKS / GKE**

@@ -1,5 +1,7 @@
 # Platform Engineering Tutorials
 
+**Author and Maintainer — Surendra Samant**
+
 [Copyright and licensing](COPYRIGHT.md)
 
 Hands-on tutorials and SRE runbooks for operating cloud-native platforms.
