@@ -22,6 +22,14 @@ The course is ready for editorial review as a training release with the limits b
 - **Reviewers.** Verify claim-level source support, security decisions and chapter-specific acceptance criteria independently. Apply the final rubric in Chapter 120 only to the assessed scope. Earlier practice scores do not confer final acceptance.
 - **Publisher.** Review the consolidated diff, build the target site and retest published routes. A local preview does not verify live hosting.
 
+## Sources and reuse
+
+The chapters link to the documentation behind each exercise. The course provides no blanket license for redistribution. Check the applicable permissions before republishing text, diagrams or code. A tool’s license covers that tool and does not determine the terms for this tutorial. See [GitHub’s repository licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
+
+**Examples and methods.** The Terraform labs use the environment validation pattern documented by [HashiCorp](https://developer.hashicorp.com/terraform/language/values/variables). Chapters 091, 094, 095 and 109 use the burn-rate method in [The Site Reliability Workbook, Chapter 5](https://sre.google/workbook/alerting-on-slos/). Chapter 093 uses the [DORA change fail rate](https://dora.dev/guides/dora-metrics/). Exercise data, thresholds for minimum traffic and grading rules are specific to the course.
+
+**Diagrams and fonts.** The dependency and recovery diagrams in Chapters 012, 116, 117 and 118 are rendered from Mermaid definitions in the chapter Markdown. The site embeds Inter Regular and Bold, copyright (c) 2016 The Inter Project Authors, under the [SIL Open Font License 1.1](https://raw.githubusercontent.com/rsms/inter/66647c0bb/LICENSE.txt). The full notice accompanies the embedded fonts.
+
 ## Chapter evidence
 
 The unit column counts successful discovery tests. A dash means the check was outside that chapter's run. The final column lists additional successful exercises. Each chapter links to its scope and remaining learner tasks.

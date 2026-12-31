@@ -27,7 +27,7 @@ A private endpoint connects to a PaaS resource through a private IP in your VNet
 
 ## 3. Address planning and subnet boundaries
 
-For new virtual networks created with the API version released after March 31, 2026, plan for private subnets by default. Inspect the actual subnet setting and configure an explicit outbound path for updates. A successful Blob private endpoint lookup proves nothing about internet egress.
+Check the network creation API version before diagnosing missing egress. [Microsoft documents a change to the subnet default](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/default-outbound-access) for new virtual networks using the API released after March 31, 2026. Their subnets start private. Inspect the actual subnet setting and configure an explicit outbound path for updates. A successful Blob private endpoint lookup proves nothing about internet egress.
 
 Choose RFC1918 ranges using enterprise IPAM and account for on-premises, peered VNets, DR regions, AKS pod/service CIDRs and future growth. Azure reserves **five IP addresses per subnet**; capacity calculations must subtract these and allow upgrade headroom. Azure VNets support multiple address prefixes, but connected networks must not overlap. Peering does not automatically enable transitive routing.
 
@@ -81,7 +81,7 @@ Split network ownership by foundation modules: `vnet`, `subnets`, `nsg`, `routes
 
 For production, maintain a staged plan: IPAM approval → hub and DNS → spoke → NSG/UDR → private endpoints → service configuration → end-to-end probes. Review `delete`/`replace` actions carefully: network replacement can disconnect databases and workloads even if application resources are unchanged.
 
-Use virtual network flow logs for new deployments. New NSG flow logs can no longer be created and existing NSG flow logs retire September 30, 2027. Verify actual log delivery, retention and workload coverage. Correlate effective rules, next hop and fresh application probes. Terraform replacements appear as delete plus create in either order. Also inspect in-place changes to associations, routes and DNS links.
+For new deployments, configure virtual network flow logs. Azure no longer accepts new NSG flow logs. Migrate existing ones before [Microsoft retires them on September 30, 2027](https://learn.microsoft.com/en-us/azure/network-watcher/nsg-flow-logs-overview). Verify actual log delivery, retention and workload coverage. Correlate effective rules, next hop and fresh application probes. Terraform replacements appear as delete plus create in either order. Also inspect in-place changes to associations, routes and DNS links.
 
 ## 8. Executable lab layout
 

@@ -43,6 +43,8 @@ Normalize source commit, immutable plan digest, cloud actor, change ticket, depe
 
 The example uses one million eligible payments requests in 30 days. Count terminal outcomes once at the service boundary, including timeouts. Exclude synthetic probes consistently. With 200 failures, availability is 99.98%. The 99.9% target permits 1,000 failures. Consumption is 20%, leaving 800.
 
+The window lengths and burn multipliers below follow the multiwindow method in [The Site Reliability Workbook, Chapter 5](https://sre.google/workbook/alerting-on-slos/). Validate these settings against your traffic before paging responders.
+
 Burn rate divides the window failure fraction by 0.001. Require matching populations, a common end time and at least 100 requests in each window. The example pages at 14.4× in both 5m and 1h, or 6× in both 30m and 6h. It opens a ticket at 1× in both 6h and 3d when no page takes priority. Unknown inputs block the release. A valid page can still fire alongside a missing-input alert. Low traffic requires complementary probes.
 
 At exactly 1,000 failures the objective is met with no allowance left. This exercise blocks a discretionary change at that boundary. A healthy long-term budget cannot override a fast burn, unresolved incident or failed data check.

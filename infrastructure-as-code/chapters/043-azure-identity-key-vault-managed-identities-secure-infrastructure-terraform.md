@@ -31,7 +31,7 @@ Azure-hosted workload -> managed identity -> Key Vault data-plane RBAC
 Audit: Entra sign-in logs + Azure Activity Log + Key Vault diagnostics
 ~~~
 
-A Microsoft Entra tenant is an identity boundary. A service principal represents an application in a tenant. A **system-assigned managed identity** is tied to one Azure resource lifecycle; a **user-assigned managed identity** is independently managed and can be attached to supported resources. Managed identities avoid customer-managed application credentials but still need narrowly scoped permissions.
+A Microsoft Entra tenant is an identity boundary. A service principal represents an application in a tenant. Choose [the identity type](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview) by asking what should happen when you delete the workload. Azure removes its **system-assigned managed identity** with it. A **user-assigned managed identity** survives independently and can serve multiple supported resources. Managed identities avoid customer-managed application credentials but still need narrowly scoped permissions.
 
 Azure RBAC controls management-plane operations at management-group, subscription, resource-group or resource scopes. Key Vault can use Azure RBAC for data-plane authorization; the legacy access-policy model has different behavior. Avoid mixing assumptions between these modes. The principal's Azure RBAC scope and the Key Vault data-plane permission are both important.
 

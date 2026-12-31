@@ -102,7 +102,7 @@ Use scoped roles and short-lived OIDC credentials. Separate deployment, runtime,
 
 Never commit production secrets, Terraform state, plans or DB connection strings. `sensitive = true` affects display, not necessarily storage. Limit state access, enable versioning/encryption and maintain an independent recovery process.
 
-Inventory source and destination key ARNs, grant scope and restore principals for each recovery point. Test service-mediated decryption through an isolated restore. Escalate pending deletion before the waiting period ends. A permanently deleted AWS KMS key cannot be recovered by restoring its policy.
+Use [AWS guidance on KMS key deletion](https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html) to decide when to escalate. Inventory source and destination key ARNs, grant scope and restore principals for each recovery point. Test service-mediated decryption through an isolated restore. Escalate pending deletion before the waiting period ends. A permanently deleted AWS KMS key cannot be recovered by restoring its policy.
 
 ## 7. Terraform state and safe change lifecycle
 

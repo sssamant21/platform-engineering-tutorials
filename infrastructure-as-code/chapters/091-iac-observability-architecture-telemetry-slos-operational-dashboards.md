@@ -96,6 +96,8 @@ iac:failed_5m / (iac:success_5m + iac:failed_5m)
 
 With no denominator the expression returns no series. Inspect freshness, sample coverage and both rates to distinguish idle from unknown. The missing-input alert watches the expected prod environment. Enumerate every expected environment in a fleet. Monitor rule evaluation failures separately.
 
+The window lengths and burn multipliers below follow the multiwindow method in [The Site Reliability Workbook, Chapter 5](https://sre.google/workbook/alerting-on-slos/). Validate these settings against your traffic before paging responders.
+
 For a 99% objective, 14.4 times the permitted 1% failure fraction is 14.4%. The example alerts when **both** five-minute and one-hour ratios exceed 0.144 and the estimated five-minute volume is at least 20 attempts. At steady traffic, one hour at this burn consumes 2% of a 30-day budget. Rates extrapolate and can yield fractional counts. Use the ledger for exact accounting. Sparse pipelines need a separate failed-change notification and service probes because the volume guard can suppress every page.
 
 For a classic histogram, retain the bucket boundary and separate stages. Check observation count and bucket resolution before interpreting p95.

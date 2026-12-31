@@ -23,6 +23,8 @@ By the end of this chapter you can:
 
 ## 2. Architecture and tool positioning
 
+Consult the [HashiCorp licensing FAQ](https://www.hashicorp.com/en/license-faq) and the [OpenTofu license text](https://raw.githubusercontent.com/opentofu/opentofu/main/LICENSE) alongside the license file shipped with your selected release.
+
 OpenTofu is a community-governed infrastructure as code project under the Linux Foundation. It began as a fork of Terraform and uses MPL 2.0. HashiCorp adopted the Business Source License for newer Terraform releases. Record the license of each selected release and review provider and module licenses separately with your organization.
 
 A **root module** is the working configuration. Child modules package reusable configuration. Providers implement resource operations. The backend stores state, which associates configuration addresses with real objects. A plan compares configuration, state and provider observations. Apply executes planned changes and can write state. The local exercise uses the built-in provider, so it cannot detect registry or cloud API differences.
