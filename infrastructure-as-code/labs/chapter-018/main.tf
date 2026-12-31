@@ -1,5 +1,5 @@
 locals {
-  enabled_services = { for name, svc in var.services : name => svc if svc.enabled }
+  enabled_services = { for name, svc in var.services : name => svc if try(svc.enabled == true, false) }
   sorted_zones     = sort(distinct(var.zones))
   workload_rows = flatten([
     for name, svc in local.enabled_services : [
@@ -14,12 +14,19 @@ locals {
       }
     ]
   ])
-  workloads = { for row in local.workload_rows : row.key => row }
+  workloads     = { for row in local.workload_rows : row.key => row }
   grouped_tiers = { for name, svc in local.enabled_services : svc.tier => name... }
 }
 resource "terraform_data" "workload" {
   for_each = local.workloads
   input    = each.value
+
+  lifecycle {
+    precondition {
+      condition     = var.environment != "prod" || each.value.replicas >= 3
+      error_message = "Each enabled production workload requires at least three replicas."
+    }
+  }
 }
 resource "terraform_data" "audit" {
   input = {

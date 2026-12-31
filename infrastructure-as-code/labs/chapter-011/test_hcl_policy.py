@@ -38,5 +38,50 @@ class HCLPolicyTests(unittest.TestCase):
             (p / "variables.tf").write_text('variable "region" {\n type = string\n}', encoding="utf-8")
             self.assertTrue(any("required_version" in x for x in validate(p)))
 
+class PolicyRegressionTests(unittest.TestCase):
+    def check(self, name, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for f in SOURCE.glob("*.tf"):
+                (root / f.name).write_bytes(f.read_bytes())
+            (root / name).write_text(text, encoding="utf-8")
+            return validate(root)
+
+    def test_commented_versions(self):
+        for value in ['# required_version', '// required_version = "1.5.0"',
+                      '/* terraform { required_version = "1.5.0" } */']:
+            self.assertTrue(self.check("versions.tf", value))
+
+    def test_misplaced_version(self):
+        self.assertTrue(self.check("versions.tf", 'locals { required_version = "1.5.0" }'))
+
+    def test_empty_version(self):
+        self.assertTrue(self.check("versions.tf", 'terraform { required_version = " " }'))
+
+    def test_extra_file(self):
+        self.assertTrue(self.check("other.tf", 'variable "untyped" {}'))
+
+    def test_unrelated_type(self):
+        self.assertTrue(self.check("variables.tf", 'variable "x" {}\nlocals {\n type = "string"\n}'))
+
+    def test_nested_type(self):
+        self.assertTrue(self.check("variables.tf", 'variable "x" { default = { type = "string" } }'))
+
+    def test_any(self):
+        self.assertTrue(self.check("variables.tf", 'variable "x" { type = any }'))
+
+    def test_typed_single_line(self):
+        self.assertFalse(self.check("variables.tf", 'variable "x" { type = list(string) }'))
+
+    def test_ignore_commented_examples(self):
+        self.assertFalse(self.check("other.tf", '/*\npassword = "sample"\nvariable "x" {}\n*/'))
+
+    def test_inline_literal(self):
+        self.assertTrue(self.check("other.tf", 'locals { api_token = "fake-example" }'))
+
+    def test_quoted_braces(self):
+        self.assertFalse(self.check("other.tf", 'locals { text = "https://example.org/#{" }'))
+
+
 if __name__ == "__main__":
     unittest.main()

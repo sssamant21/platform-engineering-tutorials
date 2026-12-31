@@ -1,10 +1,12 @@
 # Chapter 055 — Kubernetes and Helm Production Platform Engineering, Reliability and GitOps Capstone
 
+[← 054](054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.md) · [Part 11](../README.md#part-11) · [Contents](../README.md) · [Lab 055](../labs/chapter-055/) · [056 →](056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.md)
+
 **Part 11 — Kubernetes and Helm | Chapter 055/120 — Part 11 final capstone**  
 **Audience:** Platform engineering, SRE, DBRE, security and change-management teams.  
-**Prerequisites:** Chapters 051–054, Terraform >=1.7, Python >=3.9. Optional live integration requires an approved disposable Kubernetes cluster, Helm and cloud/cluster access.
+**Prerequisites:** Chapters 051–054, Terraform 1.12.2, Bash 4+, Python >=3.9. Optional live integration requires an approved disposable Kubernetes cluster, Helm and cloud/cluster access.
 
-> **Evidence boundary:** The mandatory Terraform root contains only \`terraform_data\` contracts and creates **no cloud, Kubernetes, Helm, PVC or database resources**. The policy gate validates declared evidence and simplified plan fixtures, not native Terraform plans, actual Kubernetes controls or live recovery. Review-only manifests are not deployable production infrastructure. Never perform a stateful Helm uninstall, namespace/PVC deletion or forced database failover without authorized DBRE approval.
+> **Evidence boundary:** The mandatory Terraform root contains only `terraform_data` contracts and creates **no cloud, Kubernetes, Helm, PVC or database resources**. The lab checks one synthetic production scenario and a fresh local dev plan. Neither proves effective controls or live recovery. Use synthetic data only. Review-only manifests are not deployable production infrastructure. Never perform a stateful Helm uninstall, namespace/PVC deletion or forced database failover without authorized DBRE approval.
 
 ## 1. Capstone mission and learning outcomes
 
@@ -14,39 +16,18 @@ The fictional workload is a patient-facing API backed by PostgreSQL and Redis. I
 
 ## 2. Enterprise architecture
 
-~~~text
-                     Change request + pull request
-                                 |
-                   CI: fmt / test / plan / policy
-                                 |
-                      OIDC short-lived identity
-                                 |
-                 Remote encrypted, locked TF state
-                    /            |             \
-            Cluster root     Tenant root     Add-on root
-           EKS/AKS/GKE      NS/RBAC/PSA       Helm/CSI/DNS
-             nodes/CNI      quotas/netpol     monitoring
-                    \            |             /
-                       GitOps handoff boundary
-                                |
-                       Argo CD or Flux
-                                |
-              API Deployment -- Service -- Ingress
-                 |                 |
-               HPA/PDB          network policy
-                 |
-            PostgreSQL operator + PVC + WAL/PITR
-                 |
-         isolated backup/restore validation
-                 |
-           Prometheus / OpenTelemetry / logs
-                 |
-          SLO + incident command + FinOps
-~~~
+Use separate Terraform roots and state for the cluster, tenants and shared add-ons. CI exchanges its OIDC identity for short-lived credentials scoped to each stage. Protect remote state with encryption, access controls, audit logging and locking. Approve the exact saved plan that CI will apply.
 
-**Dependency sequence:** cloud identity/network and cluster -> CNI/CSI/DNS -> namespace/PSA/RBAC/quota/network policy -> CRDs/operators -> workload delivery -> probes/PDB/HPA -> observability and backup verification -> operational acceptance. Separate applies are necessary when a provider must discover a newly installed CRD schema.
+1. Provision networking and the cluster. Verify node readiness, DNS, CNI enforcement and CSI provisioning.
+2. Establish tenant boundaries and test both permitted and denied access. Stage CRDs, verify discovery and controller readiness, then plan custom resources in a separate run when the provider requires their schema at plan time.
+3. Install shared add-ons and telemetry. Verify PostgreSQL backup and restore before enabling client writes. Treat Redis as a rebuildable cache here. Test cold-cache database load and prevent stale entries after recovery.
+4. Hand application delivery to GitOps. Verify probes, traffic, autoscaling and recovery before promotion.
+
+**Threat model exercise** — Trace a compromised CI identity, an overprivileged chart hook and an accidental volume deletion. For each, identify the affected assets, preventive control, detection signal, containment owner and evidence that recovery worked.
 
 ## 3. Ownership and reconciliation boundaries
+
+During a drain, inspect ready EndpointSlice backends, current disruption allowance and an application request together. A passing plan for the four local contracts cannot establish that the live selector or health probe works. Stop if healthy capacity would fall below the approved floor.
 
 | Layer | Source of truth | Control |
 |---|---|---|
@@ -58,7 +39,9 @@ The fictional workload is a patient-facing API backed by PostgreSQL and Redis. I
 | Database operator and data | approved operator + DBRE | backup, quorum, restore |
 | Secrets | workload identity + secret manager | rotation, no plaintext TF state |
 
-Do not assign Terraform and Argo CD/Flux to the same Helm release or rendered resources. Document every controller's resource and field ownership. A Helm rollback does not reverse external SQL schema migrations or recover deleted persistent data.
+The scenario assigns Terraform the shared add-on release and Argo CD the API manifests. Argo CD renders the API chart with Helm and controls its lifecycle. Use Git revisions and Argo CD health for that application. Reserve Helm history for Helm-managed releases. Keep HPA-owned replicas out of repeated manifest writes and verify scaling survives reconciliation.
+
+Review CRD upgrades and stored-version migration separately. Helm skips existing definitions in the chart’s `crds/` directory during installation and does not automatically upgrade or delete them. A chart rollback cannot reverse external SQL migrations or recover lost volumes.
 
 ## 4. Security and reliability baseline
 
@@ -73,60 +56,53 @@ Do not assign Terraform and Argo CD/Flux to the same Helm release or rendered re
 
 ## 5. Reliability math and acceptance thresholds
 
-**Availability error budget:** 99.9% monthly availability allows approximately 43.2 minutes of downtime over a 30-day month (0.001 × 30 × 24 × 60). This is a target budget; do not equate it to measured availability.
+**Availability and latency.** Count each UTC second of the calendar month once. Define an unavailable second as a failed end-to-end synthetic API transaction against a known record. Missing observations block acceptance. In 30 days, 99.9% allows 2,592 bad seconds (43.2 minutes). The fixture uses 1,800, leaving 792. A 60-minute recovery can meet RTO and still exhaust the monthly budget. Evaluate each target independently. For nearest-rank p95, at least 95% of eligible requests must finish within 300 ms. Count timeouts as misses. The fixture has 9,600 of 10,000 within target. Never average pod percentiles.
 
-**Database connection budget:** If 12 API pods each allow 40 connections, peak pool demand is 480, excluding jobs, migrations and monitoring. If the database safe application budget is 300, cap pools or scale replicas before rollout. Include PgBouncer/connection proxy behavior in capacity tests.
+**Database sessions.** Start with a 300-session API allowance after reserving capacity for administration, replication, jobs and other clients. Twelve pods with 40 sessions each already need 480. Budget for rollout overlap too. With 12 HPA replicas, two surge pods, one terminating pod still holding connections, two worker processes per pod and ten sessions per process, demand is (12 + 2 + 1) × 2 × 10 = 300. This leaves no headroom. Another draining pod raises demand to 320. Reduce the pool to eight for 240 at the original overlap. Verify terminating concurrency, pool overflow and actual backend sessions under load, especially behind a proxy.
 
-**Disruption budget:** A 3-replica stateless Deployment with \`minAvailable: 2\` permits at most one voluntary disruption when all replicas are healthy. For a quorum database, PDB settings do not replace leader/quorum safeguards.
+**Disruptions.** With three ready replicas and `minAvailable: 2`, expect one healthy pod eviction through the Eviction API if no disruption is pending. Check `status.disruptionsAllowed`. Direct deletes, involuntary failures and controller rollouts can still reduce availability. Check rollout limits, placement, surviving capacity and database quorum independently.
 
-**Recovery evidence:** Record actual latest recoverable transaction, backup age, WAL continuity, restore start/end, data checksums and client cutover. A CSI snapshot alone may not be transaction-consistent.
+**Recovery.** Fence the old writer. Restore a consistent base backup with uninterrupted WAL through the selected target on the correct timeline. Verify checksums, business invariants and committed markers in isolation. Record UTC timestamps for the recovered point, interruption and verified client service. In the synthetic drill these are 09:50, 10:00 and 10:45 UTC. The recovery gap is 600 seconds against a 900-second RPO. The outage is 2,700 seconds against a 3,600-second RTO. Include detection and client cutover. A snapshot or backup timestamp alone cannot establish either result.
 
 ## 6. Capstone executable lab sequence
 
-Root: \`infrastructure-as-code/labs/chapter-055/\`.
+### Lab 1 — Isolated Terraform lifecycle
 
-### Lab 1 — Offline Terraform enterprise contracts
+From the repository root, review the four local Terraform files and runner first. Use a clean shell without TF_ overrides or cloud credentials.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-055
-terraform fmt -recursive
-terraform fmt -check -recursive
-terraform init -backend=false -input=false
-terraform validate
-terraform plan -var-file=environments/dev.tfvars -out=dev.tfplan
-terraform apply dev.tfplan
-terraform output -json
-terraform state list
-terraform destroy -var-file=environments/dev.tfvars
-~~~
-
-The four \`terraform_data\` contracts cover platform foundation, tenant/security, delivery/Helm/GitOps and operations/DBRE. Production preconditions reject missing backups, dual ownership, broad RBAC, unapproved PVC deletion, untested restore, missing policy enforcement and absent approvals. They are declared assertions only; no cluster resources are created.
-
-### Lab 2 — Policy-as-code and adversarial fixtures
-
-~~~bash
-python3 capstone_gate.py fixtures/capstone-safe.json fixtures/plan-safe.json capstone-policy.json
-python3 capstone_gate.py fixtures/capstone-unsafe.json fixtures/plan-destructive.json capstone-policy.json
-python3 -m unittest -v test_capstone_gate.py
 bash run-preflight.sh
 ~~~
 
-The safe fixture must pass; unsafe/destructive fixtures must exit nonzero. The simplified plan fixture rejects delete/replace and unapproved types. For real production CI, write a separate, tested adapter for \`terraform show -json\`, provider-specific schemas, unknowns and drift, then validate effective Kubernetes admission and network enforcement.
+The runner checks formatting and validates a private temporary copy. It inspects the initial saved dev plan (Terraform JSON 1.2), tests a synthetic prod plan and 37 single-input failures without applying prod, applies four local contracts, requires a zero-change replan, then destroys only that temporary state’s contracts and checks for an empty inventory. The fresh-plan check allows unknown generated IDs, outputs and downstream dependency IDs. It is specific to the pinned CLI and reviewed source. Protect saved plans and JSON as sensitive artifacts.
+
+**Negative exercise.** In a separate temporary copy of the four Terraform files and prod.tfvars, initialize Terraform and plan with `-var-file=prod.tfvars -var='restore_tested=false'`. Expect an operations precondition failure. Repeat with `-var='environment=prdo'` and expect a target failure. All environments require the declared controls. A true flag cannot prove an approval or prevent a real deletion.
+
+### Lab 2 — Policy and adversarial fixtures
+
+From the same lab directory, run just the synthetic checks and mocked observer tests.
+
+~~~bash
+bash run-preflight.sh --policy-only
+~~~
+
+Compare the two manifests and both plan fixtures. The safe combination passes. An unsafe manifest with the safe plan and a destructive plan with the safe manifest must each return 1. Input errors return 2. Change the safe fixture’s pool to 11 in a scratch copy and predict the result (330 sessions, denied). Identity, ownership, control booleans and the four expected fixture actions are fixed for this exercise. Numeric values are evaluated against the policy. These fixtures are independent of the dev plan. A real pipeline must bind evidence to the reviewed revision, target and plan and validate provider-specific changes separately.
 
 ### Lab 3 — Optional approved sandbox integration
 
 1. **Change gate:** confirm approved cluster context, identity, namespace, cost budget, ticket, backup and rollback.
-2. **Cluster and tenant:** validate CNI/CSI, DNS, RBAC impersonation, PSA restricted, quotas, default-deny and scoped DNS/DB connectivity.
+2. **Cluster and tenant:** validate CNI/CSI, DNS, RBAC impersonation, PSA restricted, quotas, default-deny and scoped DNS/DB connectivity. NetworkPolicies combine additively. Test new connections from allowed and denied pods, checking source egress and destination ingress. Include DNS over UDP and TCP, Redis and required telemetry.
 3. **Helm add-ons:** pin provider/chart/images, render and review manifests, install non-stateful test add-on, validate release health and rollback.
-4. **GitOps handoff:** deploy test API using Argo CD or Flux, prove Terraform does not reconcile its objects, then intentionally introduce drift and verify recovery.
+4. **GitOps handoff:** deploy test API using Argo CD or Flux, prove Terraform does not reconcile its objects, then change a harmless Git-owned test annotation. Verify drift detection and, if automated self-healing is enabled, convergence. Otherwise perform an approved sync.
 5. **Availability:** verify readiness/startup/liveness, PDB, topology spread, HPA and load-test p95 latency.
 6. **Stateful safety:** deploy an approved **disposable** database/operator, perform database-consistent backup with WAL, restore to isolated namespace, measure RPO/RTO.
 7. **Observability:** record SLO, error budget, pod restarts, saturation, database connections, PV utilization and cost.
 8. **Cleanup:** delete only disposable resources after confirming no retained data, backups or shared infrastructure are affected.
 
-### Lab 4 — Production incident game day
+### Lab 4 — Tabletop incident game day
 
-Inject a failing Helm hook, missing CRD, bad network egress, exhausted namespace quota, unavailable zone, Pending PVC, stuck PDB drain, GitOps/Terraform ownership collision, HPA-driven DB connection exhaustion and a corrupted database requiring point-in-time restore. For each, record detection, impact, owner, hypothesis, containment, rollback/restore, validation, timestamps and preventive action.
+Use simulated events only. Never corrupt a database, disable a zone or create competing controllers for this exercise. Walk through a failing Helm hook, missing CRD, bad network egress, exhausted namespace quota, unavailable zone, Pending PVC, stuck PDB drain, GitOps/Terraform ownership collision, HPA-driven DB connection exhaustion and a corrupted database requiring point-in-time restore. For each, record detection, impact, owner, hypothesis, containment, rollback/restore, validation, timestamps and preventive action.
 
 ## 7. SRE/DBRE incident response matrix
 
@@ -136,7 +112,7 @@ Inject a failing Helm hook, missing CRD, bad network egress, exhausted namespace
 | CRD/operator upgrade mismatch | admission failures | CRD served/storage versions | stage compatible migration |
 | GitOps/Terraform oscillation | perpetual drift | owner registry, managed fields | pause one controller |
 | DNS blocked by NetworkPolicy | name resolution timeout | CNI, UDP/TCP 53 | narrow DNS egress |
-| PostgreSQL connection storm | max connections | HPA replicas × pools | cap fan-out, backpressure |
+| PostgreSQL connection storm | max connections | active and draining pods × processes × pools | cap fan-out, backpressure |
 | StatefulSet/PVC Pending | unschedulable | CSI, zone, StorageClass | preserve PV, fix topology |
 | Node drain blocked by PDB | eviction denied | quorum, ready replicas | restore health before drain |
 | Leaked Secret in Terraform state | security alert | state/Helm values audit | revoke and rotate |
@@ -145,26 +121,17 @@ Inject a failing Helm hook, missing CRD, bad network egress, exhausted namespace
 | Cost spike | cloud billing anomaly | idle nodes/PVs/egress | safe rightsize with SLO check |
 | Telemetry gap | missing alerts/traces | agents, exporters, RBAC | restore visibility before rollout |
 
-## 8. Troubleshooting commands
+## 8. Scoped diagnostics
+
+Review `examples/platform-readonly-diagnostics.sh.example` in the lab. Check its syntax offline.
 
 ~~~bash
-kubectl config current-context
-kubectl get nodes -o wide
-kubectl get ns --show-labels
-kubectl get deploy,sts,ds,job,cronjob,pods,pdb,hpa -A
-kubectl get networkpolicy,resourcequota,limitrange -A
-kubectl get pvc,pv,storageclass
-kubectl get events -A --sort-by=.lastTimestamp
-kubectl auth can-i get secrets -n NAMESPACE
-helm list -A
-helm status RELEASE -n NAMESPACE
-helm history RELEASE -n NAMESPACE
-terraform providers
-terraform state list
-terraform plan -var-file=environments/dev.tfvars
+bash -n examples/platform-readonly-diagnostics.sh.example
 ~~~
 
-Do not paste kubeconfig tokens, Secret payloads, Helm values containing credentials or Terraform state contents into tickets.
+For an authorized sandbox only, use an immutable, independently reviewed kubeconfig and trusted credential plugins. Obtain the absolute `KUBE_FILE` path, `EXPECTED_FILE_SHA256`, `EXPECTED_KUBE_CONTEXT`, `EXPECTED_SERVER` and authenticated `EXPECTED_USER` from the approved inventory. Require TLS verification, review any referenced files and prohibit unapproved proxy overrides. The observer needs identity review, API readiness and scoped read/watch access in `capstone-sandbox`. Stop on mismatch or denial.
+
+The observer checks the API Service and searches its [EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/) for at least one address with explicit `ready=true`, `serving=true` and `terminating=false`. This strict lab check rejects missing conditions and Services that publish unready addresses. A passing result can still hide a wrong port, blocked traffic or a failing database call. Run an authorized client transaction through the normal ingress path and verify the expected synthetic record. Restrict logs, state, release details and incident evidence to approved systems. Redact sensitive data.
 
 ## 9. Production runbooks
 
@@ -174,7 +141,7 @@ Do not paste kubeconfig tokens, Secret payloads, Helm values containing credenti
 
 **R3 — GitOps drift:** determine controller ownership, pause the competing reconciler under approval, reconcile Git and Terraform state, verify only one owner remains.
 
-**R4 — Database connection exhaustion:** measure HPA × pool capacity, reduce retry amplification, cap pools, enable backpressure and validate transaction latency/success.
+**R4 — Database connection exhaustion:** measure peak sessions including surge and draining workers, reduce retry amplification, cap pools, enable backpressure and validate transaction latency/success.
 
 **R5 — CSI/PVC/StatefulSet incident:** preserve PV/PVC, inspect zone/attachment, operator quorum and backup; coordinate DBRE before detach, migration, snapshot or restore.
 
@@ -203,5 +170,19 @@ Do not paste kubeconfig tokens, Secret payloads, Helm values containing credenti
 
 Submit: architecture diagram, source-of-truth/ownership table, reviewed Terraform plan, unit-test output, cluster RBAC/CNI/PSA evidence, Helm chart provenance and release history, GitOps handoff proof, SLO/error budget dashboard, DB restore validation with measured RPO/RTO, game-day timeline, 100-point scored acceptance and signed change ticket. Treat any missing live evidence as **pending**, not passed.
 
-**Part 11 (Chapters 051–055) complete upon publication of this chapter; live lab and production acceptance remain separate.**  
-**Next:** Chapter 056 — review the master roadmap for the next Part 12 topic and exact title before publishing.
+Record each target separately in the lab’s `acceptance.md`. Missing evidence or a missed mandatory target blocks sign-off regardless of points.
+
+### Official references
+
+- [Kubernetes disruptions and PDBs](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Deployment rollout and terminating pods](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Terraform plan JSON and unknown values](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Argo CD chart rendering](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [NetworkPolicy selection and allowed flows](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Helm CRD lifecycle](https://helm.sh/docs/chart_best_practices/custom_resource_definitions/)
+- [Argo CD automatic reconciliation](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+
+> **Operational check.** A disruption budget cannot prevent involuntary disruptions. Account for existing unavailable pods before requesting eviction. [Kubernetes disruptions and PDBs](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/).
+
+[← 054](054-kubernetes-helm-provider-chart-lifecycle-gitops-policy-automation-terraform.md) · [Part 11](../README.md#part-11) · [Contents](../README.md) · [Lab 055](../labs/chapter-055/) · [056 →](056-opentofu-fundamentals-terraform-compatibility-migration-enterprise-adoption.md)

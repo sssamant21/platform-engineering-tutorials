@@ -27,5 +27,19 @@
   "deny_dual_reconciliation": true,
   "require_backup": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "targets": {
+    "dev": [
+      "sample-iac-dev-054",
+      "platform-dev"
+    ],
+    "staging": [
+      "sample-iac-staging-054",
+      "platform-staging"
+    ],
+    "prod": [
+      "sample-iac-prod-054",
+      "platform-prod"
+    ]
+  }
 }

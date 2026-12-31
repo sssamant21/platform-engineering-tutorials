@@ -7,5 +7,50 @@
     "likelihood": 4,
     "impact": 4,
     "status": "mitigated"
+  },
+  {
+    "category": "spoofing",
+    "asset": "runner",
+    "owner": "Security",
+    "mitigation": "verify issuer and workload identity",
+    "likelihood": 3,
+    "impact": 4,
+    "status": "mitigated"
+  },
+  {
+    "category": "repudiation",
+    "asset": "release",
+    "owner": "SRE",
+    "mitigation": "independent append-only audit",
+    "likelihood": 3,
+    "impact": 4,
+    "status": "mitigated"
+  },
+  {
+    "category": "information_disclosure",
+    "asset": "state",
+    "owner": "Security",
+    "mitigation": "restrict reads and audit exports",
+    "likelihood": 3,
+    "impact": 4,
+    "status": "mitigated"
+  },
+  {
+    "category": "denial_of_service",
+    "asset": "database",
+    "owner": "DBRE",
+    "mitigation": "deny destruction and rehearse restore",
+    "likelihood": 3,
+    "impact": 4,
+    "status": "mitigated"
+  },
+  {
+    "category": "elevation_of_privilege",
+    "asset": "cluster",
+    "owner": "Platform",
+    "mitigation": "review role bindings and admission",
+    "likelihood": 3,
+    "impact": 4,
+    "status": "mitigated"
   }
 ]

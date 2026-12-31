@@ -23,6 +23,8 @@
     "backup",
     "canary",
     "slo",
+    "audit_ready",
+    "promote",
     "audit"
   ],
   "targets": {

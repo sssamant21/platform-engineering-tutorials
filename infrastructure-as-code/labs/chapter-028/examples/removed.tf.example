@@ -1,5 +1,6 @@
-# Illustrative only. Requires Terraform >=1.7 and a verified ownership handoff.
-# Remove the original resource block from configuration before adding this.
+# Terraform >=1.7. Separate example using the original, pre-move address.
+# First replace all dependent references and remove the database declaration.
+# Do not combine this example with the move lab. Verify recipient ownership.
 removed {
   from = terraform_data.database
   lifecycle {

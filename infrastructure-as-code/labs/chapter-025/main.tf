@@ -23,8 +23,8 @@ resource "terraform_data" "application" {
   lifecycle {
     create_before_destroy = true
     postcondition {
-      condition     = self.output.release != ""
-      error_message = "release output must be nonempty"
+      condition     = try(self.output.release == self.input.release, false)
+      error_message = "release output must match the requested input"
     }
   }
 }

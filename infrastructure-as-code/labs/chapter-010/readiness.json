@@ -18,7 +18,8 @@
       },
       "ci_identity": "oidc-staging-platform",
       "auto_apply": false,
-      "approvals": []
+      "approvals": [],
+      "data_bearing": false
     },
     {
       "id": "aws-prod-rds",
@@ -38,7 +39,8 @@
       "approvals": [
         "service-owner",
         "dbre"
-      ]
+      ],
+      "data_bearing": true
     }
   ]
 }

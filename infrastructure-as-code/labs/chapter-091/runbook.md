@@ -1,14 +1,49 @@
-# Chapter 091 — IaC observability SRE/DBRE runbooks
+# Chapter 091 — On-call runbooks
 
-1. **Deployment failure:** correlate CI, source, plan, policy, provider, change and rollback.
-2. **State contention:** inspect lock owner, backend latency and parallel jobs.
-3. **Cloud audit:** verify AWS/Azure/GCP logs, ingestion lag and IAM.
-4. **OpenTelemetry:** collector health, dropped spans, exporter TLS and queue.
-5. **Prometheus:** scrape freshness, cardinality, OOM and retention.
-6. **SLO alerts:** denominator, burn rate, routing, suppression and error budget.
-7. **Kubernetes/GitOps:** admission, RBAC, Argo CD/Flux, DNS and storage.
-8. **PostgreSQL/Aurora:** WAL, PITR, KMS, replication, measured RPO/RTO.
-9. **MongoDB/Redis/Kafka:** elections, cache, ACL, ISR, lag and failover.
-10. **OpenSearch/Snowflake:** shards, IOPS, latency, queue and CDC.
-11. **Drift/compliance:** observation age, policy denials, safe reconciliation.
-12. **Closure:** validate fresh telemetry, SLO, restore, evidence and sign-off.
+**R1 — Deployment failure**
+
+Freeze expansion. Match the failed run to the approved digest and actual target. Resume after a reviewed diff and healthy probes.
+
+**R2 — State contention**
+
+Identify the lock owner and active writer. Serialize competing jobs. Verify the next plan against current state.
+
+**R3 — Cloud audit**
+
+Compare native events with archive arrivals. Restore delivery and reconcile the gap by event ID.
+
+**R4 — OpenTelemetry**
+
+Inspect refused records, queue depth and downstream availability. Send a sanitized canary and verify arrival without sensitive fields.
+
+**R5 — Prometheus**
+
+Check target discovery, scrape timestamps and rule health. Confirm both terminal counters and the ledger heartbeat before using the ratio.
+
+**R6 — SLO alerts**
+
+Recompute both windows and volume. Check routing and silences. Verify delivery and resolution with the on-call owner.
+
+**R7 — Kubernetes and GitOps**
+
+Compare desired revision, controller conditions and admission events. Verify workload readiness and a service request after reconciliation.
+
+**R8 — PostgreSQL and Aurora**
+
+Restore to an isolated target. Compare recovered transaction time with outage time, then time successful application recovery. Escalate either missed objective.
+
+**R9 — MongoDB, Redis and Kafka**
+
+Check voting majority, client reconnects and in-sync replicas respectively. Verify acknowledged writes and downstream reads before closure.
+
+**R10 — Search and Snowflake**
+
+Isolate shard pressure or warehouse queuing. Compare representative query latency and result completeness with the baseline.
+
+**R11 — Drift**
+
+Confirm a fresh complete scan and authorized target. Obtain review for any corrective change. Re-scan and verify service health.
+
+**R12 — Handoff**
+
+Record the UTC timeline, impact, evidence gaps, remaining budget and responsible owners. Require independent review before closing recovery claims.

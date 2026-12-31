@@ -8,5 +8,6 @@ crash.*.log
 __pycache__/
 *.auto.tfvars
 *.tfvars
-!environments/dev.tfvars
-!environments/prod.tfvars
+*.tfvars.json
+!environments/dev.tfvars.json
+!environments/prod.tfvars.json

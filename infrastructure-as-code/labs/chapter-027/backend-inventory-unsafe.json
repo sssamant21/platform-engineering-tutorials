@@ -1,15 +1,16 @@
 {
   "backends": [
     {
+      "backend_type": "s3",
       "environment": "prod",
-      "backend_type": "local",
+      "storage": "replace-approved-s3-state-bucket",
       "state_key": "terraform.tfstate",
       "identity_ref": "static-key",
+      "lock_method": "s3-lockfile",
       "permissions": [
         "*"
       ],
       "public_access": true,
-      "access_key": "DO_NOT_USE",
       "controls": {
         "encryption": false,
         "versioning": false,
@@ -17,6 +18,77 @@
         "tls": false,
         "audit_logging": false,
         "restore_tested": false
+      },
+      "lock_key": "iac/prod/database/terraform.tfstate.tflock",
+      "access_key": "DO_NOT_USE"
+    },
+    {
+      "backend_type": "azurerm",
+      "environment": "dev",
+      "storage": "replacestateaccount/tfstate",
+      "state_key": "iac/dev/app/terraform.tfstate",
+      "identity_ref": "managed-identity://platform/dev",
+      "lock_method": "blob-lease",
+      "permissions": {
+        "container": [
+          "Storage Blob Data Contributor"
+        ]
+      },
+      "public_access": false,
+      "controls": {
+        "encryption": true,
+        "versioning": true,
+        "locking": true,
+        "tls": true,
+        "audit_logging": true,
+        "restore_tested": true
+      }
+    },
+    {
+      "backend_type": "gcs",
+      "environment": "staging",
+      "storage": "replace-approved-gcs-state-bucket",
+      "state_key": "iac/staging/search/default.tfstate",
+      "identity_ref": "workload-identity://platform/staging",
+      "lock_method": "gcs-lock-object",
+      "permissions": {
+        "bucket": [
+          "roles/storage.objectAdmin"
+        ]
+      },
+      "public_access": false,
+      "controls": {
+        "encryption": true,
+        "versioning": true,
+        "locking": true,
+        "tls": true,
+        "audit_logging": true,
+        "restore_tested": true
+      },
+      "lock_key": "iac/staging/search/default.tflock"
+    },
+    {
+      "backend_type": "hcp",
+      "environment": "prod",
+      "storage": "REPLACE-approved-organization",
+      "state_key": "iac-prod-platform",
+      "identity_ref": "team://platform/prod",
+      "lock_method": "workspace",
+      "permissions": {
+        "workspace": [
+          "state-read",
+          "state-write",
+          "run-apply"
+        ]
+      },
+      "public_access": false,
+      "controls": {
+        "encryption": true,
+        "versioning": true,
+        "locking": true,
+        "tls": true,
+        "audit_logging": true,
+        "restore_tested": true
       }
     }
   ]

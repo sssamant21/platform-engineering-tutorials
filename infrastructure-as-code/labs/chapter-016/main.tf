@@ -1,28 +1,34 @@
 locals {
-  normalized_service = lower(var.service)
-  zone_index         = { for zone in var.zones : lower(zone) => "enabled" }
+  zone_index = { for zone in toset([for z in var.zones : try(lower(trimspace(z)), "")]) : zone => "enabled" if zone != "" }
+  database = {
+    engine         = var.database_options.engine
+    encrypted      = var.db_encrypted
+    backup_enabled = var.db_backup_enabled
+    replica_count  = var.db_replicas
+  }
+  production_safe = var.environment != "prod" || (
+    local.database.encrypted && local.database.backup_enabled &&
+    local.database.replica_count >= 2 && trimspace(var.change_ticket) != "CHG-DEMO-DEFAULT"
+  )
   metadata = {
-    environment = var.environment
-    service     = local.normalized_service
-    owner       = var.owner
-    replicas    = var.replicas
-    zones       = local.zone_index
-    tags        = var.tags
-    database    = var.database
-    operational_policy = {
-      change_ticket = var.change_ticket
-      db_replicas = var.db_replicas
-      db_encrypted = var.db_encrypted
-      db_backup_enabled = var.db_backup_enabled
-    }
+    environment   = var.environment
+    service       = var.service
+    owner         = var.owner
+    replicas      = var.replicas
+    zones         = local.zone_index
+    tags          = var.tags
+    database      = local.database
+    change_ticket = var.change_ticket
   }
 }
+
 resource "terraform_data" "input_contract" {
   input = local.metadata
-}
-check "production_database_safety" {
-  assert {
-    condition     = var.environment != "prod" || (var.database.encrypted && var.database.backup_enabled && var.database.replica_count >= 2)
-    error_message = "Production database requires encryption, backups and at least two replicas."
+
+  lifecycle {
+    precondition {
+      condition     = local.production_safe
+      error_message = "Production requires encryption, backups, two or more database replicas and a non-default ticket."
+    }
   }
 }

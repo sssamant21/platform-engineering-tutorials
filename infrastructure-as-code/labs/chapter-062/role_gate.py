@@ -1,83 +1,129 @@
-"""Fail-closed declared-evidence role policy, not a playbook parser."""
+"""Fail-closed Ansible lab declared-evidence gate; not an Ansible playbook parser."""
+
 import json
 import sys
 from pathlib import Path
 
-POLICY_FLAGS = ("require_ticket", "deny_prod_targets", "require_idempotence", "require_approval", "require_backup")
+BASELINE = {
+    "allowed_environments": ["lab"],
+    "required_labels": ["environment", "managed-by", "owner"],
+    "required_controls": {
+        "inventory": [
+            "localhost_only",
+            "hosts_reviewed",
+            "inventory_isolated",
+            "limit_verified",
+            "owner_defined",
+        ],
+        "roles": [
+            "role_reusable",
+            "defaults_defined",
+            "tasks_fqcn",
+            "templates_reviewed",
+            "handlers_change_only",
+            "variable_contracts_validated",
+            "idempotence_verified",
+        ],
+        "security": [
+            "least_privilege",
+            "become_disabled",
+            "secrets_external",
+            "diff_safe",
+            "dependencies_pinned",
+            "change_approved",
+        ],
+        "operations": [
+            "check_mode_reviewed",
+            "drift_tested",
+            "backup_verified",
+            "dbre_approved",
+            "rollback_documented",
+            "slo_reviewed",
+        ],
+    },
+    "forbidden_controls": {
+        "operations": ["unapproved_restart"],
+        "security": ["plaintext_secrets"],
+    },
+    "require_ticket": True,
+    "deny_prod_targets": True,
+    "require_idempotence": True,
+    "require_approval": True,
+    "require_backup": True,
+    "allowed_connections": ["local"],
+}
+CONTROLS = {
+    section: names + BASELINE["forbidden_controls"].get(section, [])
+    for section, names in BASELINE["required_controls"].items()
+}
+
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate field")
+    return result
+
+
+def invalid(value):
+    raise ValueError("nonstandard constant")
+
+
+def parse(raw):
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+
 
 def validate(manifest, policy):
     if not isinstance(manifest, dict) or not isinstance(policy, dict):
         return ["documents must be objects"]
-    errors = []
-    for key in POLICY_FLAGS:
-        if policy.get(key) is not True:
-            errors.append("policy missing " + key)
-    if not isinstance(policy.get("allowed_environments"), list) or not policy["allowed_environments"]:
-        errors.append("allowed environments missing")
-    if not isinstance(policy.get("required_labels"), list) or not policy["required_labels"]:
-        errors.append("required labels missing")
-    controls = policy.get("required_controls")
-    forbidden = policy.get("forbidden_controls")
-    if not isinstance(controls, dict) or not controls or not isinstance(forbidden, dict):
-        errors.append("control policy missing")
-    if errors:
-        return errors
-    env = manifest.get("environment")
-    if env not in policy["allowed_environments"]:
-        errors.append("environment denied")
-    if manifest.get("inventory") != "inventory.ini":
-        errors.append("inventory denied")
-    if manifest.get("target_hosts") != ["localhost"]:
-        errors.append("targets denied")
-    for key in ("owner", "change_ticket"):
-        if not isinstance(manifest.get(key), str) or not manifest[key].strip():
-            errors.append("missing " + key)
-    labels = manifest.get("labels")
-    if not isinstance(labels, dict):
-        labels = {}
-    for key in policy["required_labels"]:
-        if not isinstance(labels.get(key), str) or not labels[key].strip():
-            errors.append("missing label " + key)
-    if labels.get("environment") != env or labels.get("owner") != manifest.get("owner") or labels.get("managed-by") != "ansible":
-        errors.append("label identity mismatch")
-    for section, keys in controls.items():
-        if not isinstance(keys, list) or not keys:
-            errors.append("invalid policy section " + section)
-            continue
+    if json.dumps(policy, sort_keys=True) != json.dumps(BASELINE, sort_keys=True):
+        return ["policy differs from reviewed lab scope"]
+    expected = dict(
+        inventory_file="inventory.ini",
+        environment="lab",
+        connection="local",
+        target_hosts=["localhost"],
+        owner="platform-sre-dbre",
+        change_ticket="LAB-ANS-062",
+        labels={
+            "environment": "lab",
+            "managed-by": "ansible",
+            "owner": "platform-sre-dbre",
+        },
+    )
+    issues = []
+    if set(manifest) != set(expected) | set(CONTROLS):
+        issues.append("missing or unexpected fields")
+    for key, want in expected.items():
+        if manifest.get(key) != want:
+            issues.append("invalid " + key)
+    for section, fields in CONTROLS.items():
         evidence = manifest.get(section)
-        if not isinstance(evidence, dict):
-            evidence = {}
-        for key in keys:
-            if evidence.get(key) is not True:
-                errors.append("missing " + section + "." + key)
-    for section, keys in forbidden.items():
-        evidence = manifest.get(section)
-        if not isinstance(evidence, dict):
-            evidence = {}
-        if not isinstance(keys, list):
-            errors.append("invalid forbidden policy")
+        if not isinstance(evidence, dict) or set(evidence) != set(fields):
+            issues.append("invalid " + section + " fields")
             continue
-        for key in keys:
-            if evidence.get(key) is not False:
-                errors.append("forbidden " + section + "." + key)
-    return errors
+        for name in fields:
+            if evidence[name] is not (
+                name not in BASELINE["forbidden_controls"].get(section, [])
+            ):
+                issues.append("invalid " + section + "." + name)
+    return issues
 
-def main():
-    if len(sys.argv) != 3:
-        print("Usage: role_gate.py manifest policy")
-        return 1
+
+def main(args):
+    if len(args) != 2:
+        return 2
     try:
-        manifest, policy = [json.loads(Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:]]
-        errors = validate(manifest, policy)
-    except (OSError, ValueError) as exc:
-        print("INVALID:", type(exc).__name__)
+        issues = validate(*(parse(Path(p).read_text(encoding="utf-8")) for p in args))
+    except (OSError, ValueError, RecursionError):
+        print("Invalid input", file=sys.stderr)
+        return 2
+    if issues:
+        print("DENY", ", ".join(issues))
         return 1
-    for error in errors:
-        print("REJECT:", error)
-    if errors:
-        return 1
-    print("PASS: declared Ansible role/inventory/security controls")
+    print("PASS synthetic declarations")
     return 0
 
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

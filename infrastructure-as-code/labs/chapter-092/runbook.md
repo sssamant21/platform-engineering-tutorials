@@ -1,14 +1,49 @@
-# Chapter 092 — Drift detection SRE/DBRE runbooks
+# Chapter 092 — Drift response
 
-1. **Drift scope:** exact account/cluster, change, owner, ticket, time and blast radius.
-2. **State:** preserve Terraform/OpenTofu backend snapshot, lock and serial; review refresh-only and normal plans.
-3. **Cloud:** AWS Config/CloudTrail, Azure Resource Graph/Policy, GCP Asset Inventory/Audit Logs; validate pagination and freshness.
-4. **Identity:** quarantine IAM/OIDC and privilege expansion; independent security review.
-5. **Kubernetes/GitOps:** admission, RBAC, Argo CD/Flux ownership and approved revision.
-6. **PostgreSQL/Aurora:** PITR, WAL, KMS, backup age, replication and measured RPO/RTO.
-7. **MongoDB/Redis/Kafka:** quorum, ACL, ISR, snapshot, failover and recovery.
-8. **Elasticsearch/OpenSearch/Snowflake:** snapshots, shard/warehouse configuration, grants and CDC correctness.
-9. **Change intelligence:** correlate actor, approved commit, ticket, policy version and exception.
-10. **Remediation:** circuit breaker, independent approval, non-destructive canary and rollback.
-11. **Evidence:** native source, trusted timestamps, chain, retention and gap closure.
-12. **Acceptance:** SLO, zero orphans, recovery evidence, SRE/DBRE/security sign-off.
+**R1 — Incomplete scan**
+
+Stop downstream action. Verify account, region, permissions and terminal page. Recollect against the expected inventory.
+
+**R2 — State mismatch**
+
+Pause competing writers and preserve backend versions. Verify lineage, serial and provider IDs. Review a fresh plan before restarting jobs.
+
+**R3 — Destructive plan**
+
+Block promotion. Check both replacement orders and dependent storage. Require owner review and a tested recovery path.
+
+**R4 — Change correlation**
+
+Join the exact digest, actor, scope and UTC event to a protected approval. Escalate unresolved or expired matches.
+
+**R5 — Identity exposure**
+
+Contain affected access with security. Audit sessions and retest both permitted and denied operations.
+
+**R6 — GitOps conflict**
+
+Identify the field owner and controller revision. Correct the approved source and verify convergence without recurring reversions.
+
+**R7 — Policy regression**
+
+Check assignment and enforcement mode. Re-run a known deny case before lifting the hold.
+
+**R8 — Database drift**
+
+Compare live settings and replication with baseline. Restore separately and verify transaction boundaries and service probes.
+
+**R9 — Unmanaged assets**
+
+Establish ownership from audit and billing. Document whether to retain, import or retire. Verify dependencies before cleanup.
+
+**R10 — Telemetry outage**
+
+Reconcile missed events from a second source. Test alert delivery and verify fresh scan timestamps.
+
+**R11 — Controlled correction**
+
+Review a new plan against current state. Limit rollout, monitor errors and latency and halt on regression. Validate rollback compatibility.
+
+**R12 — Closure**
+
+Repeat the scan and service checks. Record evidence gaps, recovery measurements, responsible owners and independent acceptance.

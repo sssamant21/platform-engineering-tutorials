@@ -1,13 +1,13 @@
 # Chapter 098 — Forecast and budget acceptance
 
-**NOT ACCEPTED:** 82 Python tests authored but not executed. Native billing, real alerts, forecast backtesting, database performance and financial acceptance pending.
+**NOT ACCEPTED:** 115 offline tests passed. Eight local plan cases passed per engine with Terraform 1.11.4 and OpenTofu 1.9.1. Native billing, real alerts, representative historical backtesting, database performance and financial acceptance pending.
 
 | Domain | Points | Status |
 |---|---:|---|
 | Enterprise architecture, IAM, billing semantics | 15 | Pending |
 | Forecasting, completeness and backtesting | 20 | Pending |
 | Budget thresholds, owner routing and paging | 20 | Pending |
-| Offline labs, negative tests and anomaly logic | 20 | Authored, not executed |
+| Offline labs, negative tests and anomaly logic | 20 | Passed offline |
 | Automation safety and DBRE reliability | 15 | Pending |
 | Incident runbooks and independent sign-off | 10 | Pending |
 | **Total** | **100** | **Not accepted** |

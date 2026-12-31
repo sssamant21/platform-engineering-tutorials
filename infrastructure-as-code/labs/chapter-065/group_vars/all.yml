@@ -1,4 +1,0 @@
----
-service_port: 18065
-service_name: chapter065-demo
-inject_failure: false

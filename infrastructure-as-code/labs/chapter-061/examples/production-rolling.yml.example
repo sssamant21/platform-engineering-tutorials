@@ -1,15 +1,25 @@
 ---
-# REVIEW ONLY: inventory and health checks must be replaced.
-- name: Approved rolling database configuration
+# Discussion only. No facts, configuration edits or service actions.
+- name: Review one approved database canary
   hosts: database
+  gather_facts: false
   serial: 1
+  any_errors_fatal: true
   become: false
   tasks:
-    - name: Require explicit approval
+    - name: Require exactly one selected host and strict booleans
       ansible.builtin.assert:
         that:
-          - change_approved | default(false) | bool
-          - dbre_approved | default(false) | bool
-    - name: Describe gated next step
+          - ansible_play_hosts_all == ['canary']
+          - inventory_hostname == 'canary'
+          - ansible_connection == 'local'
+          - ansible_host | default('canary') == 'canary'
+          - ansible_become | default(false) is sameas false
+          - change_approved | default(false) is sameas true
+          - dbre_approved | default(false) is sameas true
+          - backup_verified | default(false) is sameas true
+          - replica_health_verified | default(false) is sameas true
+        fail_msg: Canary scope or declaration missing
+    - name: Describe the independent health decision
       ansible.builtin.debug:
-        msg: "Check quorum, backups, SLO and replica health before a real change"
+        msg: Review only. Obtain external approval before a separate rollout.

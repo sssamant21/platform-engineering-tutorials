@@ -1,22 +1,45 @@
-"""Offline CI/CD state machine: no Pulumi or cloud calls."""
+"""Synthetic decisions only. No Pulumi operations or CI credentials."""
+
 from dataclasses import dataclass, field
+from math import isfinite
 
 ORDER = ("validate", "preview", "approve", "canary", "health", "promote")
 
+
+def healthy(samples, error_rate, p99_ms):
+    """Example five-minute canary thresholds. Rates are fractions."""
+    return (
+        type(samples) is int
+        and samples >= 1000
+        and all(
+            type(x) in (float, int) and (type(x) is int or isfinite(x))
+            for x in (error_rate, p99_ms)
+        )
+        and 0 <= error_rate < 0.01
+        and 0 <= p99_ms <= 250
+    )
+
+
 @dataclass
 class Pipeline:
-    stages: list = field(default_factory=list)
-    stopped: bool = False
+    stages: tuple = field(default=(), init=False)
+    stopped: bool = field(default=False, init=False)
+    review: str = field(default="", init=False)
 
-    def advance(self, stage, allowed=True):
+    def advance(self, stage, *, allowed=None, review=None):
         if self.stopped:
             raise RuntimeError("pipeline already stopped")
-        expected = ORDER[len(self.stages)] if len(self.stages) < len(ORDER) else None
-        if stage != expected:
+        if len(self.stages) >= len(ORDER) or stage != ORDER[len(self.stages)]:
             self.stopped = True
             raise ValueError("out-of-order stage")
-        if not allowed:
+        if (
+            allowed is not True
+            or type(review) is not str
+            or not review.strip()
+            or (self.review and self.review != review)
+        ):
             self.stopped = True
-            raise PermissionError("gate rejected " + stage)
-        self.stages.append(stage)
-        return tuple(self.stages)
+            raise PermissionError("missing, rejected or changed evidence")
+        self.review = review
+        self.stages += (stage,)
+        return self.stages

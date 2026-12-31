@@ -1,0 +1,7 @@
+{
+  "recovered_through": "2026-01-01T13:56:00Z",
+  "last_acknowledged": "2026-01-01T14:00:00Z",
+  "outage_started": "2026-01-01T14:00:00Z",
+  "service_ready": "2026-01-01T14:34:00Z",
+  "data_reconciled": true
+}

@@ -10,10 +10,10 @@ Preserve audit logs; inspect inherited allow/deny and org policy. Use audited br
 Inspect OIDC issuer, audience, subject and attribute mapping, STS and service-account impersonation. Repair trust narrowly; never issue JSON keys as workaround.
 
 ## CMEK outage
-Freeze changes; check key version state, service-agent IAM, region and KMS availability. Restore authorized key access/version and validate decrypt and DB read/write.
+Freeze changes; check key version state, service-agent IAM, region and KMS availability. Record the deadline for any scheduled destruction. Restore the version before that deadline under incident approval. The restored version is disabled. Obtain authorization to enable it and verify the service agent grant. Test old ciphertext, database reads and writes, and a restored backup. Escalate destroyed material as permanent loss.
 
 ## Secret exposure or disabled version
-Restrict access; rotate source credential; update consumers; revoke compromised version; investigate Terraform state/history and logs without printing payloads.
+Restrict access; rotate source credential; update consumers; revoke the compromised upstream credential and disable its secret version; investigate Terraform state/history and logs without printing payloads.
 
 ## Terraform state leak/outage
 Freeze writers; preserve object versions; rotate compromised credentials; restore GCS IAM/perimeter; validate lock ownership and drift.

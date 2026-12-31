@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
+# Optional commercial AWS sandbox only. No provisioning.
 set -euo pipefail
-: "${AWS_PROFILE:?set an approved AWS_PROFILE}"
-: "${EXPECTED_AWS_ACCOUNT_ID:?set expected 12-digit account ID}"
-actual="$(aws sts get-caller-identity --query Account --output text)"
-if [[ "$actual" != "$EXPECTED_AWS_ACCOUNT_ID" ]]; then
-  echo "DENY: unexpected AWS account" >&2
-  exit 1
-fi
-echo "PASS: AWS account matches expected value"
-# No resource creation or apply in this script.
+: "${AWS_PROFILE:?choose an approved IAM Identity Center profile}"
+: "${EXPECTED_AWS_ACCOUNT_ID:?supply the approved sandbox account}"
+: "${EXPECTED_AWS_ROLE:?supply the exact assumed role name}"
+[[ $EXPECTED_AWS_ACCOUNT_ID =~ ^[0-9]{12}$ && $EXPECTED_AWS_ROLE =~ ^[A-Za-z0-9+=,.@_-]{1,64}$ ]] || exit 2
+for key in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ENDPOINT_URL AWS_ENDPOINT_URL_STS; do
+  if [[ -n ${!key:-} ]]; then
+    echo "Use a clean profile-only session" >&2
+    exit 2
+  fi
+done
+for region in us-east-1 us-west-2; do
+  result=$(aws sts get-caller-identity --profile "$AWS_PROFILE" --region "$region" \
+    --query '[Account,Arn]' --output text --no-cli-pager)
+  prefix="arn:aws:sts::${EXPECTED_AWS_ACCOUNT_ID}:assumed-role/${EXPECTED_AWS_ROLE}/"
+  expected="$EXPECTED_AWS_ACCOUNT_ID"$'\t'"$prefix"
+  session=${result#"$expected"}
+  if [[ $result != "$expected"* || ! $session =~ ^[A-Za-z0-9+=,.@_-]{2,64}$ ]]; then
+    echo "Unexpected AWS account or assumed role" >&2
+    exit 1
+  fi
+done
+echo "Both STS calls matched the expected sandbox account and role."

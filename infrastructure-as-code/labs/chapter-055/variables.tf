@@ -1,111 +1,152 @@
 variable "environment" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "cluster_name" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "namespace" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "owner" {
-  type = string
+  nullable = false
+  type     = string
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$", var.owner))
+    error_message = "Use a valid ASCII owner label."
+  }
 }
 variable "change_ticket" {
-  type = string
+  nullable = false
+  type     = string
 }
 variable "cluster_context_verified" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "state_isolated" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "cni_enforced" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "csi_ready" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "observability_ready" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "capacity_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dedicated_service_accounts" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rbac_least_privilege" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "psa_restricted" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "default_deny_network" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dns_db_egress_scoped" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "quotas_enforced" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "secrets_excluded_from_state" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "wildcard_cluster_admin" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "provider_chart_pinned" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "chart_provenance_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "crd_staged" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "single_gitops_owner" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rollout_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "pdb_reviewed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rollback_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "competing_reconciler" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "backup_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "restore_tested" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "rpo_rto_measured" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "game_day_completed" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "audit_logs_enabled" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "security_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "dbre_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "change_approved" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "unapproved_destroy" {
-  type = bool
+  nullable = false
+  type     = bool
 }
 variable "unapproved_pvc_delete" {
-  type = bool
+  nullable = false
+  type     = bool
 }

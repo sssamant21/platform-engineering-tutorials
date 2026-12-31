@@ -4,6 +4,7 @@
     "severity": "low",
     "owner": "SRE",
     "fingerprint": "synthetic-fp",
-    "status": "resolved"
+    "status": "resolved",
+    "kind": "vulnerability"
   }
 ]

@@ -20,7 +20,20 @@
     "public_ssh_ingress": false,
     "public_database_ingress": false,
     "least_privilege_targets": true,
-    "hierarchical_policy_reviewed": true
+    "hierarchical_policy_reviewed": true,
+    "source_ranges": [
+      "10.200.10.0/28"
+    ],
+    "target_service_accounts": [
+      "app-runtime@sample-iac-prod-047.iam.gserviceaccount.com"
+    ],
+    "protocol": "tcp",
+    "ports": [
+      "443"
+    ],
+    "priority": 900,
+    "direction": "INGRESS",
+    "action": "allow"
   },
   "connectivity": {
     "cloud_nat_enabled": true,
@@ -28,7 +41,11 @@
     "private_service_connect_reviewed": true,
     "cloud_dns_reviewed": true,
     "hybrid_routes_reviewed": true,
-    "peering_nontransitive_reviewed": true
+    "peering_nontransitive_reviewed": true,
+    "nat_region": "us-east4",
+    "nat_next_hop": "default-internet-gateway",
+    "hybrid_cidr": "10.200.0.0/16",
+    "psa_cidr": "10.100.0.0/16"
   },
   "audit": {
     "vpc_flow_logs_enabled": true,

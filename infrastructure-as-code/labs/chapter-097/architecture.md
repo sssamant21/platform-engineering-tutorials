@@ -12,4 +12,4 @@
 
 **Reliability:** SLO, DBRE RPO/RTO, capacity, backup, and independent optimization approval.
 
-**Boundary:** offline synthetic fixture only; no real invoice settlement.
+**Boundary:** synthetic allocation, SQLite verification and local IaC plans. No financial posting.

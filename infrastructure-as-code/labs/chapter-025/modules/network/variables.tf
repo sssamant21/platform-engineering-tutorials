@@ -1,6 +1,21 @@
 variable "environment" {
-  type = string
+  type     = string
+  nullable = false
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging or prod"
+  }
 }
 variable "subnet_ids" {
-  type = map(string)
+  type     = map(string)
+  nullable = false
+  validation {
+    condition = try(
+      length(var.subnet_ids) == 2 && contains(keys(var.subnet_ids), "primary") &&
+      contains(keys(var.subnet_ids), "secondary") &&
+      length(distinct(values(var.subnet_ids))) == 2 &&
+      alltrue([for id in values(var.subnet_ids) : trimspace(id) != ""]), false
+    )
+    error_message = "Supply exactly two distinct nonblank subnet IDs under primary and secondary."
+  }
 }

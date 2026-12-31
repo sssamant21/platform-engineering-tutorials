@@ -8,26 +8,36 @@ variables {
   change_ticket      = "CHG-TEST-035"
 }
 
-run "module_contracts" {
-  command = plan
+run "dev_contracts" {
+  command = apply
+
+  assert {
+    condition     = output.network_contract.id == output.database_contract.network_id && output.database_contract.id == output.application_contract.database_id
+    error_message = "The composed module IDs must match."
+  }
+
   assert {
     condition     = output.network_contract.schema_version == 1
-    error_message = "network contract version must be one"
+    error_message = "network schema must be v1"
   }
+
   assert {
     condition     = output.database_contract.schema_version == 1
-    error_message = "database contract version must be one"
+    error_message = "database schema must be v1"
   }
+
   assert {
     condition     = output.application_contract.schema_version == 1
-    error_message = "application contract version must be one"
+    error_message = "application schema must be v1"
   }
+
   assert {
     condition     = output.database_contract.backup_enabled && output.database_contract.encryption_enabled
-    error_message = "backup and encryption must remain enabled"
+    error_message = "database backup and encryption required"
   }
+
   assert {
     condition     = output.change_ticket == "CHG-TEST-035"
-    error_message = "change ticket must propagate to audit resource"
+    error_message = "audit ticket must be preserved"
   }
 }

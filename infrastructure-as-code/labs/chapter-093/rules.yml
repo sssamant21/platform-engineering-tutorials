@@ -1,0 +1,18 @@
+groups:
+  - name: incident
+    interval: 1m
+    rules:
+      - record: iac:deployment_failure_ratio_1h
+        expr: |
+          (
+            sum by (environment, service) (rate(iac_deployments_failed_total{job="ledger"}[1h]))
+            /
+            sum by (environment, service) (rate(iac_deployments_total{job="ledger"}[1h]))
+          )
+          and (sum by (environment, service) (rate(iac_deployments_total{job="ledger"}[1h])) > 0)
+          and (count by (environment, service) (iac_deployments_total{job="ledger"}) == 1)
+          and (count by (environment, service) (iac_deployments_failed_total{job="ledger"}) == 1)
+          and (min by (environment, service) (timestamp(iac_deployments_total{job="ledger"})) >= time() - 90)
+          and (min by (environment, service) (timestamp(iac_deployments_failed_total{job="ledger"})) >= time() - 90)
+          and (min by (environment, service) (count_over_time(iac_deployments_total{job="ledger"}[1h])) >= 60)
+          and (min by (environment, service) (count_over_time(iac_deployments_failed_total{job="ledger"}[1h])) >= 60)

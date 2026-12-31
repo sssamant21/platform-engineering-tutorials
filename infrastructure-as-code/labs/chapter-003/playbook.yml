@@ -1,15 +1,16 @@
 ---
-- name: Demonstrate idempotent local configuration
+- name: Configure local SRE training artifact
   hosts: local
   gather_facts: false
+  vars:
+    lab_dir: "{{ lookup('ansible.builtin.env', 'IAC_LAB_DIR') }}"
   tasks:
-    - name: Ensure lab directory exists
-      ansible.builtin.file:
-        path: /tmp/iac-chapter-003
-        state: directory
-        mode: "0755"
-    - name: Enforce desired content
+    - name: Require the temporary workspace created for this lab
+      ansible.builtin.assert:
+        that:
+          - lab_dir is match('^/tmp/iac-chapter-003[.][A-Za-z0-9]{8}$')
+    - name: Render ownership record
       ansible.builtin.copy:
-        dest: /tmp/iac-chapter-003/desired.txt
-        content: "owner=sre-platform\nmanaged_by=ansible\n"
-        mode: "0644"
+        dest: "{{ lab_dir }}/desired.txt"
+        content: "managed_by=ansible\nteam=sre-platform\n"
+        mode: "0600"

@@ -16,7 +16,7 @@ resource "terraform_data" "database" {
   lifecycle {
     precondition {
       condition     = var.environment != "prod" || (var.backup_enabled && var.replicas >= 3 && var.database_tier == "premium")
-      error_message = "production requires backup, three replicas and premium tier"
+      error_message = "production requires backup, at least three replicas and premium tier"
     }
   }
 }

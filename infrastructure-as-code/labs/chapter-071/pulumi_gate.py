@@ -1,88 +1,154 @@
-"""Offline Pulumi source-marker and declared evidence gate; not a Pulumi state/API parser."""
+"""Reviewed lab sources and synthetic attestations. Run native checks separately."""
+
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-FLAGS = ("require_ticket", "deny_prod_targets", "require_stack_identity", "require_preview", "require_backup", "require_dbre_approval")
-STATIC = {
-    "Pulumi.yaml": ("name: iac-ch071-pulumi", "name: python"),
-    "__main__.py": ("import pulumi", "import pulumi_command as command", "command.local.Command(", "if environment not in", "pulumi.export("),
-    "requirements.txt": ("pulumi>=", "pulumi-command>="),
+BASELINE = {
+    "allowed_environments": ["lab"],
+    "required_labels": ["environment", "managed-by", "owner"],
+    "required_controls": {
+        "architecture": [
+            "project_reviewed",
+            "stack_identity_verified",
+            "backend_reviewed",
+            "resource_graph_reviewed",
+            "provider_pinned",
+        ],
+        "state": [
+            "state_encrypted",
+            "state_backup_verified",
+            "concurrency_controlled",
+            "refresh_reviewed",
+        ],
+        "security": [
+            "least_privilege",
+            "no_plaintext_secrets",
+            "secret_provider_reviewed",
+            "supply_chain_verified",
+            "audit_enabled",
+        ],
+        "change": [
+            "preview_reviewed",
+            "replacement_reviewed",
+            "canary_approved",
+            "change_approved",
+            "rollback_documented",
+        ],
+        "dbre": [
+            "backup_verified",
+            "restore_rehearsed",
+            "dbre_approved",
+            "quorum_reviewed",
+            "slo_reviewed",
+            "rpo_rto_reviewed",
+        ],
+    },
+    "forbidden_controls": {"state": ["destructive_action"]},
+    "require_ticket": True,
+    "deny_prod_targets": True,
+    "require_stack_identity": True,
+    "require_preview": True,
+    "require_backup": True,
+    "require_dbre_approval": True,
+}
+CONTROLS = {
+    section: names + BASELINE["forbidden_controls"].get(section, [])
+    for section, names in BASELINE["required_controls"].items()
 }
 
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate field")
+    return result
+
+
+def invalid(value):
+    raise ValueError("nonstandard constant")
+
+
+def parse(raw):
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+
+
+SOURCES = {
+    "Pulumi.yaml": "c64b589d46fc5c98f287170cade89f1b1e6d35e41198823cf890814c4657fff6",
+    "Pulumi.dev.yaml": "6c7608a3c0db8c26da183bb62499cd5e975018be42e0d4cdb0bdfd1e36582881",
+    "__main__.py": "71bf25c26ec375d4e796f5bf4c271d3f37b1c5890553bda72c0db7446d0a7e59",
+    "marker.py": "838676b6e8b5f1601fc0575acb0857e38eef7455298b3dd96c9d7ce97ebbcb54",
+    "requirements.txt": "2ca6471a0d0a94f8768b19471547e38792aa54384eed879e0ea4108f132fa5a4",
+    "verify_local.py": "d8155dca8ca93a4759e91b724544845673adbf80f817a5cb49a0be4f050e96b9",
+}
+
+
 def validate(manifest, policy, root=ROOT):
+    for name, digest in SOURCES.items():
+        path = root / name
+        try:
+            if (
+                path.resolve() != path.absolute()
+                or not path.is_file()
+                or hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                != digest
+            ):
+                return ["unreviewed source " + name]
+        except (OSError, RuntimeError):
+            return ["invalid path " + name]
     if not isinstance(manifest, dict) or not isinstance(policy, dict):
         return ["documents must be objects"]
-    errors = []
-    for path, tokens in STATIC.items():
-        try:
-            content = (root / path).read_text(encoding="utf-8")
-            for token in tokens:
-                if token not in content:
-                    errors.append("missing Pulumi contract " + path + ":" + token)
-        except OSError:
-            errors.append("missing Pulumi file " + path)
-    for key in FLAGS:
-        if policy.get(key) is not True:
-            errors.append("policy missing " + key)
-    for key in ("allowed_environments", "required_labels"):
-        if not isinstance(policy.get(key), list) or not policy[key]:
-            errors.append("policy list missing " + key)
-    controls = policy.get("required_controls")
-    forbidden = policy.get("forbidden_controls")
-    if not isinstance(controls, dict) or not controls or not isinstance(forbidden, dict):
-        errors.append("control policy missing")
-    if errors:
-        return errors
-    env = manifest.get("environment")
-    if env not in policy["allowed_environments"]:
-        errors.append("environment denied")
-    for key, expected in (("backend", "file://local-lab"), ("project", "iac-ch071-pulumi"), ("stack", "dev"), ("account", "offline-local")):
-        if manifest.get(key) != expected:
-            errors.append(key + " denied")
-    for key in ("owner", "change_ticket"):
-        if not isinstance(manifest.get(key), str) or not manifest[key].strip():
-            errors.append("missing " + key)
-    labels = manifest.get("labels")
-    if not isinstance(labels, dict):
-        labels = {}
-    for key in policy["required_labels"]:
-        if not isinstance(labels.get(key), str) or not labels[key].strip():
-            errors.append("missing label " + key)
-    if labels.get("environment") != env or labels.get("owner") != manifest.get("owner") or labels.get("managed-by") != "pulumi":
-        errors.append("label identity mismatch")
-    for section, keys in controls.items():
-        if not isinstance(keys, list) or not keys:
-            errors.append("invalid policy section " + section)
-            continue
+    if json.dumps(policy, sort_keys=True) != json.dumps(BASELINE, sort_keys=True):
+        return ["policy differs from reviewed lab scope"]
+    expected = {
+        "environment": "lab",
+        "backend": "local-file-simulation",
+        "project": "iac-ch071-pulumi",
+        "stack": "dev",
+        "account": "offline-local",
+        "owner": "platform-sre-dbre",
+        "change_ticket": "LAB-PULUMI-071",
+        "labels": {
+            "environment": "lab",
+            "managed-by": "pulumi",
+            "owner": "platform-sre-dbre",
+        },
+    }
+    issues = []
+    if set(manifest) != set(expected) | set(CONTROLS):
+        issues.append("missing or unexpected fields")
+    for key, want in expected.items():
+        if manifest.get(key) != want:
+            issues.append("invalid " + key)
+    for section, fields in CONTROLS.items():
         evidence = manifest.get(section)
-        if not isinstance(evidence, dict):
-            evidence = {}
-        for key in keys:
-            if key in forbidden.get(section, []):
-                if evidence.get(key) is not False:
-                    errors.append("forbidden " + section + "." + key)
-            elif evidence.get(key) is not True:
-                errors.append("missing " + section + "." + key)
-    return errors
+        if not isinstance(evidence, dict) or set(evidence) != set(fields):
+            issues.append("invalid " + section + " fields")
+            continue
+        for name in fields:
+            if evidence[name] is not (
+                name not in BASELINE["forbidden_controls"].get(section, [])
+            ):
+                issues.append("invalid " + section + "." + name)
+    return issues
 
-def main():
-    if len(sys.argv) != 3:
-        print("Usage: pulumi_gate.py evidence.json policy.json")
-        return 1
+
+def main(args):
+    if len(args) != 2:
+        return 2
     try:
-        manifest, policy = [json.loads(Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:]]
-        errors = validate(manifest, policy)
-    except (OSError, ValueError) as exc:
-        print("INVALID:", type(exc).__name__)
+        issues = validate(*(parse(Path(p).read_text(encoding="utf-8")) for p in args))
+    except (OSError, ValueError, RecursionError):
+        print("Invalid input", file=sys.stderr)
+        return 2
+    if issues:
+        print("DENY", ", ".join(issues))
         return 1
-    for error in errors:
-        print("REJECT:", error)
-    if errors:
-        return 1
-    print("PASS: offline Pulumi static contract and declared governance")
+    print("PASS synthetic declarations")
     return 0
 
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

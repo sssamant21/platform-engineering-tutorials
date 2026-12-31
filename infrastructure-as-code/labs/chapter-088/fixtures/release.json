@@ -1,0 +1,12 @@
+{
+  "target": {
+    "environment": "offline-compliance-lab",
+    "repository": "sssamant21/platform-engineering-tutorials",
+    "cloud_account": "offline",
+    "kube_context": "offline-kind",
+    "source_commit": "0123456789abcdef0123456789abcdef01234567",
+    "audit_period": "2026-Q4"
+  },
+  "ticket": "CHG-088-LAB",
+  "operation": "review"
+}

@@ -1,0 +1,61 @@
+{
+  "subject": {
+    "run_id": "run-095",
+    "service": "payments",
+    "environment": "staging",
+    "ticket": "CHG-095-LAB",
+    "source_commit": "0123456789abcdef",
+    "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "data": {
+    "recovered_through": "2026-10-19T19:55:00Z",
+    "integrity_verified": true,
+    "application_probe": true,
+    "alternative_reviewed": true,
+    "receiver": "oncall",
+    "events": [
+      {
+        "stage": "deployment",
+        "event_id": "evt-0",
+        "timestamp": "2026-10-19T19:55:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "onset",
+        "event_id": "evt-1",
+        "timestamp": "2026-10-19T20:00:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "page_sent",
+        "event_id": "evt-2",
+        "timestamp": "2026-10-19T20:01:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "page_received",
+        "event_id": "evt-3",
+        "timestamp": "2026-10-19T20:02:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "data_verified",
+        "event_id": "evt-4",
+        "timestamp": "2026-10-19T20:20:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "service_ready",
+        "event_id": "evt-5",
+        "timestamp": "2026-10-19T20:30:00Z",
+        "change_id": "CHG-095-A"
+      },
+      {
+        "stage": "verified",
+        "event_id": "evt-6",
+        "timestamp": "2026-10-19T20:40:00Z",
+        "change_id": "CHG-095-A"
+      }
+    ]
+  }
+}

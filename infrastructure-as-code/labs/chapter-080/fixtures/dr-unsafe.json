@@ -8,5 +8,10 @@
   "rpo_minutes": 15,
   "rto_minutes": 60,
   "replica_lag_minutes": 25,
-  "restore_duration_minutes": 35
+  "restore_duration_minutes": 35,
+  "consistency_verified": true,
+  "service_probes_passed": true,
+  "last_verified_minute": 38,
+  "outage_minute": 60,
+  "service_restored_minute": 130
 }

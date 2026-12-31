@@ -1,17 +1,44 @@
-"""Request-based SLO calculations; no live telemetry."""
-from math import isfinite
-def calculate(total,bad,objective=0.999,windows=None):
-    if type(total) is not int or total<=0 or type(bad) is not int or not 0<=bad<=total:return ['invalid counts'],None
-    if type(objective) not in (int,float) or not isfinite(objective) or not 0<objective<1:return ['invalid objective'],None
-    allowed=total*(1-objective)
-    out={'availability':1-bad/total,'allowed_bad':allowed,'remaining_bad':allowed-bad,'budget_consumed':bad/allowed}
-    if windows is not None:
-        if not isinstance(windows,dict) or not windows:return ['invalid windows'],None
-        burns={}
-        for name,pair in windows.items():
-            if not isinstance(name,str) or not name or not isinstance(pair,(list,tuple)) or len(pair)!=2:return ['invalid window '+str(name)],None
-            n,e=pair
-            if type(n) is not int or n<=0 or type(e) is not int or not 0<=e<=n:return ['invalid window counts '+name],None
-            burns[name]=(e/n)/(1-objective)
-        out['burn_rates']=burns
-    return [],out
+"""Trailing request windows sharing the same end time and population."""
+
+from fractions import Fraction
+
+WINDOWS = ("5m", "30m", "1h", "6h", "3d")
+
+
+def valid(n, b):
+    return type(n) is int and type(b) is int and 0 <= b <= n <= 2**63 - 1 and n > 0
+
+
+def calculate(total, bad, objective=0.999, windows=None):
+    if not valid(total, bad):
+        return ["invalid counts"], None
+    if type(objective) not in (int, float) or not 0 < objective < 1:
+        return ["invalid objective"], None
+    fraction = 1 - Fraction(str(objective))
+    allowed = total * fraction
+    out = dict(
+        availability=(total - bad) / total,
+        allowed_bad=float(allowed),
+        remaining_bad=float(allowed - bad),
+        budget_consumed=float(bad / allowed),
+        exhausted=bad >= allowed,
+    )
+    if windows is None:
+        return [], out
+    if not isinstance(windows, dict) or not windows or not set(windows) <= set(WINDOWS):
+        return ["invalid windows"], None
+    burns = {}
+    good = failed = 0
+    for name in WINDOWS:
+        if name not in windows:
+            continue
+        pair = windows[name]
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not valid(*pair):
+            return ["invalid window counts"], None
+        n, b = pair
+        if not good <= n - b <= total - bad or not failed <= b <= bad:
+            return ["inconsistent nested windows"], None
+        good, failed = n - b, b
+        burns[name] = float(Fraction(b, n) / fraction)
+    out["burn_rates"] = burns
+    return [], out

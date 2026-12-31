@@ -9,8 +9,8 @@
   "oidc_subject": "repo:*",
   "state_backend": "offline-fixture",
   "change_ticket": "CHG-081-LAB",
-  "source_commit": "0123456789abcdef",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "artifact_digest": "sha256:a3d80b41a0f46f63c4195dea7d2416b53e7d464ef94f0bd941057947e70224e2",
   "controls": {
     "signed_source": true,
     "protected_branch": true,
@@ -43,5 +43,7 @@
     "backup_isolated": true,
     "restore_rehearsed": true,
     "audit_immutable": true
-  }
+  },
+  "issued_at": 1000,
+  "expires_at": 1900
 }

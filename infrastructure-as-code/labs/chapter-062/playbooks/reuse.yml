@@ -1,0 +1,23 @@
+---
+- name: Reuse the same configuration role with a play variable
+  hosts: sandbox
+  gather_facts: false
+  connection: local
+  become: false
+  any_errors_fatal: true
+  vars:
+    service_port: 18064
+  tasks:
+    - name: Render and verify a second profile
+      block:
+        - name: Load the role at execution time
+          ansible.builtin.include_role:
+            name: service_config
+      rescue:
+        - name: Stop the run without claiming an automatic rollback
+          ansible.builtin.fail:
+            msg: ROLE_FAILED_REVIEW_DESTINATION
+      always:
+        - name: Mark the end of the role attempt
+          ansible.builtin.debug:
+            msg: ROLE_ATTEMPT_FINISHED

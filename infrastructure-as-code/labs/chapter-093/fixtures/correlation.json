@@ -3,7 +3,12 @@
     "service": "payments",
     "environment": "staging",
     "dependency": "postgresql",
-    "onset": "2026-10-19T20:00:00Z"
+    "onset": "2026-10-19T20:00:00Z",
+    "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ticket": "CHG-093-LAB",
+    "source_commit": "0123456789abcdef",
+    "incident_id": "INC-093",
+    "run_id": "run-093"
   },
   "changes": [
     {
@@ -20,6 +25,14 @@
       "environment": "staging",
       "dependency": "redis",
       "timestamp": "2026-10-19T19:58:00Z",
+      "evidence_complete": false
+    },
+    {
+      "change_id": "CHG-093-C",
+      "service": "billing",
+      "environment": "staging",
+      "dependency": "postgresql",
+      "timestamp": "2026-10-19T19:59:00Z",
       "evidence_complete": false
     }
   ]

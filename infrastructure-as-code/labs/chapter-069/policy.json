@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -22,8 +21,7 @@
       "canary_approved",
       "target_matrix_signed",
       "bounded_concurrency",
-      "rollback_documented",
-      "delete_all"
+      "rollback_documented"
     ],
     "security": [
       "least_privilege",

@@ -1,6 +1,6 @@
 # Chapter 042 — Azure network acceptance evidence
 
-**Status: NOT ACCEPTED.** Authored labs and fixtures are not live Azure connectivity evidence.
+**Status: NOT ACCEPTED.** Offline tests cover local contracts and simulated network inputs. The test environment blocked the AzureRM provider socket. Provider validation, live routing, DNS, service access and incident drills remain pending.
 
 | Gate | Points | Evidence / CI run | Reviewer | Status |
 |---|---:|---|---|---|

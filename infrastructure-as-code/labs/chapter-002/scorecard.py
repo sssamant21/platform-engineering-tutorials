@@ -11,14 +11,16 @@ WEIGHTS = {
 }
 
 def weighted_score(scores, weights=WEIGHTS):
+    if not isinstance(scores, dict) or not isinstance(weights, dict):
+        raise ValueError("Scores and weights must be dictionaries")
+    if any(type(w) not in (int, float) or not 0 <= w <= 100 for w in weights.values()):
+        raise ValueError("Weights must be numbers between 0 and 100")
     if not weights or sum(weights.values()) != 100:
         raise ValueError("Weights must sum to 100")
     if set(scores) != set(weights):
         raise ValueError("Every criterion needs exactly one score")
-    if any(not isinstance(s, (int, float)) or isinstance(s, bool) or not 1 <= s <= 5 for s in scores.values()):
+    if any(type(s) not in (int, float) or not 1 <= s <= 5 for s in scores.values()):
         raise ValueError("Scores must be numbers from 1 to 5")
-    if any(not isinstance(w, (int, float)) or isinstance(w, bool) or w < 0 for w in weights.values()):
-        raise ValueError("Weights must be nonnegative numbers")
     return round(sum(scores[k] * weights[k] for k in weights) / 100, 2)
 
 if __name__ == "__main__":

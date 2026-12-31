@@ -10,4 +10,4 @@
 
 **Response:** SRE/DBRE incident, rollback, verified restore, immutable audit and acceptance.
 
-**Lab boundary:** Python fixtures are synthetic, no native observability platform.
+**Lab boundary:** Python fixtures and promtool series are synthetic. A local Prometheus server verified rule loading and the missing-input alert without an exporter. Staging remains pending.

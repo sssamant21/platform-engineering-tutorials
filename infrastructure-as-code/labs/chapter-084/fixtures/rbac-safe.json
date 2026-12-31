@@ -2,9 +2,9 @@
   "namespace": "demo-security",
   "service_account": "app-reader",
   "resource": "configmaps",
+  "resource_name": "app-settings",
   "verbs": [
-    "get",
-    "list"
+    "get"
   ],
   "cluster_scope": false,
   "automount_token": false

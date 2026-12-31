@@ -15,7 +15,25 @@
       "type": "terraform_data",
       "change": {
         "actions": [
-          "update"
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.delivery_contract",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.operations_contract",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "no-op"
         ]
       }
     }

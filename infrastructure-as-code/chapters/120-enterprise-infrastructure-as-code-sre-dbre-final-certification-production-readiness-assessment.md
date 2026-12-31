@@ -1,5 +1,7 @@
 # Chapter 120 — Enterprise Infrastructure as Code SRE/DBRE Final Certification and Production Readiness Assessment
 
+[← 119](119-enterprise-iac-security-compliance-cost-reliability-final-audit.md) · [Part 24](../README.md#part-24) · [Contents](../README.md) · [Lab 120](../labs/chapter-120/) · [Assessment limits](../STATUS.md)
+
 **Part 24 — Final Enterprise Capstone · Chapter 120/120 · Enterprise SRE/DBRE**
 
 > **Scope:** This chapter is an internal training and assessment framework, not an accredited professional certification or production deployment authorization. Authored code is not proof of execution. Real readiness requires native evidence and independent security, SRE and DBRE assessment.
@@ -10,23 +12,16 @@ Demonstrate end-to-end architecture, deployment, security, observability, reliab
 ## 2. Final enterprise assessment scenario
 A multi-tenant enterprise operates AWS, Azure and GCP with Terraform/OpenTofu, protected CI, Kubernetes, Argo CD/Flux, Prometheus/OpenTelemetry, policy-as-code and PostgreSQL/MongoDB/Redis/Kafka/Elasticsearch. The candidate must architect, provision, validate, troubleshoot, recover and audit a **disposable staging environment** while proving tenant isolation and DBRE safety.
 
-```text
-Architecture / ADR / threat model
-               |
-Protected Git + CI + signed plan + policy
-               |
-Tenant-scoped AWS / Azure / GCP IaC
-               |
-Kubernetes + GitOps + data platforms
-               |
-SLOs + alerts + capacity + cost evidence
-               |
-Controlled fault -> incident -> recovery
-               |
-Backup/PITR + fencing + data integrity
-               |
-Independent security/SRE/DBRE acceptance
-```
+The final exercise uses one database-backed staging service. Select an approved disposable tenant, record the exact release, and map every cloud dependency. State which providers were actually exercised. Mark any required provider without native evidence as pending.
+
+| Prior assessment | Attach to this release | Reject when |
+|---|---|---|
+| 116 — Architecture | Dependency map, recovery objectives, data ownership and failure-domain capacity | A dependency or recovery credential has no independent recovery path |
+| 117 — Deployment | Target inventory, approved plan digest, deployment history and canary outcome | The deployed artifact or tenant differs from the reviewed one |
+| 118 — Recovery | Authorized drill, fault timeline, fencing test and recovered transaction sequence | The measured result misses the agreed objective or the old writer remains active |
+| 119 — Audit | Evidence register, billing reconciliation, open findings and approved exceptions | A critical finding remains or a high finding has no current exception |
+
+The previous chapters use different sample tenants, revisions and objectives. Repeat their procedures for the same final scope. Combining unrelated passing examples cannot establish readiness. If one drill uses a 300-second RTO and another allows 600 seconds, compare the final observation only with the agreed objective for this service.
 
 ## 3. Assessment deliverables
 1. Architecture diagram, ADRs, RACI and service dependency map.
@@ -51,134 +46,59 @@ Independent security/SRE/DBRE acceptance
 
 **Phase 5 — Audit (10 points):** evidence provenance, findings, approvals and independent review.
 
-The domain scorecard below separately evaluates the same total of 100 points by control family. Both phase and domain scoring should be retained in the assessor packet.
+### How to score the practical work
+
+Use the [assessor worksheet](../labs/chapter-120/assessment.md) to record marks and supporting evidence. Score each phase independently. The domain scorecard in Section 11 checks mandatory outcomes. Keep the two totals separate. Strong presentation or documentation cannot compensate for an unsafe result.
+
+Before the exercise, appoint an independent stop operator, record the approved time window, cost ceiling and abort thresholds, and verify the recovery path. Stop on lost telemetry, uncertain ownership, unexpected tenant impact, failed integrity or an active stop signal. Preserve evidence and reconcile in-flight operations before retrying.
 
 ## 5. Lab A — Offline final readiness gate
-Create `infrastructure-as-code/labs/chapter-120/final_gate.py`:
 
-```python
-"""Offline final SRE/DBRE readiness gate. No production access or certification."""
-from dataclasses import dataclass
-WEIGHTS={"architecture":10,"identity_and_isolation":10,"iac_state_and_drift":10,
-"delivery_and_gitops":10,"policy_and_supply_chain":10,"observability_slos":10,
-"incident_and_rollback":10,"disaster_recovery":10,"cost_and_capacity":10,
-"dbre_integrity":10}
-MANDATORY=("identity_and_isolation","iac_state_and_drift","policy_and_supply_chain",
-"observability_slos","incident_and_rollback","disaster_recovery")
-assert sum(WEIGHTS.values())==100
-
-@dataclass(frozen=True)
-class FinalEvidence:
-    assessment_id:str
-    tenant:str
-    authorized_tenant:str
-    environment:str
-    evidence_verified:bool
-    labs_executed:bool
-    architecture:bool
-    identity_and_isolation:bool
-    iac_state_and_drift:bool
-    delivery_and_gitops:bool
-    policy_and_supply_chain:bool
-    observability_slos:bool
-    incident_and_rollback:bool
-    disaster_recovery:bool
-    cost_and_capacity:bool
-    dbre_integrity:bool
-    databases_in_scope:bool
-    security_signoff:bool
-    sre_signoff:bool
-    dbre_signoff:bool
-    critical_findings:int
-    unapproved_high_findings:int
-
-def assess(e:FinalEvidence):
-    if not e.assessment_id.strip() or not e.tenant.strip():
-        raise ValueError("assessment ID and tenant required")
-    if e.environment not in ("dev","stage","prod"):
-        raise ValueError("invalid environment")
-    if e.critical_findings<0 or e.unapproved_high_findings<0:
-        raise ValueError("negative finding count")
-    score=sum(weight for key,weight in WEIGHTS.items() if getattr(e,key))
-    failed=[key for key in MANDATORY if not getattr(e,key)]
-    if e.databases_in_scope and not e.dbre_integrity: failed.append("dbre_integrity")
-    if e.tenant!=e.authorized_tenant: failed.append("tenant_scope")
-    if not e.evidence_verified: failed.append("evidence_unverified")
-    if not e.labs_executed: failed.append("labs_not_executed")
-    if not e.security_signoff: failed.append("security_signoff")
-    if not e.sre_signoff: failed.append("sre_signoff")
-    if e.databases_in_scope and not e.dbre_signoff: failed.append("dbre_signoff")
-    if e.critical_findings: failed.append("critical_findings")
-    if e.unapproved_high_findings: failed.append("unapproved_high_findings")
-    return {"decision":"ELIGIBLE_FOR_INDEPENDENT_REVIEW" if score>=90 and not failed else "NO_GO",
-            "score":score,"failed_controls":failed}
-```
-
-The gate accepts synthetic boolean evidence. `ELIGIBLE_FOR_INDEPENDENT_REVIEW` is not a certification, production GO decision or proof that labs ran.
-
-## 6. Lab B — Negative tests
-Create `infrastructure-as-code/labs/chapter-120/test_final_gate.py`:
-
-```python
-import unittest
-from dataclasses import replace
-from final_gate import FinalEvidence,assess
-
-class FinalGateTests(unittest.TestCase):
-    def setUp(self):
-        self.e=FinalEvidence("FINAL-120","tenant-a","tenant-a","stage",
-            True,True,True,True,True,True,True,True,True,True,True,True,
-            True,True,True,True,True,0,0)
-    def test_ready(self):
-        self.assertEqual(assess(self.e)["decision"],"ELIGIBLE_FOR_INDEPENDENT_REVIEW")
-        self.assertEqual(assess(self.e)["score"],100)
-    def test_mandatory_controls(self):
-        for key in ("identity_and_isolation","iac_state_and_drift",
-                    "policy_and_supply_chain","observability_slos",
-                    "incident_and_rollback","disaster_recovery","dbre_integrity"):
-            with self.subTest(key=key):
-                self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_evidence_and_execution(self):
-        for key in ("evidence_verified","labs_executed"):
-            self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_signoffs(self):
-        for key in ("security_signoff","sre_signoff","dbre_signoff"):
-            self.assertEqual(assess(replace(self.e,**{key:False}))["decision"],"NO_GO")
-    def test_findings(self):
-        for key in ("critical_findings","unapproved_high_findings"):
-            self.assertEqual(assess(replace(self.e,**{key:1}))["decision"],"NO_GO")
-    def test_tenant(self):
-        self.assertIn("tenant_scope",assess(replace(self.e,authorized_tenant="tenant-b"))["failed_controls"])
-    def test_no_database(self):
-        e=replace(self.e,databases_in_scope=False,dbre_integrity=False,dbre_signoff=False)
-        self.assertEqual(assess(e)["decision"],"ELIGIBLE_FOR_INDEPENDENT_REVIEW")
-    def test_low_score(self):
-        e=replace(self.e,architecture=False,delivery_and_gitops=False)
-        self.assertEqual(assess(e)["decision"],"NO_GO")
-    def test_invalid_findings(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,critical_findings=-1))
-if __name__=="__main__":
-    unittest.main()
-```
-
-Run from repository root:
+Use Python 3.10 or later from the repository root. No credentials or cloud accounts are required.
 
 ```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-120 -p 'test_*.py' -v
+cd infrastructure-as-code/labs/chapter-120
+python3 examples.py
 ```
+
+The [examples](../labs/chapter-120/examples.py) generate fictional records and reviews for FINAL-120, tenant-a, stage, orders-stage-v1. The [gate](../labs/chapter-120/final_gate.py) provides two checks. The assess function validates domain evidence. The review function also checks the five phase marks, four chapter records and three independent reviewer roles. Use the complete review for the final exercise.
+
+| Example | Phase marks | Domain marks | Expected decision |
+|---|---:|---:|---|
+| Complete training packet | 94 | 100 | ELIGIBLE_FOR_INDEPENDENT_REVIEW |
+| Missing Chapter 119 record | 94 | 100 | NO_GO |
+| Revoked DBRE review | 94 | 100 | NO_GO |
+| Practical marks below threshold | 89 | 100 | NO_GO |
+| Missing GitOps evidence | 94 | 90 | NO_GO |
+| Open critical finding | 94 | 100 | NO_GO |
+
+The lab clock is day 120. Each report must be at most seven days old. Reviews must follow or coincide with the latest report, remain unrevoked and expire after day 120. The maximum review lifetime is seven days. These are training limits for assembled reports. Check each underlying observation against its required time window independently.
+
+An evidence ID identifies a report. The synthetic fingerprint covers each report’s short training text, metadata, domain assertions and phase marks. The four reports must have distinct IDs and distinct nonblank text. Changing a report under the same ID requires new reviews. These strings cannot authenticate a reviewer or verify a file outside the packet. In a real assessment, verify artifact digests against protected originals, validate the signing identities, check revocation and reconcile open findings against the authoritative register. The example script has no execution authority and exits normally after printing expected denials.
+
+## 6. Lab B — Negative tests
+
+Remain in the lab directory and run the [domain tests](../labs/chapter-120/test_final_gate.py) and [review tests](../labs/chapter-120/test_review.py).
+
+```bash
+python3 -m unittest discover -p 'test_*.py' -v
+```
+
+Expect 20 tests. The domain matrix enumerates all 65,536 combinations of 16 Boolean fields. Other tests cover invalid types, environment substitution, finding counts, 89/90/91 phase boundaries, duplicate evidence, expired decisions and changed packets. Stop on malformed evidence or any unexpected error.
+
+**Assessor exercise.** A candidate replaces a failed restore report with a successful rerun. Preserve both attempts. Check the new record against the original target and service objective, obtain fresh sign-offs, and repeat any dependent tests. A changed report ID invalidates the old packet reviews.
 
 ## 7. Lab C — Final multi-cloud platform exercise (manual)
 1. Define scope, owner, budget, approval and cleanup for disposable staging infrastructure.
 2. Prepare an ADR, architecture diagram, threat model and trust boundaries.
 3. Configure AWS/Azure/GCP scoped workload identities and isolated encrypted state.
 4. Pin providers/modules and run supply-chain, policy and secrets checks.
-5. Generate reviewed plans and bind approvals to exact immutable digests.
-6. Deploy disposable resources in dependency order and verify network isolation.
-7. Deploy a Kubernetes application through GitOps with immutable image digest.
-8. Collect telemetry, service SLOs, burn-rate alerts and cost allocation evidence.
+5. Generate separate protected plans per target and bind approvals to the exact artifacts. Inspect [Terraform](https://developer.hashicorp.com/terraform/cli/commands/plan) and [OpenTofu](https://opentofu.org/docs/cli/commands/plan/) plan handling before exporting evidence. Keep sensitive plans and state out of the learner submission.
+6. Deploy only authorized disposable resources in dependency order. Verify allowed and denied paths using test identities. A timeout alone cannot prove [tenant isolation](https://kubernetes.io/docs/concepts/security/multi-tenancy/).
+7. Deploy by image digest. Verify Git revision, controller health, [project permissions](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/) and a client transaction.
+8. Reconcile eligible requests, errors and the [SLO budget](https://sre.google/workbook/implementing-slos/). Measure capacity after failure and reconcile provider charges with [cost allocation](https://www.finops.org/framework/capabilities/allocation/) for one billing period.
 9. Trigger a safe synthetic failure, activate incident command and perform rollback.
-10. Restore Terraform/OpenTofu state into isolation and verify real resource reconciliation.
+10. Fence writers, preserve locks and restore state into a separate backend. Compare lineage, serial and provider identities with scoped read access. Never apply from copied state. Check backend support for [Terraform locking](https://developer.hashicorp.com/terraform/language/state/locking) and [OpenTofu locking](https://opentofu.org/docs/language/state/locking/).
 11. Test cross-tenant denial, expired approvals and policy-outage fail-closed behavior.
 12. Archive sanitized logs, change IDs, timestamps, reviewers and exception records.
 
@@ -186,9 +106,9 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-120 -p 'test_
 1. Deploy a synthetic database-backed staging workload with known data checksums.
 2. Define backup, PITR, retention, consistency, quorum, RPO and RTO targets.
 3. Verify a recent recoverable backup and record its provenance.
-4. Restore into isolated staging and measure actual elapsed recovery and data loss.
-5. Verify application queries, transaction correctness and single-writer fencing.
-6. Exercise a non-destructive failover scenario only with DBRE approval.
+4. Restore in isolation. For [PostgreSQL PITR](https://www.postgresql.org/docs/current/continuous-archiving.html), validate the base backup, WAL chain and markers on both sides of the target. Measure latest recovery separately from an intentional historical cutoff.
+5. Compare disruption-to-verified-service time and the latest recovered commit gap with the approved [RTO and RPO](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html). Reconcile acknowledged transaction IDs and business invariants. Record timestamp uncertainty.
+6. For a separately approved single-primary rehearsal, [fence the old writer](https://www.postgresql.org/docs/current/warm-standby-failover.html) and verify stale connections cannot commit before promotion. Stop if authority is uncertain. Use technology-specific checks for replicated or partitioned systems.
 7. Confirm GitOps and IaC state do not conflict with database recovery.
 8. Record failed assertions as NO-GO, even if other tests pass.
 9. Obtain independent security, SRE and DBRE sign-offs.
@@ -257,11 +177,15 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-120 -p 'test_
 | DBRE integrity | 10 |
 | **Total** | **100** |
 
-**Independent acceptance requirements:** minimum 90/100, all mandatory control families, authenticated current evidence, labs actually executed, tenant isolation, zero open critical or unapproved high findings, independent security/SRE approval and DBRE approval when databases are in scope. Any mandatory failure is **NO-GO** irrespective of total score.
+**Decision rule for this full SRE/DBRE exercise.** Require at least 90/100 on each rubric. All ten domain outcomes are mandatory and binary, so full domain credit is necessary. Partial phase credit is possible for quality differences in otherwise safe work. A stateless-only exercise may document progress but cannot demonstrate DBRE competency.
+
+Require current authenticated evidence, actual lab execution, no open critical or unapproved high findings, and Security, SRE and DBRE sign-offs on the same packet. These domain sign-offs precede the final independent assessment. Keep a missing or failed control at NO_GO until retested. Use the [NIST assessment procedures](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final) as a reference for selecting examination, interview and testing evidence.
 
 ## 12. Completion declaration and remaining verification
-**Publication milestone:** Chapter 120 closes the planned 120-chapter curriculum.
+Chapter 120 closes the curriculum. Record four statuses separately in the assessor worksheet. Track authored material, executed offline tests, native staging results and the independent decision. A passed simulation cannot substitute for live recovery, security testing, cloud cost evidence or production change approval.
 
-**Not yet implied by publication:** successful execution of all labs, independent technical/security review, cloud cost measurements, restore success, compliance certification or authorization for production use. These require a separate verification campaign and signed acceptance register.
+Before publication, check all chapters together for regressions, cross-links, dependencies, source support, rendered navigation and documented limitations. Retain restricted evidence separately from public teaching material.
 
-**Recommended next phase:** repository-wide consistency checks, offline test execution, dependency/security review, staging integration labs, runbook drills and independent enterprise readiness assessment.
+> **Operational check.** Verify backend locking for the assessed workflow. Demonstrate contention safely in isolation and record the outcome separately from database fencing. [Terraform locking](https://developer.hashicorp.com/terraform/language/state/locking).
+
+[← 119](119-enterprise-iac-security-compliance-cost-reliability-final-audit.md) · [Part 24](../README.md#part-24) · [Contents](../README.md) · [Lab 120](../labs/chapter-120/) · [Assessment limits](../STATUS.md)

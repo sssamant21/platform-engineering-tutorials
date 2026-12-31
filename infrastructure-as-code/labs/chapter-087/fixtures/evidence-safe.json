@@ -10,5 +10,33 @@
   "native_assertions": 12,
   "negative_tests": 20,
   "skipped_critical": 0,
-  "cleanup_signed_off": true
+  "cleanup_signed_off": true,
+  "run_id": "iac087-run-0001",
+  "artifact_digest": "sha256:eb2f0f3c236b5cb6f0993f38e4dd473c44a9ed27671430da7d127798bad0addd",
+  "results": {
+    "terraform": {
+      "test_id": "iac087-run-0001-terraform",
+      "passed": true
+    },
+    "terratest": {
+      "test_id": "iac087-run-0001-terratest",
+      "passed": true
+    },
+    "molecule": {
+      "test_id": "iac087-run-0001-molecule",
+      "passed": true
+    },
+    "kubernetes": {
+      "test_id": "iac087-run-0001-kubernetes",
+      "passed": true
+    },
+    "gitops": {
+      "test_id": "iac087-run-0001-gitops",
+      "passed": true
+    },
+    "database_restore": {
+      "test_id": "iac087-run-0001-database_restore",
+      "passed": true
+    }
+  }
 }

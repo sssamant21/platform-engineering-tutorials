@@ -1,0 +1,38 @@
+{
+  "report": {
+    "target": "billing",
+    "cloud": "azure",
+    "environment": "stage",
+    "plan": "97dc52004e8a8fd55f682e10e5fb734729de34b8998e33375d552752e9da5283",
+    "database": false,
+    "minute": 1198,
+    "checks": {
+      "catalog_ownership": true,
+      "golden_path_versioned": true,
+      "tenant_isolation": true,
+      "identity_least_privilege": true,
+      "policy_enforced": true,
+      "plan_hash_approved": true,
+      "state_restore_verified": true,
+      "kubernetes_slo_verified": true,
+      "database_recovery_verified": false,
+      "audit_complete": true,
+      "incident_rehearsed": true
+    },
+    "requester": "billing-ci",
+    "budget_available": true,
+    "telemetry_complete": true
+  },
+  "approvals": {
+    "security": {
+      "reviewer": "alex",
+      "report": "368e8d1bc6737aef4ac2f872098bf10a061831631eb0bf6d83a0ba573167edf2",
+      "decision": "approve"
+    },
+    "sre": {
+      "reviewer": "blair",
+      "report": "368e8d1bc6737aef4ac2f872098bf10a061831631eb0bf6d83a0ba573167edf2",
+      "decision": "approve"
+    }
+  }
+}

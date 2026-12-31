@@ -23,5 +23,20 @@
   "max_rto_minutes": 240,
   "require_ticket": true,
   "require_distinct_dr_destination": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "approved": {
+    "change_ticket": "CHG-DEMO-030",
+    "environment": "prod",
+    "source_backend": "s3://iac-prod/state/prod",
+    "dr_backend": "s3://iac-dr/state/prod",
+    "lineage": "21b59e77-f04b-41a1-96dc-62e39e4a24a0",
+    "serial": 12,
+    "snapshot_sha256": "61f3f29ea10fb4768a7c81668ad96eeb36c8eccddbba48d02ad41e63eab59579",
+    "resource_addresses": [
+      "terraform_data.network",
+      "terraform_data.database",
+      "terraform_data.application",
+      "terraform_data.audit"
+    ]
+  }
 }

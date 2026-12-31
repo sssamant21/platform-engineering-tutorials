@@ -1,0 +1,128 @@
+{
+  "scope": {
+    "environment": "staging",
+    "cluster": "isolated-104",
+    "namespace": "orders-dr",
+    "target": "orders-0",
+    "fault": "dependency-delay",
+    "run": "dr-104"
+  },
+  "approvals": {
+    "owner": "orders-owner",
+    "security": "sec-1",
+    "sre": "sre-2",
+    "dbre": "dbre-3"
+  },
+  "preflight": {
+    "authorized": true,
+    "stop_switch": true,
+    "backup_restored": true,
+    "isolated": true,
+    "rollback_ready": true,
+    "independent_monitor": true
+  },
+  "baseline": {
+    "requests": 1000,
+    "errors": 1,
+    "p99_ms": 170
+  },
+  "samples": [
+    {
+      "stop_available": true,
+      "telemetry": true,
+      "quorum": true,
+      "fenced": true,
+      "backup_ok": true,
+      "second": 0,
+      "targets": [
+        "orders-0"
+      ],
+      "metrics": {
+        "requests": 1000,
+        "errors": 5,
+        "p99_ms": 330
+      },
+      "active": true,
+      "stop_requested": false
+    },
+    {
+      "stop_available": true,
+      "telemetry": false,
+      "quorum": true,
+      "fenced": true,
+      "backup_ok": true,
+      "second": 10,
+      "targets": [
+        "orders-0"
+      ],
+      "metrics": {
+        "requests": 1000,
+        "errors": 5,
+        "p99_ms": 330
+      },
+      "active": true,
+      "stop_requested": false
+    },
+    {
+      "stop_available": true,
+      "telemetry": true,
+      "quorum": true,
+      "fenced": true,
+      "backup_ok": true,
+      "second": 20,
+      "targets": [
+        "orders-0"
+      ],
+      "metrics": {
+        "requests": 1000,
+        "errors": 5,
+        "p99_ms": 330
+      },
+      "active": true,
+      "stop_requested": false
+    },
+    {
+      "stop_available": true,
+      "telemetry": true,
+      "quorum": true,
+      "fenced": true,
+      "backup_ok": true,
+      "second": 30,
+      "targets": [
+        "orders-0"
+      ],
+      "metrics": {
+        "requests": 1000,
+        "errors": 5,
+        "p99_ms": 330
+      },
+      "active": false,
+      "stop_requested": false
+    }
+  ],
+  "timeline": {
+    "point": "2026-10-19T11:59:00Z",
+    "onset": "2026-10-19T12:00:00Z",
+    "impact": "2026-10-19T12:00:00Z",
+    "alert": "2026-10-19T12:00:10Z",
+    "decision": "2026-10-19T12:00:20Z",
+    "validated": "2026-10-19T12:04:00Z"
+  },
+  "after": {
+    "fault_removed": true,
+    "rollback": true,
+    "integrity": true,
+    "transaction": true,
+    "slo": true,
+    "single_writer": true,
+    "gitops_reconciled": true,
+    "sre_signed": true,
+    "dbre_signed": true
+  },
+  "final": {
+    "requests": 1000,
+    "errors": 0,
+    "p99_ms": 180
+  },
+  "score": 100
+}

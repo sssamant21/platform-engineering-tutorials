@@ -1,7 +1,7 @@
 variable "environment" {
-  type        = string
-  default     = "dev"
-  nullable    = false
+  type     = string
+  default  = "dev"
+  nullable = false
   validation {
     condition     = contains(["dev", "staging", "prod"], var.environment)
     error_message = "environment must be dev, staging or prod"
@@ -18,7 +18,6 @@ variable "service" {
 }
 variable "owner" {
   type     = string
-  default  = "platform-sre"
   nullable = false
   validation {
     condition     = length(trimspace(var.owner)) > 0
@@ -39,55 +38,58 @@ variable "zones" {
   default  = ["a", "b"]
   nullable = false
   validation {
-    condition     = length(var.zones) > 0 && alltrue([for z in var.zones : length(trimspace(z)) > 0])
-    error_message = "zones must be nonempty and cannot contain blanks"
+    condition = try(
+      length(var.zones) > 0 &&
+      alltrue([for z in var.zones : trimspace(z) != ""]) &&
+      length(distinct([for z in var.zones : lower(trimspace(z))])) == length(var.zones),
+      false
+    )
+    error_message = "Supply nonblank, unique zones after trimming and lowercasing."
   }
 }
 variable "tags" {
-  type = map(string)
+  type     = map(string)
+  nullable = false
   default = {
     cost_center = "demo"
     managed_by  = "terraform"
   }
 }
-variable "database" {
+variable "database_options" {
   type = object({
-    encrypted       = bool
-    backup_enabled  = bool
-    replica_count   = number
-    engine          = optional(string, "postgres")
+    engine = optional(string, "postgres")
   })
-  default = {
-    encrypted      = true
-    backup_enabled = true
-    replica_count  = 2
-  }
+  default  = {}
+  nullable = false
   validation {
-    condition     = var.database.replica_count >= 0 && floor(var.database.replica_count) == var.database.replica_count
-    error_message = "database replica_count must be a nonnegative integer"
+    condition     = trimspace(var.database_options.engine) != ""
+    error_message = "Supply a nonblank engine name."
   }
 }
 variable "change_ticket" {
-  type = string
-  default = "CHG-DEMO-DEFAULT"
+  type     = string
+  nullable = false
   validation {
-    condition = length(trimspace(var.change_ticket)) > 0
+    condition     = length(trimspace(var.change_ticket)) > 0
     error_message = "change_ticket is required"
   }
 }
 variable "db_replicas" {
-  type = number
-  default = 1
+  type     = number
+  default  = 1
+  nullable = false
   validation {
-    condition = var.db_replicas >= 0 && floor(var.db_replicas) == var.db_replicas
+    condition     = var.db_replicas >= 0 && floor(var.db_replicas) == var.db_replicas
     error_message = "db_replicas must be a nonnegative integer"
   }
 }
 variable "db_encrypted" {
-  type = bool
-  default = true
+  type     = bool
+  default  = true
+  nullable = false
 }
 variable "db_backup_enabled" {
-  type = bool
-  default = true
+  type     = bool
+  default  = true
+  nullable = false
 }

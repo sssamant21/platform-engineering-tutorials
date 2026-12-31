@@ -29,5 +29,10 @@
   "require_eks_encryption": true,
   "require_scoped_pod_identity": true,
   "require_monitoring": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "accounts": {
+    "dev": "111122223333",
+    "staging": "777788889999",
+    "prod": "444455556666"
+  }
 }

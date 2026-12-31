@@ -1,5 +1,7 @@
 # Chapter 003 — Declarative vs Imperative IaC, Desired State, Drift and Idempotence
 
+[← 002](002-iac-tooling-landscape-selection-criteria.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 003](../labs/chapter-003/) · [004 →](004-iac-lifecycle-git-workflows-change-management.md)
+
 **Part 01:** Fundamentals and Architecture | **Audience:** DevOps, SRE, DBRE and Platform Engineers | **Level:** Beginner → Production Operations | **Cloud cost:** $0
 
 ## Learning objectives
@@ -10,11 +12,13 @@
 - Diagnose and recover from drift without damaging production infrastructure.
 
 ## 1. Theory: desired vs actual state
-**Desired state** is the configuration an operator intends (Git-managed code). **Observed/actual state** is what the provider or runtime reports. A reconciler compares the two and proposes or performs corrective actions. **State files** are not the same as actual state: Terraform state is an inventory of managed objects and attributes, and refresh/provider reads are needed to observe changes. **Drift** is a meaningful divergence between declared and observed infrastructure. Drift may be caused by console edits, emergency remediation, automation races, provider defaults, or unmanaged external systems.
+**Desired state** combines configuration with effective inputs. **Actual state** is what exists. **Observed state** is what a provider or runtime reports and may lag reality. Terraform state records bindings and last-known attributes. It can become stale.
+
+**Drift** in this exercise means an external change to a managed property while intent stays the same. A plan can also show a deliberate input change, provider normalization or a change in configuration. A diff alone cannot identify the cause. Terraform checks on each normal plan. A continuously running controller may reconcile between operator actions.
 
 **Declarative:** describe the end state and let an engine derive operations (Terraform, OpenTofu, Kubernetes manifests). **Imperative:** specify ordered steps (shell scripts, procedural API calls). Many real systems combine both: Ansible playbooks are ordered, but modules often enforce declarative resource properties.
 
-**Idempotence:** running the same operation repeatedly produces the same effective result, without repeated side effects, assuming unchanged inputs and environment. It does not guarantee safety or correctness. **Convergence:** repeated reconciliation approaches the intended state. **Eventual consistency:** APIs may take time to reflect changes. **Drift detection:** read-only plan/compare and classification. **Drift remediation:** reviewed change to desired code or actual infrastructure.
+**Idempotence:** running the same operation repeatedly produces the same effective result, without further changes to the managed property, assuming unchanged inputs and environment. It does not guarantee safety or correctness. **Convergence:** repeated reconciliation approaches the intended state. **Eventual consistency:** APIs may take time to reflect changes. **Drift detection:** observation, comparison and classification. **Drift remediation:** reviewed change to desired code or actual infrastructure.
 
 ## 2. Architecture
 ```text
@@ -55,7 +59,7 @@ Avoid competing reconcilers owning the same resource. For production, use versio
 Example: `mkdir -p /tmp/example` is an idempotent imperative command; `mkdir /tmp/example` may fail on rerun. Terraform can be declarative yet propose destructive replacements. Do not equate declarative with automatically safe.
 
 ## 4. Lab prerequisites
-Terraform >=1.5 or compatible OpenTofu, Python 3.9+, optional Ansible on Linux/macOS/WSL2. Verify `terraform version`, `python3 --version`, and `ansible --version`. Work in a new directory; no cloud account or secrets are needed. Use one IaC engine per state directory.
+From the repository root, enter `infrastructure-as-code/labs/chapter-003` in a fresh disposable checkout. Use Bash on Linux, macOS or WSL2. Check `python3 --version` (3.9+), `ansible-playbook --version` for Lab B, and either `terraform version` (1.5+) or `tofu version` for Lab A. Use one compatible engine per fresh state directory. No cloud credentials are required. Run commands individually and stop on unexpected results.
 
 ## 5. Lab A — Terraform desired state and idempotence
 Use the supplied `labs/chapter-003/main.tf`:
@@ -91,69 +95,140 @@ terraform fmt -check
 terraform validate
 terraform plan -out=lab.tfplan
 terraform show lab.tfplan
+```
+
+Expect one create for `terraform_data.desired` and no destroys. Stop on any other action. Applying the saved plan runs immediately without another approval prompt. Only after review, run the next block.
+
+```bash
 terraform apply lab.tfplan
 terraform output -json
 terraform plan -detailed-exitcode
 ```
-The second plan should exit **0** (no changes). `-detailed-exitcode`: 0 no changes, 2 changes, 1 error. PowerShell: inspect `$LASTEXITCODE` immediately. Use `tofu` instead of `terraform` consistently if using OpenTofu; verify version compatibility.
+Check `echo $?` immediately in Bash. The second plan should exit **0** (no changes). `-detailed-exitcode`: 0 no changes, 2 changes, 1 error. PowerShell: inspect `$LASTEXITCODE` immediately. Use `tofu` instead of `terraform` consistently if using OpenTofu; verify version compatibility.
 
 ### Controlled desired-state change
 ```bash
 terraform plan -var='environment=staging' -out=staging.tfplan
 terraform show staging.tfplan
+```
+
+Expect one in-place update of `terraform_data.desired` and no destroys. Stop on any other action. Applying the saved plan runs immediately without another approval prompt. Only after review, run the next block.
+
+```bash
 terraform apply staging.tfplan
 terraform output
 terraform plan -var='environment=staging' -detailed-exitcode
 ```
-Expect a proposed update to the local `terraform_data` input, then an idempotent no-change plan with the same variable. The action shape is engine-dependent; always inspect the actual plan. Reverting the input to `lab` proposes a change, illustrating that Git rollback is not an automatic runtime undo.
+The output named `observed` comes from local state. It does not query an external service. Expect a proposed update to the local `terraform_data` input, then an idempotent no-change plan with the same variable. The action shape is engine-dependent; always inspect the actual plan. Reverting the input to `lab` proposes a change, illustrating that Git rollback is not an automatic runtime undo.
+
+Compare the two inputs without applying anything.
+
+```bash
+terraform plan -detailed-exitcode
+```
+
+Expect 2 because the default is `lab` again. This demonstrates changed intent. The next two labs demonstrate external drift.
 
 ### Input guard
 ```bash
 terraform plan -var='environment=production'
 ```
-Expected: validation error. Do not apply. Finish by destroying using the same active input:
+Expected: validation error. Do not apply. Finish with the staging input. Approve only removal of the one lab resource.
 ```bash
 terraform destroy -var='environment=staging'
 terraform state list
 ```
-Expected: no managed resources listed. Protect the local state file even in a lab; production state may include secrets.
+Expected: no managed resources listed. Remove both saved plans. Protect the local state file even in a lab; production state may include secrets.
 
 ## 6. Lab B — Ansible convergence
-Provided `inventory.ini` and `playbook.yml` configure only `/tmp/iac-chapter-003` on the local machine. Use WSL2/Linux/macOS:
+Use the supplied inventory and playbook as a regular user in one Bash session. Create a private directory first so the copy module can preview the file. Stop if setup fails.
+
 ```bash
+IAC_LAB_DIR=$(mktemp -d /tmp/iac-chapter-003.XXXXXXXX) && export IAC_LAB_DIR
+ansible-playbook -i inventory.ini playbook.yml --syntax-check
 ansible-playbook -i inventory.ini playbook.yml --check --diff
-ansible-playbook -i inventory.ini playbook.yml
-ansible-playbook -i inventory.ini playbook.yml
-cat /tmp/iac-chapter-003/desired.txt
 ```
-Expected first apply creates directory/file; second apply reports `changed=0`. Check mode may not predict file creation when the parent directory does not yet exist; a subsequent real apply and second idempotence run are the acceptance evidence. To simulate configuration drift:
+
+Confirm only localhost and the new file are targeted. Use diff only with synthetic data.
+
 ```bash
-printf 'owner=manual-edit\n' > /tmp/iac-chapter-003/desired.txt
-ansible-playbook -i inventory.ini playbook.yml --check --diff
 ansible-playbook -i inventory.ini playbook.yml
 ansible-playbook -i inventory.ini playbook.yml
+cat "$IAC_LAB_DIR/desired.txt"
 ```
-Expected: check reports correction, apply restores declared content, final run reports `changed=0`. Cleanup: `rm -rf /tmp/iac-chapter-003` **only after verifying the lab directory**. No elevated privileges required.
+
+Expect one changed task, then zero. Record the original content. Simulate an external change and preview the repair.
+
+```bash
+printf 'owner=manual-edit\n' > "${IAC_LAB_DIR:?}/desired.txt"
+ansible-playbook -i inventory.ini playbook.yml --check --diff
+cat "$IAC_LAB_DIR/desired.txt"
+```
+
+Confirm that the preview reports a change and that the file still contains `owner=manual-edit`. If the preview failed, stop and examine the task error before attempting repair. After review, repair and check convergence.
+
+```bash
+ansible-playbook -i inventory.ini playbook.yml
+ansible-playbook -i inventory.ini playbook.yml
+cat "$IAC_LAB_DIR/desired.txt"
+```
+
+Confirm original content, no failures and final `changed=0`. Clean up only the generated file and empty directory.
+
+```bash
+if [[ ${IAC_LAB_DIR:-} =~ ^/tmp/iac-chapter-003[.][A-Za-z0-9]{8}$ ]]; then
+  rm -- "$IAC_LAB_DIR/desired.txt" && rmdir -- "$IAC_LAB_DIR" && unset IAC_LAB_DIR
+fi
+```
 
 ## 7. Lab C — Python drift detection and safe reconciliation
-`reconcile.py` is a standalone stdlib tool with an explicit `--apply` flag. Without it, the tool is read-only and prints a drift report. It uses a sandbox path passed with `--path` and will refuse to write outside a directory named `iac-chapter-003-python`. Do not use this teaching script to manage production files.
+
+Run the tests from the lab directory. The script compares file bytes only. It accepts one relative target in the current directory and rejects linked targets. Use a trusted, private workspace with no concurrent writers. The checks are guardrails for this exercise, not a security boundary.
 
 ```bash
-python3 reconcile.py --path /tmp/iac-chapter-003-python/desired.txt
-python3 reconcile.py --path /tmp/iac-chapter-003-python/desired.txt --apply
-python3 reconcile.py --path /tmp/iac-chapter-003-python/desired.txt
-printf 'owner=console-hotfix\n' > /tmp/iac-chapter-003-python/desired.txt
-python3 reconcile.py --path /tmp/iac-chapter-003-python/desired.txt
-python3 reconcile.py --path /tmp/iac-chapter-003-python/desired.txt --apply
 python3 -m unittest -v test_reconcile.py
+script="$PWD/reconcile.py"
+work=$(mktemp -d)
 ```
-Exit codes: **0** desired state matches or apply succeeded; **2** drift detected in check mode; **1** invalid path or unexpected error. Read-only mode never writes. Cleanup only your dedicated lab directory.
+
+Run this Bash example after setup succeeds. The subshell returns you to the lab directory. The helper checks each exit status, including expected differences. A mismatch stops the exercise.
+
+```bash
+(
+  set -eu
+  cd "${work:?}"
+  target=iac-chapter-003-python/desired.txt
+  expect_status() {
+    local expected=$1 actual=0
+    shift
+    python3 "$script" --path "$target" "$@" || actual=$?
+    if [[ $actual != "$expected" ]]; then
+      printf 'Expected %s, got %s\n' "$expected" "$actual" >&2
+      return 1
+    fi
+  }
+  expect_status 2
+  test ! -e "$target"
+  expect_status 0 --apply
+  expect_status 0
+  printf 'owner=console-hotfix\n' > "$target"
+  expect_status 2
+  grep -Fx 'owner=console-hotfix' "$target"
+  expect_status 0 --apply
+  expect_status 0
+  rm -- "$target"
+  rmdir iac-chapter-003-python
+)
+rmdir "${work:?}"
+```
+
+These are the Python helper’s own exit codes. Its parser overrides the [default argparse error status](https://docs.python.org/3/library/argparse.html). Exit 0 means in sync or successfully repaired. Exit 2 means a missing or changed file in check mode. Exit 1 indicates a usage, path or I/O error. The simulation preauthorizes repair of this disposable file only.
 
 ## 8. Automated validation matrix
 | Check | Command | Expected |
 |---|---|---|
 | Terraform syntax | `terraform validate` | exit 0 |
-| Terraform idempotence | `terraform plan -detailed-exitcode` after apply | exit 0 |
+| Terraform idempotence | `terraform plan -detailed-exitcode` with the same inputs as apply | exit 0 |
 | Terraform guard | plan with `environment=production` | nonzero |
 | Ansible idempotence | second real playbook run | `changed=0` |
 | Ansible drift correction | modify lab file then rerun | restored expected text |
@@ -168,7 +243,7 @@ Exit codes: **0** desired state matches or apply succeeded; **2** drift detected
 
 **Case C — EKS security group conflict:** Terraform and a Kubernetes controller manage the same ingress rule. Stop repeated apply/reconcile loops; identify authoritative owner and migrate ownership before cleanup.
 
-**Case D — Terraform state lock:** A runner terminates mid-apply. Confirm no live writer, inspect backend lease, state version and resource reality. Only force-unlock after coordination; never delete state as a quick fix.
+**Case D — Terraform state lock:** A runner terminates mid-apply. Confirm no live writer, inspect backend lease, state version and resource reality. Only consider force-unlock for your own stale lock after automatic release fails, with the backend, workspace and lock ID verified; never delete state as a quick fix.
 
 **Case E — Ansible repeated restart:** A task using shell always reports changed and restarts Redis on every run. Replace with an idempotent module and notify handler only when config actually changes; test canary and availability.
 
@@ -176,7 +251,7 @@ Exit codes: **0** desired state matches or apply succeeded; **2** drift detected
 
 ## 10. Operational runbooks
 ### Drift detection
-1. Execute read-only plan/preview with controlled identity; store sanitized summary.
+1. Confirm the workspace, revision, inputs and identity. Compare `terraform plan -refresh-only` (proposed state and output updates based on provider reads) with a normal plan (actions to converge on configuration). Neither plan applies changes. Applying a refresh-only plan updates state and outputs without changing the configuration, so the next normal plan can still propose reversal. Preserve locking and store a sanitized summary.
 2. Classify drift: authorized emergency, unauthorized change, provider normalization, stale state, or tool ownership conflict.
 3. Assess blast radius, data persistence, service SLOs and rollback/restore options.
 4. Open PR/change ticket; obtain approval before reconciliation.
@@ -193,13 +268,13 @@ Exit codes: **0** desired state matches or apply succeeded; **2** drift detected
 Git revert changes desired configuration, not historical physical state. Re-plan; validate delete/replace actions. For databases, use PITR/backups and application consistency checks when necessary. Document RPO/RTO and run DR drills.
 
 ## 11. Security, compliance and cost
-Enforce state encryption/versioning/locking, least privilege and workload identity, no secrets in Git or plans, policy-as-code for destructive changes, resource ownership tagging, budget alerts, drift alerts and audit logs. Treat Terraform state as sensitive even when outputs are marked sensitive. This chapter's exercises have no cloud spend.
+Enforce state encryption/versioning/locking, least privilege and workload identity, no credentials in Git, restricted access to potentially sensitive saved plans, policy-as-code for destructive changes, resource ownership tagging, budget alerts, drift alerts and audit logs. Treat Terraform state as sensitive even when outputs are marked sensitive. This chapter's exercises have no cloud spend.
 
 ## 12. Troubleshooting
 | Symptom | Likely cause | Resolution |
 |---|---|---|
 | Terraform CLI missing | PATH/install | Install CLI and reopen shell |
-| Plan exit 2 | Changes proposed | Review diff; not a command failure |
+| Plan exit 2 with `-detailed-exitcode` | Changes proposed | Review diff; not a command failure |
 | Unexpected Terraform change | Different `-var` or state | Align inputs and inspect state |
 | Ansible `changed>0` on rerun | Non-idempotent task or drift | Inspect diff, replace shell tasks with modules |
 | Ansible check mode incomplete | Parent path absent | Validate with real apply in lab |
@@ -215,9 +290,24 @@ Enforce state encryption/versioning/locking, least privilege and workload identi
 5. Why must only one controller own a resource?
 6. How should an emergency DB change be reconciled?
 7. What is the safe response to a stale Terraform lock?
-8. What does plan exit code 2 mean?
+8. Why can `terraform plan -detailed-exitcode` return 2 without external drift?
 
 ## 14. Acceptance and next chapter
 Completion requires clean Terraform validate/plan/apply/destroy, zero-change second plan, Ansible second run `changed=0`, Python tests passing, a drift remediation decision record, and confirmed cleanup. Live evidence must be collected by the learner; publishing files is not proof of execution.
 
-**Next: Chapter 004 — IaC Lifecycle, Version Control, Git Workflows and Change Management.**
+### Official references
+
+- [Terraform planning modes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Saved plans](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Lock recovery](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu planning modes](https://opentofu.org/docs/cli/commands/plan/)
+- [Ansible check and diff modes](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html)
+- [Python argument errors](https://docs.python.org/3/library/argparse.html)
+- [Python temporary files](https://docs.python.org/3/library/tempfile.html)
+- [Terraform built-in resource](https://developer.hashicorp.com/terraform/language/resources/terraform-data)
+
+[Next chapter — IaC lifecycle and change management](004-iac-lifecycle-git-workflows-change-management.md)
+
+> **Operational check.** Use force-unlock only to release your own abandoned lock after ruling out a live writer. [Lock recovery](https://developer.hashicorp.com/terraform/language/state/locking).
+
+[← 002](002-iac-tooling-landscape-selection-criteria.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 003](../labs/chapter-003/) · [004 →](004-iac-lifecycle-git-workflows-change-management.md)

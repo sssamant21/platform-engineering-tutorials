@@ -1,13 +1,40 @@
-"""Simplified namespace RBAC allow-list simulator, not Kubernetes authorization API."""
-ALLOWED={'get','list'}
+"""One binding in isolation. Additional grants in a cluster are out of scope."""
+
+EXPECTED = dict(
+    namespace="demo-security",
+    service_account="app-reader",
+    resource="configmaps",
+    resource_name="app-settings",
+    verbs=["get"],
+    cluster_scope=False,
+    automount_token=False,
+)
+
+
 def assess(binding):
-    if not isinstance(binding,dict):return ['RBAC invalid']
-    errors=[]
-    if binding.get('namespace')!='demo-security':errors.append('namespace mismatch')
-    if binding.get('service_account')!='app-reader':errors.append('service account mismatch')
-    if binding.get('resource')!='configmaps':errors.append('resource mismatch')
-    verbs=binding.get('verbs')
-    if not isinstance(verbs,list) or not verbs or any(v not in ALLOWED for v in verbs) or len(verbs)!=len(set(verbs)) if isinstance(verbs,list) else True:errors.append('verbs overbroad')
-    if binding.get('cluster_scope') is not False:errors.append('cluster scope prohibited')
-    if binding.get('automount_token') is not False:errors.append('token automount prohibited')
-    return errors
+    if (
+        not isinstance(binding, dict)
+        or binding.get("cluster_scope") is not False
+        or binding.get("automount_token") is not False
+        or binding != EXPECTED
+    ):
+        return ["expected named ConfigMap reader with automount disabled"]
+    return []
+
+
+def permits(binding, *, namespace, subject, verb, resource, name, api_group):
+    return not assess(binding) and (
+        namespace,
+        subject,
+        verb,
+        resource,
+        name,
+        api_group,
+    ) == (
+        "demo-security",
+        "system:serviceaccount:demo-security:app-reader",
+        "get",
+        "configmaps",
+        "app-settings",
+        "",
+    )

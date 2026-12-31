@@ -1,6 +1,6 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "Chapter 067 offline child contract; DO NOT DEPLOY",
+  "Description": "Chapter 067 offline child or standalone flat template. Do not deploy.",
   "Parameters": {
     "Environment": {
       "Type": "String",
@@ -12,15 +12,30 @@
     }
   },
   "Resources": {
-    "DemoHandle": {
-      "Type": "AWS::CloudFormation::WaitConditionHandle",
-      "DeletionPolicy": "Retain"
+    "DemoProfile": {
+      "Type": "AWS::SSM::Parameter",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "Type": "String",
+        "Value": {
+          "Ref": "Environment"
+        },
+        "Description": {
+          "Fn::Sub": "Public Chapter 067 profile for ${Environment}"
+        }
+      }
     }
   },
   "Outputs": {
     "Environment": {
       "Value": {
         "Ref": "Environment"
+      }
+    },
+    "ProfileName": {
+      "Value": {
+        "Ref": "DemoProfile"
       }
     }
   }

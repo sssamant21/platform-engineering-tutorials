@@ -1,0 +1,78 @@
+{
+  "scope": {
+    "run": "dr-105",
+    "service": "payments",
+    "environment": "staging",
+    "source": "east",
+    "target": "west",
+    "rpo_seconds": 900,
+    "rto_seconds": 3600,
+    "copy_id": "west/pay-1155"
+  },
+  "timeline": {
+    "point": "2026-10-19T11:55:00Z",
+    "copied": "2026-10-19T11:58:00Z",
+    "impact": "2026-10-19T12:00:00Z",
+    "detected": "2026-10-19T12:02:00Z",
+    "fenced": "2026-10-19T12:08:00Z",
+    "verified": "2026-10-19T12:09:00Z",
+    "promoted": "2026-10-19T12:10:00Z",
+    "payments_reconciled": "2026-10-19T12:16:00Z",
+    "routed": "2026-10-19T12:18:00Z",
+    "transaction": "2026-10-19T12:24:00Z",
+    "validated": "2026-10-19T12:25:00Z",
+    "reconciled": "2026-10-19T13:30:00Z",
+    "return_fenced": "2026-10-19T13:40:00Z",
+    "returned": "2026-10-19T13:45:00Z",
+    "closed": "2026-10-19T14:00:00Z"
+  },
+  "checks": {
+    "immutable_copy": true,
+    "independent_keys": true,
+    "state_restore": true,
+    "kubernetes_restore": true,
+    "database_integrity": true,
+    "fencing": true,
+    "quorum": true,
+    "business_transaction": true,
+    "rollback": false,
+    "evidence": true
+  },
+  "required": {
+    "authorized": true,
+    "scope_verified": true,
+    "stop_switch": true,
+    "telemetry": true,
+    "isolated_copy": true,
+    "log_continuity": true,
+    "gitops_scoped": true,
+    "one_writer": true,
+    "no_duplicate_effects": true,
+    "slo_healthy": true,
+    "security": true,
+    "failback_approved": true,
+    "failback_reconciled": true,
+    "cleanup": true
+  },
+  "authority": [
+    "east-1",
+    "none",
+    "west-2",
+    "none",
+    "east-3"
+  ],
+  "reviews": {
+    "sre": {
+      "actor": "sre-2",
+      "at": "2026-10-19T14:10:00Z",
+      "approved": true,
+      "digest": "ee387231761e72e63303a84a56446afc9494339afcde645b1b9d8bc8cffb9a53"
+    },
+    "dbre": {
+      "actor": "dbre-3",
+      "at": "2026-10-19T14:10:00Z",
+      "approved": true,
+      "digest": "ee387231761e72e63303a84a56446afc9494339afcde645b1b9d8bc8cffb9a53"
+    }
+  }
+}

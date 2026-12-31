@@ -11,3 +11,8 @@ __pycache__/
 *.tfvars
 !environments/dev.tfvars
 !environments/prod.tfvars
+
+*.tfvars.json
+*.tfbackend
+terraform.tfstate.d/
+*.tfstate.lock.info

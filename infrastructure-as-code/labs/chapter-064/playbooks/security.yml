@@ -5,6 +5,8 @@
   gather_facts: false
   become: false
   serial: 1
+  order: sorted
+  any_errors_fatal: true
   vars:
     sandbox_root: "{{ playbook_dir }}/../sandbox"
   tasks:
@@ -14,6 +16,45 @@
           - inventory_hostname in ['lab_a', 'lab_b']
           - ansible_connection == 'local'
           - lab_tenant == 'sandbox'
+          - groups['all'] | sort == ['lab_a', 'lab_b']
+          - groups['sandbox'] | sort == ['lab_a', 'lab_b']
+          - ansible_play_hosts_all | sort == ['lab_a', 'lab_b']
+          - sandbox_root == playbook_dir ~ '/../sandbox'
+        fail_msg: INVALID_SCOPE
+    - name: Check every alias before writing the first marker
+      ansible.builtin.assert:
+        that:
+          - hostvars[item].lab_tenant == 'sandbox'
+          - hostvars[item].ansible_connection == 'local'
+          - hostvars[item].ansible_python_interpreter == ansible_playbook_python
+          - hostvars[item].ansible_become | default(false) is sameas false
+          - hostvars[item].ansible_host is not defined
+        fail_msg: INVALID_IDENTITY
+      loop: "{{ groups['sandbox'] }}"
+    - name: Inspect directory without following links
+      ansible.builtin.stat:
+        path: "{{ sandbox_root }}"
+        follow: false
+      register: folder
+    - name: Require a private workspace path
+      ansible.builtin.assert:
+        that: not folder.stat.exists or folder.stat.isdir
+        fail_msg: UNSAFE_DIRECTORY
+    - name: Inspect both marker paths
+      ansible.builtin.stat:
+        path: "{{ sandbox_root }}/{{ item }}.policy"
+        follow: false
+        get_checksum: false
+        get_mime: false
+      loop: "{{ groups['sandbox'] }}"
+      register: paths
+    - name: Reject linked markers
+      ansible.builtin.assert:
+        that: not item.stat.exists or (item.stat.isreg and item.stat.nlink == 1)
+        fail_msg: UNSAFE_MARKER
+      loop: "{{ paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
     - name: Create sandbox directory
       ansible.builtin.file:
         path: "{{ sandbox_root }}"
@@ -24,6 +65,7 @@
         content: "host={{ inventory_hostname }}\ntenant=sandbox\nmanaged_by=ansible\n"
         dest: "{{ sandbox_root }}/{{ inventory_hostname }}.policy"
         mode: '0640'
+        follow: false
     - name: Inspect policy marker
       ansible.builtin.stat:
         path: "{{ sandbox_root }}/{{ inventory_hostname }}.policy"

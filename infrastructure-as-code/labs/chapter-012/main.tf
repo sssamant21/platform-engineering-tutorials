@@ -1,12 +1,14 @@
 locals {
-  service_names = sort(keys(var.services))
+  service_names = keys(var.services)
 }
+
 resource "terraform_data" "seed" {
   input = {
     environment = var.environment
     chapter     = "012"
   }
 }
+
 resource "terraform_data" "service" {
   for_each = var.services
   input = {
@@ -16,6 +18,7 @@ resource "terraform_data" "service" {
     environment = terraform_data.seed.output.environment
   }
 }
+
 resource "terraform_data" "audit" {
   input = {
     service_names = local.service_names

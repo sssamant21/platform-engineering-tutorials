@@ -7,8 +7,8 @@
 | Architecture, tool boundaries and delivery lifecycle | 15 | Pending |
 | Identity, supply chain, policy and approvals | 15 | Pending |
 | State safety, previews and artifact integrity | 15 | Pending |
-| Executable tests and negative scenarios | 15 | 84 authored; execution pending |
-| Stateful DBRE recovery and disaster readiness | 15 | Pending |
+| Executable tests and negative scenarios | 15 | 107 passed locally, hosted CI pending |
+| Stateful DBRE recovery and disaster readiness | 15 | Local SQLite restore passed, service recovery pending |
 | GitOps, progressive delivery and SLO | 15 | Pending |
 | Runbooks, audit, FinOps and handover | 10 | Pending |
 | **Total** | **100** | **Not accepted** |

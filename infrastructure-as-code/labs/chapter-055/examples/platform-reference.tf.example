@@ -9,8 +9,9 @@ locals {
     "namespace-rbac-psa-networkpolicy",
     "crds-and-operators",
     "helm-addons",
-    "gitops-applications",
+    "observability-and-alerting",
     "database-backup-restore",
+    "gitops-applications",
     "slo-and-operational-acceptance"
   ]
 }

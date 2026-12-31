@@ -28,5 +28,58 @@
   ],
   "skipped_critical": 0,
   "negative_policy_tests": true,
-  "db_restore_claimed": true
+  "db_restore_claimed": true,
+  "run_id": "iac090-run-0001",
+  "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+  "negative_tests": 20,
+  "results": {
+    "T-001": {
+      "layer": "static",
+      "passed": true
+    },
+    "T-002": {
+      "layer": "unit",
+      "passed": true
+    },
+    "T-003": {
+      "layer": "policy",
+      "passed": true
+    },
+    "T-004": {
+      "layer": "terratest",
+      "passed": true
+    },
+    "T-005": {
+      "layer": "molecule",
+      "passed": true
+    },
+    "T-006": {
+      "layer": "cloud",
+      "passed": true
+    },
+    "T-007": {
+      "layer": "kubernetes",
+      "passed": true
+    },
+    "T-008": {
+      "layer": "gitops",
+      "passed": true
+    },
+    "T-009": {
+      "layer": "drift",
+      "passed": true
+    },
+    "T-010": {
+      "layer": "db_restore",
+      "passed": true
+    },
+    "T-011": {
+      "layer": "audit",
+      "passed": true
+    },
+    "T-012": {
+      "layer": "policy",
+      "passed": true
+    }
+  }
 }

@@ -1,13 +1,70 @@
 {
   "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "applyable": true,
+  "variables": {
+    "environment": {
+      "value": "prod"
+    }
+  },
   "resource_changes": [
     {
-      "address": "terraform_data.database",
+      "address": "terraform_data.application",
+      "mode": "managed",
       "type": "terraform_data",
+      "name": "application",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      }
+    },
+    {
+      "address": "terraform_data.primary_database",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "primary_database",
+      "provider_name": "terraform.io/builtin/terraform",
       "change": {
         "actions": [
           "delete",
           "create"
+        ],
+        "before": {
+          "id": "lab-db"
+        },
+        "after": {
+          "id": "lab-db"
+        }
+      },
+      "previous_address": "terraform_data.database"
+    },
+    {
+      "address": "terraform_data.existing_cache",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "existing_cache",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "importing": {
+          "id": "approved-object-123"
+        }
+      }
+    },
+    {
+      "address": "terraform_data.legacy",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "legacy",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "forget"
         ]
       }
     }

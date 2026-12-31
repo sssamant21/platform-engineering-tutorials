@@ -1,58 +1,133 @@
-"""Educational fail-closed state/backend capstone gate; does not verify cloud controls."""
-import json,re,sys
+"""Validate a deliberately narrow, synthetic four-resource update exercise."""
+import hashlib
+import sys
 from pathlib import Path
-UUID=re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
-SHA=re.compile(r"^[0-9a-fA-F]{64}$")
-ACTIONS={"no-op","read","create","update","delete"}
-def validate(m,plan,policy):
-    if not all(isinstance(x,dict) for x in (m,plan,policy)):return ["manifest, plan and policy must be objects"]
-    errors=[]
-    for key in ("allowed_environments","allowed_resource_types","required_controls"):
-        if not isinstance(policy.get(key),list) or not policy[key] or any(not isinstance(x,str) or not x for x in policy[key]):errors.append("invalid policy "+key)
-    for key in ("min_retention_days","max_rpo_minutes","max_rto_minutes"):
-        if type(policy.get(key)) is not int or policy[key]<=0:errors.append("invalid policy "+key)
-    for key in ("require_ticket","require_distinct_dr_destination","deny_destructive_actions"):
-        if policy.get(key) is not True:errors.append("fail-open policy "+key)
-    if errors:return errors
-    if m.get("environment") not in policy["allowed_environments"]:errors.append("invalid environment")
-    if not isinstance(m.get("change_ticket"),str) or not m["change_ticket"].strip():errors.append("missing change ticket")
-    src,dr=m.get("source_backend"),m.get("dr_backend")
-    if not isinstance(src,str) or not src.strip() or not isinstance(dr,str) or not dr.strip() or src==dr:errors.append("source and DR backend must be distinct")
-    lineage=m.get("lineage")
-    if not isinstance(lineage,str) or not UUID.fullmatch(lineage) or m.get("snapshot_lineage")!=lineage:errors.append("invalid or mismatched lineage")
-    serial=m.get("serial")
-    if type(serial) is not int or serial<0 or type(m.get("snapshot_serial")) is not int or m["snapshot_serial"]!=serial:errors.append("invalid or mismatched serial")
-    digest=m.get("snapshot_sha256")
-    if not isinstance(digest,str) or not SHA.fullmatch(digest):errors.append("invalid snapshot digest")
-    for field,limit,minimum in (("retention_days",policy["min_retention_days"],True),("rpo_minutes",policy["max_rpo_minutes"],False),("rto_minutes",policy["max_rto_minutes"],False)):
-        value=m.get(field)
-        if type(value) is not int or value<=0 or (value<limit if minimum else value>limit):errors.append("invalid "+field)
-    addresses=m.get("resource_addresses")
-    if not isinstance(addresses,list) or not addresses or any(not isinstance(a,str) or not a.strip() for a in addresses):errors.append("invalid resource addresses")
-    elif len(addresses)!=len(set(addresses)):errors.append("duplicate resource addresses")
-    controls=m.get("controls")
-    if not isinstance(controls,dict):errors.append("controls missing");controls={}
-    for control in policy["required_controls"]:
-        if controls.get(control) is not True:errors.append("required control missing: "+control)
-    changes=plan.get("resource_changes")
-    if not isinstance(changes,list):return errors+["plan resource_changes must be list"]
-    for i,item in enumerate(changes):
-        if not isinstance(item,dict):errors.append("invalid plan resource "+str(i));continue
-        if item.get("type") not in policy["allowed_resource_types"]:errors.append("unapproved resource type "+str(i))
-        if not isinstance(item.get("address"),str) or not item["address"]:errors.append("missing plan address "+str(i))
-        change=item.get("change")
-        actions=change.get("actions") if isinstance(change,dict) else None
-        if not isinstance(actions,list) or not actions or any(type(a) is not str or a not in ACTIONS for a in actions):errors.append("invalid plan actions "+str(i))
-        elif "delete" in actions:errors.append("destructive delete/replacement "+str(i))
-    return errors
-def main(argv):
-    if len(argv)!=4:print("Usage: python3 acceptance_gate.py <manifest> <plan> <policy>");return 1
+
+from snapshot_summary import decode, parse
+
+CONTROLS = set(['state_backup_verified', 'exclusive_lock_verified', 'writers_frozen', 'encryption_verified', 'versioning_verified', 'audit_verified', 'restore_tested', 'identity_scoped', 'application_health_verified'])
+FIELDS = set(['change_ticket', 'environment', 'source_backend', 'dr_backend', 'lineage', 'serial', 'snapshot_sha256', 'resource_addresses'])
+EXPECTED = {"terraform_data." + name for name in ("network", "database", "application", "audit")}
+
+
+def check_plan(plan):
+    if (set(plan) != {"format_version", "complete", "errored", "applyable", "resource_changes"}
+            or plan["format_version"] != "1.2" or plan["complete"] is not True
+            or plan["errored"] is not False or plan["applyable"] is not True):
+        return ["unsupported or incomplete exercise plan"]
+    changes = plan["resource_changes"]
+    if not isinstance(changes, list) or len(changes) != len(EXPECTED):
+        return ["expected four resource changes"]
+    seen = set()
+    for item in changes:
+        if (not isinstance(item, dict) or set(item) != {"address", "mode", "type", "change"}
+                or item["mode"] != "managed" or item["type"] != "terraform_data"):
+            return ["invalid resource entry"]
+        address = item["address"]
+        if not isinstance(address, str) or address not in EXPECTED or address in seen:
+            return ["unknown or duplicate address"]
+        seen.add(address)
+        change = item["change"]
+        expected = ["update"] if address == "terraform_data.database" else ["no-op"]
+        if not isinstance(change, dict) or change != {"actions": expected}:
+            return ["unexpected action or change metadata"]
+    return []
+
+
+def check_snapshot(raw, manifest):
+    if not isinstance(raw, bytes):
+        return ["missing snapshot bytes"]
     try:
-        m,plan,policy=[json.loads(Path(x).read_text(encoding="utf-8")) for x in argv[1:]]
-        errors=validate(m,plan,policy)
-    except (OSError,ValueError) as exc:print("DENY:",type(exc).__name__);return 1
-    for error in errors:print("DENY:",error)
-    if errors:return 1
-    print("PASS: declared capstone controls and plan")
+        state = parse(raw)
+    except (ValueError, RecursionError):
+        return ["invalid snapshot"]
+    if (hashlib.sha256(raw).hexdigest() != manifest.get("snapshot_sha256")
+            or state["lineage"] != manifest.get("snapshot_lineage")
+            or type(manifest.get("snapshot_serial")) is not int
+            or state["serial"] != manifest["snapshot_serial"]):
+        return ["snapshot digest or history mismatch"]
+    seen, ids = set(), set()
+    for resource in state["resources"]:
+        instances = resource.get("instances")
+        if (set(resource) != {"mode", "type", "name", "instances"}
+                or resource["mode"] != "managed" or resource["type"] != "terraform_data"
+                or not isinstance(resource["name"], str) or not isinstance(instances, list)
+                or len(instances) != 1 or not isinstance(instances[0], dict)
+                or set(instances[0]) != {"attributes"}):
+            return ["unsupported snapshot resource"]
+        addr = "terraform_data." + resource["name"]
+        attrs = instances[0]["attributes"]
+        identity = attrs.get("id") if isinstance(attrs, dict) else None
+        if (addr in seen or not isinstance(identity, str) or not identity.strip()
+                or identity != identity.strip() or identity in ids):
+            return ["duplicate address or invalid object identity"]
+        seen.add(addr)
+        ids.add(identity)
+    return [] if seen == EXPECTED else ["snapshot inventory mismatch"]
+
+
+def validate(m, plan, policy, raw):
+    if not all(isinstance(x, dict) for x in (m, plan, policy)):
+        return ["expected three JSON objects"]
+    for key in ("allowed_environments", "allowed_resource_types", "required_controls"):
+        values = policy.get(key)
+        if not isinstance(values, list) or not values or not all(isinstance(v, str) for v in values):
+            return ["invalid policy list"]
+    if (set(policy["required_controls"]) != CONTROLS
+            or policy["allowed_resource_types"] != ["terraform_data"]
+            or any(policy.get(k) is not True for k in ("require_ticket",
+                    "require_distinct_dr_destination", "deny_destructive_actions"))):
+        return ["unsafe policy"]
+    approved = policy.get("approved")
+    if (not isinstance(approved, dict) or set(approved) != FIELDS
+            or type(approved["serial"]) is not int or type(m.get("serial")) is not int
+            or any(m.get(k) != approved[k] for k in FIELDS)):
+        return ["evidence differs from approved baseline"]
+    errors = []
+    if (m.get("environment") not in policy["allowed_environments"]
+            or m.get("environment") not in ("dev", "staging", "prod")):
+        errors.append("unexpected environment")
+    for field in ("source_backend", "dr_backend", "change_ticket"):
+        value = m.get(field)
+        if not isinstance(value, str) or not value or value != value.strip():
+            errors.append("invalid " + field)
+    if m.get("source_backend") == m.get("dr_backend"):
+        errors.append("duplicate backend")
+    addresses = m.get("resource_addresses")
+    if (not isinstance(addresses, list) or len(addresses) != len(EXPECTED)
+            or not all(isinstance(a, str) for a in addresses) or set(addresses) != EXPECTED):
+        errors.append("invalid inventory")
+    if m.get("lineage") != m.get("snapshot_lineage") or m.get("serial") != m.get("snapshot_serial"):
+        errors.append("state history mismatch")
+    if m.get("controls") != dict.fromkeys(CONTROLS, True) or any(
+            m["controls"][k] is not True for k in CONTROLS):
+        errors.append("missing or unverified controls")
+    for key, limit in (("retention_days", "min_retention_days"),
+                       ("rpo_minutes", "max_rpo_minutes"), ("rto_minutes", "max_rto_minutes")):
+        value, bound = m.get(key), policy.get(limit)
+        if (type(value) is not int or type(bound) is not int or min(value, bound) <= 0
+                or (value < bound if limit.startswith("min") else value > bound)):
+            errors.append("invalid " + key)
+    return errors + check_snapshot(raw, m) + check_plan(plan)
+
+
+def main(argv):
+    if len(argv) != 5:
+        print("Usage: acceptance_gate.py MANIFEST PLAN POLICY SNAPSHOT", file=sys.stderr)
+        return 2
+    try:
+        docs = [decode(Path(x).read_bytes()) for x in argv[1:4]]
+        errors = validate(*docs, Path(argv[4]).read_bytes())
+    except (OSError, ValueError, RecursionError):
+        print("Input unavailable or malformed", file=sys.stderr)
+        return 2
+    for error in errors:
+        print("DENY", error)
+    if errors:
+        return 1
+    print("PASS synthetic update exercise only")
     return 0
-if __name__=="__main__":raise SystemExit(main(sys.argv))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

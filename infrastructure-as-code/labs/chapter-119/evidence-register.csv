@@ -1,0 +1,10 @@
+control_id,domain,audit_id,tenant,environment,release_id,policy_version,observation_window,collected_utc,owner,source_uri,collector,digest,retention_rule,evidence_expires_utc,expected,observed,reviewer,reviewed_utc,finding_id,severity,remediation_owner,remediation_due_utc,exception_id,exception_expires_utc,retest_ref,status
+IAC-01,identity_and_tenant_isolation,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-02,state_and_secrets_protection,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-03,supply_chain_and_policy,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-04,audit_and_compliance_evidence,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-05,cost_allocation_and_budget,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-06,capacity_and_slo,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-07,recovery_drill,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-08,change_governance,,,,,,,,,,,,,,,,,,,,,,,,,PENDING
+IAC-09,dbre_integrity,,,,,,,,,,,,,,,,,,,,,,,,,PENDING

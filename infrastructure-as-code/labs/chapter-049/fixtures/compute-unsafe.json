@@ -4,7 +4,7 @@
   "project_number": "222222222222",
   "region": "us-east4",
   "owner": "production-platform-sre",
-  "change_ticket": "",
+  "change_ticket": "CHG-GCP-COMPUTE-PROD",
   "state_namespace": "iac-prod-sample-iac-prod-049-compute",
   "compute": {
     "mig_regional": true,
@@ -16,7 +16,7 @@
     "quota_reviewed": true
   },
   "gke": {
-    "private_nodes": false,
+    "private_nodes": true,
     "private_endpoint_reviewed": true,
     "workload_identity": true,
     "network_policy": true,
@@ -24,7 +24,9 @@
     "pdb_reviewed": true,
     "autoscaling_reviewed": true,
     "secondary_ranges_reviewed": true,
-    "static_service_account_keys": false
+    "static_service_account_keys": false,
+    "external_ip_endpoint": true,
+    "network_rules_tested": true
   },
   "application": {
     "ingress_tls": true,
@@ -33,13 +35,22 @@
     "image_provenance_reviewed": true,
     "db_private_connectivity_reviewed": true,
     "db_connection_pooling_reviewed": true,
-    "secret_payload_in_state": true
+    "secret_payload_in_state": false,
+    "max_pods": 21,
+    "surge_pods": 5,
+    "max_vms": 6,
+    "surge_vms": 3,
+    "pool_per_process": 8,
+    "processes_per_replica": 2,
+    "other_sessions": 40,
+    "reserve_sessions": 60,
+    "db_limit": 650
   },
   "operations": {
     "monitoring_enabled": true,
     "audit_logs_enabled": true,
     "rollback_tested": true,
-    "dbre_approved": false,
+    "dbre_approved": true,
     "security_approved": true,
     "change_approved": true
   },

@@ -1,0 +1,57 @@
+{
+  "report": {
+    "change_id": "CHG-116",
+    "tenant": "team-b",
+    "environment": "stage",
+    "resource": "runner-7",
+    "action": "restart_disposable_runner",
+    "event": "evt-2",
+    "requester": "lee",
+    "policy": "guardrails-v3",
+    "artifact_digest": "45038ac2e7875c73e91dbc8bd0287f49cbb9ab02146cba01ae4ba4ecc88b7138",
+    "database_in_scope": false,
+    "minute": 117,
+    "controls": {
+      "event_authentication": true,
+      "replay_and_idempotency": true,
+      "tenant_isolation": true,
+      "least_privilege": true,
+      "deterministic_policy": true,
+      "human_approval_binding": true,
+      "kill_switch_tested": true,
+      "audit_complete": true,
+      "rollback_rehearsed": true,
+      "slo_validation": true,
+      "dbre_recovery_evidence": false
+    },
+    "guards": {
+      "ai_isolated": true,
+      "approval_fresh_at_dispatch": true,
+      "exceptions_closed": true,
+      "kill_switch_clear": true,
+      "no_unauthorized_effect": true,
+      "retry_budget_respected": true,
+      "risk_reviewed": true
+    },
+    "advisory": null,
+    "unsafe_ai_instruction_detected": false
+  },
+  "reviews": {
+    "security": {
+      "subject": "526167fbd45cedc124e9af5ccce6ae5b9aa85d66ab6fa5847ec1b2927e3db4bb",
+      "reviewer": "jo",
+      "issued": 118,
+      "expires": 130,
+      "revoked": false,
+      "decision": "approve"
+    },
+    "sre": {
+      "subject": "526167fbd45cedc124e9af5ccce6ae5b9aa85d66ab6fa5847ec1b2927e3db4bb",
+      "reviewer": "sam",
+      "issued": 118,
+      "expires": 130,
+      "revoked": false,
+      "decision": "approve"
+    }
+  }
+}

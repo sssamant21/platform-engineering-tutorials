@@ -1,6 +1,6 @@
 # Chapter 083 — Security scanning and compliance acceptance
 
-**NOT ACCEPTED:** 78 unit tests authored; runtime and native scanner validation pending.
+**NOT ACCEPTED:** 95 Python tests passed locally. Gitleaks 8.24.3 passed two synthetic inputs. Live enforcement pending.
 
 | Domain | Points | Evidence |
 |---|---:|---|
@@ -8,7 +8,7 @@
 | Secrets scanning and incident handling | 20 | Pending |
 | Supply-chain SBOM, provenance and signing | 20 | Pending |
 | IaC scanners and continuous compliance | 20 | Pending |
-| Offline tests and negative cases | 15 | Authored, not executed |
+| Offline tests and negative cases | 15 | 95 passed locally |
 | SRE/DBRE recovery and audit | 10 | Pending |
 | **Total** | **100** | **Not accepted** |
 

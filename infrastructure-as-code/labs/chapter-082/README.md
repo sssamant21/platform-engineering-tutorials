@@ -1,9 +1,16 @@
-# Chapter 082 — Policy as Code Lab
+# Chapter 082 — Policy as code
 
-Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`. The lab implements a self-declared enterprise policy gate, exception lifecycle and fail-closed promotion simulator. **74 unit tests authored; execution not yet verified.**
+Run `bash run-preflight.sh` with Bash and Python 3.10+ in this directory. The Python suite tests a synthetic lab envelope with 19 controls and a staging preview. Its digest binds the example file to the envelope. Anyone who can edit both files can recompute that digest.
 
-The included Rego v1 example is illustrative; native OPA and Sentinel integration are optional and not part of the offline test suite. Policy evidence is **self-declared**, not cryptographically verified. Do not deploy using these fixtures as authorization.
+For local native checks install OPA v1 and Sentinel on PATH, then run the following commands.
 
-Optional OPA command: `opa eval -d examples/guardrails.rego -i examples/opa-input.json 'data.iac.security.allow'`.
+~~~bash
+opa check --strict examples/*.rego
+opa test --fail-on-empty examples/*.rego
+bash check-staging.sh examples/opa-input.json
+python3 compare_engines.py
+~~~
 
-No Terraform apply, Pulumi up, CloudFormation execute-change-set, Azure deployment, Ansible playbook or Kubernetes admission call occurs.
+The comparison sends synthetic data to the Sentinel CLI as a process argument. Never supply secrets or real plans. The CI templates run Python preflight only. The comparison requires both CLIs and fails on missing executables, errors or undefined decisions.
+
+The staging preview is a small teaching schema. Integrating a real plan requires a trusted adapter that validates completeness, unknowns, version and target. No credentials, live enforcement, production approval or infrastructure mutations are involved.

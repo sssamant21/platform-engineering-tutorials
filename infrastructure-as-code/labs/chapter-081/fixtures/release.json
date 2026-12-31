@@ -1,0 +1,6 @@
+{
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "change_ticket": "CHG-081-LAB",
+  "operation": "preview",
+  "environment": "lab"
+}

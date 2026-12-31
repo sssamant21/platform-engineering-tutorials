@@ -1,11 +1,16 @@
-# Chapter 087 — IaC Integration Testing, Terratest, Molecule and Ephemeral Environments
+# Chapter 087 — Local integration testing
 
-Python 3.10+ and Bash. Run `bash run-preflight.sh`. **105 unit tests authored; execution not verified.**
+Run the Python 3.10+ preflight from this directory in Bash. Both CI examples run only that first command. The native exercises require the appropriate executables on PATH.
 
-- `integration_gate.py`: exact test account, 32 declared controls, cost/TTL, zero orphan and DBRE RPO/RTO checks
-- `lifecycle.py`: synthetic environment lease, teardown and quarantine state machine
-- `budget_gate.py`: synthetic cost, lease age, owner and orphan checks
-- `evidence_gate.py`: declared Terraform/Terratest/Molecule/Kubernetes/GitOps/restore coverage
-- `fixtures/`: synthetic safe/unsafe JSON, never real credentials
+~~~bash
+bash run-preflight.sh
+(cd native && go test -mod=readonly -count=1 -timeout 3m -v .)
+bash check-failure.sh
+bash run-molecule.sh
+~~~
 
-These scripts do **not** run Terratest, Molecule, cloud APIs, Terraform, Kubernetes or database restores. Real integration validation needs a separately authorized ephemeral account, native test logs, resource inventory, actual restore, cleanup and independent SRE/DBRE approval.
+Local versions tested include Go 1.23.8, Terratest 0.48.2, Terraform 1.11.4, OpenTofu 1.9.1, Molecule 25.4.0 and ansible-core 2.18.6. Go can download dependencies. Use a disposable worker without cloud credentials.
+
+Terratest applies and destroys only terraform_data in fresh local directories. The forced failure wrapper checks two explicit ownership failures and subsequent teardown. Molecule writes a temporary local marker and checks the second converge and file permissions.
+
+The synthetic Python reports model a separate exercise. Live inventory, IAM, Kubernetes, GitOps, billing and database restore require independent staging evidence.

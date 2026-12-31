@@ -1,0 +1,14 @@
+{
+  "digest": "5325a7b79c385c9052c5ccf6353fccbbc967483606b3980745c7828fa6d91502",
+  "policy_passed": true,
+  "rollback_documented": true,
+  "reviews": {
+    "platform": {
+      "actor": "platform-1",
+      "digest": "5325a7b79c385c9052c5ccf6353fccbbc967483606b3980745c7828fa6d91502",
+      "approved": true,
+      "at": "2026-10-19T11:45:00Z",
+      "expires": "2026-10-19T12:30:00Z"
+    }
+  }
+}

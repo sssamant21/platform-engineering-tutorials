@@ -23,3 +23,13 @@ Restore encrypted state to isolated backend, validate resource IDs and RPO/RTO, 
 
 ## Post-change
 Verify drift, SLO, database connectivity, backup success, cost and sign-off.
+
+## Handoff after a collision or partial run
+
+Freeze scheduled, retry and manual writers. Record the fully resolved backend location, bucket owner, workspace, object versions, lineage, serial and known resource IDs for every affected unit. Preserve restricted snapshots. Changing the key alone can make existing resources appear absent. Stop on an unexpected create.
+
+Reconcile completed and failed units against actual inventory. Recheck the upstream outputs and health probes, discard stale downstream plans and obtain fresh approval. Resume only the necessary units. A state restore cannot recover lost database transactions.
+
+## Valid network ID from the wrong environment
+
+Stop downstream execution. Compare the resolved dependency path, upstream state location and network owner with the approved account, region and environment. Check whether an update was already applied. If only planned, discard affected plans, repair the mapping and review new plans for both units. If applied, involve DBRE and networking owners, verify reachability and data exposure, and reconcile actual attachments before approving recovery. Keep raw state and identifiers in restricted evidence storage.

@@ -7,6 +7,58 @@
     "environment": {
       "value": "dev",
       "type": "string"
+    },
+    "resource_contract": {
+      "value": {
+        "network": {
+          "environment": "dev",
+          "owner": "platform-sre",
+          "subnet": "subnet-lab-dev"
+        },
+        "database": {
+          "environment": "dev",
+          "subnet": "subnet-lab-dev",
+          "tier": "standard",
+          "replicas": 2,
+          "backup_enabled": true
+        },
+        "application": {
+          "environment": "dev",
+          "owner": "platform-sre",
+          "database_id": "lab-database"
+        }
+      },
+      "type": [
+        "object",
+        {
+          "network": [
+            "object",
+            {
+              "environment": "string",
+              "owner": "string",
+              "subnet": "string"
+            }
+          ],
+          "database": [
+            "object",
+            {
+              "environment": "string",
+              "subnet": "string",
+              "tier": "string",
+              "replicas": "number",
+              "backup_enabled": "bool"
+            }
+          ],
+          "application": [
+            "object",
+            {
+              "environment": "string",
+              "owner": "string",
+              "database_id": "string"
+            }
+          ]
+        }
+      ]
     }
   },
   "resources": [
@@ -14,7 +66,7 @@
       "mode": "managed",
       "type": "terraform_data",
       "name": "network",
-      "provider": "terraform.io/builtin/terraform",
+      "provider": "provider[\"terraform.io/builtin/terraform\"]",
       "instances": [
         {
           "schema_version": 0,
@@ -28,7 +80,7 @@
       "mode": "managed",
       "type": "terraform_data",
       "name": "database",
-      "provider": "terraform.io/builtin/terraform",
+      "provider": "provider[\"terraform.io/builtin/terraform\"]",
       "instances": [
         {
           "schema_version": 0,
@@ -42,7 +94,7 @@
       "mode": "managed",
       "type": "terraform_data",
       "name": "application",
-      "provider": "terraform.io/builtin/terraform",
+      "provider": "provider[\"terraform.io/builtin/terraform\"]",
       "instances": [
         {
           "schema_version": 0,

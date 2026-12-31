@@ -12,16 +12,23 @@
     "service_apis_reviewed": true,
     "quota_reviewed": true,
     "api_enablement_approved": true,
-    "environment_isolated": true
+    "environment_isolated": true,
+    "approved_apis": [
+      "serviceusage.googleapis.com",
+      "compute.googleapis.com"
+    ]
   },
   "identity": {
     "wif_enabled": true,
     "static_service_account_key_used": false,
     "least_privilege_reviewed": true,
     "oidc_issuer": "https://token.actions.githubusercontent.com",
-    "oidc_audience": "https://iam.googleapis.com/projects/222222222222/locations/global/workloadIdentityPools/ci/providers/github",
+    "oidc_audience": "https://iam.googleapis.com/projects/444444444444/locations/global/workloadIdentityPools/ci-pool/providers/github",
     "oidc_subject": "repo:example-org/platform-infra:environment:prod",
-    "service_account_impersonation_reviewed": true
+    "service_account_impersonation_reviewed": true,
+    "repository_id": "7654321",
+    "repository_owner_id": "1234567",
+    "pool_project_number": "444444444444"
   },
   "state": {
     "private": true,
@@ -30,14 +37,18 @@
     "versioning": true,
     "encrypted": true,
     "locking": true,
-    "environment_isolated": true
+    "environment_isolated": true,
+    "bucket": "sample-iac-prod-046-state",
+    "prefix": "foundation/prod",
+    "restore_tested": true
   },
   "audit": {
     "cloud_audit_logs_enabled": true,
     "monitoring_enabled": true,
     "budget_alerts_enabled": true,
     "security_approved": true,
-    "dbre_approved": true
+    "dbre_approved": true,
+    "state_data_access_enabled": true
   },
   "labels": {
     "environment": "prod",

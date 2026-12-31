@@ -1,0 +1,3 @@
+ansible-core==2.19.15
+kubernetes-validate==1.37.0
+PyYAML==6.0.5

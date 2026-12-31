@@ -3,6 +3,8 @@
 *.tfstate.*
 *.tfplan
 *-plan.json
+!sample-safe-plan.json
+!sample-replacement-plan.json
 graph.dot
 graph.svg
 crash.log
@@ -12,3 +14,5 @@ __pycache__/
 *.tfvars
 !environments/dev.tfvars
 !environments/prod.tfvars
+
+*.tfvars.json

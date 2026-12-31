@@ -5,8 +5,8 @@
   "backend": "local-fixture",
   "owner": "sre-dbre",
   "change_ticket": "CHG-076-TEST",
-  "commit_sha": "0123456789abcdef",
-  "plan_digest": "sha256:example-test",
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "plan_digest": "sha256:5b9e4638a165bf0df6b448da0a60792352e4681114b1ee3240ba21c5f8de275a",
   "controls": {
     "source_signed": true,
     "runner_pinned": true,
@@ -30,6 +30,8 @@
     "backup",
     "canary",
     "slo",
+    "audit_ready",
+    "promote",
     "audit"
   ]
 }

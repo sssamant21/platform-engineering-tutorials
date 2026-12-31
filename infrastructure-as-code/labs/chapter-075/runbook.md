@@ -29,3 +29,9 @@ Audit retained resources, orphaned storage, tags, budgets and owners.
 
 ## R10 Post-change
 Verify backups, SLO, state protection, drift, audit and handover.
+
+## Partial rollout exercise
+
+If Azure health fails after AWS promotion, block GCP and suspend further changes. Record the AWS revision, Azure canary scope, last healthy metrics and active operation ownership. Check the actual deployment before retrying. A failed post-promotion audit also requires reconciliation of the promoted target.
+
+For a writer outage, record the last verified recovery point, service interruption and verified return to service on one UTC timeline. Confirm writer fencing, transaction reconciliation, client routing and read/write probes before declaring recovery. Escalate any RPO or RTO miss.

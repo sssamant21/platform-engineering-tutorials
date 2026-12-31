@@ -1,86 +1,130 @@
-"""Read-only validator for terraform show -json state output (not raw tfstate)."""
+"""Read-only inventory checks for this lab's show -json state subset."""
 import json
+import re
 import sys
 from pathlib import Path
 
-def flatten(module):
+
+def flatten(module, prefix="", visited=None):
     if not isinstance(module, dict):
         raise ValueError("module must be object")
+    if visited is None:
+        visited = set()
+    if prefix in visited:
+        raise ValueError("duplicate module address")
+    visited.add(prefix)
     resources = module.get("resources", [])
     children = module.get("child_modules", [])
     if not isinstance(resources, list) or not isinstance(children, list):
         raise ValueError("resources and child_modules must be lists")
-    result = list(resources)
+    result = [(prefix, resource) for resource in resources]
     for child in children:
-        result.extend(flatten(child))
+        addr = child.get("address") if isinstance(child, dict) else None
+        if not isinstance(addr, str) or not re.fullmatch(
+                re.escape(prefix) + r"module[.][a-zA-Z_][a-zA-Z0-9_-]*", addr):
+            raise ValueError("invalid child module address for this lab")
+        result.extend(flatten(child, addr + ".", visited))
     return result
+
 
 def validate(state, policy):
     if not isinstance(state, dict) or not isinstance(policy, dict):
         return ["state and policy must be objects"]
-    root = state.get("values", {}).get("root_module") if isinstance(state.get("values"), dict) else None
-    if not isinstance(root, dict):
+    version = state.get("format_version")
+    if not isinstance(version, str) or not re.fullmatch(r"1[.][0-9]+", version):
+        return ["unsupported state JSON format"]
+    values = state.get("values")
+    if not isinstance(values, dict) or not isinstance(values.get("root_module"), dict):
         return ["missing values.root_module (expected terraform show -json state)"]
     try:
-        resources = flatten(root)
-    except ValueError as exc:
-        return [str(exc)]
+        resources = flatten(values["root_module"])
+    except (ValueError, RecursionError):
+        return ["invalid or unsupported module structure"]
     errors = []
     expected = policy.get("expected_addresses")
-    if not isinstance(expected, list) or not expected or any(not isinstance(a, str) for a in expected):
-        return ["expected_addresses must be nonempty string list"]
+    if not isinstance(expected, list) or not expected or any(
+            not isinstance(a, str) or not a.strip() for a in expected):
+        return ["expected_addresses must be nonempty strings"]
     if len(set(expected)) != len(expected):
         errors.append("duplicate expected address")
-    if not isinstance(policy.get("environment"), str) or not policy["environment"]:
+    if policy.get("environment") not in ("dev", "staging", "prod"):
         errors.append("invalid expected environment")
-    if not isinstance(policy.get("allow_unexpected"), bool) or not isinstance(policy.get("require_owner"), bool):
-        errors.append("allow_unexpected and require_owner must be boolean")
+    if policy.get("allow_unexpected") is not False or policy.get("require_owner") is not True:
+        errors.append("lab requires exact inventory and owners")
     seen = set()
-    for i, r in enumerate(resources):
-        if not isinstance(r, dict) or not isinstance(r.get("address"), str):
-            errors.append(f"invalid resource at index {i}")
+    for i, (prefix, resource) in enumerate(resources):
+        label = f"resource[{i}]"
+        if not isinstance(resource, dict) or resource.get("mode") != "managed":
+            errors.append(f"{label}: expected managed resource")
             continue
-        addr = r["address"]
-        if addr in seen:
-            errors.append(f"duplicate address {addr}")
-        seen.add(addr)
-        if r.get("mode") != "managed":
+        address = resource.get("address")
+        if not isinstance(address, str) or not address.strip():
+            errors.append(f"{label}: invalid address")
             continue
-        values = r.get("values")
-        metadata = values.get("input") if isinstance(values, dict) else None
+        if address in seen:
+            errors.append(f"{label}: duplicate address")
+        seen.add(address)
+        if resource.get("type") != "terraform_data":
+            errors.append(f"{label}: unexpected resource type")
+        # Compare complete strings for known lab targets only.
+        targets = {
+            prefix + "terraform_data.seed": ("seed", None),
+            prefix + "terraform_data.foundation": ("foundation", None),
+            prefix + 'terraform_data.service["api"]': ("service", "api"),
+            prefix + 'terraform_data.service["worker"]': ("service", "worker"),
+        }
+        if address not in targets:
+            errors.append(f"{label}: unsupported address or wrong module")
+            continue
+        name, key = targets[address]
+        if (resource.get("name") != name or resource.get("index") != key
+                or (key is None and "index" in resource)):
+            errors.append(f"{label}: address and instance fields disagree")
+        attrs = resource.get("values")
+        metadata = attrs.get("input") if isinstance(attrs, dict) else None
         if not isinstance(metadata, dict):
-            errors.append(f"{addr}: missing input metadata")
+            errors.append(f"{label}: missing input metadata")
             continue
+        if key is not None and metadata.get("name") != key:
+            errors.append(f"{label}: service name mismatch")
         if metadata.get("environment") != policy.get("environment"):
-            errors.append(f"{addr}: environment mismatch")
-        if policy.get("require_owner") and (not isinstance(metadata.get("owner"), str) or not metadata["owner"].strip()):
-            errors.append(f"{addr}: missing owner")
-    for addr in expected:
-        if addr not in seen:
-            errors.append(f"missing expected address {addr}")
-    if policy.get("allow_unexpected") is False:
-        for addr in seen:
-            if addr not in expected:
-                errors.append(f"unexpected address {addr}")
+            errors.append(f"{label}: environment mismatch")
+        owner = metadata.get("owner")
+        if not isinstance(owner, str) or not owner.strip():
+            errors.append(f"{label}: missing owner")
+    if set(expected) - seen:
+        errors.append("missing expected address")
+    if seen - set(expected):
+        errors.append("unexpected address")
     return errors
+
+
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return obj
+
 
 def main(argv):
     if len(argv) != 3:
-        print("Usage: python3 state_policy.py <show-json> <policy-json>")
+        print("Usage: python3 state_policy.py <show-json-or-> <policy-json>")
         return 1
     try:
-        state = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
-        policy = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
+        text = sys.stdin.read() if argv[1] == "-" else Path(argv[1]).read_text(encoding="utf-8")
+        state = json.loads(text, object_pairs_hook=unique_fields)
+        policy = json.loads(Path(argv[2]).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
         errors = validate(state, policy)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print("DENY:", type(exc).__name__)
+    except (OSError, ValueError, RecursionError):
+        print("DENY: unreadable or invalid input")
         return 1
     for error in errors:
         print("DENY:", error)
     if errors:
         return 1
-    print("PASS: educational state address inventory")
+    print("PASS: lab state inventory only")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv))

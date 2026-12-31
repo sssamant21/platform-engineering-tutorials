@@ -1,4 +1,6 @@
 ---
-- name: Record role configuration change
+- name: Report an applied service configuration change
+  listen: service_config updated
   ansible.builtin.debug:
-    msg: "Config changed; no real service restart is performed in this lab"
+    msg: LAB_CONFIGURATION_UPDATED
+  when: not ansible_check_mode

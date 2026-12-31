@@ -1,11 +1,11 @@
 import unittest
 from dataclasses import replace
-from risk_gate import ChangeEvidence,assess
+from risk_gate import assess
+from forecast import SAMPLE
 
 class RiskGateTests(unittest.TestCase):
     def setUp(self):
-        self.e=ChangeEvidence("CHG-113","team-a","team-a","prod",2,0,0,
-            55,65,True,True,True,True,True,True,True,True,True,True)
+        self.e = SAMPLE
     def test_baseline(self):
         self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
     def test_tenant_isolation(self):
@@ -27,6 +27,6 @@ class RiskGateTests(unittest.TestCase):
             assess(replace(self.e,drift_resources=-1))
     def test_invalid_utilization(self):
         with self.assertRaises(ValueError):
-            assess(replace(self.e,projected_capacity_utilization_pct=101))
+            assess(replace(self.e,estimated_capacity_utilization_pct=101))
 if __name__=="__main__":
     unittest.main()

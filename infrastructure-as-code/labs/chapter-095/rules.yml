@@ -1,0 +1,54 @@
+groups:
+  - name: payments
+    interval: 1m
+    rules:
+      - record: iac:valid_burn
+        expr: |
+          (
+            (iac_burn{job="ledger",environment="staging",service="payments",window=~"5m|30m|1h|6h|3d"} >= 0)
+            and (iac_burn <= 1000)
+            and (iac_requests >= 100)
+            and (iac_window_end_seconds >= time() - 300)
+            and (iac_window_end_seconds <= time())
+            and (timestamp(iac_requests) == timestamp(iac_burn))
+            and (timestamp(iac_window_end_seconds) == timestamp(iac_burn))
+          )
+          and on (environment,service,window)
+          (count by (environment,service,window) (iac_burn{job="ledger"}) == 1)
+      - record: iac:burn
+        expr: |
+          max by (environment,service,window) (
+            iac:valid_burn
+            and (
+              iac_window_end_seconds{job="ledger"}
+              == on (environment,service) group_left
+              max by (environment,service) (iac_window_end_seconds{job="ledger"} and iac:valid_burn)
+            )
+          )
+      - record: iac:page
+        expr: |
+          max by (environment,service) (
+            ((iac:burn{window="5m"} >= 14.4) and ignoring(window) (iac:burn{window="1h"} >= 14.4))
+            or
+            ((iac:burn{window="30m"} >= 6) and ignoring(window) (iac:burn{window="6h"} >= 6))
+          )
+      - alert: PaymentsBurn
+        expr: iac:page
+        labels:
+          severity: page
+      - alert: PaymentsInputsUnknown
+        expr: absent(count by (environment,service) (iac:burn{environment="staging",service="payments"}) == 5)
+        labels:
+          severity: telemetry
+          environment: staging
+          service: payments
+      - alert: PaymentsBudgetTicket
+        expr: |
+          (
+            max by (environment,service) (
+              (iac:burn{window="6h"} >= 1) and ignoring(window) (iac:burn{window="3d"} >= 1)
+            )
+            and (count by (environment,service) (iac:burn) == 5)
+          ) unless iac:page
+        labels:
+          severity: ticket

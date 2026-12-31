@@ -1,110 +1,151 @@
 # Chapter 070 — CloudFormation and Bicep Enterprise Multi-Cloud Automation and Reliability Capstone
 
+[← 069](069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.md) · [Part 14](../README.md#part-14) · [Contents](../README.md) · [Lab 070](../labs/chapter-070/) · [071 →](071-pulumi-foundations-architecture-stacks-programming-languages.md)
+
 **Part 14 — CloudFormation and Bicep · Chapter 070/120 · Final SRE/DBRE capstone**
 
 ## Learning outcomes
 
-Combine AWS CloudFormation nested stacks and StackSets with Azure Bicep modules, subscription governance, deployment stacks, policy-as-code, supply-chain checks, approval gates, SLO-driven rollout and recovery. Design a repeatable multi-cloud change process with zero unauthorized destructive operations. This chapter completes Part 14 (Chapters 066–070). **The executable labs are offline simulations; they do not provision cloud resources or demonstrate real database disaster recovery.**
+The AWS canary and second AWS target are healthy. Azure reports a failed nested deployment. Should you roll everything back? This capstone asks you to reconstruct the release, decide where to stop and show what evidence would justify recovery.
 
-Prerequisites: Chapters 066–069, Python 3.9+, POSIX shell. Optional AWS CLI v2 and Azure CLI/Bicep CLI for separately authorized, read-only diagnostics and offline Bicep compilation.
+Apply Chapters 066–069 using Bash, Python 3.12, cfn-lint 1.64.0 and standalone Bicep CLI 0.50.24. The core workflow runs locally after tool installation. It never requests cloud credentials or deploys resources. All operation records, targets and service measurements are simulated.
 
 ## 1. Reference architecture
 
-~~~text
-                   Git protected branch
-                           |
-        PR review / change ticket / IaC owners
-                           |
-   policy tests / static template checks / artifact pins
-                           |
-      security + SRE + DBRE approval and backup proof
-                           |
-              target/account matrix
-                 /               \
-     AWS deployment track     Azure deployment track
-      CloudFormation             Bicep / ARM
-      nested stacks              scoped modules
-      StackSets                  deployment stacks
-                 \               /
-             normalized change evidence
-                           |
-            canary -> health gate -> rollout
-                           |
-      CloudTrail / Azure Activity Log / SLO / audit
-                           |
-       rollback / PITR / RPO-RTO / postmortem
-~~~
+| Release decision | AWS | Azure |
+|---|---|---|
+| Confirm the target | Account, Region, stack and role | Tenant, subscription, group and identity |
+| Verify the build | Parent and child schemas, parameter and output bindings | Compiled ARM scope, module, settings and parameter values |
+| Review a live proposal | Root and child change sets, replacements and IAM | What-if, scope changes and stack removal policy |
+| Investigate a failure | Stack events, logical and physical IDs, CloudTrail | Deployment operations, resource IDs and Activity Log |
+| Accept service health | Application probes and CloudWatch | Application probes and Azure Monitor |
 
-AWS and Azure have different control-plane and lifecycle semantics. CloudFormation stacks are AWS-region scoped; StackSets coordinate across accounts/regions. Bicep compiles to ARM templates, supports multiple deployment scopes and modules; Azure deployment stacks have explicit managed-resource deletion/detach semantics. Never treat a CloudFormation change set or ARM what-if as a complete prediction of runtime consequences. Separate Terraform/OpenTofu ownership from native IaC to avoid competing writers.
+A single change ticket coordinates independent control planes. Neither provider rolls back the other provider's work. Assign one writer per resource and keep Terraform, OpenTofu, GitOps and provider-native automation from racing over the same configuration.
+
+The lab uses a public SSM configuration value on AWS and a storage module on Azure. They illustrate different change mechanisms. They do not replicate data, establish a failover pair or implement a database service.
 
 ## 2. Governance and change contract
 
-The lab's normalized evidence includes a change ticket, owner, AWS account/region, Azure tenant/subscription/resource group, approved environments, template provenance, least-privilege identities, change preview review, zero destructive changes, verified backups, DBRE approval, SLO gates, incident escalation, rollback and RPO/RTO. An **offline fail-closed Python policy gate** validates the declared evidence and a narrow static contract for the CloudFormation and Bicep sample files. It does not parse native cloud change-set/what-if APIs, validate real IAM/RBAC, inspect actual secrets or prove backups.
+Start with the [reviewed lab declaration](../labs/chapter-070/fixtures/safe.json). It identifies the owner, ticket, initial targets, per-cloud controls, approvals and recovery requirements. The ordered plan expands this into three operations.
 
-### Production gates
-1. Confirm AWS account and region, Azure tenant and subscription, exact target resources and owner.
-2. Pin CloudFormation child templates, Bicep modules, execution environment and CI dependencies; verify signatures/digests.
-3. Use AWS IAM execution roles and Azure federated workload identities with least privilege.
-4. Review AWS change sets and Azure what-if, plus deletion policies, deployment-stack action-on-unmanage and unknown values.
-5. Require security and DBRE approval for RDS, Aurora, PostgreSQL, Cosmos DB, Redis, MSK, OpenSearch, AKS/EKS and stateful storage.
-6. Validate snapshots/PITR, restore drills, replication/quorum, capacity, SLO, RPO/RTO and rollback plan.
-7. Deploy to sandbox/canary first; halt on health or error-budget regression.
-8. Capture CloudTrail/Activity Log, CloudWatch/Azure Monitor, drift, cost and handover evidence.
+| Order | Stage | Synthetic target | Promotion requirement |
+|---|---|---|---|
+| 1 | AWS canary | offline-sandbox, us-east-1, chapter070-canary | Provisioning and first health window pass |
+| 2 | AWS wave | offline-wave, us-east-1, chapter070-wave | Second target and health window pass |
+| 3 | Azure | offline-sandbox tenant and subscription, rg-ch070-lab, eastus | Module deployment and service checks pass |
+
+The plan allows one operation at a time. These aliases cannot select live accounts. In production use immutable identifiers, narrowly scoped identities and a protected workflow that withholds downstream credentials and jobs until each decision is recorded. Bind approvals to the release revision, artifact digests, target IDs and previews. Recheck the approved scope after any change.
+
+### AWS review
+
+Use the root stack to coordinate child updates. Trace nested change-set IDs and examine replacements, deletions, permissions and unresolved changes in every affected child. A preview cannot establish application readiness. Inspect resource drift in the relevant children separately.
+
+The two AWS rows model independent stack releases. For a StackSet rollout, reconcile each intended account and Region with its operation result and stack instance. An overall success can include failures within tolerance. Service-managed StackSets do not support nested stacks. Use a reviewed flat template for that path. The supplied parent is for the nested exercise only.
+
+### Azure review
+
+Verify the tenant, subscription and existing resource group independently. The subscription-level Bicep entry point invokes a group-level module. An explicit subscription override would change the target. The local check denies that override.
+
+For ordinary deployments, inspect what-if at the selected scope. For deployment stacks, also review the managed resource inventory, deny assignments and action on unmanage. Stack what-if creates a separate result resource. Verify its link to the intended stack. Creating a result is outside this offline workflow.
+
+The lab allows only `detachAll` with a declared `denyDelete` setting. A detached resource stays in Azure and needs an owner. Both `deleteResources` and `deleteAll` can delete managed resources. The latter can also remove managed groups and their contents. A false `delete_all` flag alone cannot establish safety. The plan checks the explicit action as well.
 
 ## 3. Lab topology
 
-~~~text
-labs/chapter-070/
-  aws/parent-template.json
-  aws/child-template.json
-  azure/main.bicep
-  azure/modules/private-storage.bicep
-  azure/parameters/lab.bicepparam
-  fixtures/safe.json
-  fixtures/unsafe.json
-  policy.json
-  multicloud_gate.py
-  test_multicloud_gate.py
-  run-preflight.sh
-  runbook.md
-  acceptance.md
-  examples/readonly-cloud-diagnostics.sh.example
-~~~
+Evaluate each five-minute health window independently. At 10,000 requests, ten errors meet the exercise limit of 0.1% and eleven exceed it. A p99 of 251 ms fails even with zero errors. Record the first failed stage and any later activity before deciding whether to resume.
 
-The AWS parent template points at an intentionally invalid \`example.invalid\` child URL to prevent accidental deployment. The Azure sample declares a private storage-account module with no public blob access. **Do not deploy either sample as-is.** Production templates require provider-native validation, approved accounts, immutable artifact hosting and live integration tests.
+| Component | What to inspect |
+|---|---|
+| [Parent](../labs/chapter-070/aws/parent-template.json) and [child](../labs/chapter-070/aws/child-template.json) | Environment forwarding, return values and lifecycle settings |
+| [Bicep entry point](../labs/chapter-070/azure/main.bicep) and [module](../labs/chapter-070/azure/modules/private-storage.bicep) | Existing group scope, inherited subscription and storage controls |
+| [Parameters](../labs/chapter-070/azure/parameters/lab.bicepparam) | Lab profile, resource group, storage region and candidate name |
+| [Declaration gate](../labs/chapter-070/multicloud_gate.py) | Reviewed source digests, policy baseline and typed controls |
+| [Rollout reviewer](../labs/chapter-070/review_rollout.py) | Stage sequence, identity, preview, provisioning and health |
+| [Recovery calculator](../labs/chapter-070/recovery.py) | Data gap and service outage against independent targets |
 
-## 4. Lab A — Offline multi-cloud policy gate
+## 4. Lab A — Reproduce the offline checks
+
+Install the [reviewed Bicep CLI](https://github.com/Azure/bicep/releases/tag/v0.50.24) on your shell path. From the repository root, create a virtual environment and install the pinned linter. Package installation needs network access or a local wheel cache.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-070
-python3 multicloud_gate.py fixtures/safe.json policy.json
-python3 multicloud_gate.py fixtures/unsafe.json policy.json
-python3 -m unittest -v test_multicloud_gate.py
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+bicep --version
 bash run-preflight.sh
 ~~~
 
-Expected: safe fixture passes; unsafe fixture is rejected; all unit tests pass. The gate fails closed if mandatory fields, policy flags, expected static contract markers, approval or backup evidence are missing.
+Expect one passing declaration and one denial, one passing rollout and three holds, a simulated recovery-time miss, passing unit tests, clean lint results, an approved ARM build and rejection of the modified build. The wrapper checks for the expected negative outcomes. A hold returns 1 from the individual reviewer. Invalid JSON, an unreadable input or incorrect usage returns 2. Unexpected results stop the wrapper.
 
-## 5. Lab B — Cloud template contracts
-
-Inspect the AWS parent/child parameters, outputs, \`AWS::CloudFormation::Stack\` resource and retained child resource. Inspect the Azure subscription-scope Bicep entrypoint, existing resource-group reference, private storage module, module outputs and lab parameter file.
-
-Optional local Bicep compilation (no deployment):
+For a faster Python-only check, run the following command from the same directory.
 
 ~~~bash
-az bicep build --file azure/main.bicep --outfile /tmp/ch070-azure.json
-az bicep build-params --file azure/parameters/lab.bicepparam --outfile /tmp/ch070-azure-params.json
+bash run-preflight.sh --policy-only
 ~~~
 
-AWS \`validate-template\` is an AWS API call; do not treat it as offline. The parent template's \`example.invalid\` URL is intentionally not resolvable and must be replaced only through a reviewed production process.
+This shorter path leaves native template checks pending. The source digests normalize line endings. A legitimate edit still requires independent review of the baseline. Protect the validator and fixtures from unauthorized changes. Neither a hash nor a Boolean approval field authenticates a reviewer.
 
-## 6. Lab C — Incident injection
+## 5. Lab B — Inspect both builds
 
-Change one control at a time: production AWS account, unapproved Azure subscription, missing change ticket, disabled least privilege, destructive StackSet action, deployment-stack delete-all, missing backup, unapproved DBRE change, unreviewed change preview or failed SLO gate. Re-run the policy gate. Each must fail.
+### CloudFormation
 
-## 7. Lab D — Multi-cloud rollout and recovery tabletop
+The parent passes `Environment` to `NestedDemo`. The child creates an SSM string parameter in a real deployment. It exposes the environment and the parameter name. The parent reads both through `Fn::GetAtt`. Trace the logical IDs before changing an output name.
 
-Simulate canary-first deployment to approved AWS and Azure sandbox targets. Produce an account/subscription target matrix, preview review, signed approval, DBRE restore evidence, CloudTrail/Activity Log links, rollback triggers and final handover. Simulate partial AWS StackSet success followed by an Azure deployment failure; **do not automatically roll back a database**. Instead freeze rollout, preserve evidence, assess data consistency and invoke DBRE-controlled recovery.
+The parent uses a deliberately unusable `example.invalid` URL. The offline suite lints both local files separately and tests their interface. It cannot fetch the child from S3, inspect AWS permissions or call AWS ValidateTemplate. A live release needs an accessible immutable artifact. Both lifecycle policies explicitly select deletion for this disposable parameter. Review removal and replacement separately for stateful resources.
+
+### Bicep and ARM
+
+Use the same shell to inspect a fresh local build. The temporary files are removed when the subshell exits.
+
+~~~bash
+(
+  set -euo pipefail
+  umask 077
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  bicep build azure/main.bicep --no-restore --outfile "$work/main.json"
+  bicep build-params azure/parameters/lab.bicepparam --no-restore --outfile "$work/params.json"
+  python3 arm_review.py "$work/main.json" "$work/params.json" azure
+)
+~~~
+
+The module sets HTTPS, TLS 1.2 minimum, disabled anonymous blob access, disabled Shared Key authorization and disabled public network access. It creates no private endpoint, private DNS or data role. Verify the actual client path and identity before accepting a real storage deployment. The candidate account name also needs a global availability check.
+
+The [negative build](../labs/chapter-070/check_negative.py) redirects the module to an explicit foreign subscription in a temporary copy. It leaves the original scope text in a comment. The Bicep compiler accepts the syntax. The [ARM review](../labs/chapter-070/arm_review.py) rejects the changed target.
+
+## 6. Lab C — Decide when to stop
+
+Each simulated stage needs the expected target, operation ID, reviewed preview and successful provisioning. This exercise then requires exactly 300 seconds of telemetry, at least 1,000 requests, an error rate at or below 0.1% and p99 latency at or below 250 ms. These illustrative thresholds require service-owner review before real use.
+
+For 10,000 requests the error limit is ten. Eleven errors produce 0.11%, so the canary fails even with a successful stack status. The reviewer uses integer comparison to avoid rounding a failure into a pass. Missing telemetry also blocks promotion.
+
+| Fixture | Observation | Decision |
+|---|---|---|
+| [Complete](../labs/chapter-070/fixtures/complete.json) | Three matching operations, each with five errors in 10,000 requests and p99 of 180 ms | Pass the simulated release |
+| [Unhealthy](../labs/chapter-070/fixtures/unhealthy.json) | Canary has eleven errors | Stop before the AWS wave |
+| [Partial](../labs/chapter-070/fixtures/partial.json) | Both AWS targets pass, Azure fails | Preserve AWS state and isolate the Azure failure |
+| [Continued](../labs/chapter-070/fixtures/continued.json) | AWS wave fails and Azure activity follows | Investigate the bypass of the stop decision as well as both failures |
+
+The reviewer evaluates recorded evidence. Live orchestration must enforce ordering and prevent downstream work independently. The records are synthetic summaries, not native cloud API responses.
+
+## 7. Lab D — Recover a partial release
+
+1. Freeze promotion. Preserve the release ID, stack events, Azure root and module operations, preview identifiers and the first causal error.
+2. Identify which resources changed in each cloud. Check which version clients are using and whether writes occurred after the attempted cutover.
+3. Keep healthy AWS targets under observation. If versions are incompatible, restrict traffic under the incident plan and obtain approval for a targeted repair or rollback. Never automatically restore a database because the other cloud failed.
+4. Validate the recovery point, reconcile acknowledged writes and test dependency health. Require DBRE approval before resuming writes. Record the recovery operation separately from the failed attempt.
+
+### Worked recovery decision
+
+The [recovery record](../labs/chapter-070/fixtures/recovery.json) assumes writes stop exactly at the outage start. All clocks are UTC. The last acknowledged write is at 14:00 and the consistent restored point is 13:56. The four-minute gap meets a five-minute recovery point objective (RPO). Service readiness at 14:34 means a 34-minute outage, missing the 30-minute recovery time objective (RTO) by four minutes.
+
+**Keep the recovery finding open.** A successful restore alone cannot close it. Identify the delay, assign an owner and repeat the drill. The calculator assumes prior data reconciliation. A live assessment needs verified transaction watermarks, an isolated restore, service probes and reviewed business thresholds.
+
+### Optional diagnostics
+
+The [read-only example](../labs/chapter-070/examples/readonly-cloud-diagnostics.sh.example) requires independently approved AWS and Azure contexts. It checks the AWS caller and account against an expected caller ARN and a standard-partition stack ARN in us-east-1. It checks the Azure tenant, subscription, displayed principal and exact group ID before listing deployment states. The principal name cannot prove effective permissions. Local tests use recording stubs. Protect real account identifiers and logs.
 
 ## 8. Production incident simulations
 
@@ -117,7 +158,7 @@ Simulate canary-first deployment to approved AWS and Azure sandbox targets. Prod
 | CloudFormation child artifact missing | nested failure | restore pinned artifact |
 | Cross-stack export conflict | update blocked | coordinate consumers |
 | Azure module tampered | provenance failure | quarantine build |
-| Azure deployment-stack delete-all | destructive preview | block change |
+| Azure deployment-stack resource or group deletion | destructive preview | block change |
 | IAM escalation | permission diff | security review |
 | Azure RBAC broad Owner | scope audit | revoke and re-scope |
 | Secret in CI logs | audit alert | rotate and restrict |
@@ -143,25 +184,25 @@ Simulate canary-first deployment to approved AWS and Azure sandbox targets. Prod
 
 ## 9. Production runbooks
 
-**R1 Preflight:** validate caller identity, account/tenant, region/subscription, exact targets, policy, approvals and backup.
+**R1 Preflight** — validate caller identity, account/tenant, region/subscription, exact targets, policy, approvals and backup.
 
-**R2 Supply chain:** verify CloudFormation artifact digests, Bicep module provenance, runner identity and pinned versions.
+**R2 Supply chain** — verify CloudFormation artifact digests, Bicep module provenance, runner identity and pinned versions.
 
-**R3 Change previews:** review AWS change set and Azure what-if, deletion/replacement and unknown impacts.
+**R3 Change previews** — review AWS change set and Azure what-if, deletion/replacement and unknown impacts.
 
-**R4 Canary failure:** stop remaining targets, preserve telemetry, inspect changed resources, escalate to SRE/DBRE.
+**R4 Canary failure** — stop remaining targets, preserve telemetry, inspect changed resources, escalate to SRE/DBRE.
 
-**R5 Stateful recovery:** verify PITR/backup, replication, RPO/RTO and service SLO before approved recovery.
+**R5 Stateful recovery** — verify PITR/backup, replication, RPO/RTO and service SLO before approved recovery.
 
-**R6 Cloud control-plane failure:** inspect CloudFormation events and ARM deployment operations; avoid force deletion.
+**R6 Cloud control-plane failure** — inspect CloudFormation events and ARM deployment operations. Avoid force deletion.
 
-**R7 Identity/secret incident:** revoke roles/tokens, rotate credentials, audit CloudTrail and Activity Log.
+**R7 Identity/secret incident** — revoke roles/tokens, rotate credentials, audit CloudTrail and Activity Log.
 
-**R8 Drift:** reconcile ownership and apply approved source of truth, never silently overwrite hotfixes.
+**R8 Drift** — reconcile ownership and apply approved source of truth, never silently overwrite hotfixes.
 
-**R9 FinOps:** inventory retained resources, tags, budgets, orphaned storage and cleanup owners.
+**R9 FinOps** — inventory retained resources, tags, budgets, orphaned storage and cleanup owners.
 
-**R10 Post-change:** verify application SLOs, cloud resource health, backup, drift, monitoring and handover.
+**R10 Post-change** — verify application SLOs, cloud resource health, backup, drift, monitoring and handover.
 
 ## 10. Final 100-point assessment
 
@@ -176,12 +217,35 @@ Simulate canary-first deployment to approved AWS and Azure sandbox targets. Prod
 | Incident runbooks, evidence and handover | 10 |
 | **Total** | **100** |
 
-**Pass:** >=85/100, zero critical findings, signed SRE/DBRE/security acceptance. Critical failures: wrong account/subscription, unauthorized deletion, leaked credentials, lost database quorum, unverified restore, masked canary failure or missing approval.
-
-**Status:** curriculum artifact authored; offline test execution, AWS/Azure native integration, DBRE restore, SLO game day and production acceptance are pending.
+Pass with at least 85 points, no critical findings and independent SRE, DBRE and security sign-off. Wrong targets, unauthorized deletion, exposed credentials, lost quorum, an unverified restore, masked canary failure or missing approval block acceptance.
 
 ## 11. Part 14 completion
 
-Chapters 066–070 cover CloudFormation fundamentals, advanced nested stacks/StackSets, Bicep foundations, advanced deployment stacks/multi-subscription governance and this multi-cloud reliability capstone.
+Chapters 066–070 cover CloudFormation, nested stacks, StackSets, Bicep modules, deployment stacks and multi-cloud operations. Use the [assessment](../labs/chapter-070/acceptance.md) to distinguish a successful local exercise from live readiness. Attach separate provider previews, operational evidence, recovery measurements and reviewer decisions.
 
-**Next proposed:** Chapter 071 — Pulumi Foundations, Architecture, Stacks and Infrastructure as Code with Programming Languages, beginning Part 15.
+> **Operational check.** CloudFormation drift detection checks explicitly configured properties. An in-sync result leaves unspecified defaults unverified. [Drift detection](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html).
+
+## Official references
+
+- [AWS nested stacks](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html)
+- [Nested change sets](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/change-sets-for-nested-stacks.html)
+- [Change-set limitations](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html)
+- [Service-managed StackSet restrictions](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html)
+- [Drift detection](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html)
+- [DeletionPolicy](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html)
+- [UpdateReplacePolicy](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html)
+- [Continuing rollback](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html)
+- [SSM parameter return values](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ssm-parameter.html)
+- [StackSet operation status](https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_StackSetOperation.html)
+- [Recovery objectives](https://docs.aws.amazon.com/wellarchitected/2023-04-10/framework/rel_planning_for_recovery_objective_defined_recovery.html)
+- [Azure deployment stacks](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks)
+- [Deployment stack what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deployment-stacks-what-if)
+- [Subscription deployments](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-to-subscription)
+- [Bicep modules](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/modules)
+- [Bicep what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- [Bicep CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/bicep-cli)
+- [Storage private endpoints](https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints)
+- [Shared Key authorization](https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent)
+- [Storage account schema](https://learn.microsoft.com/en-us/azure/templates/microsoft.storage/2023-05-01/storageaccounts)
+
+[← 069](069-azure-bicep-advanced-modules-deployment-stacks-governance-multi-subscription-operations.md) · [Part 14](../README.md#part-14) · [Contents](../README.md) · [Lab 070](../labs/chapter-070/) · [071 →](071-pulumi-foundations-architecture-stacks-programming-languages.md)

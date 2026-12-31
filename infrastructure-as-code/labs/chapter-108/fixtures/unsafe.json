@@ -1,0 +1,48 @@
+{
+  "principal": "ci-orders",
+  "resource": "billing/prod/postgres",
+  "action": "apply",
+  "plan": {
+    "resource": {
+      "tenant": "billing",
+      "environment": "prod",
+      "kind": "postgres",
+      "namespace": "billing-prod",
+      "state_key": "billing/prod/postgres/terraform.tfstate",
+      "key_alias": "billing-prod-key"
+    },
+    "action": "apply",
+    "release": "v1.2.3"
+  },
+  "emergency": null,
+  "workload_identity": true,
+  "policy": {
+    "version": "tenant-policy-v1",
+    "result": "allow",
+    "digest": "fa3eda61453d0976c367c4024fe04677e18f3c1a127eca6901d620067d9cfcbe",
+    "evaluated": "2026-10-19T11:57:00Z"
+  },
+  "reviews": {
+    "security": {
+      "actor": "security-2",
+      "digest": "fa3eda61453d0976c367c4024fe04677e18f3c1a127eca6901d620067d9cfcbe",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    },
+    "change": {
+      "actor": "change-1",
+      "digest": "fa3eda61453d0976c367c4024fe04677e18f3c1a127eca6901d620067d9cfcbe",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    },
+    "dbre": {
+      "actor": "dbre-3",
+      "digest": "fa3eda61453d0976c367c4024fe04677e18f3c1a127eca6901d620067d9cfcbe",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    }
+  }
+}

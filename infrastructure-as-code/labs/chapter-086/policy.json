@@ -5,7 +5,7 @@
     "repository": "sssamant21/platform-engineering-tutorials",
     "cloud_account": "offline",
     "kube_context": "offline-kind",
-    "source_commit": "0123456789abcdef",
+    "source_commit": "0123456789abcdef0123456789abcdef01234567",
     "policy_version": "v1"
   },
   "required_controls": [

@@ -14,3 +14,15 @@
 | **Total** | **100** | | | **Not scored** |
 
 **Pass:** >=85/100 and no critical failures. Attach executed policy/plan tests, effective RBAC/CNI/PSA, chart rollback, single GitOps ownership, database-consistent restore with measured RPO/RTO, SLO dashboards, game-day timeline and approvals.
+
+## Required measurements
+
+Record the revision, environment, UTC observation window, evidence link and reviewer for each row. A missing result, missed target or unresolved critical failure blocks approval regardless of score. Keep simulated and live evidence separate.
+
+| Measure | Acceptance criterion | Live result |
+|---|---|---|
+| Availability | ≥99.9% with complete monthly coverage | Pending |
+| API latency | p95 ≤300 ms with sample counts | Pending |
+| API database sessions | ≤300 including overlap, with reviewed headroom | Pending |
+| Recovery gap | ≤900 s with continuous WAL and verified data | Pending |
+| Service restoration | ≤3,600 s including verified client cutover and fencing | Pending |

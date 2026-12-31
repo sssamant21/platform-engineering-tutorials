@@ -12,30 +12,41 @@
     "iam_deny_reviewed": true,
     "org_policy_reviewed": true,
     "break_glass_tested": true,
-    "service_agent_access_reviewed": true
+    "service_agent_access_reviewed": true,
+    "role": "roles/secretmanager.secretAccessor",
+    "scope": "projects/sample-iac-prod-048/secrets/orders-db",
+    "member": "serviceAccount:orders-runtime@sample-iac-prod-048.iam.gserviceaccount.com"
   },
   "identity": {
     "wif_enabled": true,
     "static_service_account_keys": false,
     "oidc_issuer": "https://token.actions.githubusercontent.com",
-    "oidc_audience": "https://iam.googleapis.com/projects/222222222222/locations/global/workloadIdentityPools/ci/providers/github",
+    "oidc_audience": "https://iam.googleapis.com/projects/444444444444/locations/global/workloadIdentityPools/ci-pool/providers/github",
     "oidc_subject": "repo:example-org/platform-infra:environment:prod",
     "impersonation_scoped": true,
-    "gke_workload_identity_reviewed": true
+    "gke_workload_identity_reviewed": true,
+    "repository_id": "7654321",
+    "repository_owner_id": "1234567",
+    "pool_project_number": "444444444444"
   },
   "kms": {
     "enabled": true,
     "rotation_reviewed": true,
     "recovery_tested": true,
     "service_agent_grants_reviewed": true,
-    "key_version_destruction_approved": false
+    "key_version_destruction_approved": false,
+    "key_location": "us-east4",
+    "version_state": "ENABLED",
+    "destruction_requested": false,
+    "rotation_days": 90
   },
   "secrets": {
     "metadata_only": true,
     "payload_in_state": false,
     "rotation_owner_assigned": true,
     "secret_accessor_least_privilege": true,
-    "version_recovery_tested": true
+    "version_recovery_tested": true,
+    "version_destroy_delay_days": 30
   },
   "state": {
     "private": true,
@@ -43,14 +54,21 @@
     "versioned": true,
     "encrypted": true,
     "locking": true,
-    "environment_isolated": true
+    "environment_isolated": true,
+    "bucket": "sample-iac-prod-048-state",
+    "prefix": "security/prod",
+    "restore_tested": true,
+    "uniform_bucket_access": true
   },
   "audit": {
     "logs_enabled": true,
     "security_monitoring_enabled": true,
     "security_approved": true,
     "dbre_approved": true,
-    "change_approved": true
+    "change_approved": true,
+    "state_data_access_enabled": true,
+    "kms_data_access_enabled": true,
+    "secret_data_access_enabled": true
   },
   "labels": {
     "environment": "prod",

@@ -1,6 +1,6 @@
 # Chapter 044 — Azure compute and AKS acceptance
 
-**Status: NOT ACCEPTED.** Authored code is not evidence of Azure integration, workload testing or production recovery.
+**Status: NOT ACCEPTED.** Local tests cover synthetic inputs and offline Terraform. The host blocked the provider socket. AzureRM schema validation, live workloads, disruption tests and data recovery remain pending.
 
 | Gate | Points | Evidence | Reviewer | Status |
 |---|---:|---|---|---|

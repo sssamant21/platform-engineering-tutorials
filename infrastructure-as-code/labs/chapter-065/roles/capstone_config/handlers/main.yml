@@ -1,4 +1,5 @@
 ---
-- name: Record config change
+- name: Report canary change
   ansible.builtin.debug:
-    msg: "Config changed; no production service restart in capstone lab"
+    msg: "APPLIED={{ inventory_hostname }}"
+  when: not ansible_check_mode

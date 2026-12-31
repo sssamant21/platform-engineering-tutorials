@@ -11,5 +11,42 @@
   ],
   "negative_cases": 25,
   "skipped_critical": 0,
-  "max_age_hours": 1
+  "max_age_hours": 1,
+  "artifact_digest": "sha256:2f2e2b3a9a461cbcbce0b4415682edf07b847a336fed1b565fcf245055ac3732",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "unit_tests": 50,
+  "results": {
+    "format": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "static": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "unit": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "policy": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "plan": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "integration": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "restore": {
+      "passed": true,
+      "completed_hour": 99
+    },
+    "canary": {
+      "passed": true,
+      "completed_hour": 99
+    }
+  }
 }

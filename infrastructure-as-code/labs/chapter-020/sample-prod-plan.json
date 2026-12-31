@@ -1,0 +1,268 @@
+{
+  "format_version": "1.2",
+  "applyable": true,
+  "complete": true,
+  "errored": false,
+  "variables": {
+    "environment": {
+      "value": "prod"
+    },
+    "owner": {
+      "value": "dbre-team"
+    },
+    "change_ticket": {
+      "value": "CHG-DEMO-PROD"
+    },
+    "zones": {
+      "value": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "services": {
+      "value": {
+        "api": {
+          "replicas": 3,
+          "enabled": true,
+          "tier": "frontend"
+        },
+        "worker": {
+          "replicas": 3,
+          "enabled": true,
+          "tier": "backend"
+        }
+      }
+    },
+    "database": {
+      "value": {
+        "replicas": 3,
+        "backup_enabled": true,
+        "encrypted": true,
+        "deletion_protection": true
+      }
+    },
+    "tags": {
+      "value": {
+        "cost_center": "demo-prod",
+        "managed_by": "terraform"
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "terraform_data.workload[\"api@a\"]",
+      "name": "workload",
+      "index": "api@a",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "api@a",
+            "name": "api",
+            "zone": "a",
+            "tier": "frontend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"api@b\"]",
+      "name": "workload",
+      "index": "api@b",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "api@b",
+            "name": "api",
+            "zone": "b",
+            "tier": "frontend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"api@c\"]",
+      "name": "workload",
+      "index": "api@c",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "api@c",
+            "name": "api",
+            "zone": "c",
+            "tier": "frontend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"worker@a\"]",
+      "name": "workload",
+      "index": "worker@a",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "worker@a",
+            "name": "worker",
+            "zone": "a",
+            "tier": "backend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"worker@b\"]",
+      "name": "workload",
+      "index": "worker@b",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "worker@b",
+            "name": "worker",
+            "zone": "b",
+            "tier": "backend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.workload[\"worker@c\"]",
+      "name": "workload",
+      "index": "worker@c",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "key": "worker@c",
+            "name": "worker",
+            "zone": "c",
+            "tier": "backend",
+            "replicas": 3,
+            "environment": "prod",
+            "tags": {
+              "cost_center": "demo-prod",
+              "managed_by": "terraform",
+              "owner": "dbre-team",
+              "environment": "prod"
+            }
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.audit",
+      "name": "audit",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "input": {
+            "environment": "prod",
+            "owner": "dbre-team",
+            "change_ticket": "CHG-DEMO-PROD",
+            "database": {
+              "replicas": 3,
+              "backup_enabled": true,
+              "encrypted": true,
+              "deletion_protection": true
+            },
+            "workload_keys": [
+              "api@a",
+              "api@b",
+              "api@c",
+              "worker@a",
+              "worker@b",
+              "worker@c"
+            ]
+          }
+        }
+      },
+      "mode": "managed",
+      "type": "terraform_data",
+      "provider_name": "terraform.io/builtin/terraform"
+    }
+  ]
+}

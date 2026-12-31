@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -24,8 +23,7 @@
       "permission_model_reviewed",
       "concurrency_bounded",
       "failure_tolerance_zero",
-      "target_matrix_signed",
-      "destructive_operation"
+      "target_matrix_signed"
     ],
     "security": [
       "least_privilege",

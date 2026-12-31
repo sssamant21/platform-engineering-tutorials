@@ -1,4 +1,5 @@
 ---
 service_name: chapter062-default
-service_port: 18062
+service_port: 18060
 service_owner: platform-sre-dbre
+service_config_root: "{{ playbook_dir }}/../sandbox"

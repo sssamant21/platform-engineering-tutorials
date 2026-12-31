@@ -1,15 +1,19 @@
 # Chapter 035 — Terraform Reusable Modules Production Engineering Capstone
 
+[← 034](034-terraform-module-testing-mock-providers-ci-quality-gates.md) · [Part 07](../README.md#part-07) · [Contents](../README.md) · [Lab 035](../labs/chapter-035/) · [036 →](036-aws-infrastructure-as-code-foundations-terraform-aws-provider.md)
+
 **Part 07 — Reusable Modules · Final Capstone · Chapter 035/120**  
 **Audience:** Platform Engineering, SRE, DBRE, DevSecOps and incident commanders  
-**Prerequisites:** Chapters 001–034 · **Lab:** Terraform >=1.7, Python >=3.9, Bash; built-in \`terraform_data\` only  
-**Publication != acceptance:** lab execution, provider integration, security review and production sign-off must be evidenced separately.
+**Prerequisites:** Chapters 001–034 · **Lab:** Terraform >=1.7, Python >=3.9, Bash; built-in `terraform_data` only
+
+**Operational acceptance** — lab execution, provider integration, security review and production sign-off must be evidenced separately.
 
 ## 1. Capstone mission and success criteria
 
 Design, release, test, deploy, observe and recover a reusable **network → database → application** Terraform module stack using governed interfaces, immutable release metadata, safe environment separation, native tests, CI gates and DBRE operational acceptance. The capstone integrates Chapters 031–034 into a single change-control workflow and produces a 100-point release readiness scorecard.
 
-You will:
+The capstone covers eight tasks.
+
 1. Design typed, versioned module interfaces and output contracts.
 2. Build three independently owned reusable modules and compose them without leaking implementation details.
 3. Govern module release provenance, version constraints and source immutability.
@@ -52,23 +56,28 @@ Module boundaries are **not** state, access-control or security boundaries. Sepa
 
 ## 3. Theory: module architecture and contract evolution
 
-Each module publishes a \`contract\` output containing \`schema_version\` and stable fields. Consumers accept typed objects, validate versions and environment identity, and depend only on declared outputs. Optional attributes should use safe defaults. \`nullable = false\` protects required inputs from explicit null; \`validation\` checks syntactic and semantic ranges; \`precondition\` guards cross-input invariants. None of these replaces real cloud IAM, encryption or recovery testing.
+For an initial dev creation, match each resource name, module path and instance key to its address. Reject generated import configuration and unexpected or unresolved replacement triggers. This is the policy for these lab records. Terraform supports replacement triggers in configurations that intentionally declare them.
 
-Use SemVer for release communication. Adding an optional input is typically compatible; removing an output, tightening validation or changing defaults may be breaking. A resource address change may require a reviewed \`moved\` block. A Git revert changes configuration, **not** database contents or Terraform state history.
+Each module publishes a `contract` output containing `schema_version` and stable fields. Consumers accept typed objects, validate versions and environment identity, and depend only on declared outputs. Optional attributes should use safe defaults. A variable with `nullable = false` requires a non-null result. A declared non-null default can replace an explicit null. Validate nested values separately and use preconditions for cross-input invariants. None of these replaces real cloud IAM, encryption or recovery testing.
+
+Use SemVer for release communication. Adding an optional input is typically compatible; removing an output, tightening validation or changing defaults may be breaking. A resource address change may require a reviewed `moved` block. A Git revert changes configuration, **not** database contents or Terraform state history.
 
 ## 4. Theory: version, registry and dependency governance
 
-Registry modules use \`source\` plus \`version\`; Git modules use \`source = "git::...?...ref=<reviewed full SHA>"\`. The root provider lockfile pins provider selections, **not** child module releases. Use reviewed immutable releases, provenance verification, vulnerability scans, dependency ownership, release notes, approved major versions and consumer compatibility tests. Registry publication is separate from successful production promotion.
+Registry modules use `source` plus `version`; Git modules use `source = "git::https://github.com/example/platform-modules.git//network?ref=0123456789abcdef0123456789abcdef01234567"`. The root provider lockfile pins provider selections, **not** child module releases. Use reviewed immutable releases, provenance verification, vulnerability scans, dependency ownership, release notes, approved major versions and consumer compatibility tests. Registry publication is separate from successful production promotion.
+
+For Git, the catalog version is release metadata and the ref selects the checkout. For registry sources, pin the exact reviewed release and verify its origin. Module release versions and contract schema versions evolve independently. A provider lock file may be absent when only the built-in provider is used.
 
 The executable lab uses local modules so it works without registry access. The release catalog is a **declared educational fixture**; it does not cryptographically verify a signature, published registry artifact or Git SHA.
 
 ## 5. Theory: test and delivery gates
 
-Testing layers:
+The following checks cover different risks.
+
 - HCL format and static validation.
-- Native \`.tftest.hcl\` plan assertions and negative \`expect_failures\` cases.
+- Native `.tftest.hcl` local apply assertions and negative `expect_failures` cases.
 - Python policy tests for module ownership, release metadata, schema versions, dependency cycles, state isolation, backups and destructive actions.
-- Plan JSON inspection: deny \`delete\` and replacement actions unless a separate reviewed production policy explicitly permits them.
+- Plan JSON inspection: deny `delete` and replacement actions unless a separate reviewed production policy explicitly permits them.
 - Disposable integration testing against actual providers.
 - Production DBRE acceptance: snapshots/PITR, replication, data integrity, query health, failover, RPO/RTO and SLO checks.
 
@@ -85,61 +94,88 @@ labs/chapter-035/
   modules/application/{versions.tf,variables.tf,main.tf,outputs.tf}
   tests/{contracts.tftest.hcl,negative.tftest.hcl}
   fixtures/{release-safe.json,release-unsafe.json,plan-safe.json,plan-destructive.json}
-  capstone-policy.json, capstone_gate.py, test_capstone_gate.py
+  capstone-policy.json, capstone_gate.py, check_runs.py, test_capstone_gate.py
   ci/{github-actions.yml.example,gitlab-ci.yml.example}
   run-preflight.sh, runbook.md, acceptance.md, .gitignore
 ~~~
 
-All Terraform resources are \`terraform_data\` and require no cloud account. The lab models infrastructure **contracts**, not real networks or databases.
+All Terraform resources are `terraform_data` and require no cloud account. The lab models infrastructure **contracts**, not real networks or databases.
 
 ## 7. Lab 1 — Bootstrap and static acceptance
 
+Use a fresh disposable checkout on encrypted storage. Review the modules and tests first. Use one Bash session without cloud credentials, Terraform overrides, existing state or auto-loaded variable files. Start at the repository root.
+
 ~~~bash
+set -euo pipefail
+umask 077
 cd infrastructure-as-code/labs/chapter-035
 terraform version
-terraform fmt -recursive
 terraform fmt -check -recursive
-terraform init -backend=false -input=false
+terraform init -input=false
 terraform validate
 terraform providers
 ~~~
 
-Expected: valid configuration and only the built-in Terraform provider. Do not apply dev and prod variable files against the same local state.
+Confirm only the built-in provider is required. Keep prod and staging inputs out of this dev root.
 
 ## 8. Lab 2 — Native contract and negative tests
 
 ~~~bash
-terraform test -verbose
+terraform test -json | python3 check_runs.py
 python3 -m unittest -v test_capstone_gate.py
 ~~~
 
-Native tests validate schema versions, dependency contract flow, production safety requirements and rejection of invalid input. Tests use \`command = plan\` so no infrastructure is applied. Confirm negative tests fail for the intended variable or precondition.
+Require six completed native runs and a passing summary. The positive run applies local terraform_data resources in test state to check computed IDs, schema versions, backup and encryption flags and audit data. Investigate any cleanup warnings. Two negative plans target root variables. Three select the database child as their test root and vary one production safeguard at a time. Confirm the expected resource precondition caused each rejection. A missing run or skipped test blocks preflight.
 
 ## 9. Lab 3 — Policy, release and plan gates
 
 ~~~bash
-python3 capstone_gate.py fixtures/release-safe.json fixtures/plan-safe.json capstone-policy.json
-python3 capstone_gate.py fixtures/release-unsafe.json fixtures/plan-destructive.json capstone-policy.json
 bash run-preflight.sh
 ~~~
 
-Expected: safe fixture passes, unsafe fixture denied. Deliberately mutate: missing owner, missing ticket, floating Git ref, mismatched major version, missing provenance, missing native test attestation, module cycle, cross-environment state namespace, backup disabled, replica count below three, or replacement action. Each must be rejected. **Do not treat self-reported test flags as independent CI evidence.**
+Full preflight reruns the checks, verifies the synthetic release and separately rejects unsafe metadata and destructive actions. It inspects an initial dev plan and deletes that temporary plan. The optional `--policy-only` flag runs Python checks alone.
+
+The gate compares exact module versions, owners, majors and sources against the exercise catalog. A change to the release manifest alone cannot approve a new major. The gate also checks schema versions, dependencies, target identity, state namespace and production declarations. The policy and fixtures share a repository. Protect policy changes independently and authenticate evidence against the specific revision and plan before any promotion.
+
+The example pipelines run local checks. Configure required jobs, approval rules, secret scanning and real integration tests separately. Review the pinned CLI for compatibility and pin actions and images by reviewed immutable revisions before deployment.
 
 ## 10. Lab 4 — Disposable deployment and plan inspection
 
+Use the same clean dev checkout. Keep the saved plan and its JSON private. Recheck this exact plan because preflight discarded its own copy.
+
 ~~~bash
-terraform plan -var-file=environments/dev.tfvars -out=chapter035.tfplan
-terraform show -json chapter035.tfplan > chapter035-plan.json
-terraform apply chapter035.tfplan
-terraform state list
-terraform output -json
-terraform plan -var-file=environments/dev.tfvars -detailed-exitcode
-echo "exit=$?"
+[[ $(terraform workspace show) == default ]]
+private=$(mktemp -d)
+terraform plan -input=false -var-file=environments/dev.tfvars -out="$private/dev.tfplan"
+terraform show -json "$private/dev.tfplan" > "$private/plan.json"
+python3 capstone_gate.py --initial-dev "$private/plan.json"
+terraform show "$private/dev.tfplan"
 ~~~
 
-Expect network, database and application resource addresses. An unchanged second plan should exit 0. Saved plans and state are sensitive and must not be committed or uploaded to untrusted CI artifacts.
+Review all proposed values. Continue only for the four expected local creations. Protect the plan from edits between review and apply.
+
+~~~bash
+printf '%s\n' module.application.terraform_data.application module.database.terraform_data.database \
+  module.network.terraform_data.network terraform_data.audit > "$private/expected"
+terraform apply "$private/dev.tfplan"
+terraform state list | LC_ALL=C sort | diff - "$private/expected"
+terraform output
+terraform plan -input=false -var-file=environments/dev.tfvars -detailed-exitcode
+~~~
+
+Require exit 0 for the second plan. Exit 1 means error and 2 means changes. Stop on either. Verify both ID links and the change ticket.
+
+The initial-dev mode checks plan format 1.2, expected variable values, built-in provider, inventory and creation actions. It cannot establish that every planned attribute is safe. The separate synthetic production exercise permits one database update and three no-ops. Its evidence flags and namespace are declarations. Never use those fixtures to authorize a deployment. The Python gate exits 1 for a denial and 2 for usage or input errors.
 
 ## 11. Lab 5 — Promotion simulation and change governance
+
+Run this simulation using in-memory fixture copies. It exercises declared dev, staging and prod targets without connecting to them.
+
+~~~bash
+python3 -m unittest -v test_capstone_gate.CapstoneGateTests.test_simulated_promotion test_capstone_gate.CapstoneGateTests.test_colliding_targets test_capstone_gate.CapstoneGateTests.test_self_approval test_capstone_gate.CapstoneGateTests.test_recovery
+~~~
+
+For a separate approved rollout, follow these steps.
 
 1. Inventory consumer roots, state backends, owners, module source revisions and provider lockfiles.
 2. Record the release catalog SHA, change ticket, approval and environment.
@@ -147,7 +183,7 @@ Expect network, database and application resource addresses. An unchanged second
 4. Re-run in staging with separate backend and credentials.
 5. Require DBRE backup/restore evidence and maintenance window before production.
 6. Compare planned address and replacement changes across environments.
-7. Promote only the exact reviewed release.
+7. Generate a fresh plan per environment. Bind approval to the exact release, inputs, backend, current state version and plan. Discard stale plans.
 8. Validate service SLO, database replication, backups and audit trail after apply.
 
 **Safety:** this repository does not configure real remote backends. Treat the promotion steps as a runbook, not as permission to apply production resources.
@@ -195,7 +231,7 @@ Never disable a guard to make a red pipeline green. Preserve sanitized logs, exa
 
 ## 15. Production runbooks
 
-**Release approval:** code owner review → contract and compatibility matrix → unit/native tests → real integration test → policy gate → immutable release → signed provenance → staging plan → DBRE approval → production plan → apply → SLO evidence.
+**Release approval:** code owner review → contract and compatibility matrix → unit/native tests → real integration test → policy gate → immutable release → signed provenance → staging plan → production plan → DBRE approval → locked apply → SLO evidence.
 
 **Unexpected delete/replace:** freeze pipeline → retain plan and state snapshot securely → identify resource address/provider change → assess backup and RPO → approve migration or revert change → fresh plan.
 
@@ -216,17 +252,45 @@ Never disable a guard to make a red pipeline green. Preserve sanitized logs, exa
 | DBRE/SRE recovery, observability and runbooks | 15 |
 | Audit evidence and rollback exercise | 10 |
 
-Pass >=85, with **zero critical failures**: production destructive plan without approval, missing backup, secret leakage, cross-environment state, unverified module source, bypassed tests or false recovery claims. Record each criterion in \`acceptance.md\` with real evidence before declaring operational readiness.
+Pass >=85, with **zero critical failures**: production destructive plan without approval, missing backup, secret leakage, cross-environment state, unverified module source, bypassed tests or false recovery claims. Record each criterion in `acceptance.md` with real evidence before declaring operational readiness.
 
 ## 17. Cleanup and next steps
 
+Confirm the local dev root and exact inventory before planning cleanup.
+
 ~~~bash
-terraform destroy -var-file=environments/dev.tfvars
-terraform state list
+[[ $(terraform workspace show) == default ]]
+terraform state list | LC_ALL=C sort | diff - "$private/expected"
+terraform plan -destroy -input=false -var-file=environments/dev.tfvars -out="$private/cleanup.tfplan"
+terraform show "$private/cleanup.tfplan"
 ~~~
 
-Destroy only the disposable local lab. Keep secrets, state and plan files out of Git.
+Proceed only after reviewing exactly four local deletions.
 
-**Part 07 complete on publication of Chapters 031–035.** Completion of content is not proof of live lab or production acceptance.
+~~~bash
+terraform apply "$private/cleanup.tfplan"
+terraform state list > "$private/remaining"
+[[ ! -s "$private/remaining" ]]
+~~~
 
-**Next: Chapter 036 — AWS Infrastructure as Code Foundations and Terraform AWS Provider.**
+Dispose of the private directory and disposable checkout, including state backups, under the retention policy. Keep raw plans and credentials out of logs and Git.
+
+Part 07 content review and production acceptance are tracked separately. Leave live checks pending in acceptance.md until measured.
+
+> **Operational check.** Terraform tests can create real infrastructure. Review providers and cleanup before running unfamiliar tests. [Test command](https://developer.hashicorp.com/terraform/cli/commands/test).
+
+## Official references
+
+- [Native tests](https://developer.hashicorp.com/terraform/language/tests)
+- [Test command](https://developer.hashicorp.com/terraform/cli/commands/test)
+- [Module sources](https://developer.hashicorp.com/terraform/language/modules/configuration)
+- [Lock file](https://developer.hashicorp.com/terraform/language/files/dependency-lock)
+- [Refactoring](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+- [Object defaults](https://developer.hashicorp.com/terraform/language/expressions/type-constraints)
+- [Plan JSON](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Plan options](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Plan inspection](https://developer.hashicorp.com/terraform/cli/commands/show)
+- [Sensitive values](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+
+[← 034](034-terraform-module-testing-mock-providers-ci-quality-gates.md) · [Part 07](../README.md#part-07) · [Contents](../README.md) · [Lab 035](../labs/chapter-035/) · [036 →](036-aws-infrastructure-as-code-foundations-terraform-aws-provider.md)

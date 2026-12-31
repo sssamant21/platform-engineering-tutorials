@@ -1,0 +1,117 @@
+[
+  {
+    "previous_digest": "GENESIS",
+    "payload": {
+      "control": "IAC-001",
+      "mapping_digest": "d0c388ce84aa9095b24f6ae146009fd02137d73b8609b82c02bdec3af9dc61e9",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "SRE",
+      "status": "PASS"
+    },
+    "digest": "e354b7fcef3f76b09f18c74a24074a2e9bcf73b193a9eb215538015a64847452"
+  },
+  {
+    "previous_digest": "e354b7fcef3f76b09f18c74a24074a2e9bcf73b193a9eb215538015a64847452",
+    "payload": {
+      "control": "IAC-002",
+      "mapping_digest": "efe3de9fa5b7534c127330a7639057f66c352c2b2322bb24a0bc078609996aff",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "Security",
+      "status": "PASS"
+    },
+    "digest": "29c1b9fcb5cf2c4a556b83b1cd41f26aa427adb740ba52401b65b23bcdf84a5a"
+  },
+  {
+    "previous_digest": "29c1b9fcb5cf2c4a556b83b1cd41f26aa427adb740ba52401b65b23bcdf84a5a",
+    "payload": {
+      "control": "IAC-003",
+      "mapping_digest": "36e4d5ff2e402d803524a5ddefed7eb3ee7d3f7b0caafde27d82fcbc32262140",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "DBRE",
+      "status": "PASS"
+    },
+    "digest": "efdbfd5cdedda31af77ec6eae6abb04e30f4847d46cfb0156b20a530dc89250f"
+  },
+  {
+    "previous_digest": "efdbfd5cdedda31af77ec6eae6abb04e30f4847d46cfb0156b20a530dc89250f",
+    "payload": {
+      "control": "IAC-004",
+      "mapping_digest": "5549c7e6292270018a5d24469d3a6ab6c89d34bc0750f9d0769067b3e2a58cc8",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "SRE",
+      "status": "EXCEPTION",
+      "exception_digest": "41e3eb4be3d7070b262aa2deb445628a2790e86e084a69933b6c64d12cb63b5d"
+    },
+    "digest": "db90ccbd71a97ae8df8727247eb86f89c97b404610bf3d0dabde8046bdd13f34"
+  },
+  {
+    "previous_digest": "db90ccbd71a97ae8df8727247eb86f89c97b404610bf3d0dabde8046bdd13f34",
+    "payload": {
+      "control": "IAC-005",
+      "mapping_digest": "5c221df2242bf91ac3f3092d9375c5b811b341a87864f22dd4f6726681b4cbe6",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "Security",
+      "status": "PASS"
+    },
+    "digest": "c3733cc82d21c852be3dd27ee6b651cec6029a83dc24aa1ab3e128930e2d90fb"
+  },
+  {
+    "previous_digest": "c3733cc82d21c852be3dd27ee6b651cec6029a83dc24aa1ab3e128930e2d90fb",
+    "payload": {
+      "control": "IAC-006",
+      "mapping_digest": "6bc5bbdd1aae69212b6e439035437b4b0c251a1a8c30952c136a28c420d2b6c7",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "DBRE",
+      "status": "PASS",
+      "rpo_minutes": 5,
+      "rto_minutes": 30
+    },
+    "digest": "50dc9d6c694af1e2a5d6c01c6e48b4e63aed39d8c3a6f3a37600e1879f702c8f"
+  },
+  {
+    "previous_digest": "50dc9d6c694af1e2a5d6c01c6e48b4e63aed39d8c3a6f3a37600e1879f702c8f",
+    "payload": {
+      "control": "IAC-007",
+      "mapping_digest": "d52c64813347635c643c80f700b6843b243805182aba9f39c84caa14422eaea8",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "SRE",
+      "status": "PASS"
+    },
+    "digest": "1eb5e86ee192129a42a5bcd9dcdcede38d163cc62dc3b0a2516ff69227297826"
+  },
+  {
+    "previous_digest": "1eb5e86ee192129a42a5bcd9dcdcede38d163cc62dc3b0a2516ff69227297826",
+    "payload": {
+      "control": "IAC-008",
+      "mapping_digest": "2768136878b13db2673e78dbeaf95b9a2e4c200218c9ac80a68c251f8ec494a3",
+      "artifact_digest": "sha256:1428fe3fe346044225af13e66cfbcf85031ffb973ad7ef72215b9ee1b8dffb9f",
+      "period": "2026-Q4",
+      "collector": "lab-collector",
+      "observed_hour": 2399,
+      "owner": "Security",
+      "status": "PASS"
+    },
+    "digest": "6299ca338e81903b78917e8cfb366ed5830c798e738652479c400e31fe7ebd1f"
+  }
+]

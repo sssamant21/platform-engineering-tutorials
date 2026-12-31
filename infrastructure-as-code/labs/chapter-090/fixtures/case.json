@@ -1,0 +1,22 @@
+{
+  "run_id": "iac090-run-0001",
+  "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+  "finding": {
+    "environment": "staging",
+    "impact": "medium",
+    "destructive": false,
+    "database": false
+  },
+  "owner": "platform",
+  "reviewer": "security",
+  "stages": [
+    "detected",
+    "classified",
+    "approved",
+    "reconciled",
+    "verified",
+    "closed"
+  ],
+  "slo_healthy": true,
+  "post_change_matches": true
+}

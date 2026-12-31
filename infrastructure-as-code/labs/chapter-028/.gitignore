@@ -3,6 +3,8 @@
 *.tfstate.*
 *.tfplan
 *-plan.json
+!sample-safe-plan.json
+!sample-destructive-plan.json
 private-state.json
 crash.log
 crash.*.log
@@ -11,3 +13,7 @@ __pycache__/
 *.tfvars
 !environments/dev.tfvars
 !environments/prod.tfvars
+
+*.tfvars.json
+*.tfstate.lock.info
+terraform.tfstate.d/

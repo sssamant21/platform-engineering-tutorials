@@ -1,0 +1,48 @@
+{
+  "principal": "orders-stage-admin",
+  "resource": "orders/stage/postgres",
+  "action": "destroy",
+  "plan": {
+    "resource": {
+      "tenant": "orders",
+      "environment": "stage",
+      "kind": "postgres",
+      "namespace": "orders-stage",
+      "state_key": "orders/stage/postgres/terraform.tfstate",
+      "key_alias": "orders-stage-key"
+    },
+    "action": "destroy",
+    "release": "v1.2.3"
+  },
+  "emergency": null,
+  "workload_identity": true,
+  "policy": {
+    "version": "tenant-policy-v1",
+    "result": "allow",
+    "digest": "b5c676428fa5170ea877cdf7bd12ee7b01104639560a0b740e6187a2ba0ab92a",
+    "evaluated": "2026-10-19T11:57:00Z"
+  },
+  "reviews": {
+    "retirement": {
+      "actor": "owner-4",
+      "digest": "b5c676428fa5170ea877cdf7bd12ee7b01104639560a0b740e6187a2ba0ab92a",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    },
+    "change": {
+      "actor": "change-1",
+      "digest": "b5c676428fa5170ea877cdf7bd12ee7b01104639560a0b740e6187a2ba0ab92a",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    },
+    "dbre": {
+      "actor": "dbre-3",
+      "digest": "b5c676428fa5170ea877cdf7bd12ee7b01104639560a0b740e6187a2ba0ab92a",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    }
+  }
+}

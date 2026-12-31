@@ -23,3 +23,10 @@ Revoke and rotate leaked credentials; audit backend and CI logs; validate access
 
 ## Post-change
 Verify drift, application SLO, database connectivity, FinOps and signed change record.
+
+## Evidence before resuming writes
+
+- For a disputed snapshot, record backend object versions, workspace, checksums and CI history. Two diverging copies can share lineage and serial. Compare object identities with the infrastructure inventory before electing a writer.
+- For a provider incident, preserve the old lock file and snapshots. Test the previous provider against a disposable copy before considering a downgrade. An upgraded resource schema may require forward repair.
+- For a rename, verify the previous and new addresses, stable IDs and downstream outputs. Stop if either an unrelated creation or deletion appears.
+- For a database, prove data recovery separately. Restoring IaC state does not restore transactions.

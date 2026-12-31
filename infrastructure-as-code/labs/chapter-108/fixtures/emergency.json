@@ -1,0 +1,40 @@
+{
+  "principal": "orders-stage-operator",
+  "resource": "orders/stage/web",
+  "action": "plan",
+  "plan": {
+    "resource": {
+      "tenant": "orders",
+      "environment": "stage",
+      "kind": "web",
+      "namespace": "orders-stage",
+      "state_key": "orders/stage/web/terraform.tfstate",
+      "key_alias": "orders-stage-key"
+    },
+    "action": "plan",
+    "release": "v1.2.3"
+  },
+  "emergency": {
+    "id": "INC-0108",
+    "issued": "2026-10-19T11:30:00Z",
+    "expires": "2026-10-19T12:30:00Z",
+    "revoked": false,
+    "authorized_by": "incident-5"
+  },
+  "workload_identity": true,
+  "policy": {
+    "version": "tenant-policy-v1",
+    "result": "allow",
+    "digest": "b1535060e60cd8fe1f8c02a66d61c5769ffd9e63374c0b3f8b2d6ff1d223b51c",
+    "evaluated": "2026-10-19T11:57:00Z"
+  },
+  "reviews": {
+    "security": {
+      "actor": "security-2",
+      "digest": "b1535060e60cd8fe1f8c02a66d61c5769ffd9e63374c0b3f8b2d6ff1d223b51c",
+      "approved": true,
+      "at": "2026-10-19T11:59:00Z",
+      "expires": "2026-10-19T12:20:00Z"
+    }
+  }
+}

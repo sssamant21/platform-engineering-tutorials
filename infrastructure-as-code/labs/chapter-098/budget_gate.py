@@ -1,11 +1,30 @@
-"""Offline actual/forecast budget classification; no alerts sent."""
-from decimal import Decimal,InvalidOperation
-def classify(actual,forecast,budget,thresholds=(50,80,100)):
+"""Evaluate actual and projected full-period dollars independently."""
+
+from billing_gate import amount
+
+LEVELS = ("OK", "NOTICE", "WATCH", "BREACH")
+
+
+def level(value, limit):
+    return LEVELS[sum(100 * value >= pct * limit for pct in (50, 80, 100))]
+
+
+def evaluate(actual, forecast, budget, thresholds=(50, 80, 100)):
+    if (
+        type(thresholds) not in (tuple, list)
+        or list(thresholds) != [50, 80, 100]
+        or any(type(x) is not int for x in thresholds)
+    ):
+        return None
     try:
-        if any(type(x) not in (int,float,str,Decimal) for x in (actual,forecast,budget)):return 'UNKNOWN'
-        a,f,b=[Decimal(str(x)) for x in (actual,forecast,budget)]
-        if not all(x.is_finite() for x in (a,f,b)) or a<0 or f<0 or b<=0:return 'UNKNOWN'
-        if list(thresholds)!=[50,80,100]:return 'UNKNOWN'
-    except (InvalidOperation,ValueError,TypeError):return 'UNKNOWN'
-    percent=max(a,f)/b*100
-    return 'BREACH' if percent>=100 else 'WATCH' if percent>=80 else 'OK'
+        a, f, b = map(amount, (actual, forecast, budget))
+    except ValueError:
+        return None
+    if not b:
+        return None
+    return dict(actual=level(a, b), projected=level(f, b), highest=level(max(a, f), b))
+
+
+def classify(actual, forecast, budget, thresholds=(50, 80, 100)):
+    result = evaluate(actual, forecast, budget, thresholds)
+    return result["highest"] if result else "UNKNOWN"

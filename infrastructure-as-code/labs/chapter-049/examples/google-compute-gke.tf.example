@@ -1,7 +1,7 @@
 # REVIEW ONLY: separate root; billable GCP resources, not production ready.
 terraform {
   required_providers {
-    google = { source = "hashicorp/google", version = "~> 6.0" }
+    google = { source = "hashicorp/google", version = "= 6.50.0" }
   }
 }
 variable "project_id" { type = string }
@@ -10,45 +10,59 @@ variable "network_id" { type = string }
 variable "subnetwork_id" { type = string }
 variable "pod_secondary_range_name" { type = string }
 variable "services_secondary_range_name" { type = string }
+variable "node_service_account" { type = string }
+variable "approved_boot_image" {
+  type = string
+  validation {
+    condition     = can(regex("^projects/[^/]+/global/images/[^/]+$", var.approved_boot_image))
+    error_message = "Supply an approved image resource path without a family alias."
+  }
+}
 provider "google" {
   project = var.project_id
-  region = var.region
+  region  = var.region
 }
 resource "google_compute_instance_template" "review" {
-  name_prefix = "iac-review-"
+  name_prefix  = "iac-review-"
   machine_type = "e2-medium"
   disk {
-    source_image = "projects/debian-cloud/global/images/family/debian-12"
-    auto_delete = true
-    boot = true
+    source_image = var.approved_boot_image
+    auto_delete  = true
+    boot         = true
   }
   network_interface {
     subnetwork = var.subnetwork_id
   }
   shielded_instance_config {
-    enable_secure_boot = true
-    enable_vtpm = true
+    enable_secure_boot          = true
+    enable_vtpm                 = true
     enable_integrity_monitoring = true
   }
   metadata = { enable-oslogin = "TRUE" }
   lifecycle { create_before_destroy = true }
 }
 resource "google_container_cluster" "review" {
-  name = "iac-review-private-gke"
-  location = var.region
-  network = var.network_id
-  subnetwork = var.subnetwork_id
+  name                     = "iac-review-private-gke"
+  location                 = var.region
+  network                  = var.network_id
+  subnetwork               = var.subnetwork_id
   remove_default_node_pool = true
-  initial_node_count = 1
+  initial_node_count       = 1
+  datapath_provider        = "ADVANCED_DATAPATH"
+  node_config {
+    service_account = var.node_service_account
+    oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+    workload_metadata_config { mode = "GKE_METADATA" }
+  }
   networking_mode = "VPC_NATIVE"
   ip_allocation_policy {
-    cluster_secondary_range_name = var.pod_secondary_range_name
+    cluster_secondary_range_name  = var.pod_secondary_range_name
     services_secondary_range_name = var.services_secondary_range_name
   }
   private_cluster_config {
-    enable_private_nodes = true
+    enable_private_nodes    = true
     enable_private_endpoint = true
-    master_ipv4_cidr_block = "172.16.0.0/28"
+    master_ipv4_cidr_block  = "172.16.0.0/28"
   }
   workload_identity_config { workload_pool = "${var.project_id}.svc.id.goog" }
   release_channel { channel = "REGULAR" }

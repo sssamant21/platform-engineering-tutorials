@@ -1,16 +1,10 @@
-stages: [validate, preview, promote]
-offline_capstone:
+stages: [validate]
+offline_validate:
   stage: validate
-  image: python:3.12
+  image: python:3.12-bookworm
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - bash infrastructure-as-code/labs/chapter-080/run-preflight.sh
-preview_disabled:
-  stage: preview
-  when: manual
-  script:
-    - echo 'NOT ENABLED: collect verified provider-native preview and signed digest'
-promote_disabled:
-  stage: promote
-  when: manual
-  script:
-    - echo 'NO APPLY: production OIDC, approval, backup, state locks and SLO required'

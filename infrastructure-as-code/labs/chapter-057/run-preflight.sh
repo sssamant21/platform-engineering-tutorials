@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")"
-python3 compatibility_gate.py fixtures/compatibility-safe.json fixtures/plan-safe.json compatibility-policy.json
-if python3 compatibility_gate.py fixtures/compatibility-unsafe.json fixtures/plan-destructive.json compatibility-policy.json; then
-  echo "ERROR: unsafe fixture passed" >&2
-  exit 1
-fi
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then exit 2; fi
+fixture() {
+  python3 compatibility_gate.py "fixtures/compatibility-$1.json" "fixtures/plan-$2.json" compatibility-policy.json
+}
+reject() {
+  if fixture "$@"; then echo "Unexpected pass" >&2; exit 1
+  else [[ $? == 1 ]] || exit 2
+  fi
+}
+fixture safe safe
+reject unsafe safe
+reject safe destructive
 python3 -m unittest -v test_compatibility_gate.py
-if ! command -v tofu >/dev/null 2>&1; then
-  echo "ERROR: OpenTofu CLI required for full lab acceptance" >&2
-  exit 1
+if [[ ${1:-} == --policy-only ]]; then exit 0; fi
+if [[ -n "$(compgen -A variable TF_ || true)$(compgen -A variable TOFU_ || true)" ]]; then
+  echo "Remove CLI overrides in a clean shell" >&2
+  exit 2
 fi
-tofu fmt -check -recursive
-tofu init -backend=false -input=false
-tofu validate
+export CHECKPOINT_DISABLE=1
+bash examples/opentofu-readonly-audit.sh.example
+python3 drill.py

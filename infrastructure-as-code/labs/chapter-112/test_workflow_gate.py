@@ -6,7 +6,7 @@ class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.e=WorkflowEvent("evt-1","INC-1","team-a","team-a","otel",
             "retry_readonly_plan","stage","approved","executing",
-            True,True,True,True,True,True,True,True,3,1,False,False,False,False)
+            True,True,True,True,True,True,True,True,3,1,False,False,False,False,approval_current=True,binding_verified=True)
     def test_valid(self):
         self.assertEqual(evaluate(self.e)["decision"],"REVIEW_READY")
     def test_cross_tenant(self):

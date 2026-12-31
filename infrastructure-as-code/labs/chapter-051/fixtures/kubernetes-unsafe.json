@@ -2,30 +2,35 @@
   "environment": "prod",
   "cluster_name": "sample-iac-prod-051",
   "namespace": "app-prod",
-  "owner": "production-platform-sre",
-  "change_ticket": "",
+  "owner": "platform-sre",
+  "change_ticket": "CHG-K8S-PROD-051",
   "state_namespace": "iac-prod-sample-iac-prod-051-app-prod",
   "labels": {
     "environment": "prod",
     "managed-by": "terraform",
-    "owner": "production-platform-sre"
+    "owner": "platform-sre"
   },
   "cluster": {
     "context_verified": true,
     "api_healthy": true,
     "provider_pinned": true,
     "state_isolated": true,
-    "short_lived_identity": true
+    "short_lived_identity": true,
+    "server": "https://prod.example.invalid",
+    "context": "sample-iac-prod-051",
+    "tls_verified": false
   },
   "tenant": {
     "namespace_isolated": true,
-    "rbac_least_privilege": false,
+    "rbac_least_privilege": true,
     "network_default_deny": true,
     "dns_egress_reviewed": true,
     "quota_enabled": true,
     "pod_security_enforced": true,
-    "wildcard_cluster_admin": true,
-    "default_service_account_used": false
+    "wildcard_cluster_admin": false,
+    "default_service_account_used": false,
+    "secret_list_allowed": true,
+    "cluster_binding_create_allowed": false
   },
   "workload": {
     "image_digest_pinned": true,
@@ -33,7 +38,7 @@
     "pdb_reviewed": true,
     "resource_requests": true,
     "db_connection_pool_reviewed": true,
-    "stateful_backup_tested": false,
+    "stateful_backup_tested": true,
     "secret_payload_in_state": false
   },
   "operations": {

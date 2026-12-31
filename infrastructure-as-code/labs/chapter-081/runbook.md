@@ -12,3 +12,7 @@
 10. **Policy exception:** time-box, approve, record compensating controls and expiry.
 11. **Detection:** correlate IAM, runner, backend access, secret manager and SLO alerts.
 12. **Postmortem:** document blast radius, rotation, recovery, owner and prevention.
+
+## Rotation decision record
+
+Record the incident owner, affected workloads, credential version identifiers, fresh connection results, service error rates and audit receipt. Exclude actual secret values. During planned rotation, stop before revocation if verification fails. For confirmed compromise, contain access immediately and track any resulting outage. After revocation, verify rejection on new connections and separately address existing sessions. Resume only after independent review of service health and effective access.

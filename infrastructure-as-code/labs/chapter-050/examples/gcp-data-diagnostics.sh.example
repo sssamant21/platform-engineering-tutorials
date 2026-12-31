@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
+# Direct, non-impersonated human CLI profile only.
 set -euo pipefail
-: "${EXPECTED_GCP_PROJECT_ID:?set approved project}"
-actual="$(gcloud config get-value project 2>/dev/null)"
-[[ "$actual" == "$EXPECTED_GCP_PROJECT_ID" ]] || { echo "DENY: project mismatch" >&2; exit 1; }
-gcloud sql instances list --project="$EXPECTED_GCP_PROJECT_ID"
-gcloud storage buckets list --project="$EXPECTED_GCP_PROJECT_ID"
-gcloud compute disks list --project="$EXPECTED_GCP_PROJECT_ID"
+: "${EXPECTED_GCP_ACCOUNT:?approved active CLI account required}"
+: "${EXPECTED_GCP_PROJECT_ID:?approved project ID required}"
+: "${EXPECTED_GCP_PROJECT_NUMBER:?approved project number required}"
+[[ $EXPECTED_GCP_PROJECT_ID =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ && $EXPECTED_GCP_PROJECT_NUMBER =~ ^[0-9]{6,15}$ ]] || exit 2
+# A token or credential override can bypass the selected account.
+for key in CLOUDSDK_AUTH_ACCESS_TOKEN CLOUDSDK_AUTH_ACCESS_TOKEN_FILE CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT; do
+  [[ -z ${!key:-} ]] || { echo "Use a clean direct CLI profile" >&2; exit 1; }
+done
+for property in auth/access_token_file auth/credential_file_override; do
+  value=$(gcloud config get-value "$property")
+  [[ -z "$value" || "$value" == "(unset)" ]] || exit 1
+done
+active=$(gcloud auth list --filter='status:ACTIVE' --format='value(account)')
+project=$(gcloud config get-value project)
+impersonation=$(gcloud config get-value auth/impersonate_service_account)
+[[ "$active" == "$EXPECTED_GCP_ACCOUNT" && "$project" == "$EXPECTED_GCP_PROJECT_ID" ]] || exit 1
+[[ -z "$impersonation" || "$impersonation" == "(unset)" ]] || exit 1
+result=$(gcloud projects describe "$project" --format='value(projectNumber,lifecycleState)')
+[[ "$result" == "$EXPECTED_GCP_PROJECT_NUMBER"$'\t'ACTIVE ]] || exit 1
+gcloud sql instances list --project="$project" --format="value(name,region)"
+gcloud storage buckets list --project="$project" --format="value(name)"
+gcloud compute disks list --project="$project" --format="value(name)"
+echo "CLI profile matched. Verify ADC, federation and backend access independently."

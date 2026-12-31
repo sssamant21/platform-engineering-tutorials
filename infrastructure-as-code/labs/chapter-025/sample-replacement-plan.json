@@ -2,6 +2,32 @@
   "format_version": "1.2",
   "resource_changes": [
     {
+      "address": "module.network.terraform_data.contract",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      },
+      "name": "contract",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform",
+      "module_address": "module.network"
+    },
+    {
+      "address": "module.database.terraform_data.contract",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      },
+      "name": "contract",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform",
+      "module_address": "module.database"
+    },
+    {
       "address": "terraform_data.application",
       "type": "terraform_data",
       "change": {
@@ -9,7 +35,69 @@
           "create",
           "delete"
         ]
+      },
+      "name": "application",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.monitoring",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "update"
+        ]
+      },
+      "name": "monitoring",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
+    },
+    {
+      "address": "terraform_data.audit",
+      "type": "terraform_data",
+      "change": {
+        "actions": [
+          "no-op"
+        ]
+      },
+      "name": "audit",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
+    }
+  ],
+  "complete": true,
+  "applyable": true,
+  "errored": false,
+  "variables": {
+    "environment": {
+      "value": "prod"
+    },
+    "owner": {
+      "value": "dbre-team"
+    },
+    "change_ticket": {
+      "value": "CHG-DEMO-PROD"
+    },
+    "release": {
+      "value": "v2"
+    },
+    "replicas": {
+      "value": 3
+    },
+    "backup_enabled": {
+      "value": true
+    },
+    "encryption_enabled": {
+      "value": true
+    },
+    "deletion_protection": {
+      "value": true
+    },
+    "subnet_ids": {
+      "value": {
+        "primary": "subnet-lab-prod-a",
+        "secondary": "subnet-lab-prod-b"
       }
     }
-  ]
+  }
 }

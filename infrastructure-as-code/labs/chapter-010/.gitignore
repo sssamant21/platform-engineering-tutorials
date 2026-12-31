@@ -10,3 +10,6 @@ crash.*.log
 *.key
 __pycache__/
 .venv/
+*.tfvars.json
+.env
+credentials.tfrc.json

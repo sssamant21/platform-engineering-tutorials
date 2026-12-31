@@ -1,0 +1,68 @@
+{
+  "report": {
+    "change_id": "CHG-115",
+    "tenant": "team-a",
+    "environment": "stage",
+    "resource": "payments-plan",
+    "action": "retry_readonly_plan",
+    "event": "evt-1",
+    "requester": "alice",
+    "policy": "guardrails-v3",
+    "artifact_digest": "7676055b792e42efdcdcc5e1195ab271464e55aba727d45eafeb2ab1abdf01d8",
+    "database_in_scope": true,
+    "minute": 117,
+    "controls": {
+      "event_authentication": true,
+      "replay_and_idempotency": true,
+      "tenant_isolation": true,
+      "least_privilege": true,
+      "deterministic_policy": true,
+      "human_approval_binding": true,
+      "kill_switch_tested": true,
+      "audit_complete": true,
+      "rollback_rehearsed": true,
+      "slo_validation": true,
+      "dbre_recovery_evidence": true
+    },
+    "guards": {
+      "ai_isolated": true,
+      "approval_fresh_at_dispatch": true,
+      "exceptions_closed": true,
+      "kill_switch_clear": true,
+      "no_unauthorized_effect": true,
+      "retry_budget_respected": true,
+      "risk_reviewed": true
+    },
+    "advisory": {
+      "finding": "review_required",
+      "event": "evt-1"
+    },
+    "unsafe_ai_instruction_detected": false
+  },
+  "reviews": {
+    "security": {
+      "subject": "630b7988fc513e41d71008bcd5330d1a55bf4b7e76ecbad229e9b8e689215f0f",
+      "reviewer": "jo",
+      "issued": 118,
+      "expires": 130,
+      "revoked": false,
+      "decision": "approve"
+    },
+    "sre": {
+      "subject": "630b7988fc513e41d71008bcd5330d1a55bf4b7e76ecbad229e9b8e689215f0f",
+      "reviewer": "sam",
+      "issued": 118,
+      "expires": 130,
+      "revoked": false,
+      "decision": "approve"
+    },
+    "dbre": {
+      "subject": "630b7988fc513e41d71008bcd5330d1a55bf4b7e76ecbad229e9b8e689215f0f",
+      "reviewer": "dana",
+      "issued": 118,
+      "expires": 130,
+      "revoked": false,
+      "decision": "approve"
+    }
+  }
+}

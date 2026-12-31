@@ -2,7 +2,7 @@
 
 Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`.
 
-**127 Python unit tests authored; execution not verified.**
+**158 Python tests passed locally. The independent native checks use `bash run-rules.sh` and `python3 delivery_lab.py`. Run `python3 restore_lab.py` for the SQLite drill.**
 
 - `acceptance_gate.py`: synthetic target, 36 declared controls, inventory/telemetry freshness, no destructive actions, RPO/RTO and SLO claims
 - `drift_assess.py`: synthetic desired/managed/actual inventory differences
@@ -11,4 +11,4 @@ Requires Python 3.10+ and Bash. Run `bash run-preflight.sh`.
 - `remediation_assess.py`: advice-only QUARANTINE/HOLD/PROPOSAL_ONLY safety breaker
 - `fixtures/`: safe/unsafe synthetic acceptance, drift, incident and change examples
 
-No live Terraform/OpenTofu, cloud inventory, Prometheus/Alertmanager, OpenTelemetry, GitOps or DBRE restore was executed. **Curriculum Part 19 publication complete; native acceptance pending.**
+The webhook uses local Alertmanager with temporary receivers. The checked-in routing example sends nothing. Live infrastructure, telemetry, on-call delivery and managed recovery remain pending.

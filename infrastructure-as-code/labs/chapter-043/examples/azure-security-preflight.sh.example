@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
+# Interactive Azure public cloud session only. Never print tokens.
 set -euo pipefail
-: "${EXPECTED_AZURE_TENANT_ID:?set approved tenant}"
-: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?set approved subscription}"
-tenant="$(az account show --query tenantId -o tsv)"
-subscription="$(az account show --query id -o tsv)"
-if [[ "$tenant" != "$EXPECTED_AZURE_TENANT_ID" || "$subscription" != "$EXPECTED_AZURE_SUBSCRIPTION_ID" ]]; then
-  echo "DENY: wrong tenant or subscription" >&2
-  exit 1
-fi
-echo "PASS: identity context matches expected tenant/subscription; verify RBAC separately"
+: "${EXPECTED_AZURE_TENANT_ID:?approved tenant required}"
+: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?approved subscription required}"
+: "${EXPECTED_AZURE_USER_OBJECT_ID:?approved user object ID required}"
+guid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+for id in "$EXPECTED_AZURE_TENANT_ID" "$EXPECTED_AZURE_SUBSCRIPTION_ID" "$EXPECTED_AZURE_USER_OBJECT_ID"; do
+  [[ $id =~ $guid ]] || exit 2
+done
+context=$(az account show --query '[[tenantId,id,state,environmentName,user.type]]' -o tsv)
+expected=$(printf '%s\t%s\tEnabled\tAzureCloud\tuser' "$EXPECTED_AZURE_TENANT_ID" "$EXPECTED_AZURE_SUBSCRIPTION_ID")
+[[ $context == "$expected" ]] || exit 1
+principal=$(az ad signed-in-user show --query id -o tsv)
+[[ $principal == "$EXPECTED_AZURE_USER_OBJECT_ID" ]] || exit 1
+echo "Interactive CLI context matched. Check provider and backend identities separately."

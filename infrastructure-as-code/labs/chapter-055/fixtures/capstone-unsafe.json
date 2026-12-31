@@ -16,7 +16,13 @@
     "cni_enforced": true,
     "csi_ready": true,
     "observability_ready": true,
-    "capacity_reviewed": true
+    "capacity_reviewed": true,
+    "healthy_zones": 0,
+    "hpa_max": 12,
+    "surge": 2,
+    "draining": 1,
+    "processes": 2,
+    "pool": 10
   },
   "security": {
     "dedicated_service_accounts": true,
@@ -26,7 +32,7 @@
     "dns_db_egress_scoped": true,
     "quotas_enforced": true,
     "secrets_excluded_from_state": true,
-    "wildcard_cluster_admin": true
+    "wildcard_cluster_admin": false
   },
   "delivery": {
     "provider_chart_pinned": true,
@@ -36,11 +42,18 @@
     "rollout_tested": true,
     "pdb_reviewed": true,
     "rollback_tested": true,
-    "competing_reconciler": true
+    "competing_reconciler": false,
+    "reconcilers": [
+      "argocd",
+      "terraform"
+    ],
+    "addon_owner": "terraform",
+    "replica_owner": "hpa",
+    "chart_version": "1.1.0"
   },
   "operations": {
     "backup_tested": true,
-    "restore_tested": false,
+    "restore_tested": true,
     "rpo_rto_measured": true,
     "game_day_completed": true,
     "audit_logs_enabled": true,
@@ -48,6 +61,17 @@
     "dbre_approved": true,
     "change_approved": true,
     "unapproved_destroy": false,
-    "unapproved_pvc_delete": true
+    "unapproved_pvc_delete": false,
+    "month_days": 30,
+    "bad_seconds": 1800,
+    "latency_samples": 10000,
+    "within_300ms": 9600,
+    "recovered_through": 1735725000,
+    "interrupted_at": 1735725600,
+    "verified_at": 1735729201,
+    "writer_fenced": true,
+    "integrity_passed": true,
+    "telemetry_complete": true,
+    "wal_continuous": true
   }
 }

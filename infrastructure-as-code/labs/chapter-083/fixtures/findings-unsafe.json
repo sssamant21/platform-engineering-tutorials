@@ -4,6 +4,7 @@
     "severity": "critical",
     "owner": "DBRE",
     "fingerprint": "synthetic-fp2",
-    "status": "open"
+    "status": "open",
+    "kind": "vulnerability"
   }
 ]

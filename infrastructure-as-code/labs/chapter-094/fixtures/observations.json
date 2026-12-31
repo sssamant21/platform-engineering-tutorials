@@ -1,0 +1,40 @@
+{
+  "run_id": "run-094",
+  "service": "payments",
+  "environment": "staging",
+  "ticket": "CHG-094-LAB",
+  "source_commit": "0123456789abcdef",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "window_end": 98,
+  "period_requests": 1000000,
+  "period_bad": 200,
+  "windows": {
+    "5m": [
+      1000,
+      0
+    ],
+    "30m": [
+      5000,
+      1
+    ],
+    "1h": [
+      10000,
+      2
+    ],
+    "6h": [
+      50000,
+      25
+    ],
+    "3d": [
+      250000,
+      50
+    ]
+  },
+  "alert_fired": 80,
+  "alert_received": 81,
+  "recovered_through": 5,
+  "outage": 10,
+  "service_ready": 40,
+  "integrity_verified": true,
+  "application_probe_passed": true
+}

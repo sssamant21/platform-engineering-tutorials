@@ -1,21 +1,14 @@
 {
   "allowed_provider_sources": [
-    "hashicorp/aws",
-    "hashicorp/azurerm",
-    "hashicorp/google"
+    "hashicorp/aws"
   ],
   "allowed_regions": [
     "us-east-1",
-    "us-west-2",
-    "eastus",
-    "westus2",
-    "us-central1"
+    "us-west-2"
   ],
   "allowed_identity_prefixes": [
     "oidc://",
-    "role://",
-    "managed-identity://",
-    "workload-identity://"
+    "role://"
   ],
   "allowed_resource_types": [
     "terraform_data"

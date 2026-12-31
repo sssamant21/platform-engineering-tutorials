@@ -7,3 +7,5 @@ crash.*.log
 __pycache__/
 *.auto.tfvars
 *.tfvars
+
+*.tfvars.json

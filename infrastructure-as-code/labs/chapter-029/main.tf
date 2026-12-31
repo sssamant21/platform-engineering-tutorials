@@ -21,8 +21,8 @@ resource "terraform_data" "database" {
 }
 resource "terraform_data" "application" {
   input = {
-    environment   = var.environment
-    database_name = terraform_data.database.output.environment
-    change_ticket = var.change_ticket
+    environment          = var.environment
+    database_environment = terraform_data.database.output.environment
+    change_ticket        = var.change_ticket
   }
 }

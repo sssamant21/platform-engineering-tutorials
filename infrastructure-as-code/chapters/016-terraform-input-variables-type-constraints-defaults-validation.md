@@ -1,6 +1,8 @@
 # Chapter 016 — Terraform Input Variables, Type Constraints, Defaults and Validation
 
-**Part 04 — Variables and Expressions** | **Audience:** SRE, DBRE, Platform Engineering | **Lab cost:** $0 (built-in Terraform provider only) | **Publication status:** Published; live lab acceptance pending
+[← 015](015-terraform-language-lifecycle-state-change-management-capstone.md) · [Part 04](../README.md#part-04) · [Contents](../README.md) · [Lab 016](../labs/chapter-016/) · [017 →](017-terraform-local-values-expressions-functions-dynamic-configuration.md)
+
+**Part 04 — Variables and Expressions** | **Audience:** SRE, DBRE, Platform Engineering | **Lab cost:** $0 (built-in Terraform provider only) | **Publication status:** [See course evidence](../STATUS.md).
 
 ## Objectives
 Design reliable module input contracts using primitive, collection and structural types; set safe defaults; understand nullable and sensitive variables; apply validation rules and cross-variable constraints with version awareness; reason about input precedence; use per-environment tfvars without leaking credentials; run automated tests and operational preflight checks; diagnose production misconfiguration.
@@ -39,19 +41,22 @@ variable "environment" {
 }
 ~~~
 
-**Primitive:** string, number, bool. **Collections:** list(T), set(T), map(T). **Structural:** object({ key = T }), tuple([T1, T2]). **Dynamic:** any (use sparingly). An object can contain optional attributes, for example \`optional(string, "standard")\`, when supported by the pinned CLI. Sets remove duplicates and have no meaningful positional order; convert to stable keys for resource for_each.
+**Primitive:** string, number, bool. **Collections:** list(T), set(T), map(T). **Structural:** object({ key = T }), tuple([T1, T2]). `any` is a placeholder for a type Terraform infers. Object conversion can discard extra keys, so check spelling even when a plan succeeds. An object can contain optional attributes, for example `optional(string, "standard")`, in Terraform 1.3+. Sets remove duplicates and have no meaningful positional order; convert to stable keys for resource for_each.
 
-**Type conversion:** Terraform may coerce compatible values (for example \`"3"\` to a number) rather than rejecting every mismatched lexical representation. Do not assume coercion is a security control. Use explicit validation for ranges, enums and invariants.
+**Type conversion:** Terraform may coerce compatible values (for example `"3"` to a number) rather than rejecting every mismatched lexical representation. Do not assume coercion is a security control. Use explicit validation for ranges, enums and invariants.
 
-**Defaults:** A default makes an input optional; omitting a default makes it required. Production-impacting settings should not silently inherit unsafe values. \`nullable = false\` prevents an explicit null value from bypassing a non-null input contract (exact behavior with defaults varies by Terraform version).
+**Defaults:** A default makes an input optional; omitting a default makes it required. Production-impacting settings should not silently inherit unsafe values. With `nullable = false`, explicit null selects a non-null default when one exists. Without a default, null is invalid. This restriction applies to the outer value. Validate nested entries separately, as the zones example does.
 
-**Sensitive inputs:** \`sensitive = true\` masks many CLI displays, but does **not** remove the value from state or saved plans. Use short-lived credentials, workload identity and secret managers. Never commit real secrets in tfvars or environment dumps.
+**Sensitive inputs:** `sensitive = true` masks many CLI displays, but does **not** remove the value from state or saved plans. Use short-lived credentials, workload identity and secret managers. Never commit real secrets in tfvars or environment dumps.
 
 ## 3. Validation and cross-variable constraints
 
+In the local CLI, try `-var-file=environments/dev.tfvars -var=replicas=4` and then reverse those flags. The later assignment wins, yielding four and then two. An explicit JSON null takes a different path. Here `replicas` is non-nullable with a default of two, while the required non-nullable `owner` has no default and fails validation.
+
 ~~~hcl
 variable "replicas" {
-  type = number
+  type     = number
+  nullable = false
   validation {
     condition     = var.replicas >= 1 && var.replicas <= 12 && floor(var.replicas) == var.replicas
     error_message = "replicas must be an integer between 1 and 12."
@@ -59,20 +64,15 @@ variable "replicas" {
 }
 ~~~
 
-Terraform 1.9+ supports validation conditions referring to other input variables; earlier versions restrict validation references. This chapter deliberately uses **self-contained variable validations** compatible with Terraform >=1.5 and puts cross-variable operational checks into a preflight policy and a Terraform \`check\` block. Check-block failures are warnings in supported Terraform versions and must **not** be relied on as the only hard production gate. Use an explicit CI policy or suitable preconditions to fail closed.
+Terraform 1.9+ supports validation conditions referring to other input variables; earlier versions restrict validation references. The lab uses self-contained validations and a resource lifecycle precondition for Terraform 1.5+. A failed `check` assertion produces a warning. A false precondition blocks the resource operation. Here the condition depends only on known inputs, so unsafe production values fail during planning. Conditions involving unknown values can be deferred until apply.
 
 For production, combine validation with policy-as-code, approved tfvars, identity/backend verification, plan review and DBRE sign-off.
 
 ## 4. Input precedence and environment isolation
 
-Terraform variable values may come from defaults, \`TF_VAR_name\` environment variables, \`terraform.tfvars\`, \`terraform.tfvars.json\`, automatically loaded \`*.auto.tfvars\` / JSON files, explicit \`-var-file\`, and \`-var\`. Later applicable sources override earlier ones; explicit CLI assignments are highest precedence, and multiple explicit flags are processed in order. Avoid conflicting sources and do not put secret values on shell command lines, where process lists/history may expose them.
+For local CLI runs, root variable values may come from defaults, `TF_VAR_name` environment variables, `terraform.tfvars`, `terraform.tfvars.json`, automatically loaded `*.auto.tfvars` / JSON files, explicit `-var-file`, and `-var`. Auto-loaded files are processed together in lexical filename order. Later applicable sources override earlier ones; explicit CLI assignments are highest precedence, and multiple explicit flags are processed in order. Each assignment replaces the whole value, including maps. Child modules receive arguments from their caller. Avoid conflicting sources and do not put secret values on shell command lines, where process lists/history may expose them.
 
-For a root module:
-~~~bash
-terraform plan -var-file=environments/dev.tfvars
-terraform plan -var-file=environments/prod.tfvars
-~~~
-The provided example tfvars files contain only fictional metadata, not credentials. Environment labels alone do not isolate AWS accounts, Azure subscriptions, backends or IAM; verify those separately.
+Run the following labs in a clean checkout without extra auto-loaded files, injected CLI flags or TF_VAR overrides. Use the explicit environment file in every plan. The provided example tfvars files contain only fictional metadata, not credentials. Environment labels alone do not isolate AWS accounts, Azure subscriptions, backends or IAM; verify those separately.
 
 ## 5. Lab structure and prerequisites
 
@@ -91,50 +91,75 @@ labs/chapter-016/
   .gitignore
 ~~~
 
-Terraform >=1.5 or compatible OpenTofu, Python 3.9+, Git. Use one CLI consistently. Linux/WSL2/macOS Bash commands below; PowerShell equivalents use \`py -3\` and \`$LASTEXITCODE\`. No cloud credentials or external providers required.
+Terraform >=1.5 or compatible OpenTofu, Python 3.9+, Git. Use one CLI consistently. Linux/WSL2/macOS Bash commands below; PowerShell equivalents use `py -3` and `$LASTEXITCODE`. No cloud credentials or external providers required.
 
 ## 6. Lab A — Typed inputs and safe defaults
 
-Review \`variables.tf\`: environment, service, owner, replicas, zones, tags, and database settings are strongly typed. \`main.tf\` normalizes inputs and creates a local \`terraform_data\` record.
+Run the Bash blocks in order in a disposable Bash session. A failed check can close that session. Owner and change ticket are required inputs. If migrating an earlier lab, replace the old database object with db_replicas, db_encrypted, db_backup_enabled and database_options.engine. Review `variables.tf`: environment, service, owner, replicas, zones, tags, and database settings are strongly typed. `main.tf` normalizes zone names, rejects collisions through variable validation and assembles the database object from the same scalar fields the Python policy reads. The optional engine is set via `database_options`. The resource uses the resulting metadata and creates a local `terraform_data` record.
 
 ~~~bash
+set -e
 cd infrastructure-as-code/labs/chapter-016
-terraform fmt -check -recursive
+bash run-preflight.sh
 terraform init -input=false
 terraform validate
 terraform plan -var-file=environments/dev.tfvars -out=dev.tfplan
 terraform show -no-color dev.tfplan
+# Stop unless the saved plan shows only the expected lab creation.
+read -r -p "Type dev to apply the reviewed lab plan " answer
+[[ "$answer" == dev ]] || exit 1
 terraform apply dev.tfplan
 terraform output -json
-terraform plan -var-file=environments/dev.tfvars -detailed-exitcode
-echo "plan_exit=$?"
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars -detailed-exitcode || rc=$?
+echo "plan_exit=$rc"  # 0 unchanged, 1 error, 2 changes
 ~~~
 
-Expected: one \`terraform_data\` object created; second plan exits 0. Saved plans are sensitive even when inputs are fictional.
+Expected: one `terraform_data` object created; second plan exits 0. Saved plans are sensitive even when inputs are fictional.
 
 ## 7. Lab B — Validation failures
 
 Run these against the disposable lab; no apply:
 
 ~~~bash
-terraform plan -var='environment=production'
-terraform plan -var='replicas=0'
-terraform plan -var='replicas=2.5'
-terraform plan -var='service=INVALID_SERVICE'
-terraform plan -var='zones=[]'
+for bad in 'environment=production' 'replicas=0' 'replicas=2.5' 'service=INVALID_SERVICE' 'zones=[]' 'zones=["A"," a "]' 'zones=[null]'; do
+  if terraform plan -input=false -var-file=environments/dev.tfvars -var="$bad"; then
+    echo "Unexpected success for $bad" >&2
+    exit 1
+  fi
+done
 ~~~
 
-Each must fail input validation. Test an explicit \`null\` value in a disposable \`tfvars.json\` file to observe \`nullable = false\`. Restore the valid baseline.
+Confirm each diagnostic identifies the intended variable. An initialization or syntax error does not count. For an explicit null drill, supply a temporary JSON file last. The first plan should use the default of two replicas. The second should reject the required owner.
+
+~~~bash
+(
+  tmp=$(mktemp -d)
+  trap 'rm -f "$tmp/null.tfvars.json" && rmdir "$tmp"' EXIT
+  printf '%s\n' '{"replicas":null}' > "$tmp/null.tfvars.json"
+  terraform plan -input=false -var-file=environments/dev.tfvars -var-file="$tmp/null.tfvars.json"
+  printf '%s\n' '{"owner":null}' > "$tmp/null.tfvars.json"
+  if terraform plan -input=false -var-file=environments/dev.tfvars -var-file="$tmp/null.tfvars.json"; then
+    exit 1
+  fi
+)
+~~~
 
 ## 8. Lab C — Environment-specific safety
 
 ~~~bash
-terraform plan -var-file=environments/prod.tfvars
 python3 validate_inputs.py environments/dev.tfvars input-policy.json
 python3 validate_inputs.py environments/prod.tfvars input-policy.json
+terraform plan -input=false -var-file=environments/prod.tfvars
+for bad in db_replicas=1 db_encrypted=false db_backup_enabled=false change_ticket=CHG-DEMO-DEFAULT; do
+  if terraform plan -input=false -var-file=environments/prod.tfvars -var="$bad"; then
+    echo "Unexpected production approval for $bad" >&2
+    exit 1
+  fi
+done
 ~~~
 
-The Python policy checks that production database settings have at least two replicas, encryption and backup enabled, a named owner, and an explicit change ticket. It parses only the **simple string/number/bool assignments** used in these example tfvars files, not general HCL; real production policy should use Terraform plan JSON or a proper HCL parser. The policy checks production invariants as a hard gate because a Terraform \`check\` warning is not a reliable CI failure.
+The Python policy checks that production database settings have at least two replicas, encryption and backup enabled, a named owner, and an explicit change ticket. It parses only the **simple string/number/bool assignments** used in these example tfvars files, not general HCL; real production policy should use Terraform plan JSON or a proper HCL parser. The fixture filename must match the environment. The checker cannot inspect later overrides or verify ticket approval. Inspect each negative plan for the production precondition diagnostic. The lab minimum is illustrative. Production topology and restore requirements depend on the service. The prod preview points at the same local state as dev, so expect a proposed update. Never apply this preview.
 
 ## 9. Lab D — Automated tests and failure injection
 
@@ -143,14 +168,19 @@ python3 -m unittest -v test_validate_inputs.py
 bash run-preflight.sh
 ~~~
 
-Tests cover valid dev/prod, invalid environment, unsafe prod replica count, missing backup/encryption, missing ticket/owner, malformed numeric inputs, duplicate keys and unsupported HCL syntax. Restore all files after negative drills. Preflight does not apply resources.
+Tests cover valid dev/prod, invalid environment, unsafe prod replica count, missing backup/encryption, missing ticket/owner, malformed numeric inputs, duplicate keys and unsupported HCL syntax. Restore all files after negative drills. Preflight does not apply resources. It requires a CLI unless you explicitly run `bash run-preflight.sh --policy-only`. Set `IAC_CLI=tofu` for OpenTofu and replace subsequent terraform commands consistently.
 
 ## 10. Lab E — Cleanup
 
 ~~~bash
-terraform plan -destroy
-terraform destroy
+terraform plan -destroy -input=false -var-file=environments/dev.tfvars -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+# Continue only after confirming the sole deletion is terraform_data.input_contract.
+read -r -p "Type cleanup to remove the reviewed lab record " answer
+[[ "$answer" == cleanup ]] || exit 1
+terraform apply cleanup.tfplan
 terraform state list
+rm -f dev.tfplan cleanup.tfplan
 git status --short
 ~~~
 
@@ -180,7 +210,7 @@ The local state must be empty. Do not commit .terraform, state, saved plans, cre
 |---|---|---|
 | No value for required variable | Missing default or input | Supply reviewed tfvars |
 | Invalid value for variable | Type/validation mismatch | Correct input |
-| Unexpected value despite tfvars | Higher precedence override | Inspect TF_VAR and CLI flags |
+| Unexpected value despite tfvars | Higher precedence override | Review later files and explicit CLI flags |
 | Unknown variable in tfvars | Typo or module scope | Fix declaration/input |
 | Null bypasses expectations | Nullable/default behavior | Set nullable=false, test |
 | Sensitive output leaked | Inadequate secret handling | Contain, rotate, audit |
@@ -212,4 +242,16 @@ The local state must be empty. Do not commit .terraform, state, saved plans, cre
 ## 15. Knowledge check
 Why can string values be converted to numbers? What does nullable=false do? Why does sensitive not protect state? Which variable sources override defaults? Why is a check block not a hard gate? How do stable map keys affect for_each? What should be validated for RDS backups? Why is an environment label insufficient for isolation? How do you detect unsafe production replicas? What is the proper recovery when validation fails during a release?
 
-**Next:** Chapter 017 — Terraform Local Values, Expressions, Functions and Dynamic Configuration.
+> **Operational check.** When a non-null default exists, `nullable = false` makes an explicit null fall back to that default. Without a default, Terraform rejects null. Check nested values independently. [Terraform variable block](https://developer.hashicorp.com/terraform/language/block/variable).
+
+## Official references
+
+- [Terraform input variables](https://developer.hashicorp.com/terraform/language/values/variables)
+- [Type constraints](https://developer.hashicorp.com/terraform/language/expressions/type-constraints)
+- [Validation timing and failures](https://developer.hashicorp.com/terraform/language/validate)
+- [Lifecycle preconditions](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
+- [Sensitive data](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [Terraform 1.9 cross-object validation](https://www.hashicorp.com/en/blog/terraform-1-9-enhances-input-variable-validations)
+- [OpenTofu variables](https://opentofu.org/docs/language/values/variables/)
+
+[← 015](015-terraform-language-lifecycle-state-change-management-capstone.md) · [Part 04](../README.md#part-04) · [Contents](../README.md) · [Lab 016](../labs/chapter-016/) · [017 →](017-terraform-local-values-expressions-functions-dynamic-configuration.md)

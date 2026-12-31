@@ -12,13 +12,20 @@
   },
   "workload": {
     "immutable_image": true,
-    "readiness_probe": false,
+    "readiness_probe": true,
     "liveness_probe": true,
     "startup_probe": true,
     "resource_requests": true,
     "pdb_reviewed": true,
     "hpa_pool_capacity_reviewed": true,
-    "graceful_shutdown": true
+    "graceful_shutdown": true,
+    "image": "demo:latest",
+    "max_replicas": 10,
+    "surge": 2,
+    "draining": 2,
+    "processes": 2,
+    "pool_size": 8,
+    "max_unavailable": 0
   },
   "storage": {
     "stateful_operator_reviewed": true,
@@ -26,8 +33,15 @@
     "csi_topology_reviewed": true,
     "snapshot_policy_reviewed": true,
     "backup_tested": true,
-    "restore_tested": false,
-    "rpo_rto_measured": true
+    "restore_tested": true,
+    "rpo_rto_measured": true,
+    "whenDeleted": "Delete",
+    "whenScaled": "Retain",
+    "pv_reclaim": "Retain",
+    "snapshot_deletion": "Retain",
+    "loss_seconds": 600,
+    "outage_seconds": 2700,
+    "integrity_passed": true
   },
   "helm": {
     "provider_pinned": true,
@@ -37,7 +51,13 @@
     "chart_rbac_reviewed": true,
     "gitops_ownership_defined": true,
     "secrets_excluded_from_state": true,
-    "unapproved_uninstall": true
+    "unapproved_uninstall": false,
+    "chart": "review-chart",
+    "version": "*",
+    "provider": "2.17.0",
+    "owner": "terraform",
+    "release": "review",
+    "privileged": false
   },
   "operations": {
     "audit_logs_enabled": true,
@@ -45,7 +65,7 @@
     "rollback_tested": true,
     "dr_runbook_tested": true,
     "security_approved": true,
-    "dbre_approved": false,
+    "dbre_approved": true,
     "change_approved": true,
     "unapproved_destroy": false
   }

@@ -54,4 +54,112 @@ class ReleaseGateTests(unittest.TestCase):
         p=copy.deepcopy(POLICY);p["deny_destructive_actions"]=False;self.assertTrue(validate(SAFE,PLAN,p))
     def test_noop_allowed(self):
         p=copy.deepcopy(PLAN);p["resource_changes"][0]["change"]["actions"]=["no-op"];self.assertEqual(validate(SAFE,p,POLICY),[])
-if __name__=="__main__":unittest.main()
+    def test_dev_replicas(self):
+        for value in (True, 0, 1.5):
+            m = copy.deepcopy(SAFE)
+            m.update(environment="dev", **POLICY["targets"]["dev"])
+            m["database"]["replicas"] = value
+            self.assertTrue(validate(m, PLAN, POLICY))
+
+    def test_dev_flags(self):
+        m = copy.deepcopy(SAFE)
+        m.update(environment="dev", **POLICY["targets"]["dev"])
+        m["database"].update(replicas=1, backup_enabled=False)
+        self.assertFalse(validate(m, PLAN, POLICY))
+        m["database"]["backup_enabled"] = 1
+        self.assertTrue(validate(m, PLAN, POLICY))
+
+    def test_empty(self):
+        self.bad_plan(lambda p: p.update(resource_changes=[]))
+
+    def test_incomplete(self):
+        self.bad_plan(lambda p: p["resource_changes"].pop())
+
+    def test_duplicate_address(self):
+        self.bad_plan(lambda p: p["resource_changes"].__setitem__(2, p["resource_changes"][0]))
+
+    def test_unexpected_action(self):
+        for actions in (["forget"], ["read", "update"], ["create"], ["update"]):
+            self.bad_plan(lambda p: p["resource_changes"][0]["change"].update(actions=actions))
+
+    def test_flags(self):
+        for k,v in (("complete", False), ("errored", True), ("applyable", 1), ("format_version", "2.0")):
+            self.bad_plan(lambda p: p.update({k:v}))
+
+    def test_duplicate_keys(self):
+        from release_gate import unique
+        with self.assertRaises(ValueError):
+            json.loads('{"modules":[],"modules":[]}', object_pairs_hook=unique)
+
+    def test_inventory_matches_sources(self):
+        import re
+        actual = []
+        for name in [""] + POLICY["required_modules"]:
+            prefix = f"module.{name}." if name else ""
+            path = ROOT/"modules"/name if name else ROOT
+            for kind, label in re.findall(r'^resource "(\w+)" "(\w+)"', (path/"main.tf").read_text(), re.M):
+                actual.append(prefix + kind + "." + label)
+        self.assertCountEqual(actual, [item["address"] for item in PLAN["resource_changes"]])
+
+
+
+    def test_dev_missing_controls(self):
+        self.assertTrue(validate(dict(SAFE, environment="dev", database={}, **POLICY["targets"]["dev"]), PLAN, POLICY))
+
+
+    def test_self_approval(self):
+        self.bad(lambda m: m["modules"][1].update(version="3.0.0", approved_major=3))
+
+    def test_unknown_patch(self):
+        self.bad(lambda m: m["modules"][1].update(version="2.3.9"))
+
+    def test_minor_promotion(self):
+        m = copy.deepcopy(SAFE)
+        m["modules"][1]["version"] = "2.4.1"
+        self.assertFalse(validate(m, PLAN, POLICY))
+        for flag in POLICY["required_attestations"]:
+            self.assertTrue(validate(dict(m, **{flag: False}), PLAN, POLICY))
+
+    def test_registry_swap(self):
+        self.bad(lambda m: m["modules"][1].update(source="other/database/aws"))
+
+    def test_changed_revision(self):
+        src = SAFE["modules"][0]["source"].split("?")[0]
+        self.bad(lambda m: m["modules"][0].update(source=src+"?ref="+"a"*40))
+
+    def test_source_syntax(self):
+        from release_gate import source_valid
+        src = SAFE["modules"][0]["source"]
+        for invalid in (src+"&ref=", src+"&depth=1", src+"#other", src.replace("github", "user@github"),
+                        "foo//aws", "example.net/foo/bar/aws", "dev/../aws"):
+            self.assertFalse(source_valid(invalid, POLICY))
+        self.assertTrue(source_valid("demo/example/aws", POLICY))
+        self.assertFalse(source_valid("demo/example/aws", dict(POLICY, allowed_registry_hosts=["app.terraform.io"])))
+
+    def test_identity(self):
+        self.bad(lambda m: m.update(identity="runner-dev"))
+
+    def test_shared_target(self):
+        for k in ("identity", "state_namespace"):
+            p = copy.deepcopy(POLICY)
+            p["targets"]["dev"][k] = p["targets"]["prod"][k]
+            self.assertTrue(validate(SAFE, PLAN, p))
+
+    def test_missing_catalog(self):
+        self.assertTrue(validate(SAFE, PLAN, dict(POLICY, catalog={})))
+
+    def test_weakened_attestations(self):
+        self.assertTrue(validate(SAFE, PLAN, dict(POLICY, required_attestations=["security_reviewed"])))
+
+    def test_unknown_owner(self):
+        self.bad(lambda m: m["modules"][1].update(owner="other"))
+
+    def test_nonstable_version(self):
+        for value in ("2.04.1", "2.4.1-rc1", "2.4.1+meta", "2.４.1"):
+            p = copy.deepcopy(POLICY)
+            p["catalog"]["database"]["releases"][value] = SAFE["modules"][1]["source"]
+            self.assertTrue(validate(SAFE, PLAN, p))
+
+
+if __name__ == "__main__":
+    unittest.main()

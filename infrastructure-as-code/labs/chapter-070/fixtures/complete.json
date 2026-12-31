@@ -1,0 +1,49 @@
+[
+  {
+    "target": {
+      "stage": "aws-canary",
+      "account": "offline-sandbox",
+      "region": "us-east-1",
+      "stack": "chapter070-canary"
+    },
+    "operation": "mc070-aws-canary",
+    "preview": "reviewed",
+    "status": "succeeded",
+    "seconds": 300,
+    "requests": 10000,
+    "errors": 5,
+    "p99_ms": 180
+  },
+  {
+    "target": {
+      "stage": "aws-wave",
+      "account": "offline-wave",
+      "region": "us-east-1",
+      "stack": "chapter070-wave"
+    },
+    "operation": "mc070-aws-wave",
+    "preview": "reviewed",
+    "status": "succeeded",
+    "seconds": 300,
+    "requests": 10000,
+    "errors": 5,
+    "p99_ms": 180
+  },
+  {
+    "target": {
+      "stage": "azure",
+      "tenant": "offline-sandbox",
+      "subscription": "offline-sandbox",
+      "group": "rg-ch070-lab",
+      "location": "eastus",
+      "storage": "ch070labstorage001"
+    },
+    "operation": "mc070-azure",
+    "preview": "reviewed",
+    "status": "succeeded",
+    "seconds": 300,
+    "requests": 10000,
+    "errors": 5,
+    "p99_ms": 180
+  }
+]

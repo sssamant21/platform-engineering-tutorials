@@ -1,0 +1,28 @@
+[
+  {
+    "stage": "canary",
+    "subscription": "offline-sandbox",
+    "group": "rg-ch069-lab",
+    "location": "eastus",
+    "storage": "ch069labstorage001",
+    "parameters": "lab",
+    "tenant": "offline-sandbox",
+    "operation": "run069-canary",
+    "provisioning": "Succeeded",
+    "health": "Passed",
+    "preview": "Reviewed"
+  },
+  {
+    "stage": "wave",
+    "subscription": "offline-wave",
+    "group": "rg-ch069-wave",
+    "location": "westus2",
+    "storage": "ch069wavestorage002",
+    "parameters": "wave",
+    "tenant": "offline-sandbox",
+    "operation": "run069-wave",
+    "provisioning": "Succeeded",
+    "health": "Passed",
+    "preview": "Reviewed"
+  }
+]

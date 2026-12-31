@@ -1,0 +1,107 @@
+{
+  "operation": {
+    "StackSetOperation": {
+      "StackSetId": "chapter067-offline:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "OperationId": "update-067-partial",
+      "Action": "UPDATE",
+      "Status": "FAILED",
+      "OperationPreferences": {
+        "RegionConcurrencyType": "SEQUENTIAL",
+        "RegionOrder": [
+          "us-east-1",
+          "us-west-2"
+        ],
+        "ConcurrencyMode": "STRICT_FAILURE_TOLERANCE",
+        "FailureToleranceCount": 0,
+        "MaxConcurrentCount": 1
+      },
+      "StatusDetails": {
+        "FailedStackInstancesCount": 1
+      }
+    }
+  },
+  "results": {
+    "Summaries": [
+      {
+        "Account": "111122223333",
+        "Region": "us-east-1",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "Status": "SUCCEEDED"
+      },
+      {
+        "Account": "444455556666",
+        "Region": "us-east-1",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "Status": "SUCCEEDED"
+      },
+      {
+        "Account": "111122223333",
+        "Region": "us-west-2",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "Status": "SUCCEEDED"
+      },
+      {
+        "Account": "444455556666",
+        "Region": "us-west-2",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "Status": "FAILED"
+      }
+    ]
+  },
+  "instances": {
+    "Summaries": [
+      {
+        "Account": "111122223333",
+        "Region": "us-east-1",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "StackSetId": "chapter067-offline:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        "StackId": "arn:aws:cloudformation:us-east-1:111122223333:stack/StackSet-chapter067-offline-demo/11111111-2222-4333-8444-555555555555",
+        "LastOperationId": "update-067-partial",
+        "Status": "CURRENT",
+        "StackInstanceStatus": {
+          "DetailedStatus": "SUCCEEDED"
+        },
+        "DriftStatus": "NOT_CHECKED"
+      },
+      {
+        "Account": "444455556666",
+        "Region": "us-east-1",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "StackSetId": "chapter067-offline:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        "StackId": "arn:aws:cloudformation:us-east-1:444455556666:stack/StackSet-chapter067-offline-demo/11111111-2222-4333-8444-555555555555",
+        "LastOperationId": "update-067-partial",
+        "Status": "CURRENT",
+        "StackInstanceStatus": {
+          "DetailedStatus": "SUCCEEDED"
+        },
+        "DriftStatus": "NOT_CHECKED"
+      },
+      {
+        "Account": "111122223333",
+        "Region": "us-west-2",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "StackSetId": "chapter067-offline:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        "StackId": "arn:aws:cloudformation:us-west-2:111122223333:stack/StackSet-chapter067-offline-demo/11111111-2222-4333-8444-555555555555",
+        "LastOperationId": "update-067-partial",
+        "Status": "CURRENT",
+        "StackInstanceStatus": {
+          "DetailedStatus": "SUCCEEDED"
+        },
+        "DriftStatus": "NOT_CHECKED"
+      },
+      {
+        "Account": "444455556666",
+        "Region": "us-west-2",
+        "OrganizationalUnitId": "ou-abcd-12345678",
+        "StackSetId": "chapter067-offline:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        "StackId": "arn:aws:cloudformation:us-west-2:444455556666:stack/StackSet-chapter067-offline-demo/11111111-2222-4333-8444-555555555555",
+        "LastOperationId": "update-067-partial",
+        "Status": "OUTDATED",
+        "StackInstanceStatus": {
+          "DetailedStatus": "FAILED"
+        },
+        "DriftStatus": "NOT_CHECKED"
+      }
+    ]
+  }
+}

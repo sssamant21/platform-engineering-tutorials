@@ -24,5 +24,10 @@
   "require_least_privilege": true,
   "require_encrypted_versioned_locked_state": true,
   "require_state_isolation": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "accounts": {
+    "dev": "111122223333",
+    "staging": "777788889999",
+    "prod": "444455556666"
+  }
 }

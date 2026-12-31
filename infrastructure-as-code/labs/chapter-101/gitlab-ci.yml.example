@@ -1,0 +1,6 @@
+stages: [validate]
+offline_recovery:
+  stage: validate
+  image: python:3.12
+  script:
+    - bash infrastructure-as-code/labs/chapter-101/run-preflight.sh

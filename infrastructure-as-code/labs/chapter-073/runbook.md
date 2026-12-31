@@ -10,7 +10,7 @@ Revoke/rotate, restrict state and logs, inspect encryption and access.
 Freeze updates, check backend health, preserve evidence, avoid unsafe unlock.
 
 ## R4 Lock conflict
-Identify active update owner; never force unlock blindly.
+Identify active update owner and confirm the job has stopped before any approved unlock.
 
 ## R5 Checkpoint recovery
 Verify encrypted backup, resource URNs, provider versions and isolated restore.
@@ -29,3 +29,7 @@ Review retained/orphaned resources, tags, budgets and owners.
 
 ## R10 Post-change
 Validate outputs, state protection, monitoring, SLO and handover.
+
+## Local recovery triage
+
+On a failed preview, check the CLI and SDK versions, exact project name and generated lab environment. A restore requires both the encrypted settings and matching passphrase. If identity, masking or scope checks fail, stop and inspect the runner in a fresh disposable directory. Never retry against a shared stack. Record only the phase, tool versions and redacted outcome. Keep raw exports, settings and passphrases out of tickets.

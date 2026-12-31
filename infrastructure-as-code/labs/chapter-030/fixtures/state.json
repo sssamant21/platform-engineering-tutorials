@@ -1,0 +1,57 @@
+{
+  "version": 4,
+  "terraform_version": "1.10.5",
+  "lineage": "21b59e77-f04b-41a1-96dc-62e39e4a24a0",
+  "serial": 12,
+  "outputs": {},
+  "resources": [
+    {
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "network",
+      "instances": [
+        {
+          "attributes": {
+            "id": "demo-network"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "database",
+      "instances": [
+        {
+          "attributes": {
+            "id": "demo-database"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "application",
+      "instances": [
+        {
+          "attributes": {
+            "id": "demo-application"
+          }
+        }
+      ]
+    },
+    {
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "audit",
+      "instances": [
+        {
+          "attributes": {
+            "id": "demo-audit"
+          }
+        }
+      ]
+    }
+  ]
+}

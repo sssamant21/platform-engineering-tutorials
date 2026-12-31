@@ -1,95 +1,132 @@
 # Chapter 073 — Pulumi Stack Configuration, Secrets, State Backends and Enterprise Governance
 
+[← 072](072-pulumi-resource-models-providers-components-dependency-management.md) · [Part 15](../README.md#part-15) · [Contents](../README.md) · [Lab 073](../labs/chapter-073/) · [074 →](074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.md)
+
 **Part 15 — Pulumi · Chapter 073/120 · SRE/DevOps/DBRE**
 
 ## Objectives and prerequisites
 
-Master Pulumi project/stack isolation, configuration and secret handling, state backends, encryption, locking/concurrent updates, stack exports/imports, drift, backup/restore, policy and operational governance. Prerequisites: Chapters 071–072; Python 3.10+, optional Pulumi CLI. The executable governance lab uses only the Python standard library; a separately opt-in local Pulumi CLI exercise requires Pulumi installation and a disposable lab passphrase.
+A recovery team has an exported checkpoint but no stack settings file. Can it resume deployments safely? This chapter separates the inputs needed to run the program from the deployment history needed to manage existing resources. You will reject a plaintext setting, verify redaction and restore an encrypted checkpoint into an empty local backend.
+
+Complete Chapters 071–072 first. Use Bash and Python 3.12. The optional integration exercise also needs Linux x86-64, venv, curl, tar, sha256sum and internet access for installation. It uses synthetic values and requires no cloud credentials.
 
 ## 1. Enterprise stack architecture
 
-~~~text
-Protected Git / PR / change approval
-              |
-Pulumi program / dependencies / tests
-              |
-    Stack selection and identity
-    project + stack + backend URL
-              |
-Config namespaces / secret ciphertext
-              |
-    secrets provider / KMS trust
-              |
-Pulumi engine: preview / up / refresh
-              |
-backend checkpoint / lock / history
-              |
-provider APIs / infrastructure graph
-              |
-CloudTrail / Activity Log / metrics
-              |
-RPO/RTO / restore drill / audit trail
-~~~
+A project describes the program. A stack is an independently configured instance of that project. Two backends may each have a stack called dev with the same resource URNs. Verify the backend separately before trusting an export or running an update.
 
-A Pulumi **project** is a code unit; a **stack** is an isolated deployment instance with its own configuration and state. A backend stores deployment checkpoints and operation history; state can contain sensitive inputs, provider outputs and resource metadata. The backend and secrets provider are distinct concerns. Treat stack identity, encryption keys, provider credentials and state backups as production-critical dependencies.
+| Evidence | Lab value | Production check |
+|---|---|---|
+| Project | iac-ch073-pulumi | Approved repository revision and runtime |
+| Stack | dev | Organization where applicable, project and stack |
+| Configuration | environment equals lab | Owner, region, retention and approved environment |
+| Backend | One private file URL per phase | URL, effective identity, access scope and history |
+| Secrets provider | Disposable passphrase | Key identity, authorized principals and recovery access |
+| Infrastructure identity | No cloud provider | Effective account, subscription or project and region |
+
+A stack name does not restrict cloud permissions. Use separate deployment identities and enforce the target through the actual provider credentials. Give reviewers access to redacted evidence and reserve checkpoint writes for approved workflows.
 
 ## 2. Stack configuration and secrets
 
-Use \`pulumi config set key value\` for nonsecret settings and \`pulumi config set --secret key value\` for sensitive settings. Pulumi's secret metadata propagates through Outputs, but plaintext can still leak through logs, shell history, ad hoc print statements or incorrectly handled provider arguments. Avoid passing secret values on command lines in production; prefer approved secret injection workflows and short-lived workload identities.
+In `Pulumi.dev.yaml`, the key `iac-ch073-pulumi:environment` belongs to the project namespace. In Python, `pulumi.Config().require("environment")` fails when the setting is absent. A fallback such as lab could hide a missing configuration during an incident.
 
-Configuration can be scoped by project namespace; avoid accidental collisions. Do not commit real secrets, unencrypted state exports, KMS key material or personal access tokens. Pin stack environment, owner, region, account, retention, backup policy and recovery objectives.
+The [lab program](../labs/chapter-073/__main__.py) checks two separate properties.
+
+~~~python
+if not pulumi.runtime.is_config_secret("iac-ch073-pulumi:probe"):
+    raise RuntimeError("Expected secret configuration")
+probe = config.require_secret("probe")
+~~~
+
+The first check reads the runtime's secret designation. The second requires a value and wraps it as a secret Output. Calling the second alone cannot establish how the value was stored. The lab also checks the encrypted entry in the YAML file.
+
+The CLI accepts a value through standard input when setting secret configuration. Use an approved injection mechanism, disable shell tracing and keep values out of command arguments. Transforming a secret with `apply` propagates its secret status. Inside the callback the value is available in plaintext. Avoid printing it or passing it to an untrusted process. The lab exports a derived synthetic value solely to test masking.
 
 ## 3. State backends and encryption
 
-Pulumi supports managed and self-managed backends. A local filesystem backend is useful for learning but not a high-availability enterprise control plane. Object-store backends require versioning, encryption, restricted access, backup, lifecycle policy and recoverability validation. Managed backends require their own organization access controls, audit and recovery policy.
+Rehearse recovery with an empty destination backend. Preserve the stack settings and passphrase separately from the encrypted checkpoint. In the restored stack, verify the masked output and run a fresh preview. A masked output alone cannot prove that the secrets provider still works.
 
-**State backup and recovery:** \`pulumi stack export\` produces a sensitive checkpoint snapshot; protect it and restrict access. \`pulumi stack import\` can overwrite current state and must be approval-gated, performed only after validating stack identity, backup, resource URNs, provider versions and recovery ownership. Never hand-edit production state or remove a lock while an update may still be active. Review backend-specific concurrency guarantees.
+The backend persists checkpoints and history. The secrets provider protects designated values. Ordinary metadata and public outputs can remain readable in an export. Restrict the entire artifact, including access to historical versions.
+
+| Backend | Operational responsibility |
+|---|---|
+| Pulumi Cloud | Scope organization and stack access, review audit events and rehearse recovery under the selected service configuration |
+| Self-managed object storage | Manage storage IAM, encryption, version retention, availability, lock access and tested recovery |
+| Local filesystem | Restrict directory permissions and isolate concurrent users. This exercise discards all state after the run |
+
+Serialize deployments per backend, organization, project and stack. On a lock conflict, identify the owning job and verify whether it still runs. Preserve operation records before controlled recovery. A stale CI timeout alone is insufficient evidence that the engine stopped.
 
 ## 4. Drift, refresh and lifecycle
 
-\`pulumi preview\` compares desired program state against the recorded checkpoint and provider observations as appropriate; \`pulumi refresh\` updates the checkpoint to reflect observed provider state. Review refresh effects before applying changes. Drift caused by emergency hotfixes should be documented, owned and reconciled through code. Deleting a resource from source may propose deletion; \`protect\`, \`retain_on_delete\` and aliases have different operational semantics.
+| Operation | What it answers | Operational consequence |
+|---|---|---|
+| Preview | What would the program change against the recorded state? | Runs program code. A normal preview can miss external drift |
+| Refresh with `--preview-only` | What differences can providers observe? | Review the proposed state changes before accepting them |
+| Applied refresh | What observed values should the checkpoint record? | Can change future plans without changing source |
+| Update | How should the deployment converge on the program? | Can modify, replace or delete resources |
+| Stack import | Which checkpoint should this stack use? | Can overwrite the target's recorded deployment |
 
-## 5. Hands-on lab A — Offline governance evidence
+After an emergency hotfix, assign an owner and decide whether to preserve the change in code or revert it. Review both the state delta and the subsequent deployment preview. Verify application health independently.
+
+## 5. Lab A — Offline governance
+
+From the repository root, run the standard-library suite.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-073
-python3 stack_gate.py fixtures/safe.json policy.json
-python3 stack_gate.py fixtures/unsafe.json policy.json
-python3 -m unittest -v test_stack_gate.py
 bash run-preflight.sh
 ~~~
 
-Safe evidence passes; unsafe evidence must fail. The policy gate validates a **declared evidence manifest** and a small static contract. It does not decrypt Pulumi secrets, inspect actual state, verify backend IAM, parse native CLI output or contact any cloud.
+Expect the safe fixture to pass, the unsafe fixture to return 1 and 54 tests to pass. Invalid input returns 2. The backend label is synthetic. The gate checks exact control names, types, source hashes and a fixed policy baseline. These checks cannot prove IAM access, key availability, backup quality or human approval. Review updates to both the source and its hashes independently.
 
-## 6. Hands-on lab B — Local-only stack configuration
+## 6. Lab B — Local configuration and recovery
 
-The accompanying \`Pulumi.yaml\` and \`__main__.py\` export a nonsecret environment label only; **no resources are created**. Use an isolated directory and disposable passphrase. The following commands are optional:
+Review [the integration runner](../labs/chapter-073/verify_local.py) before executing it. Stay in the lab directory. This subshell installs the pinned CLI and direct dependencies into temporary storage. Production builds should also lock transitive dependencies and verify package provenance.
 
 ~~~bash
-cd infrastructure-as-code/labs/chapter-073
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-export PULUMI_CONFIG_PASSPHRASE='disposable-lab-only-passphrase'
-export PULUMI_BACKEND_URL="file://$(pwd)/.pulumi-state"
-pulumi login "$PULUMI_BACKEND_URL"
-pulumi stack init dev
-pulumi config set environment lab
-pulumi preview --diff
-pulumi up --yes
-pulumi stack output environment
-pulumi stack export > .pulumi-state/ch073-export.json
+(
+  set -euo pipefail
+  tools=$(mktemp -d)
+  trap 'rm -rf -- "$tools"' EXIT
+  python3.12 -m venv "$tools/venv"
+  source "$tools/venv/bin/activate"
+  python -m pip install -r requirements.txt
+  python -m pip check
+  curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.283.0/pulumi-v3.283.0-linux-x64.tar.gz -o "$tools/cli.tgz"
+  echo "4b7eb35ecf9491ef3bb8f61a2c84f28ebdef07b8a04c53140f4550e364039125  $tools/cli.tgz" | sha256sum -c -
+  tar -xzf "$tools/cli.tgz" -C "$tools"
+  export PATH="$tools/pulumi:$PATH"
+  bash run-preflight.sh --native
+)
 ~~~
 
-The exported checkpoint is sensitive; this directory is Git-ignored. Inspect the selected stack and backend before running commands. Do not use real credentials in this exercise.
+The runner creates independent project directories, CLI homes and local state directories. It generates a random passphrase and a separate synthetic probe. Neither is supplied as a command argument. Only the stack root is registered. There are no cloud resources or provider plugins to install.
 
-## 7. Hands-on lab C — Secret handling tabletop
+| Test | Required result |
+|---|---|
+| Set the environment label to prod on the disposable local stack | Preview stops at the identity guard |
+| Set probe to a public test string without secret metadata | Preview rejects plaintext configuration |
+| Inject the generated probe through stdin with `--secret` | Stack YAML contains a secure entry and the update succeeds |
+| Read default JSON outputs | Environment is lab and derived is masked as `[secret]` |
+| Export the deployment | Only the expected root URN is present and the derived output contains ciphertext |
+| Restore into a fresh backend | Import succeeds, outputs remain masked and preview proposes no changes |
 
-Explain how a stack's encrypted secret differs from plaintext config, where encryption metadata lives, how a secrets-provider rotation or key loss affects recoverability, and how to avoid secret leakage through CI and stack outputs. Use synthetic placeholders only; do not commit actual secrets.
+The runner checks captured CLI output, errors, source settings and exports for the literal generated values. This bounded test cannot detect every encoding or certify external log systems. The temporary directories are removed when the runner exits normally.
 
-## 8. Hands-on lab D — Backup and restore simulation
+## 7. Lab C — Secret exposure and key recovery
 
-Model backend outage, concurrent update, corrupted checkpoint and wrong-stack import. Write a recovery plan: freeze updates, establish stack identity, preserve backup, verify URNs, check KMS access, restore into an isolated environment, review preview, obtain approval and only then recover the intended stack. **No destructive state import is performed in this lab.**
+Assume a deployment credential appeared in a CI log. Restrict access to logs and artifacts, revoke the exposed credential, issue a replacement and review activity during the exposure window. Preserve restricted evidence. Re-encrypting a stack cannot invalidate a leaked database password.
+
+Before changing a secrets provider, inventory affected stacks, historical backups and recovery identities. Rehearse with an isolated copy, validate access to the replacement provider and test restoring an older backup. Keep the old recovery path available under policy until dependent backups expire or are migrated and verified. Never paste decrypted exports into tickets.
+
+## 8. Lab D — Checkpoint recovery and DBRE handoff
+
+The runner keeps an encrypted export and the matching stack settings separately in memory. It initializes a second dev stack in an empty backend, checks the destination, restores the settings, validates the exported scope and imports the snapshot through stdin. Both phases use the same disposable passphrase. No existing stack is targeted.
+
+**Answer to the opening question.** Recover the matching program revision, dependency versions, stack configuration and secrets-provider access as well as the checkpoint. A checkpoint alone cannot reproduce every program input. In this lab, omitting the settings would leave the required environment and probe unavailable to the next preview.
+
+For a production recovery, freeze updates, identify the last successful operation, preserve the current checkpoint and verify backup integrity. Compare provider targets, URNs and physical IDs with live inventory before any authorized import. Rehearse in isolation with no write access to production resources. Stop on an unexplained delete, replacement or target mismatch.
+
+A stack import cannot restore database records. Run a separate point-in-time restore and consistency check. If an incident starts at 10:00, the latest verified transaction is from 09:56 and service returns at 10:32, measured data loss is four minutes and recovery time is 32 minutes. Against a five-minute RPO and a 30-minute RTO, the recovery meets the data-loss target and misses the time target by two minutes.
 
 ## 9. Production SRE/DBRE incidents
 
@@ -103,7 +140,7 @@ Model backend outage, concurrent update, corrupted checkpoint and wrong-stack im
 | Secrets provider key lost | decrypt failure | preserve ciphertext |
 | Secret in CI log | audit alert | rotate/revoke |
 | Plaintext config committed | repository scan | revoke and remove |
-| State checkpoint leaked | access alert | revoke and rotate |
+| State checkpoint leaked | access alert | restrict access and assess exposed credentials |
 | State backend unavailable | operation error | pause |
 | Concurrent update | lock conflict | identify owner |
 | Stale lock after crash | update status | investigate before unlock |
@@ -128,25 +165,25 @@ Model backend outage, concurrent update, corrupted checkpoint and wrong-stack im
 
 ## 10. Runbooks
 
-**R1 Identity:** verify project, stack, backend, provider account and environment before preview/update.
+**R1 Identity** — verify project, stack, backend, provider account and environment before preview/update.
 
-**R2 Secret incident:** revoke/rotate, restrict state and logs, review encryption and access.
+**R2 Secret incident** — revoke/rotate, restrict state and logs, review encryption and access.
 
-**R3 Backend outage:** freeze updates, check backend health, preserve state evidence, avoid unsafe unlock.
+**R3 Backend outage** — freeze updates, check backend health, preserve state evidence, avoid unsafe unlock.
 
-**R4 Lock conflict:** identify active update owner and incident ticket; never force unlock blindly.
+**R4 Lock conflict** — identify active update owner and incident ticket. Confirm the job stopped before any approved unlock.
 
-**R5 Checkpoint recovery:** verify encrypted backup, resource URNs, provider versions and restore isolation.
+**R5 Checkpoint recovery** — verify encrypted backup, resource URNs, provider versions and restore isolation.
 
-**R6 DBRE stateful change:** verify PITR, backup, replica quorum, RPO/RTO and restore drill.
+**R6 DBRE stateful change** — verify PITR, backup, replica quorum, RPO/RTO and restore drill.
 
-**R7 Drift:** review refresh impact and reconcile manual changes via approved code.
+**R7 Drift** — review refresh impact and reconcile manual changes via approved code.
 
-**R8 Key rotation:** inventory stacks, secrets-provider dependencies and decrypt/re-encrypt plan.
+**R8 Key rotation** — inventory stacks, secrets-provider dependencies and decrypt/re-encrypt plan.
 
-**R9 FinOps:** review retained/orphaned resources, tags, budgets and state ownership.
+**R9 FinOps** — review retained/orphaned resources, tags, budgets and state ownership.
 
-**R10 Post-change:** validate outputs, state protection, monitoring, SLO and handover.
+**R10 Post-change** — validate outputs, state protection, monitoring, SLO and handover.
 
 ## 11. 100-point assessment
 
@@ -160,8 +197,26 @@ Model backend outage, concurrent update, corrupted checkpoint and wrong-stack im
 | SRE/DBRE incidents and runbooks | 10 |
 | **Total** | **100** |
 
-Pass >=85 with zero critical findings. Critical: wrong stack/account, leaked plaintext secret, unapproved state import, unrecoverable encryption keys, missing backup or unauthorized DB replacement. Require test logs, authorized Pulumi preview, verified restore and signed approval before production acceptance.
+Pass >=85 with zero critical findings. Critical failures include a wrong stack/account, leaked plaintext secret, unapproved state import, unrecoverable encryption keys, missing backup or unauthorized DB replacement. Require test logs, authorized Pulumi preview, verified restore and signed approval before production acceptance.
 
-**Status:** authored and published; unit tests, native CLI rehearsal, backend restore and operational acceptance pending.
+**Validation scope** — Local configuration, secret handling and checkpoint recovery passed. Managed and object-store backends, concurrent writers, external key recovery, database restoration and production approval remain open.
 
-**Next:** Chapter 074 — Pulumi Automation API, CI/CD Pipelines, Policy as Code and Enterprise Delivery.
+> **Operational check.** Pulumi tracks secret propagation through derived outputs. Code handling plaintext inside an apply callback must avoid logging it. [Secrets handling](https://www.pulumi.com/docs/iac/concepts/secrets/).
+
+## 12. Official Pulumi references
+
+- [Stacks](https://www.pulumi.com/docs/iac/concepts/stacks/)
+- [Configuration](https://www.pulumi.com/docs/iac/concepts/config/)
+- [Secrets handling](https://www.pulumi.com/docs/iac/concepts/secrets/)
+- [State and backends](https://www.pulumi.com/docs/iac/concepts/state-and-backends/)
+- [Setting configuration](https://www.pulumi.com/docs/iac/cli/commands/pulumi_config_set/)
+- [Stack export](https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_export/)
+- [Stack import](https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_import/)
+- [Stack outputs](https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_output/)
+- [Refresh](https://www.pulumi.com/docs/iac/cli/commands/pulumi_refresh/)
+- [Preview](https://www.pulumi.com/docs/iac/cli/commands/pulumi_preview/)
+- [Changing secrets providers](https://www.pulumi.com/docs/iac/cli/commands/pulumi_stack_change-secrets-provider/)
+- [Backend login](https://www.pulumi.com/docs/iac/cli/commands/pulumi_login/)
+- [Python SDK configuration](https://www.pulumi.com/docs/reference/pkg/python/pulumi/)
+
+[← 072](072-pulumi-resource-models-providers-components-dependency-management.md) · [Part 15](../README.md#part-15) · [Contents](../README.md) · [Lab 073](../labs/chapter-073/) · [074 →](074-pulumi-automation-api-ci-cd-policy-as-code-enterprise-delivery.md)

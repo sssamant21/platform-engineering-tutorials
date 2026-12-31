@@ -1,3 +1,5 @@
-# Azure authentication review checklist
+# Azure authentication review
 
-Use approved managed identity or workload identity federation. Verify the tenant ID, subscription ID, principal object ID, role assignments, scope and remote backend identity separately. Do not paste access tokens, client secrets or subscription-specific credentials into Git. Run az account show and inspect the selected subscription before any Terraform plan; verify the effective principal through approved cloud audit tooling. A login alone is not sufficient proof of the intended target. Plan and apply require independent approval.
+Use approved managed identity or workload federation. Identify the authentication method used by each AzureRM configuration. Compare its tenant, subscription, effective principal and RBAC scope with the approved deployment record. When using Azure CLI authentication, inspect the CLI context with `az account show`. A different provider identity can be active under CI.
+
+Check backend access separately. Keep tokens and client secrets out of Git, state inputs and logs. Stop on a mismatch. No cloud login or deployment is required for the offline exercise.

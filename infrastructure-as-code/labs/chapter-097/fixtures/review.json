@@ -1,0 +1,19 @@
+{
+  "account": "offline-097",
+  "month": "2026-09",
+  "currency": "USD",
+  "basis": "amortized",
+  "export_id": "EXPORT-097",
+  "source_digest": "sha256:acfbb9c4d03df6ac5e52273fa3535ffbbcda6777788b24f3c0e59e6ac06624b2",
+  "policy_version": "weights-v1",
+  "environment": "staging",
+  "preparer": "platform-lab",
+  "finance_reviewer": "finance-lab",
+  "dispute_open": false,
+  "residual_action": "retain_centrally",
+  "retained_cents": 99,
+  "authorized_team_cents": {
+    "analytics": 334,
+    "payments": 1901
+  }
+}

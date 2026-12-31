@@ -1,0 +1,20 @@
+{
+  "environment": "dev",
+  "owner": "platform-sre",
+  "change_ticket": "CHG-DEMO-DEV",
+  "providers": [
+    {
+      "source": "hashicorp/aws",
+      "alias": "primary",
+      "region": "us-east-1",
+      "identity_ref": "oidc://platform/dev"
+    },
+    {
+      "source": "hashicorp/aws",
+      "alias": "dr",
+      "region": "us-west-2",
+      "identity_ref": "role://platform/dev/dr"
+    }
+  ],
+  "schema_version": 1
+}

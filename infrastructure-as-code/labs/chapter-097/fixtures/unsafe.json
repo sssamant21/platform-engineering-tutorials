@@ -18,7 +18,7 @@
       "currency": "USD",
       "cost_basis": "amortized",
       "export_id": "EXPORT-097",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:acfbb9c4d03df6ac5e52273fa3535ffbbcda6777788b24f3c0e59e6ac06624b2",
       "tags": {
         "owner": "platform",
         "cost_center": "payments",
@@ -36,7 +36,7 @@
       "currency": "USD",
       "cost_basis": "amortized",
       "export_id": "EXPORT-097",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:acfbb9c4d03df6ac5e52273fa3535ffbbcda6777788b24f3c0e59e6ac06624b2",
       "tags": {
         "owner": "platform",
         "cost_center": "platform",
@@ -54,7 +54,7 @@
       "currency": "USD",
       "cost_basis": "amortized",
       "export_id": "EXPORT-097",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:acfbb9c4d03df6ac5e52273fa3535ffbbcda6777788b24f3c0e59e6ac06624b2",
       "tags": {
         "owner": "platform",
         "cost_center": "unallocated",

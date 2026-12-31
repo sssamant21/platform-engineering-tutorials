@@ -1,0 +1,2 @@
+cfn-lint==1.64.0
+botocore==1.45.9

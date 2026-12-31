@@ -12,5 +12,7 @@
   "rpo_healthy": true,
   "rto_healthy": true,
   "backup_verified": true,
-  "rollback_tested": true
+  "rollback_tested": true,
+  "resource_id": "offline-099-ec2",
+  "target_nodes": 9
 }

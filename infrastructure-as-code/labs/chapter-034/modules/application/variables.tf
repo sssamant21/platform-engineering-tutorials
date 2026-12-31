@@ -1,6 +1,10 @@
 variable "environment" {
-  type = string
+  type     = string
   nullable = false
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging or prod"
+  }
 }
 variable "database" {
   type = object({
@@ -15,6 +19,10 @@ variable "database" {
   nullable = false
 }
 variable "owner" {
-  type = string
+  type     = string
   nullable = false
+  validation {
+    condition     = length(trimspace(var.owner)) > 0
+    error_message = "owner required"
+  }
 }

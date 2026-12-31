@@ -12,4 +12,4 @@
 
 **Reliability:** SLO, storage IOPS, DBRE backups, RPO/RTO, capacity and approved rollback.
 
-**Lab boundary:** synthetic offline USD data; no native provider or database action.
+**Lab boundary:** synthetic USD records, in-memory SQLite and provider-free local Terraform and OpenTofu plans.

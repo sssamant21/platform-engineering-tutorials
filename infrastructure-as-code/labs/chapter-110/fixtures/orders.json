@@ -1,0 +1,43 @@
+{
+  "report": {
+    "target": "orders",
+    "cloud": "aws",
+    "environment": "stage",
+    "plan": "e24222f262095aec373bfbd04e87ee90bca7b55f0c0556a89c3164fedf259b14",
+    "database": true,
+    "minute": 1198,
+    "checks": {
+      "catalog_ownership": true,
+      "golden_path_versioned": true,
+      "tenant_isolation": true,
+      "identity_least_privilege": true,
+      "policy_enforced": true,
+      "plan_hash_approved": true,
+      "state_restore_verified": true,
+      "kubernetes_slo_verified": true,
+      "database_recovery_verified": true,
+      "audit_complete": true,
+      "incident_rehearsed": true
+    },
+    "requester": "orders-ci",
+    "budget_available": true,
+    "telemetry_complete": true
+  },
+  "approvals": {
+    "security": {
+      "reviewer": "alex",
+      "report": "86076161a2b34a1b381e7e9dff472702d41c474f01d538c968e09bb3c528bef9",
+      "decision": "approve"
+    },
+    "sre": {
+      "reviewer": "blair",
+      "report": "86076161a2b34a1b381e7e9dff472702d41c474f01d538c968e09bb3c528bef9",
+      "decision": "approve"
+    },
+    "dbre": {
+      "reviewer": "casey",
+      "report": "86076161a2b34a1b381e7e9dff472702d41c474f01d538c968e09bb3c528bef9",
+      "decision": "approve"
+    }
+  }
+}

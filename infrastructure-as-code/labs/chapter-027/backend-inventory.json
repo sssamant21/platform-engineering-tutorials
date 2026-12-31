@@ -1,15 +1,49 @@
 {
   "backends": [
     {
-      "environment": "prod",
       "backend_type": "s3",
+      "environment": "prod",
+      "storage": "replace-approved-s3-state-bucket",
       "state_key": "iac/prod/database/terraform.tfstate",
       "identity_ref": "oidc://platform/prod",
-      "permissions": [
-        "s3:GetObject",
-        "s3:PutObject",
-        "s3:ListBucket"
-      ],
+      "lock_method": "s3-lockfile",
+      "permissions": {
+        "bucket": [
+          "s3:ListBucket"
+        ],
+        "state": [
+          "s3:GetObject",
+          "s3:PutObject"
+        ],
+        "lock": [
+          "s3:GetObject",
+          "s3:PutObject",
+          "s3:DeleteObject"
+        ]
+      },
+      "public_access": false,
+      "controls": {
+        "encryption": true,
+        "versioning": true,
+        "locking": true,
+        "tls": true,
+        "audit_logging": true,
+        "restore_tested": true
+      },
+      "lock_key": "iac/prod/database/terraform.tfstate.tflock"
+    },
+    {
+      "backend_type": "azurerm",
+      "environment": "dev",
+      "storage": "replacestateaccount/tfstate",
+      "state_key": "iac/dev/app/terraform.tfstate",
+      "identity_ref": "managed-identity://platform/dev",
+      "lock_method": "blob-lease",
+      "permissions": {
+        "container": [
+          "Storage Blob Data Contributor"
+        ]
+      },
       "public_access": false,
       "controls": {
         "encryption": true,
@@ -21,15 +55,42 @@
       }
     },
     {
-      "environment": "dev",
-      "backend_type": "azurerm",
-      "state_key": "iac/dev/app/terraform.tfstate",
-      "identity_ref": "managed-identity://platform/dev",
-      "permissions": [
-        "blob:read",
-        "blob:write",
-        "blob:lease"
-      ],
+      "backend_type": "gcs",
+      "environment": "staging",
+      "storage": "replace-approved-gcs-state-bucket",
+      "state_key": "iac/staging/search/default.tfstate",
+      "identity_ref": "workload-identity://platform/staging",
+      "lock_method": "gcs-lock-object",
+      "permissions": {
+        "bucket": [
+          "roles/storage.objectAdmin"
+        ]
+      },
+      "public_access": false,
+      "controls": {
+        "encryption": true,
+        "versioning": true,
+        "locking": true,
+        "tls": true,
+        "audit_logging": true,
+        "restore_tested": true
+      },
+      "lock_key": "iac/staging/search/default.tflock"
+    },
+    {
+      "backend_type": "hcp",
+      "environment": "prod",
+      "storage": "REPLACE-approved-organization",
+      "state_key": "iac-prod-platform",
+      "identity_ref": "team://platform/prod",
+      "lock_method": "workspace",
+      "permissions": {
+        "workspace": [
+          "state-read",
+          "state-write",
+          "run-apply"
+        ]
+      },
       "public_access": false,
       "controls": {
         "encryption": true,

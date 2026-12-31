@@ -1,31 +1,94 @@
 ---
-- name: Validate local target and safe role inputs
+- name: Validate scope and typed inputs before module execution
   ansible.builtin.assert:
     that:
+      - groups['all'] == ['localhost']
+      - groups['sandbox'] == ['localhost']
       - inventory_hostname == 'localhost'
       - ansible_connection == 'local'
-      - service_port | int >= 1024
-      - service_port | int <= 65535
-      - service_name | length > 0
-- name: Create dedicated sandbox
-  ansible.builtin.file:
-    path: "{{ playbook_dir }}/../sandbox"
-    state: directory
-    mode: '0750'
-- name: Render service configuration
-  ansible.builtin.template:
-    src: service.conf.j2
-    dest: "{{ playbook_dir }}/../sandbox/service.conf"
-    mode: '0640'
-  notify: Record role configuration change
-- name: Read rendered configuration
-  ansible.builtin.slurp:
-    src: "{{ playbook_dir }}/../sandbox/service.conf"
-  register: rendered_config
-  when: not ansible_check_mode
-- name: Validate rendered configuration
+      - ansible_host | default('localhost') == 'localhost'
+      - ansible_become | default(false) is sameas false
+      - ansible_python_interpreter == ansible_playbook_python
+      - service_config_root == playbook_dir ~ '/../sandbox'
+      - service_port is integer
+      - 1024 <= service_port <= 65535
+      - service_name is string and service_name is match('^[a-z][a-z0-9-]{0,62}\\Z')
+      - service_owner == 'platform-sre-dbre'
+      - service_name | length <= 63
+    fail_msg: Local scope or input contract violated
+    quiet: true
+
+- name: Check required text inputs
   ansible.builtin.assert:
     that:
-      - "'service_name=' ~ service_name in (rendered_config.content | b64decode)"
-      - "'service_port=' ~ (service_port | string) in (rendered_config.content | b64decode)"
+      - service_config_field is string
+      - service_config_field | length > 0
+    quiet: true
+  loop:
+    - "{{ service_name }}"
+    - "{{ service_owner }}"
+  loop_control:
+    loop_var: service_config_field
+
+- name: Inspect destination without following links
+  ansible.builtin.stat:
+    path: "{{ service_config_root }}"
+    follow: false
+  register: directory
+
+- name: Require a real directory or a fresh path
+  ansible.builtin.assert:
+    that:
+      - not directory.stat.exists or (directory.stat.isdir and not directory.stat.islnk)
+    fail_msg: Unsafe directory
+    quiet: true
+
+- name: Inspect existing file without reading its content
+  ansible.builtin.stat:
+    path: "{{ service_config_root }}/service.conf"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  register: previous
+
+- name: Reject links and special files
+  ansible.builtin.assert:
+    that:
+      - not previous.stat.exists or (previous.stat.isreg and not previous.stat.islnk and previous.stat.nlink == 1)
+    fail_msg: Unsafe file
+    quiet: true
+
+- name: Create private lab directory
+  ansible.builtin.file:
+    path: "{{ service_config_root }}"
+    state: directory
+    mode: '0750'
+
+- name: Render deterministic configuration
+  ansible.builtin.template:
+    src: service.conf.j2
+    validate: '"{{ ansible_playbook_python }}" "{{ role_path }}/files/validate_config.py" "%s" "{{ service_name }}" "{{ service_port }}"'
+    dest: "{{ service_config_root }}/service.conf"
+    mode: '0640'
+    follow: false
+  notify: service_config updated
+
+- name: Verify actual configuration before handler execution
   when: not ansible_check_mode
+  block:
+    - name: Read the nonsecret demo file
+      ansible.builtin.slurp:
+        src: "{{ service_config_root }}/service.conf"
+      register: rendered
+
+    - name: Compare the entire demo file
+      ansible.builtin.assert:
+        that:
+          - (rendered.content | b64decode) == expected_content
+        quiet: true
+      vars:
+        expected_content: |
+          # Managed by Chapter 062 role
+          service_name={{ service_name }}
+          service_port={{ service_port }}
+          service_owner={{ service_owner }}

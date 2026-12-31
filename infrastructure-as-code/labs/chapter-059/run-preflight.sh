@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")"
-python3 orchestration_gate.py fixtures/orchestration-safe.json fixtures/plan-safe.json orchestration-policy.json
-if python3 orchestration_gate.py fixtures/orchestration-unsafe.json fixtures/plan-destructive.json orchestration-policy.json; then
-  echo "ERROR: unsafe fixture passed" >&2
-  exit 1
+if (( $# > 1 )) || [[ $# == 1 && $1 != --policy-only ]]; then exit 2; fi
+fixture() {
+  python3 orchestration_gate.py "fixtures/orchestration-$1.json" "fixtures/plan-$2.json" orchestration-policy.json
+}
+reject() {
+  if fixture "$@"; then echo "Unexpected pass" >&2; exit 1
+  else [[ $? == 1 ]] || exit 2
+  fi
+}
+fixture safe safe
+reject unsafe safe
+reject safe destructive
+python3 -m unittest -v test_orchestration_gate.py test_approval.py
+if [[ ${1:-} == --policy-only ]]; then exit 0; fi
+if [[ -n "$(compgen -A variable TF_ || true)$(compgen -A variable TG_ || true)$(compgen -A variable TOFU_ || true)" ]]; then
+  echo "Remove CLI overrides in a clean shell" >&2
+  exit 2
 fi
-python3 -m unittest -v test_orchestration_gate.py
-if ! command -v tofu >/dev/null 2>&1; then
-  echo "ERROR: OpenTofu CLI required for full lab acceptance" >&2
-  exit 1
-fi
-tofu fmt -check -recursive
-tofu init -backend=false -input=false
-tofu validate
+export CHECKPOINT_DISABLE=1
+bash examples/readonly-diagnostics.sh.example
+python3 drill.py

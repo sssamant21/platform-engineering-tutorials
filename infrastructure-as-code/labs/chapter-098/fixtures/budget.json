@@ -1,0 +1,10 @@
+{
+  "account": "offline-098",
+  "month": "2026-10",
+  "currency": "USD",
+  "basis": "amortized",
+  "owner": "platform-sre",
+  "budget_usd": "4000",
+  "environment": "staging",
+  "version": "budget-v1"
+}

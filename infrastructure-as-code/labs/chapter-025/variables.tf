@@ -1,6 +1,5 @@
 variable "environment" {
   type     = string
-  default  = "dev"
   nullable = false
   validation {
     condition     = contains(["dev", "staging", "prod"], var.environment)
@@ -9,7 +8,6 @@ variable "environment" {
 }
 variable "owner" {
   type     = string
-  default  = "platform-sre"
   nullable = false
   validation {
     condition     = length(trimspace(var.owner)) > 0
@@ -18,7 +16,6 @@ variable "owner" {
 }
 variable "change_ticket" {
   type     = string
-  default  = "CHG-DEMO-025"
   nullable = false
   validation {
     condition     = length(trimspace(var.change_ticket)) > 0
@@ -27,40 +24,39 @@ variable "change_ticket" {
 }
 variable "subnet_ids" {
   type     = map(string)
-  default  = { primary = "subnet-lab-a", secondary = "subnet-lab-b" }
   nullable = false
   validation {
-    condition     = contains(keys(var.subnet_ids), "primary") && contains(keys(var.subnet_ids), "secondary") && alltrue([for id in values(var.subnet_ids) : length(trimspace(id)) > 0])
-    error_message = "primary and secondary subnet IDs required"
+    condition = try(
+      length(var.subnet_ids) == 2 && contains(keys(var.subnet_ids), "primary") &&
+      contains(keys(var.subnet_ids), "secondary") &&
+      length(distinct(values(var.subnet_ids))) == 2 &&
+      alltrue([for id in values(var.subnet_ids) : trimspace(id) != ""]), false
+    )
+    error_message = "Supply exactly two distinct nonblank subnet IDs under primary and secondary."
   }
 }
 variable "replicas" {
   type     = number
-  default  = 2
   nullable = false
   validation {
-    condition     = var.replicas >= 1 && floor(var.replicas) == var.replicas
-    error_message = "replicas must be a positive integer"
+    condition     = var.replicas >= 1 && var.replicas <= 12 && floor(var.replicas) == var.replicas
+    error_message = "replicas must be an integer from 1 through 12"
   }
 }
 variable "backup_enabled" {
   type     = bool
-  default  = true
   nullable = false
 }
 variable "encryption_enabled" {
   type     = bool
-  default  = true
   nullable = false
 }
 variable "deletion_protection" {
   type     = bool
-  default  = true
   nullable = false
 }
 variable "release" {
   type     = string
-  default  = "v1"
   nullable = false
   validation {
     condition     = can(regex("^v[0-9]+$", var.release))

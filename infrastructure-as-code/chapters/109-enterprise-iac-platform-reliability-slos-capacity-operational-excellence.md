@@ -1,5 +1,7 @@
 # Chapter 109 — Enterprise IaC Platform Reliability, SLOs, Capacity and Operational Excellence
 
+[← 108](108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 109](../labs/chapter-109/) · [110 →](110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.md)
+
 **Part 22 — Enterprise Platforms · Chapter 109/120 · Enterprise SRE/DBRE**
 
 > **Verification boundary:** The included Python evaluator uses synthetic SLI inputs. It neither queries Prometheus nor deploys infrastructure. Authored tests, live recovery, operational acceptance and production SLO evidence must be independently verified.
@@ -10,25 +12,14 @@ Operate an enterprise IaC platform as a production service, with measurable reli
 Prerequisites: Chapters 106–108, Prometheus/OpenTelemetry, Kubernetes, GitOps, Terraform/OpenTofu state, incident command, SRE SLOs, DBRE backup and recovery.
 
 ## 2. Reliability architecture
-```text
-Developer portal / service catalog / API
-                   |
-        OIDC + RBAC + policy gate
-                   |
-   CI queue + runners + plan/apply engine
-                   |
-    State backend + secrets + cloud APIs
-                   |
-    Kubernetes/GitOps + database services
-                   |
- Metrics + logs + traces + synthetic probes
-                   |
-  SLOs + error budgets + capacity forecasts
-                   |
- Alert routing + on-call + incident command
-                   |
- Recovery tests + postmortems + improvements
-```
+| Stage | What the user experiences | Evidence to collect |
+|---|---|---|
+| Portal and identity | Can I submit a valid request? | External probe and accepted request ID |
+| Policy and queue | Is the decision timely and is a worker available? | Decision, queue age and reserved slots |
+| Execution and state | Did one authorized change complete? | Plan digest, lock owner, state version and provider events |
+| Delivery and recovery | Is the service usable and recoverable? | GitOps health, application probe and isolated restore result |
+
+Follow one request across these boundaries. A green CI job can still leave an unhealthy workload.
 
 The platform is a dependency of delivery pipelines and recovery operations. A broken state backend or policy engine can block incident remediation even when existing applications continue serving traffic. Track **platform availability** separately from **application availability**.
 
@@ -47,29 +38,48 @@ The platform is a dependency of delivery pipelines and recovery operations. A br
 
 All targets are examples requiring business approval and baselines. Exclude user-invalid requests from platform error rate, but **do not** silently exclude policy engine outages, runner starvation, state errors or missing audit records.
 
+### Define the population before calculating availability
+
+For catalog requests, count each eligible logical request once at the gateway, including timeouts. Classify a correct response within the agreed deadline as good. Count other eligible outcomes as bad. Deduplicate internal retries. Reconcile gateway counts with an independent probe and request ledger so an upstream outage cannot disappear from the report. Define how requests crossing the window boundary are finalized. A timely, correct policy denial can be a good policy decision even when no resource is created.
+
+For plans, measure from acceptance through queue wait to a successful plan. Use all eligible plans as the denominator and count missed deadlines as failures. A p95 over completed jobs alone misses jobs that never finish. Track unfinished work and the age of the oldest queued request separately.
+
 ### Error budget
-For an availability objective S and N valid requests, the allowable failure count is N × (1 − S). Track consumed budget, burn rate, remaining budget and windows. A depleted error budget should trigger a documented change-risk review; do not disable emergency security or recovery fixes.
+
+For a 30-day window with N eligible requests and objective S expressed as a fraction, budget B = N × (1 − S). With F failures, the remaining budget is B − F and the window burn rate is F / B when B is positive. Only whole failures can occur. Compare against the unrounded budget before rounding for display.
+
+| Eligible requests | Objective | Failures | Availability | Remaining | Routine change review |
+|---:|---:|---:|---:|---:|---|
+| 100,000 | 99.9% | 20 | 99.98% | 80 | Eligible if other checks pass |
+| 100,000 | 99.9% | 100 | 99.90% | 0 | Hold, objective met exactly |
+| 100,000 | 99.9% | 101 | 99.899% | −1 | Hold, objective missed |
+
+This lab requires positive headroom for routine changes. A 100% target always requires a separate review because its budget is zero and burn is undefined. Keep an audited emergency process for authorized security and recovery changes. With zero requests, report insufficient traffic and inspect independent probes.
 
 ## 4. Observability implementation
 
-Instrument the platform with OpenTelemetry traces linking request ID, PR ID, plan hash, CI run, policy decision, state operation and GitOps sync. Prometheus-style metrics should include request totals and failures, histograms for plan/apply duration, queue depth, runner utilization, policy decision latency, state lock wait time, GitOps convergence lag, and database restore validation age.
+Propagate trace context across asynchronous steps. Correlate request, change, plan and run identifiers in restricted logs or traces. Avoid these high-cardinality values in metric labels. Keep secrets, state contents and sensitive inputs out of telemetry.
 
-**Illustrative PromQL** (adapt label names and counters to actual instrumentation):
+The lab expects one catalog population. Initialize both good and bad counters at zero for each exporter and increment exactly one per eligible outcome. Filter by the same journey and eligibility on both sides. Apply rate before aggregating so individual counter resets are visible. The [recording rules](../labs/chapter-109/rules.yml) compute the bad fraction for five minutes and one hour. After loading the rules, graph availability with this query.
 
 ```promql
-sum(rate(platform_requests_total{outcome="success"}[5m]))
-/
-clamp_min(sum(rate(platform_requests_total{valid="true"}[5m])), 1)
+100 * (1 - catalog:bad_ratio_5m)
 ```
+
+At one successful request per minute, both success and total rates are about 0.0167/s. Clamping the denominator to 1 would report about 1.67% success instead of 100%. These rules leave idle intervals empty. A separate alert detects a globally absent outcome over five minutes. CatalogOutcomeIncomplete checks each observed label set except outcome. Both counters need enough samples for a rate in the last five minutes. If either is missing or too sparse, both ratios are withheld and the fast page cannot fire. Treat the ticket as an evidence gap and check independent service probes immediately. This check cannot establish a complete hour of history. Check expected exporter inventory, scrape health and freshness separately. A single working exporter can mask another exporter going offline.
+
+For a 99.9% objective, the fast page requires both windows to exceed 14.4 × 0.001 = 1.44% bad requests. At steady traffic that rate consumes about 2% of a 30-day budget in one hour. A newly started rule can evaluate with partial history. Verify coverage before trusting it. Evaluate slow burns separately, for example 6× over both six hours and 30 minutes. At low volumes inspect counts and synthetic probes before paging. The lab includes a fast page and two telemetry tickets. A missing outcome can trigger both tickets. Group related notifications in the receiver.
+
+Compute the 30-day report from reconciled events. Averaging five-minute percentages gives quiet and busy periods equal weight. For classic histograms, preserve the bucket boundary when aggregating a single journey.
 
 ```promql
 histogram_quantile(
   0.95,
-  sum by (le) (rate(platform_provision_duration_seconds_bucket[5m]))
+  sum by (le) (rate(platform_provision_duration_seconds_bucket{journey="provision"}[5m]))
 )
 ```
 
-Do not confuse request-rate success with an exact rolling-window compliance score; calculate reporting-window SLO compliance from full-window counters and verify missing-data handling.
+Place buckets around the deadline. The percentile is an estimate. Use an explicit deadline bucket and eligible request counts for a threshold SLI, accounting for timeouts outside the histogram.
 
 ## 5. Capacity and performance engineering
 - Forecast plan/apply arrivals, concurrency, runner slots, queue wait, API throttling and state backend throughput.
@@ -80,121 +90,41 @@ Do not confuse request-rate success with an exact rolling-window compliance scor
 - Capacity-test control-plane dependencies including identity provider, artifact registry, policy service, backend locks and GitOps controllers.
 - Model N-1 resilience and regional failover capacity; reserve DBRE recovery IOPS and network bandwidth.
 
+### Worked example for runner capacity
+
+One slot processes one job at a time. At 120 jobs/hour and 180 seconds of mean occupied time per job, average demand is 120 × 180 / 3,600 = 6 busy slots. At 75% target utilization, provide at least 8 ordinary slots. Reserve 2 additional slots for recovery and allow for losing a 4-slot worker. The minimum is **14 installed slots**. Round up to 16 if every worker has four slots.
+
+At 121 jobs/hour the model needs 15 slots before worker rounding. Replay a burst and a worker loss together. Verify queue deadlines, emergency dispatch and provider throttling. This average-load estimate cannot predict tail latency or guarantee recovery. For a regional loss, substitute the entire lost pool and include redirected demand.
+
 ## 6. Reliability guardrails and change safety
 Require pinned modules/providers, reviewed plans, policy pass, cost estimation, scoped credentials, immutable audit events and state locking. For critical changes use staged rollouts, maintenance windows, canary deployments, SLO gates, abort conditions and rollback. Never bypass security policy or DBRE recovery requirements solely to improve deployment success metrics.
 
 ## 7. Lab A — Offline platform reliability evaluator
 
-Create `infrastructure-as-code/labs/chapter-109/reliability_gate.py`:
+From the repository root, use Python 3.10 or later. The [example](../labs/chapter-109/example.py) supplies synthetic data to the [evaluator](../labs/chapter-109/reliability_gate.py). No credentials are required.
 
-```python
-"""Offline platform reliability SLO acceptance gate; no infrastructure actions."""
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class ReliabilityEvidence:
-    platform: str
-    window_days: int
-    requests_total: int
-    requests_successful: int
-    availability_slo_percent: float
-    p95_provision_seconds: float
-    p95_target_seconds: float
-    queue_depth: int
-    queue_limit: int
-    runner_capacity_percent: float
-    runner_capacity_limit_percent: float
-    state_backend_healthy: bool
-    state_restore_tested: bool
-    policy_engine_healthy: bool
-    gitops_reconciliation_healthy: bool
-    audit_events_complete: bool
-    incident_runbook_tested: bool
-    sre_approved: bool
-    dbre_approved: bool
-    manages_databases: bool
-
-def assess(e: ReliabilityEvidence):
-    if not e.platform.strip() or e.window_days <= 0 or e.requests_total <= 0:
-        raise ValueError("invalid platform, window or request count")
-    if not 0 <= e.requests_successful <= e.requests_total:
-        raise ValueError("invalid successful request count")
-    if not 0 < e.availability_slo_percent <= 100:
-        raise ValueError("invalid SLO")
-    values=(e.p95_provision_seconds,e.p95_target_seconds,e.queue_depth,
-            e.queue_limit,e.runner_capacity_percent,e.runner_capacity_limit_percent)
-    if any(v < 0 for v in values) or e.queue_limit <= 0 or e.p95_target_seconds <= 0:
-        raise ValueError("invalid performance or capacity")
-    availability=100*e.requests_successful/e.requests_total
-    allowed_failures=e.requests_total*(100-e.availability_slo_percent)/100
-    observed_failures=e.requests_total-e.requests_successful
-    checks={
-        "availability":availability >= e.availability_slo_percent,
-        "provision_latency":e.p95_provision_seconds <= e.p95_target_seconds,
-        "queue":e.queue_depth <= e.queue_limit,
-        "runner_capacity":e.runner_capacity_percent <= e.runner_capacity_limit_percent,
-        "state_backend":e.state_backend_healthy,
-        "state_restore":e.state_restore_tested,
-        "policy":e.policy_engine_healthy,
-        "gitops":e.gitops_reconciliation_healthy,
-        "audit":e.audit_events_complete,
-        "incident_runbook":e.incident_runbook_tested,
-        "sre_signoff":e.sre_approved,
-        "dbre_signoff":not e.manages_databases or e.dbre_approved,
-    }
-    failed=[k for k,v in checks.items() if not v]
-    return {"decision":"REVIEW_READY" if not failed else "NO_GO",
-            "availability_percent":round(availability,4),
-            "error_budget_remaining_requests":round(allowed_failures-observed_failures,4),
-            "failed":failed}
+```bash
+cd infrastructure-as-code/labs/chapter-109
+python3 example.py
 ```
 
-`REVIEW_READY` is only a synthetic assessment of supplied evidence. It does not certify a live platform.
+Expect REVIEW_READY with 80 requests remaining and 0.2× burn, then NO_GO with only budget_headroom failed, followed by a minimum of 14 slots. The script prints examples and exits normally even for the expected denial. Never use its exit code to authorize a deployment.
+
+The example uses a 30-day report no more than five minutes old. Its age describes report freshness, not the age of the last restore drill. Verify drill dates against the service tier separately. Runner capacity percent means utilization of usable slots. The queue, utilization and latency limits are inclusive. Managed databases require both a verified database restore and DBRE approval.
+
+The evaluator rejects malformed values with ValueError. Missing required constructor inputs raise TypeError. Block automated promotion on either exception. For valid inputs, examine the decision and every failed check. The caller supplies thresholds and assertions here. A real service must load approved targets and database scope independently, verify evidence provenance and enforce the decision outside the requesting job.
 
 ## 8. Lab B — Automated negative tests
 
-Create `infrastructure-as-code/labs/chapter-109/test_reliability_gate.py`:
-
-```python
-import unittest
-from dataclasses import replace
-from reliability_gate import ReliabilityEvidence, assess
-
-class ReliabilityTests(unittest.TestCase):
-    def setUp(self):
-        self.e=ReliabilityEvidence("iac-platform",30,100000,99980,99.9,
-            90,120,12,100,55,80,True,True,True,True,True,True,True,True,True)
-    def test_valid(self):
-        self.assertEqual(assess(self.e)["decision"],"REVIEW_READY")
-    def test_slo_breach(self):
-        self.assertIn("availability",assess(replace(self.e,requests_successful=99000))["failed"])
-    def test_latency_breach(self):
-        self.assertIn("provision_latency",assess(replace(self.e,p95_provision_seconds=150))["failed"])
-    def test_queue_and_capacity(self):
-        self.assertEqual(assess(replace(self.e,queue_depth=101,runner_capacity_percent=90))["decision"],"NO_GO")
-    def test_critical_controls(self):
-        for f in ("state_backend_healthy","state_restore_tested","policy_engine_healthy",
-                  "gitops_reconciliation_healthy","audit_events_complete",
-                  "incident_runbook_tested","sre_approved","dbre_approved"):
-            with self.subTest(field=f):
-                self.assertEqual(assess(replace(self.e,**{f:False}))["decision"],"NO_GO")
-    def test_no_database_requires_no_dbre_signoff(self):
-        self.assertEqual(assess(replace(self.e,manages_databases=False,dbre_approved=False))["decision"],"REVIEW_READY")
-    def test_invalid_counters(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,requests_successful=100001))
-    def test_invalid_window(self):
-        with self.assertRaises(ValueError):
-            assess(replace(self.e,window_days=0))
-if __name__=="__main__":
-    unittest.main()
-```
-
-Run from repository root:
+Stay in the lab directory. Run the Python tests, then use Prometheus promtool (retested with 2.53.3) to evaluate synthetic series locally.
 
 ```bash
-python -m unittest discover -s infrastructure-as-code/labs/chapter-109 -p 'test_*.py' -v
+python3 -m unittest discover -p 'test_*.py' -v
+promtool check rules rules.yml
+promtool test rules rules.test.yml
 ```
+
+Expect 18 Python tests, six rules and twelve rule scenarios. Inspect [boundary tests](../labs/chapter-109/test_boundaries.py) and [series fixtures](../labs/chapter-109/rules.test.yml). Explain why a brief burst can raise the five-minute ratio without firing the page. Compare an idle exporter with a missing exporter. The former produces flat counters and the latter requires a telemetry investigation.
 
 ## 9. Lab C — Platform SLO and capacity dashboard (manual)
 1. Deploy a disposable staging portal and CI workflow with synthetic service requests.
@@ -208,12 +138,12 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-109 -p 'test_
 
 ## 10. Lab D — DBRE and IaC state recovery rehearsal (manual)
 1. Establish a disposable staging Terraform/OpenTofu backend with versioning, encryption and locking.
-2. Capture an approved snapshot and restore into a separate isolated backend; verify plan consistency.
-3. Exercise a controlled runner outage and validate resumability without duplicate applies.
+2. Disable automatic runs. Preserve the current state and verify snapshot integrity, lineage, serial and resource identities. Restore a copy into a separate backend with a separate lock. A copied state can still reference the original resources. Restrict credentials to read-only staging scope, review provider and external data access and inspect the plan without applying it.
+3. Interrupt a disposable runner. Fence the prior writer and reconcile provider events, state versions and lock ownership before planning again. Never blindly replay an interrupted apply or force-unlock an active writer. Stop on ambiguous ownership.
 4. Provision a synthetic database via an approved module; verify credentials, backup and restore.
 5. Simulate database provisioning failure; confirm the portal reports an actionable error without leaking secrets.
-6. Validate database integrity, PITR coverage, recovery objective evidence and DBRE approval.
-7. Record RTO/RPO, recovery logs and rollback outcomes; retain only sanitized evidence.
+6. For PostgreSQL, restore a base backup and replay archived WAL to an agreed point in isolation. Use committed markers on both sides of the target to verify inclusion and exclusion. Confirm application reads, integrity and DBRE approval. A state restore alone cannot recover database rows.
+7. Compare elapsed time from disruption to verified service recovery with the RTO. Compare the gap from the latest recovered committed marker to disruption with the RPO, recording marker frequency and any uncertainty. Record rollback outcomes and sanitized evidence.
 
 ## 11. Troubleshooting scenarios
 
@@ -230,14 +160,14 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-109 -p 'test_
 | State lock contention | lock wait | identify owner |
 | Corrupt state snapshot | checksum mismatch | use verified version |
 | Plan/apply mismatch | hash mismatch | stop apply |
-| Provider regression | error spike | roll back pinned version |
+| Provider regression | error spike | halt rollout and check state compatibility before reverting |
 | GitOps reconciliation stalled | sync age | investigate controller |
 | Kubernetes admission failure | deny events | correct policy |
 | Secret store outage | auth/decrypt errors | invoke recovery runbook |
 | Database provisioning stuck | workflow timeout | DBRE escalation |
 | Backup freshness breached | missing recovery point | block acceptance |
 | SLO telemetry absent | scrape gaps | restore instrumentation |
-| Error budget exhausted | burn alert | review change risk |
+| Error budget exhausted | remaining budget ≤ 0 | review change risk |
 | Audit events missing | evidence gap | halt privileged workflow |
 
 ## 12. Production runbooks
@@ -279,7 +209,28 @@ python -m unittest discover -s infrastructure-as-code/labs/chapter-109 -p 'test_
 
 **Acceptance:** 90+ points and mandatory proof of representative SLO measurement, state restore, policy fail-closed behavior, incident recovery, complete audit trail, and DBRE restore evidence for managed databases. Missing mandatory evidence means **NO-GO**, regardless of score.
 
+### Operational review
+
+Assign an owner and due date to every failed control. Track weekly manual intervention hours, repeated incident types and time spent waiting for approvals. Automate one frequent, reversible task and compare before and after for toil, failure rate and recovery time. Keep independent approval for privileged changes.
+
 ## 14. Cleanup and next chapter
 Remove only approved staging resources, preserve SLO baselines, runbooks, test reports and audit evidence. Publication of this chapter is not production acceptance.
 
-**Next:** Chapter 110 — Enterprise IaC Platform Engineering, Governance and Reliability Acceptance Capstone.
+> **Operational check.** When aggregating classic histogram buckets for histogram_quantile, retain the le label. [Prometheus query functions](https://prometheus.io/docs/prometheus/latest/querying/functions/).
+
+## 15. Official references
+
+- [PromQL grouping and set operators](https://prometheus.io/docs/prometheus/latest/querying/operators/)
+- [Google SRE — Implementing SLOs](https://sre.google/workbook/implementing-slos/)
+- [Google SRE — Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/)
+- [Google SRE — Example error budget policy](https://sre.google/workbook/error-budget-policy/)
+- [Prometheus query functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)
+- [Prometheus rule unit tests](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)
+- [Prometheus instrumentation practices](https://prometheus.io/docs/practices/instrumentation/)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu state locking](https://opentofu.org/docs/language/state/locking/)
+- [PostgreSQL continuous archiving and PITR](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [OpenTelemetry context propagation](https://opentelemetry.io/docs/concepts/context-propagation/)
+- [Google SRE — Handling overload](https://sre.google/sre-book/handling-overload/)
+
+[← 108](108-enterprise-iac-multi-tenancy-governance-rbac-policy-enforcement-at-scale.md) · [Part 22](../README.md#part-22) · [Contents](../README.md) · [Lab 109](../labs/chapter-109/) · [110 →](110-enterprise-iac-platform-engineering-governance-reliability-acceptance-capstone.md)

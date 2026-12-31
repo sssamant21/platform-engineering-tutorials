@@ -14,4 +14,4 @@
 
 **Closure:** real database restore, measured RPO/RTO, SLO, zero orphans, audit and SRE/DBRE/security acceptance.
 
-**Lab boundary:** synthetic offline JSON; native acceptance not established.
+**Lab boundary:** synthetic records, rule tests, a temporary loopback receiver and a local SQLite restore. Production acceptance remains pending.

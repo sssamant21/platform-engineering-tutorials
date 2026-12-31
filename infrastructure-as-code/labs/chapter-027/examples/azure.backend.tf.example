@@ -2,10 +2,11 @@
 terraform {
   backend "azurerm" {
     resource_group_name  = "REPLACE-state-rg"
-    storage_account_name = "REPLACEstateaccount"
+    storage_account_name = "replacestateaccount"
     container_name       = "tfstate"
-    key                  = "iac/prod/database/terraform.tfstate"
+    key                  = "iac/dev/app/terraform.tfstate"
     use_azuread_auth     = true
+    use_msi              = true
   }
 }
 # Use approved Entra identity; never embed storage account keys.

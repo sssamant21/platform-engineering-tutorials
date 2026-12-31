@@ -1,80 +1,55 @@
 # Chapter 080 — Enterprise IaC CI/CD Reliability, Security, Disaster Recovery and GitOps Production Capstone
 
+[← 079](079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.md) · [Part 16](../README.md#part-16) · [Contents](../README.md) · [Lab 080](../labs/chapter-080/) · [081 →](081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.md)
+
 **Part 16 — IaC CI/CD · Chapter 080/120 · Final enterprise reliability capstone**
 
 ## Learning outcomes
 
-Integrate Chapters 076–079 into a governed enterprise IaC delivery platform spanning Terraform/OpenTofu, Pulumi, CloudFormation, Bicep, Ansible, Kubernetes, Helm, Argo CD and Flux. Build a fail-closed promotion model, secure identity and artifact provenance, state/lock recovery, DBRE safeguards, SLO-driven canaries and tested disaster recovery. The companion labs run **offline** and **never mutate cloud resources**. A passing offline lab is not production acceptance.
+A database-backed API is rolling out across AWS, Azure and Google Cloud. AWS has passed its checks. Azure has just lost its audit connection. Can you tell which environments changed and whether another promotion is safe?
+
+Use the [offline lab](../labs/chapter-080/) to decide when to stop, account for changes already made, verify a restored ledger and prepare a recovery decision for an independent reviewer.
 
 ## 1. Reference architecture and trust boundaries
 
-~~~text
-Signed source / CODEOWNERS / change ticket
-                 |
-  unprivileged CI: fmt, validate, unit, SAST, SBOM
-                 |
-  pinned toolchain / modules / providers / runner
-                 |
-       isolated plan/preview workers
-    Terraform/OpenTofu | Pulumi | CFN | Bicep
-                 |
-    Ansible dry-run | K8s diff | GitOps diff
-                 |
-     policy-as-code / risk classification
-                 |
-    immutable plan, digest, provenance, target
-                 |
-   protected approval + DBRE recovery evidence
-                 |
-  short-lived OIDC / least privilege / state lock
-                 |
-  canary/serial rollout / bounded concurrency
-                 |
-     telemetry + SLO / error-budget gate
-                 |
-  production promotion / GitOps reconciliation
-                 |
-  audit / FinOps / backup / DR / handover
-~~~
-
-**CI trust boundary:** PR validation cannot access privileged production credentials or untrusted secrets. **CD trust boundary:** approved release artifact is bound to immutable commit, tool version, environment and target; an independent runner obtains short-lived identity. **State boundary:** Terraform/OpenTofu and Pulumi backends must enforce encryption, restricted access, versioning, locks and recovery. **Controller boundary:** GitOps reconciles application manifests; platform IaC manages its assigned infrastructure; Ansible owns only assigned host configuration. Two controllers must not write the same resource.
+1. **Review source.** Run pull request checks on disposable runners without deployment credentials. Protect workflow and policy changes with independent review. Pin dependencies, verify provenance and retain a software bill of materials.
+2. **Resolve identity.** A trusted job exchanges an OIDC token for short-lived access. Restrict issuer, audience, subject and protected environment. Query the effective principal and destination before preview and again before mutation. Compare tenant, account, subscription, project, region and cluster against an independently maintained inventory.
+3. **Approve a specific change.** Record the commit, tool versions, target, preview digest, state revision, reviewer, expiry and change window. Encrypt plans and restrict log access. A changed input or stale preview requires another review.
+4. **Serialize writers.** Queue by environment and shared resource. A CI queue covers only participating jobs. Use backend locking where supported and coordinate other writers separately. Never cancel a running apply simply because a newer commit arrived.
+5. **Verify and record.** Probe the canary, compare with the control group and check the audit destination before promotion. Record the actual result durably after each mutation. If acknowledgement is lost, inspect live resources before retrying.
 
 ## 2. Enterprise architecture decisions
 
-| Area | Control | SRE/DBRE failure prevented |
-|---|---|---|
-| Source | protected branches, signed commits, CODEOWNERS | unauthorized change |
-| Supply chain | pinned runner/action/provider/module digests | malicious dependency |
-| Identity | scoped OIDC, no static cloud secrets | credential leakage |
-| Targets | explicit account, tenant, subscription, project, region, cluster, stack | wrong-environment apply |
-| State | encrypted, versioned, locked and recoverable | corruption, concurrent writers |
-| Preview | immutable, reviewed, target-bound plan/change set/what-if | unintended destroy |
-| Policy | fail closed on deletes, replacements and missing approvals | unsafe rollout |
-| DBRE | PITR, restore-tested backup, lag, quorum, RPO/RTO | unrecoverable data |
-| Progressive delivery | serial/rolling/canary, PDB, SLO | broad outage |
-| GitOps | explicit resource ownership and safe pruning | drift loop |
-| DR | fencing, consistency, tested cutover and rollback decision | split brain |
-| FinOps/audit | budgets, tags, retained evidence | untracked cost or change |
+Assign one desired-state writer per managed field. In this exercise Terraform manages network A and OpenTofu manages network B in separate state. Ansible owns host configuration. Argo CD reconciles the API image and Flux reconciles the worker image. CI proposes Git revisions for these workloads. A direct Helm upgrade against the same release can conflict with reconciliation.
+
+For an emergency change, identify the owning controller and any parent that can re-enable it. Pause only the affected reconciliation under change control, capture the live diff, commit the repair and verify convergence after resuming. Review the exact deletion set before enabling pruning. The lab permits creates and updates only.
 
 ## 3. Tool-specific execution contracts
 
-**Terraform/OpenTofu:** use `init`, `fmt -check`, `validate`, `plan -out` and `show -json` under protected backend/target scope. Detailed plan exit code 0 means no changes, 2 means changes, 1 means error. Treat saved plans and JSON as sensitive. Never disable state locking or assume saved plans eliminate cloud-side drift.
+Restore to a private candidate file first. Verify SQLite integrity and reconcile the expected ledger rows before publishing the destination. The Linux exercise uses a same-filesystem hard link so an existing destination cannot be overwritten. Reject a dangling symlink too. Preserve the source snapshot and reconcile the later commit separately.
 
-**Pulumi:** verify stack/backend, encrypted secrets provider, resource aliases/protection, plugin versions and Automation API preview. Partial updates require resource-state investigation, not blind retry.
-
-**CloudFormation:** validate templates, review change sets and replacements, capabilities, stack policies, StackSets target scope and rollback status. Stack rollback is not database restore.
-
-**Bicep:** compile and inspect Azure what-if, tenant/subscription, resource-group scope, Azure Policy and deployment stack deletion semantics. What-if is advisory, not a guarantee.
-
-**Ansible:** pin collections, validate inventory/host limits, `become`, Vault, `serial`, handler ordering and idempotency. Check mode is not uniformly side-effect free or comprehensive.
-
-**Kubernetes/Helm/Argo CD/Flux:** verify context, namespace, RBAC, immutable image digest, PDBs, PVCs, admission, CRD ownership, GitOps sync windows and prune policy. Git rollback cannot reverse a destructive schema migration.
+| Tool | Decision before release |
+|---|---|
+| Terraform and OpenTofu | Verify backend, workspace and lock owner. With `plan -detailed-exitcode`, 0 means no changes, 1 means error and 2 means changes requiring review. Handle 2 explicitly in shell. Apply only the approved saved plan with the matching tool and inputs. |
+| Pulumi | Verify organization, project, stack, backend and secrets provider. Review preview and checkpoint history. Reconcile interrupted operations against provider reality before updating. |
+| CloudFormation | Inspect the change set ID, replacements and retention policies. Execute the reviewed set and monitor stack events. Creation of a change set cannot guarantee successful execution. |
+| Azure Bicep | Bind what-if to the deployment scope, parameters and identity. Investigate unresolved expressions and unexpected deletions. Repeat the comparison if inputs or live resources changed. |
+| Ansible | Confirm inventory and limited host list. Check mode depends on module support. Suppress sensitive diffs and rehearse a small batch with a second idempotence pass. |
+| Kubernetes and Helm | Check context, namespace, admission and rendered manifests. Server dry-run cannot prove readiness. Plan upgrades of CRDs in Helm’s crds directory separately. A disruption budget constrains voluntary evictions, while Deployment rolling updates use the workload strategy. |
+| Argo CD and Flux | Confirm source revision, ownership, health and prune scope. Verify the observed revision after reconciliation before sending more traffic. |
 
 ## 4. Reliability engineering and disaster recovery
 
-A production-ready pipeline defines SLI/SLOs for availability, latency, errors, throughput and saturation, plus deployment SLOs such as rollback/repair time. Protect error budgets: abort promotion if canary health or error-budget thresholds fail. Use OpenTelemetry traces, Prometheus RED/USE metrics, logs and change annotations to correlate releases with incidents.
+The recovery point objective (RPO) limits tolerable data loss expressed in time. The recovery time objective (RTO) limits service interruption. Establish a common clock and record the last consistent commit recovered, the outage and the first verified return of service.
 
-DR planning requires explicit **RPO** (acceptable data loss) and **RTO** (recovery time), backup integrity, restore rehearsal, region/account isolation, encryption-key recovery and incident command. Cross-region or cross-cloud database recovery needs application-consistent replication, fencing, DNS/endpoint changes, write ownership and conflict resolution. Infrastructure recreation alone is not disaster recovery.
+| Exercise observation | Calculation | Decision |
+|---|---|---|
+| Latest verified recovery point at minute 50, outage at 60 | 60 − 50 = 10 minutes | Within the 15-minute RPO |
+| Service probes pass at minute 105 | 105 − 60 = 45 minutes | Within the 60-minute RTO |
+| Restore took 35 minutes | 45 − 35 = 10 minutes for other recovery work | Include the full interruption |
+| Replica lag of 3 minutes | Compare separately with 5 minutes | Passes the lag check |
+
+Before cutover, fence the old writer, verify quorum and key access, restore into isolation and reconcile business records. Obtain DBRE approval and verify application reads and writes. If the former primary returns, keep it isolated until resynchronized. A Git revert cannot recover lost writes.
 
 ## 5. SRE/DBRE service controls
 
@@ -88,111 +63,123 @@ DR planning requires explicit **RPO** (acceptable data loss) and **RTO** (recove
 | EKS/AKS/GKE | node, CSI or cluster upgrade | PDB, volumes, snapshots, rollback |
 | GitOps | prune, CRD or Helm ownership change | explicit owner, preview, sync window |
 
-## 6. Hands-on lab — complete offline capstone
+## 6. Hands-on lab — offline capstone
 
-### Lab A — Multi-tool evidence policy
+From the repository root, use Bash and Python 3.12 with SQLite support. No cloud credentials are required.
 
 ~~~bash
 cd infrastructure-as-code/labs/chapter-080
-python3 capstone_gate.py fixtures/safe.json policy.json
-python3 capstone_gate.py fixtures/unsafe.json policy.json  # expected nonzero
-python3 -m unittest -v test_capstone_gate.py test_delivery.py test_dr.py
 bash run-preflight.sh
 ~~~
 
-The gate enforces a **declared** environment/target matrix, source/identity/plan controls, backup/restore evidence, approval, SLO and audit. This is **not** verification of real signatures, IAM, cloud state, backup restorations or provider-native plan semantics. Production requires independently sourced and cryptographically verified evidence.
+The expected negative case prints DENY. The script requires exit 0 for the safe fixture and 1 for the denied fixture. An unreadable input or JSON parsing failure exits 2 and fails preflight. The suite then runs 107 tests, compiles the modules and executes two exercises.
 
-### Lab B — Enterprise promotion simulator
+**Inspect the evidence.** Compare fixtures/safe.json and fixtures/unsafe.json against policy.json. The gate checks typed declarations, expected release content and the SHA-256 digest of fixtures/release.json. These local files share a trust boundary. A matching digest cannot authenticate their author. The flags represent a completed exercise and cannot grant production access.
 
-`delivery.py` enforces `source -> scan -> preview -> policy -> approval -> backup -> canary -> health -> promote -> audit`. Inject failure at each gate, skipped stages and duplicate actions. Promotion must stop on any failed gate. The simulator never runs apply.
+**Challenge the recovery decision.** Continue in the lab directory. Keep lag and restore duration fixed while changing the verified recovery point and service return.
 
-### Lab C — DR decision engine
+~~~bash
+python3 - <<'LAB'
+from capstone_gate import ROOT, read
+from dr import assess
+e = read((ROOT / "fixtures/dr-safe.json").read_bytes())
+assert assess(e) == []
+result = assess(dict(e, last_verified_minute=44, service_restored_minute=121))
+print(result)
+assert result == ["RPO exceeded", "RTO exceeded"]
+LAB
+~~~
 
-`dr.py` evaluates declared RPO/RTO, backup integrity, restore drill, quorum/fencing, replication lag and owner authorization. Inject failed backups, lag breaches, absent fencing and RTO breach; every failure rejects recovery readiness. This is a decision aid, not an automated database failover.
+The gap is now 16 minutes and the interruption is 61 minutes. Both miss their objectives. In restore_lab.py, SQLite backs up two committed rows and a third commit arrives later. The drill verifies the snapshot digest, restores into a fresh database, checks integrity and reconciles rows. Record 3 is absent even though the restored database is internally consistent. This measures missing records only. The minute values above come from a separate synthetic timeline.
 
-### Lab D — CI templates
+**Trace the rollout.** Read game_day.py and delivery.py. Each target must pass source, scan, preview, policy, approval, backup, canary, health, audit readiness, promotion and final audit in order. Backup and promotion require recovery evidence. Health and promotion require at least 1,000 samples, errors strictly below 1%, p99 at most 250 ms and lag at most 5 minutes. At 1,000 samples, 9 errors pass and 10 stop the rollout. For a real service define a fresh observation window and thresholds from its SLO.
 
-Review `gitlab-ci.yml.example` and `github-actions.yml.example`: both execute offline tests only. **No production deploy job is enabled.** Add real OIDC, protected environment approvals, native plan parsing, artifact signing, backend locking and cloud-specific restore evidence before considering deployment.
+| Case | Promoted targets | Operator decision |
+|---|---|---|
+| Healthy | AWS, Azure, GCP | Confirm final service probes and audit receipts |
+| Azure lag reaches 8 minutes | AWS | Pause Azure at health and inspect canary writes |
+| Azure loses fencing evidence | AWS | Block Azure promotion and verify writer ownership |
+| Azure final audit fails | AWS, Azure | Hold GCP and reconstruct the Azure receipt before any retry |
 
-### Lab E — Incident game day
-
-Simulate a multi-cloud partial rollout: AWS RDS replacement preview, Azure AKS node drain, GCP quota error, MongoDB election and OpenSearch IOPS pressure. Freeze changes; establish incident command; inspect state/plan/audit; verify DB backups, consistency, quorum and RPO/RTO; recover only after DBRE and SRE approval.
+The in-memory model tracks promotions. A canary may already have changed resources. A real incident requires durable per-target records, inspection of partial changes and fresh authorization for repair. The two CI examples run preflight only. Review mutable runner and image versions before adoption and keep deployment secrets out of these jobs.
 
 ## 7. Production incident simulations
 
+For each tabletop scenario, freeze further promotion, name the incident owner and specify evidence required to resume.
+
 | # | Incident | Immediate containment |
 |---|---|---|
-| 1 | Wrong AWS account | Stop promotion; validate target, approvals and service health |
-| 2 | Wrong Azure tenant or subscription | Stop promotion; validate target, approvals and service health |
-| 3 | Wrong GCP project | Stop promotion; validate target, approvals and service health |
-| 4 | Wrong Terraform workspace | Stop promotion; validate target, approvals and service health |
-| 5 | Wrong Pulumi stack/backend | Stop promotion; validate target, approvals and service health |
-| 6 | CloudFormation StackSet target mismatch | Stop promotion; validate target, approvals and service health |
-| 7 | Bicep deployment scope mismatch | Stop promotion; validate target, approvals and service health |
-| 8 | Ansible production inventory selected | Stop promotion; validate target, approvals and service health |
-| 9 | Kubernetes wrong context | Stop promotion; validate target, approvals and service health |
-| 10 | OIDC trust misconfiguration | Revoke or quarantine; preserve forensic evidence |
-| 11 | Leaked CI credential | Revoke or quarantine; preserve forensic evidence |
-| 12 | Compromised runner | Revoke or quarantine; preserve forensic evidence |
-| 13 | Tampered provider plugin | Revoke or quarantine; preserve forensic evidence |
-| 14 | Unpinned CI action | Revoke or quarantine; preserve forensic evidence |
-| 15 | Terraform state lock contention | Freeze changes; preserve state and recovery evidence |
-| 16 | Forced unlock during active apply | Freeze changes; preserve state and recovery evidence |
-| 17 | State backend outage | Freeze changes; preserve state and recovery evidence |
-| 18 | Corrupted checkpoint | Freeze changes; preserve state and recovery evidence |
-| 19 | Lost encryption key | Stop promotion; validate target, approvals and service health |
-| 20 | Saved plan stale or tampered | Stop promotion; validate target, approvals and service health |
-| 21 | CloudFormation rollback failure | Freeze changes; preserve state and recovery evidence |
-| 22 | Pulumi partial update | Stop promotion; validate target, approvals and service health |
-| 23 | Bicep deployment stack deletion | Stop promotion; validate target, approvals and service health |
-| 24 | Ansible non-idempotent rerun | Stop promotion; validate target, approvals and service health |
-| 25 | GitOps dual resource ownership | Stop promotion; validate target, approvals and service health |
-| 26 | Argo CD destructive prune | Stop promotion; validate target, approvals and service health |
-| 27 | Flux source unavailable | Stop promotion; validate target, approvals and service health |
-| 28 | Helm CRD upgrade failure | Stop promotion; validate target, approvals and service health |
-| 29 | EKS PDB eviction blocked | Freeze changes; preserve state and recovery evidence |
-| 30 | AKS node drain disrupts stateful pod | Freeze changes; preserve state and recovery evidence |
-| 31 | GKE CSI snapshot missing | Stop promotion; validate target, approvals and service health |
-| 32 | PostgreSQL PITR unavailable | Freeze changes; preserve state and recovery evidence |
-| 33 | Aurora unintended replacement | Stop promotion; validate target, approvals and service health |
-| 34 | MongoDB election/quorum loss | Stop promotion; validate target, approvals and service health |
-| 35 | Redis failover latency regression | Stop promotion; validate target, approvals and service health |
-| 36 | Kafka/MSK ISR shrink | Stop promotion; validate target, approvals and service health |
-| 37 | OpenSearch disk IOPS saturation | Stop promotion; validate target, approvals and service health |
-| 38 | Cross-region network partition | Stop promotion; validate target, approvals and service health |
-| 39 | Database replication lag exceeds RPO | Stop promotion; validate target, approvals and service health |
-| 40 | Canary error-budget breach | Stop promotion; validate target, approvals and service health |
-| 41 | Partial cross-cloud promotion | Stop promotion; validate target, approvals and service health |
-| 42 | Cost budget overrun | Stop promotion; validate target, approvals and service health |
-| 43 | Audit chain incomplete | Stop promotion; validate target, approvals and service health |
-| 44 | Restore drill fails checksum | Freeze changes; preserve state and recovery evidence |
-| 45 | Security approval bypass | Revoke or quarantine; preserve forensic evidence |
+| 1 | Wrong AWS account | End the session and compare caller identity with the approved account. |
+| 2 | Wrong Azure tenant or subscription | Verify token tenant and active subscription before reissuing access. |
+| 3 | Wrong GCP project | Compare the resource project number and effective service account. |
+| 4 | Wrong Terraform workspace | Inspect backend key and state lineage before replanning. |
+| 5 | Wrong Pulumi stack/backend | Match stack URN and checkpoint history to the approved backend. |
+| 6 | CloudFormation StackSet target mismatch | Halt further waves and list affected accounts and regions. |
+| 7 | Bicep deployment scope mismatch | Compare deployment ID and scope with the approved resource group. |
+| 8 | Ansible production inventory selected | Stop batches and inventory hosts already changed. |
+| 9 | Kubernetes wrong context | Verify API endpoint, cluster identity and namespace. |
+| 10 | OIDC trust misconfiguration | Restrict federation and review issued sessions. |
+| 11 | Leaked CI credential | Revoke exposed access and trace subsequent use. |
+| 12 | Compromised runner | Isolate the runner and invalidate its outputs and sessions. |
+| 13 | Tampered provider plugin | Quarantine caches and verify against trusted checksums. |
+| 14 | Unpinned CI action | Block the workflow and review the resolved action revision. |
+| 15 | Terraform state lock contention | Identify the active writer and wait for its result. |
+| 16 | Forced unlock during active apply | Prevent further writes and reconcile state versions with live resources. |
+| 17 | State backend outage | Suspend applies and verify backend consistency after recovery. |
+| 18 | Corrupted checkpoint | Preserve the damaged copy and inspect a known-good version in isolation. |
+| 19 | Lost encryption key | Preserve ciphertext and escalate to key custodians for authorized recovery. |
+| 20 | Saved plan stale or tampered | Discard the plan and regenerate from trusted inputs. |
+| 21 | CloudFormation rollback failure | Inspect failed stack events and dependencies before continuing rollback. |
+| 22 | Pulumi partial update | Compare pending operations with provider IDs before repair. |
+| 23 | Bicep deployment stack deletion | Identify detached or deleted resources and preserve remaining backups. |
+| 24 | Ansible non-idempotent rerun | Stop the batch and inspect side effects before rerunning. |
+| 25 | GitOps dual resource ownership | Identify overlapping fields and suspend the conflicting writer. |
+| 26 | Argo CD destructive prune | Pause sync and inventory deleted objects and persistent data. |
+| 27 | Flux source unavailable | Check source authentication and last successfully reconciled revision. |
+| 28 | Helm CRD upgrade failure | Verify stored versions and conversion webhook health before migration. |
+| 29 | EKS PDB eviction blocked | Inspect allowed disruptions and restore spare capacity. |
+| 30 | AKS node drain disrupts stateful pod | Stop drains and check volume attachment and quorum. |
+| 31 | GKE CSI snapshot missing | Verify snapshot content and provider snapshot handles. |
+| 32 | PostgreSQL PITR unavailable | Check base backup and WAL continuity to the requested point. |
+| 33 | Aurora unintended replacement | Hold execution and inspect replacement triggers and snapshot options. |
+| 34 | MongoDB election/quorum loss | Protect voting members and inspect majority availability. |
+| 35 | Redis failover latency regression | Pause traffic expansion and inspect reconnects and tail latency. |
+| 36 | Kafka/MSK ISR shrink | Pause broker maintenance and inspect under-replicated partitions. |
+| 37 | OpenSearch disk IOPS saturation | Throttle approved background work and check disk queue depth. |
+| 38 | Cross-region network partition | Keep a single authorized writer and verify fencing out of band. |
+| 39 | Database replication lag exceeds RPO | Hold failover and measure the last consistent recoverable commit. |
+| 40 | Canary error-budget breach | Stop traffic increases and compare canary and control errors. |
+| 41 | Partial cross-cloud promotion | Inventory promoted targets and reconcile each before restart. |
+| 42 | Cost budget overrun | Pause expansion and review projected spend with FinOps. |
+| 43 | Audit chain incomplete | Preserve independent provider events and reconstruct missing receipts. |
+| 44 | Restore drill fails checksum | Quarantine the copy and validate an independent backup. |
+| 45 | Security approval bypass | Disable the bypass path and review all changes since exposure. |
 
 ## 8. Production runbooks
 
-**R1 — Change intake:** Freeze changes until signed source, ticket, owners, blast radius and maintenance window are recorded.
+**R1 — Change intake** — Freeze changes until signed source, ticket, owners, blast radius and maintenance window are recorded.
 
-**R2 — Workload identity:** Verify OIDC audience, subject, target account/subscription/project, expiry and least-privilege role.
+**R2 — Workload identity** — Verify OIDC audience, subject, target account/subscription/project, expiry and least-privilege role.
 
-**R3 — Supply-chain integrity:** Pin CLI/providers/modules/actions/images, inspect SBOM and quarantine tampered artifacts.
+**R3 — Supply-chain integrity** — Pin CLI/providers/modules/actions/images, inspect SBOM and quarantine tampered artifacts.
 
-**R4 — Plan and preview:** Inspect resource creates/deletes/replacements, target binding, policy and immutable digest.
+**R4 — Plan and preview** — Inspect resource creates/deletes/replacements, target binding, policy and immutable digest.
 
-**R5 — State and locks:** Identify lock owner, preserve encrypted checkpoints and backups; never force-unlock blindly.
+**R5 — State and locks** — Identify lock owner, preserve encrypted checkpoints and backups and never force-unlock blindly.
 
-**R6 — Stateful DBRE:** Verify PITR, restore drill, replica quorum, lag, storage, RPO/RTO and DBRE approval.
+**R6 — Stateful DBRE** — Verify PITR, restore drill, replica quorum, lag, storage, RPO/RTO and DBRE approval.
 
-**R7 — Progressive delivery:** Enforce concurrency limits, canary health and SLO/error-budget stop conditions.
+**R7 — Progressive delivery** — Enforce concurrency limits, canary health and SLO/error-budget stop conditions.
 
-**R8 — GitOps drift:** Compare Git desired state with Argo/Flux health; remove dual writers and unsafe prune.
+**R8 — GitOps drift** — Compare Git desired state with Argo/Flux health and remove dual writers and unsafe prune.
 
-**R9 — DR failover:** Establish incident command, validate consistency/fencing, restore and application cutover.
+**R9 — DR failover** — Establish incident command, validate consistency/fencing, restore and application cutover.
 
-**R10 — Partial apply:** Freeze all promotions, capture checkpoints and resource reality; coordinate repair.
+**R10 — Partial apply** — Freeze all promotions, capture checkpoints and resource reality and coordinate repair.
 
-**R11 — Security incident:** Revoke credentials, isolate runners, preserve logs and rebuild signed provenance.
+**R11 — Security incident** — Revoke credentials, isolate runners, preserve logs and rebuild signed provenance.
 
-**R12 — Post-change acceptance:** Record metrics, audit evidence, restore readiness, FinOps and service-owner handover.
+**R12 — Post-change acceptance** — Record metrics, audit evidence, restore readiness, FinOps and service-owner handover.
 
 ## 9. Troubleshooting
 
@@ -220,10 +207,33 @@ Simulate a multi-cloud partial rollout: AWS RDS replacement preview, Azure AKS n
 | Incident runbooks, audit, FinOps and handover | 10 |
 | **Total** | **100** |
 
-**Pass:** >=85/100 and zero critical findings, with signed SRE/DBRE/security acceptance. Critical failures: wrong target, unauthorized destructive action, leaked secret, unprotected state, missing restore evidence, split-brain risk, approval bypass or failed SLO. **Publication of curriculum content is complete; native cloud integration, backup restoration and production acceptance remain pending.**
+**Pass criteria** — At least 85 points, zero critical findings and signed SRE, DBRE and security acceptance. Wrong targets, unauthorized destruction, leaked credentials, unprotected state, missing restore evidence, split-brain risk, approval bypass or a failed SLO block acceptance regardless of score.
 
 ## 11. Part 16 completion
 
-Chapters 076–080 cover IaC CI/CD foundations, Terraform/OpenTofu delivery, Pulumi/CloudFormation/Bicep promotion, Ansible/Kubernetes/GitOps and this enterprise reliability capstone. Part 16 is **5/5 chapters published**, not operationally certified.
+Submit the test log, reconstructed promotion history, recovery calculation and proposed restart conditions using the [acceptance checklist](../labs/chapter-080/acceptance.md) and [runbook](../labs/chapter-080/runbook.md). Live identity, provider operations, reconciliation, database recovery and production acceptance remain separate exercises.
 
-**Next proposed:** Chapter 081 — Infrastructure as Code Security Foundations, Threat Modeling, Identity and Secrets Management (Part 17 — Security and Policy).
+> **Operational check.** Terraform state locking depends on the backend. Coordinate concurrent deployments across independent states separately. [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking).
+
+## 12. Official references and further reading
+
+- [Terraform plan](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [Terraform state locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [OpenTofu plan](https://opentofu.org/docs/cli/commands/plan/)
+- [Pulumi state and backends](https://www.pulumi.com/docs/iac/concepts/state-and-backends/)
+- [CloudFormation change sets](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html)
+- [Azure Bicep what-if](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-what-if)
+- [Ansible check and diff modes](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html)
+- [Kubernetes disruptions](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Helm CRD practices](https://helm.sh/docs/chart_best_practices/custom_resource_definitions/)
+- [Argo CD automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Flux Kustomizations](https://fluxcd.io/flux/components/kustomize/kustomizations/)
+- [AWS recovery objectives](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html)
+- [Python SQLite backups](https://docs.python.org/3/library/sqlite3.html)
+- [SQLite integrity checks](https://www.sqlite.org/pragma.html)
+- [GitHub Actions secure use](https://docs.github.com/en/actions/reference/security/secure-use)
+- [GitLab resource groups](https://docs.gitlab.com/ci/resource_groups/)
+- [Google SRE canary releases](https://sre.google/workbook/canarying-releases/)
+- [PostgreSQL failover and fencing](https://www.postgresql.org/docs/current/warm-standby-failover.html)
+
+[← 079](079-ansible-kubernetes-gitops-ci-cd-automation-environment-promotion-production-change-controls.md) · [Part 16](../README.md#part-16) · [Contents](../README.md) · [Lab 080](../labs/chapter-080/) · [081 →](081-infrastructure-as-code-security-foundations-threat-modeling-identity-secrets-management.md)

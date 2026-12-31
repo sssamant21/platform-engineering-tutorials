@@ -1,13 +1,6 @@
 {
   "environment": "prod",
   "cluster_name": "sample-iac-prod-052",
-  "namespace": {
-    "namespace_owner_verified": true,
-    "quota_enabled": true,
-    "limitrange_enabled": true,
-    "psa_restricted": true,
-    "namespace_deletion_protected": true
-  },
   "owner": "platform-sre",
   "change_ticket": "CHG-K8S-PROD-052",
   "state_namespace": "iac-prod-sample-iac-prod-052-payments-prod",
@@ -23,7 +16,21 @@
     "effective_permissions_tested": true,
     "token_automount_disabled": true,
     "wildcard_cluster_admin": false,
-    "default_service_account_used": false
+    "default_service_account_used": false,
+    "subject_namespace": "payments-prod",
+    "subject": "app-observer",
+    "role": "app-reader",
+    "api_groups": [
+      "apps"
+    ],
+    "resources": [
+      "deployments"
+    ],
+    "verbs": [
+      "get",
+      "list",
+      "watch"
+    ]
   },
   "network": {
     "default_deny_ingress": true,
@@ -31,7 +38,17 @@
     "dns_egress_explicit": true,
     "database_egress_scoped": true,
     "cni_enforcement_tested": true,
-    "broad_egress": false
+    "broad_egress": false,
+    "client_label": "payments-client",
+    "dns_namespace": "kube-system",
+    "dns_label": "kube-dns",
+    "dns_ports": [
+      "UDP/53",
+      "TCP/53"
+    ],
+    "db_cidr": "10.42.8.10/32",
+    "db_port": 5432,
+    "db_protocol": "TCP"
   },
   "operations": {
     "audit_logs_enabled": true,
@@ -42,5 +59,19 @@
     "security_approved": true,
     "change_approved": true,
     "unapproved_destroy": false
-  }
+  },
+  "namespace_controls": {
+    "namespace_owner_verified": true,
+    "quota_enabled": true,
+    "limitrange_enabled": true,
+    "psa_restricted": true,
+    "namespace_deletion_protected": true,
+    "cpu_budget_m": 2000,
+    "memory_budget_mi": 4096,
+    "pod_budget": 10,
+    "peak_pods": 8,
+    "request_cpu_m": 250,
+    "request_memory_mi": 256
+  },
+  "namespace": "payments-prod"
 }

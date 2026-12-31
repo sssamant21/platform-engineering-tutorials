@@ -1,34 +1,49 @@
 # REVIEW ONLY: separate root; billable, not production-ready.
-terraform { required_providers { google = { source = "hashicorp/google", version = "~> 6.0" } } }
+terraform {
+  required_providers {
+    google = { source = "hashicorp/google", version = "= 6.50.0" }
+  }
+}
+variable "bucket_name" { type = string }
 variable "project_id" { type = string }
 variable "region" { type = string }
 variable "private_network_id" { type = string }
 provider "google" {
   project = var.project_id
-  region = var.region
+  region  = var.region
 }
 resource "google_storage_bucket" "recovery_artifacts" {
-  name = "REPLACE-WITH-APPROVED-GLOBALLY-UNIQUE-BUCKET"
-  location = var.region
+  name                        = var.bucket_name
+  location                    = var.region
   uniform_bucket_level_access = true
-  public_access_prevention = "enforced"
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+  soft_delete_policy { retention_duration_seconds = 604800 }
   versioning { enabled = true }
   lifecycle { prevent_destroy = true }
 }
 resource "google_sql_database_instance" "review" {
-  name = "iac-review-postgres"
-  region = var.region
-  database_version = "POSTGRES_16"
+  name                = "iac-review-postgres"
+  region              = var.region
+  database_version    = "POSTGRES_16"
   deletion_protection = true
   settings {
-    tier = "db-custom-2-7680"
-    availability_type = "REGIONAL"
+    edition                     = "ENTERPRISE"
+    deletion_protection_enabled = true
+    tier                        = "db-custom-2-7680"
+    availability_type           = "REGIONAL"
     backup_configuration {
-      enabled = true
+      enabled                        = true
+      transaction_log_retention_days = 7
+      backup_retention_settings {
+        retained_backups = 14
+        retention_unit   = "COUNT"
+      }
       point_in_time_recovery_enabled = true
     }
     ip_configuration {
-      ipv4_enabled = false
+      ssl_mode        = "ENCRYPTED_ONLY"
+      ipv4_enabled    = false
       private_network = var.private_network_id
     }
   }

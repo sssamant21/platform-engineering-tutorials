@@ -7,5 +7,10 @@
   "approved": true,
   "slo_healthy": true,
   "critical_incident": false,
-  "state_preserved": true
+  "state_preserved": true,
+  "run_id": "run-094",
+  "service": "payments",
+  "ticket": "CHG-094-LAB",
+  "source_commit": "0123456789abcdef",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }

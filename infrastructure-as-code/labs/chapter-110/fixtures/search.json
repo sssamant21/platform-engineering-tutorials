@@ -1,0 +1,38 @@
+{
+  "report": {
+    "target": "search",
+    "cloud": "gcp",
+    "environment": "stage",
+    "plan": "fe11c099fce57104699c77de9e0f4cc416a4f523e12a0151972542b63e5735d3",
+    "database": false,
+    "minute": 1198,
+    "checks": {
+      "catalog_ownership": true,
+      "golden_path_versioned": true,
+      "tenant_isolation": true,
+      "identity_least_privilege": true,
+      "policy_enforced": true,
+      "plan_hash_approved": true,
+      "state_restore_verified": true,
+      "kubernetes_slo_verified": true,
+      "database_recovery_verified": false,
+      "audit_complete": true,
+      "incident_rehearsed": true
+    },
+    "requester": "search-ci",
+    "budget_available": true,
+    "telemetry_complete": true
+  },
+  "approvals": {
+    "security": {
+      "reviewer": "alex",
+      "report": "69399712a4db00dab0010adc2b6b591252a3a3d9126f313cfb3b29db994dc7a4",
+      "decision": "approve"
+    },
+    "sre": {
+      "reviewer": "blair",
+      "report": "69399712a4db00dab0010adc2b6b591252a3a3d9126f313cfb3b29db994dc7a4",
+      "decision": "approve"
+    }
+  }
+}

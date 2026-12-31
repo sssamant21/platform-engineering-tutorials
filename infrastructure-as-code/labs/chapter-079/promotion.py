@@ -1,16 +1,94 @@
-"""Offline state machine: no ansible/kubectl/Argo/Flux subprocesses."""
-from dataclasses import dataclass,field
-STAGES=('validate','inventory','dryrun','diff','policy','approve','backup','canary','health','promote','audit')
+"""Offline environment promotion with synthetic approvals and telemetry."""
+
+from dataclasses import dataclass, field
+from math import isfinite
+
+ENVIRONMENTS = ("dev", "staging", "prod")
+STAGES = (
+    "validate",
+    "inventory",
+    "dryrun",
+    "diff",
+    "policy",
+    "approve",
+    "backup",
+    "canary",
+    "health",
+    "audit_ready",
+    "promote",
+    "audit",
+)
+
+
+def ownership(writers, controller, prune):
+    """An image field has one intended writer. This exercise allows no pruning."""
+    return (
+        controller in ("argocd", "flux") and writers == (controller,) and prune is False
+    )
+
+
+def healthy(samples, errors, p99_ms, lag_s):
+    """Illustrative five-minute window."""
+    return (
+        type(samples) is int
+        and samples >= 1000
+        and type(errors) is int
+        and 0 <= errors
+        and errors * 100 < samples
+        and all(
+            type(v) is int or (type(v) is float and isfinite(v))
+            for v in (p99_ms, lag_s)
+        )
+        and 0 <= p99_ms <= 250
+        and 0 <= lag_s <= 30
+    )
+
+
 @dataclass
 class Promotion:
-    completed:list=field(default_factory=list)
-    stopped:bool=False
-    def advance(self,stage,passed=True):
-        if self.stopped:raise RuntimeError('promotion halted')
-        expected=STAGES[len(self.completed)] if len(self.completed)<len(STAGES) else None
-        if stage!=expected:
-            self.stopped=True;raise ValueError('out-of-order stage')
-        if passed is not True:
-            self.stopped=True;raise PermissionError('failed gate '+stage)
-        self.completed.append(stage)
-        return tuple(self.completed)
+    completed: tuple = field(default=(), init=False)
+    promoted: tuple = field(default=(), init=False)
+    stopped: bool = field(default=False, init=False)
+    review: str = field(default="", init=False)
+    artifact: str = field(default="", init=False)
+
+    def advance(
+        self,
+        environment,
+        stage,
+        *,
+        passed=None,
+        review=None,
+        artifact=None,
+        freeze=None,
+    ):
+        if self.stopped:
+            raise RuntimeError("promotion halted")
+        index, step = divmod(len(self.completed), len(STAGES))
+        if index >= len(ENVIRONMENTS) or (environment, stage) != (
+            ENVIRONMENTS[index],
+            STAGES[step],
+        ):
+            self.stopped = True
+            raise ValueError("wrong environment or stage")
+        if (
+            passed is not True
+            or freeze is not False
+            or type(review) is not str
+            or not review.startswith(environment + "-")
+            or not review[len(environment) + 1 :].strip()
+            or (self.review and review != self.review)
+            or type(artifact) is not str
+            or not artifact.strip()
+            or (self.artifact and self.artifact != artifact)
+        ):
+            self.stopped = True
+            raise PermissionError(f"stopped at {environment}/{stage}")
+        self.review = review
+        self.artifact = artifact
+        self.completed += ((environment, stage),)
+        if stage == "promote":
+            self.promoted += (environment,)
+        if stage == "audit":
+            self.review = ""
+        return self.completed

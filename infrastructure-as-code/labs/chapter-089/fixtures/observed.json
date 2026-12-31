@@ -1,0 +1,12 @@
+{
+  "database": {
+    "resource": "staging/db-089",
+    "owner": "DBRE",
+    "exposure": "private",
+    "backup_days": 14,
+    "audit": true
+  },
+  "complete": true,
+  "minute": 998,
+  "account": "offline"
+}

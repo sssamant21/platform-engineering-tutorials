@@ -1,6 +1,10 @@
 variable "environment" {
-  type = string
+  type     = string
   nullable = false
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be dev, staging or prod"
+  }
 }
 variable "network" {
   type = object({
@@ -8,23 +12,24 @@ variable "network" {
     id             = string
     environment    = string
     cidr           = string
+    owner          = string
   })
   nullable = false
 }
 variable "replicas" {
-  type = number
+  type     = number
   nullable = false
   validation {
-    condition = var.replicas >= 1 && floor(var.replicas) == var.replicas
+    condition     = var.replicas >= 1 && floor(var.replicas) == var.replicas
     error_message = "positive integer replicas required"
   }
 }
 variable "backup_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "encryption_enabled" {
-  type = bool
+  type     = bool
   nullable = false
 }
 variable "settings" {
@@ -32,6 +37,6 @@ variable "settings" {
     maintenance_window = optional(string, "sun-03:00")
     monitoring_enabled = optional(bool, true)
   })
-  default = {}
+  default  = {}
   nullable = false
 }

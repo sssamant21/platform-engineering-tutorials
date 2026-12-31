@@ -11,8 +11,8 @@
   "gitops_branch": "release/lab",
   "owner": "sre-dbre",
   "ticket": "CHG-080-LAB",
-  "source_commit": "0123456789abcdef",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
+  "artifact_digest": "sha256:9ff080f57e2465363e45f398aefcb879f809b712714b557687c71fd5ec8fb114",
   "tools": [
     "terraform",
     "opentofu",
@@ -21,6 +21,7 @@
     "bicep",
     "ansible",
     "kubernetes",
+    "helm",
     "argocd",
     "flux"
   ],
@@ -53,5 +54,11 @@
     "slo_healthy": true,
     "audit_immutable": true,
     "finops_reviewed": true
-  }
+  },
+  "azure_tenant": "lab-tenant",
+  "aws_region": "lab-aws-region",
+  "gcp_region": "lab-gcp-region",
+  "namespace": "iac-lab",
+  "opentofu_workspace": "lab-tofu",
+  "azure_region": "lab-azure-region"
 }

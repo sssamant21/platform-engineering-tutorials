@@ -1,0 +1,35 @@
+{
+  "digest": "ad36bb058f1a5958f3eaf249815fcaae320590a69d0035bc73397b21cc6ba6e0",
+  "policy_passed": true,
+  "rollback_documented": true,
+  "reviews": {
+    "dbre": {
+      "actor": "dbre-3",
+      "digest": "ad36bb058f1a5958f3eaf249815fcaae320590a69d0035bc73397b21cc6ba6e0",
+      "approved": true,
+      "at": "2026-10-19T11:45:00Z",
+      "expires": "2026-10-19T12:30:00Z"
+    },
+    "platform": {
+      "actor": "platform-1",
+      "digest": "ad36bb058f1a5958f3eaf249815fcaae320590a69d0035bc73397b21cc6ba6e0",
+      "approved": true,
+      "at": "2026-10-19T11:45:00Z",
+      "expires": "2026-10-19T12:30:00Z"
+    },
+    "security": {
+      "actor": "security-4",
+      "digest": "ad36bb058f1a5958f3eaf249815fcaae320590a69d0035bc73397b21cc6ba6e0",
+      "approved": true,
+      "at": "2026-10-19T11:45:00Z",
+      "expires": "2026-10-19T12:30:00Z"
+    },
+    "sre": {
+      "actor": "sre-2",
+      "digest": "ad36bb058f1a5958f3eaf249815fcaae320590a69d0035bc73397b21cc6ba6e0",
+      "approved": true,
+      "at": "2026-10-19T11:45:00Z",
+      "expires": "2026-10-19T12:30:00Z"
+    }
+  }
+}

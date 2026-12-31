@@ -1,0 +1,98 @@
+rule_files:
+- rules.yml
+evaluation_interval: 1m
+tests:
+- name: no deployments
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+0x60
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+0x60
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples: []
+- name: complete success
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+2x60
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+0x60
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+      value: 0
+- name: missing failure counter
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+2x60
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples: []
+- name: missing total
+  interval: 1m
+  input_series:
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+1x60
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples: []
+- name: scope separation
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+4x60
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+1x60
+  - series: iac_deployments_total{job="ledger",environment="dev",service="payments"}
+    values: 0+200x60
+  - series: iac_deployments_failed_total{job="ledger",environment="dev",service="payments"}
+    values: 0+0x60
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+      value: 0.25
+- name: counter reset
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+4x30 4+4x29
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+1x30 1+1x29
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+      value: 0.25
+- name: short history
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+2x60
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: _x58 1 2
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples: []
+- name: stale
+  interval: 1m
+  input_series:
+  - series: iac_deployments_total{job="ledger",environment="prod",service="payments"}
+    values: 0+4x57 _ _ _
+  - series: iac_deployments_failed_total{job="ledger",environment="prod",service="payments"}
+    values: 0+1x57 _ _ _
+  promql_expr_test:
+  - expr: iac:deployment_failure_ratio_1h{environment="prod",service="payments"}
+    eval_time: 1h
+    exp_samples: []

@@ -1,8 +1,24 @@
 #!/usr/bin/env bash
+# Check the current CLI context and one approved IPv4-only Blob endpoint.
 set -euo pipefail
-: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?set approved subscription}"
-: "${PRIVATE_FQDN:?set approved private service FQDN}"
-actual="$(az account show --query id -o tsv)"
-[[ "$actual" == "$EXPECTED_AZURE_SUBSCRIPTION_ID" ]] || { echo "DENY: wrong subscription" >&2; exit 1; }
-nslookup "$PRIVATE_FQDN"
-echo "Inspect DNS result for expected private address; DNS alone does not prove connectivity"
+: "${EXPECTED_AZURE_TENANT_ID:?approved tenant required}"
+: "${EXPECTED_AZURE_SUBSCRIPTION_ID:?approved subscription required}"
+: "${PRIVATE_FQDN:?normal storage account Blob hostname required}"
+: "${EXPECTED_PRIVATE_IP:?approved private endpoint address required}"
+context=$(az account show --query '{tenant:tenantId,sub:id,state:state,cloud:environmentName}' -o json)
+python3 - "$context" "$EXPECTED_AZURE_TENANT_ID" "$EXPECTED_AZURE_SUBSCRIPTION_ID" "$PRIVATE_FQDN" "$EXPECTED_PRIVATE_IP" <<'CHECK'
+import ipaddress,json,re,socket,sys,uuid
+_,context,tenant,sub,name,expected=sys.argv
+for value in (tenant,sub):
+    if str(uuid.UUID(value))!=value:raise SystemExit("Expected canonical UUID")
+if json.loads(context)!={"tenant":tenant,"sub":sub,"state":"Enabled","cloud":"AzureCloud"}:
+    raise SystemExit("Unexpected Azure CLI context")
+if not re.fullmatch(r"[a-z0-9]{3,24}[.]blob[.]core[.]windows[.]net",name):
+    raise SystemExit("Expected standard Blob service name")
+address=ipaddress.IPv4Address(expected)
+if not any(address in ipaddress.IPv4Network(net) for net in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):
+    raise SystemExit("Expected RFC1918 address")
+answers={row[4][0] for row in socket.getaddrinfo(name,443,type=socket.SOCK_STREAM)}
+if answers!={expected}:raise SystemExit("Unexpected client resolver result")
+print("Context and resolver match. TLS and service authorization still require verification.")
+CHECK

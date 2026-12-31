@@ -1,11 +1,26 @@
-# Example child module requirement; place inside child module terraform block.
+# Child module only. Place in modules/replica/main.tf in an isolated project.
 terraform {
   required_providers {
     aws = {
-      source = "hashicorp/aws"
-      version = ">= 5.0"
+      source                = "hashicorp/aws"
+      version               = ">= 5.0"
       configuration_aliases = [aws.dr]
     }
   }
 }
-# Resources can select provider = aws.dr; the root must pass the alias.
+
+data "aws_caller_identity" "primary" {
+  provider = aws
+}
+
+data "aws_caller_identity" "dr" {
+  provider = aws.dr
+}
+
+output "caller_arns" {
+  value = {
+    primary = data.aws_caller_identity.primary.arn
+    dr      = data.aws_caller_identity.dr.arn
+  }
+  sensitive = true
+}

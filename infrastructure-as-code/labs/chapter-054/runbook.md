@@ -17,3 +17,9 @@ Revoke/rotate affected credentials, audit Helm values and Terraform state access
 
 ## Stateful DR
 Preserve PVC/PV, restore isolated database from consistent backup/WAL, verify data integrity, cut over under DBRE approval, measure RPO/RTO.
+
+## Upgrade and ownership recovery
+
+Identify whether the controller manages a Helm release or reconciles rendered objects. Record the approved package digest, prior healthy revision, affected object UIDs, pending operations and hook results. Verify migration compatibility before retry. Never delete Helm storage records to clear a pending status. Pause the losing writer and confirm it cannot resume through an automated parent. Review the succeeding owner's diff for deletion or replacement. Stop if shared CRDs or persistent data are at risk.
+
+After recovery check rollout health, error rate, latency, synthetic transactions and a fresh reconciliation. Preserve sanitized evidence of the actual revision, single active owner, remaining drift and observed recovery times.

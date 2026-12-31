@@ -1,0 +1,42 @@
+groups:
+  - name: deploy
+    rules:
+      - record: iac:fresh
+        expr: |
+          (count by (environment) (iac_pipeline_runs_total{job="iac"}) == 2)
+            and (count by (environment) (iac_pipeline_runs_total{job="iac",outcome="failed"}) == 1)
+            and (min by (environment) (timestamp(iac_pipeline_runs_total{job="iac",outcome="failed"})) >= time() - 90)
+            and (count by (environment) (iac_pipeline_runs_total{job="iac",outcome="success"}) == 1)
+            and (min by (environment) (timestamp(iac_pipeline_runs_total{job="iac",outcome="success"})) >= time() - 90)
+            and (count by (environment) (iac_snapshot_timestamp_seconds{job="iac"}) == 1)
+            and (min by (environment) (timestamp(iac_snapshot_timestamp_seconds{job="iac"})) >= time() - 90)
+            and (min by (environment) (iac_snapshot_timestamp_seconds{job="iac"}) >= time() - 90)
+            and (max by (environment) (iac_snapshot_timestamp_seconds{job="iac"}) <= time())
+      - record: iac:success_5m
+        expr: |
+          sum by (environment) (rate(iac_pipeline_runs_total{job="iac",outcome="success"}[5m])) and iac:fresh
+            and (max by (environment) (count_over_time(iac_pipeline_runs_total{job="iac",outcome="success"}[5m])) >= 5)
+      - record: iac:failed_5m
+        expr: |
+          sum by (environment) (rate(iac_pipeline_runs_total{job="iac",outcome="failed"}[5m])) and iac:fresh
+            and (max by (environment) (count_over_time(iac_pipeline_runs_total{job="iac",outcome="failed"}[5m])) >= 5)
+      - record: iac:error_ratio_5m
+        expr: |
+          iac:failed_5m / (iac:success_5m + iac:failed_5m) and ((iac:success_5m + iac:failed_5m) > 0)
+      - record: iac:success_1h
+        expr: |
+          sum by (environment) (rate(iac_pipeline_runs_total{job="iac",outcome="success"}[1h])) and iac:fresh
+            and (max by (environment) (count_over_time(iac_pipeline_runs_total{job="iac",outcome="success"}[1h])) >= 60)
+      - record: iac:failed_1h
+        expr: |
+          sum by (environment) (rate(iac_pipeline_runs_total{job="iac",outcome="failed"}[1h])) and iac:fresh
+            and (max by (environment) (count_over_time(iac_pipeline_runs_total{job="iac",outcome="failed"}[1h])) >= 60)
+      - record: iac:error_ratio_1h
+        expr: |
+          iac:failed_1h / (iac:success_1h + iac:failed_1h) and ((iac:success_1h + iac:failed_1h) > 0)
+      - alert: IaCInputsMissing
+        expr: |
+          absent(iac:fresh{environment="prod"})
+      - alert: IaCFastBurn
+        expr: |
+          (iac:error_ratio_5m > 0.144) and (iac:error_ratio_1h > 0.144) and ((iac:success_5m + iac:failed_5m) * 300 >= 20)

@@ -1,0 +1,122 @@
+{
+  "scope": {
+    "account": "training-100",
+    "currency": "USD",
+    "basis": "billed",
+    "period": "2026-09",
+    "final": true
+  },
+  "rows": [
+    {
+      "id": "A",
+      "owner": "search",
+      "cents": 49999
+    },
+    {
+      "id": "B",
+      "owner": "orders",
+      "cents": 40000
+    },
+    {
+      "id": "C",
+      "owner": "shared",
+      "cents": 10001
+    }
+  ],
+  "invoice": 100000,
+  "plan": {
+    "resource": "training-100-pool",
+    "environment": "staging",
+    "current": 10,
+    "target": 9,
+    "baseline": 100000,
+    "quote": 80000,
+    "author": "a1",
+    "action": "resize"
+  },
+  "allocation": {
+    "search": 56000,
+    "orders": 44000
+  },
+  "exported_at": "2026-10-08T02:00:00Z",
+  "october": [
+    3000,
+    3000,
+    3100,
+    3100,
+    3200,
+    3300,
+    3300
+  ],
+  "holdouts": [
+    [
+      21000,
+      21500
+    ],
+    [
+      22000,
+      21500
+    ],
+    [
+      21500,
+      22000
+    ],
+    [
+      22500,
+      22000
+    ]
+  ],
+  "workload": {
+    "cpu": 52,
+    "memory": 56,
+    "bad_requests": 5,
+    "requests": 10000
+  },
+  "recovery": {
+    "backup": true,
+    "restore": true,
+    "integrity": true,
+    "pitr": true,
+    "rpo_seconds": 120,
+    "rto_seconds": 900
+  },
+  "controls": {
+    "security": true,
+    "retention": true,
+    "rollback": true,
+    "load_test": true,
+    "quorum": true,
+    "no_purchase": true,
+    "reversible": true
+  },
+  "approvals": {
+    "finance": {
+      "actor": "f1",
+      "digest": "00c2e5bd49e82edb750d5da8e44620dd0fc5657880e76a2e649c51a42550ae33",
+      "approved": true,
+      "at": "2026-10-08T03:00:00Z"
+    },
+    "sre": {
+      "actor": "s1",
+      "digest": "00c2e5bd49e82edb750d5da8e44620dd0fc5657880e76a2e649c51a42550ae33",
+      "approved": true,
+      "at": "2026-10-08T03:00:00Z"
+    },
+    "dbre": {
+      "actor": "d1",
+      "digest": "00c2e5bd49e82edb750d5da8e44620dd0fc5657880e76a2e649c51a42550ae33",
+      "approved": true,
+      "at": "2026-10-08T03:00:00Z"
+    },
+    "change": {
+      "actor": "c1",
+      "digest": "00c2e5bd49e82edb750d5da8e44620dd0fc5657880e76a2e649c51a42550ae33",
+      "approved": true,
+      "at": "2026-10-08T03:00:00Z"
+    }
+  },
+  "eligible_hours": [
+    0,
+    20000
+  ]
+}

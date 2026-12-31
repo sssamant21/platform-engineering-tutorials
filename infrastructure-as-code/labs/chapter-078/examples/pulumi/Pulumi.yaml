@@ -1,0 +1,6 @@
+name: iac-ch078
+runtime:
+  name: python
+  options:
+    virtualenv: .venv
+description: Local preview of a synthetic delivery component

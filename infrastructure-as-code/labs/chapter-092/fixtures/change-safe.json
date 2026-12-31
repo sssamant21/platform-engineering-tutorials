@@ -7,5 +7,13 @@
   "policy_version": "v1",
   "approved_policy_version": "v1",
   "time_skew_minutes": 3,
-  "exception_valid": true
+  "exception_valid": true,
+  "environment": "offline-drift-observability-lab",
+  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_commit": "0123456789abcdef",
+  "scan_id": "scan-092",
+  "event_minute": 94,
+  "approval_minute": 91,
+  "expires": 110,
+  "reviewer": "security-lab"
 }

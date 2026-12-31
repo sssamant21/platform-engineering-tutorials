@@ -5,5 +5,11 @@ data "aws_vpc" "selected" {
 }
 data "aws_subnet" "selected" {
   id = var.existing_subnet_id
+  lifecycle {
+    postcondition {
+      condition     = self.vpc_id == data.aws_vpc.selected.id
+      error_message = "Selected subnet is outside the reviewed VPC."
+    }
+  }
 }
 # Exact IDs avoid ambiguous tag lookups. Do not assume lookup success implies health.

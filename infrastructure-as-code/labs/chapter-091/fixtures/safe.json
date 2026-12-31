@@ -60,5 +60,10 @@
     "rto_accepted": true,
     "slo_healthy": true,
     "retention_verified": true
-  }
+  },
+  "period_attempts": 10000,
+  "period_failed": 30,
+  "evaluated_minute": 100,
+  "last_sample_minute": 99,
+  "last_scan_minute": 97
 }

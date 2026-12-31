@@ -5,9 +5,9 @@
   "cloud_account": "offline-sandbox",
   "backend": "local-fixture",
   "tool": "opentofu",
-  "commit": "0123456789abcdef",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
   "ticket": "CHG-077-LAB",
-  "plan_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "plan_sha256": "sha256:71a12968fa92cd4f6d31a8bbe67d094500feaf8ed6e2d675371c1ff37aaed13e",
   "controls": {
     "signed_source": true,
     "pinned_toolchain": true,

@@ -7,8 +7,12 @@
     "gcp_project": "offline",
     "kube_context": "offline-kind",
     "repository": "sssamant21/platform-engineering-tutorials",
-    "source_commit": "0123456789abcdef",
-    "oidc_subject": "repo:sssamant21/platform-engineering-tutorials:ref:refs/heads/main"
+    "source_commit": "0123456789abcdef0123456789abcdef01234567",
+    "oidc_subject": "repo:sssamant21/platform-engineering-tutorials:ref:refs/heads/main",
+    "oidc_issuer": "https://token.actions.githubusercontent.com",
+    "oidc_audience": "sts.amazonaws.com",
+    "azure_tenant": "offline-tenant",
+    "namespace": "demo-security"
   },
   "required_controls": [
     "signed_source",

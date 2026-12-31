@@ -6,10 +6,10 @@
   "gcp_project": "offline",
   "kube_context": "offline-kind",
   "repository": "sssamant21/platform-engineering-tutorials",
-  "source_commit": "0123456789abcdef",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
   "oidc_subject": "repo:sssamant21/platform-engineering-tutorials:ref:refs/heads/main",
   "ticket": "CHG-085-LAB",
-  "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "artifact_digest": "sha256:4faa2c31c5486b174b69e1311f1a6b498c587f013f5d4606f366974f5c8b4838",
   "critical_findings": 0,
   "exposed_secrets": 0,
   "destroy_count": 0,
@@ -57,5 +57,35 @@
     "slo_healthy": true,
     "audit_immutable": true,
     "exception_expiry_verified": true
+  },
+  "oidc_issuer": "https://token.actions.githubusercontent.com",
+  "oidc_audience": "sts.amazonaws.com",
+  "azure_tenant": "offline-tenant",
+  "namespace": "demo-security",
+  "plan_digest": "sha256:b923afba553a8628e4c7f9e7ad72d64f12d4eb40d2528dedde7ddaf81fc24167",
+  "approvals": {
+    "security": {
+      "reviewer": "security-reviewer",
+      "plan_digest": "sha256:b923afba553a8628e4c7f9e7ad72d64f12d4eb40d2528dedde7ddaf81fc24167",
+      "expires_at": 1800
+    },
+    "sre": {
+      "reviewer": "sre-reviewer",
+      "plan_digest": "sha256:b923afba553a8628e4c7f9e7ad72d64f12d4eb40d2528dedde7ddaf81fc24167",
+      "expires_at": 1800
+    },
+    "dbre": {
+      "reviewer": "dbre-reviewer",
+      "plan_digest": "sha256:b923afba553a8628e4c7f9e7ad72d64f12d4eb40d2528dedde7ddaf81fc24167",
+      "expires_at": 1800
+    }
+  },
+  "issued_at": 1000,
+  "expires_at": 1900,
+  "canary": {
+    "samples": 1000,
+    "errors": 3,
+    "p99_ms": 180,
+    "budget_available": true
   }
 }

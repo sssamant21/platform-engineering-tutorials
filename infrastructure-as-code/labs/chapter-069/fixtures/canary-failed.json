@@ -1,0 +1,15 @@
+[
+  {
+    "stage": "canary",
+    "subscription": "offline-sandbox",
+    "group": "rg-ch069-lab",
+    "location": "eastus",
+    "storage": "ch069labstorage001",
+    "parameters": "lab",
+    "tenant": "offline-sandbox",
+    "operation": "run069-canary",
+    "provisioning": "Succeeded",
+    "health": "Failed",
+    "preview": "Reviewed"
+  }
+]

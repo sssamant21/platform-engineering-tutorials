@@ -1,6 +1,6 @@
 # Chapter 090 — Part 18 Final Reliability Assessment
 
-**Status: NOT ACCEPTED.** 125 Python unit tests authored, not executed. Native tests and real database restore pending.
+**Status: NOT ACCEPTED.** 146 Python tests and a local SQLite restore passed. Managed recovery and live integration remain pending.
 
 | Domain | Points | Evidence |
 |---|---:|---|
@@ -12,4 +12,4 @@
 | Audit, cleanup and sign-off | 10 | Pending |
 | **Total** | **100** | **Not accepted** |
 
-Pass >=85 with zero critical failures; real native evidence, SLO and DBRE recovery, signed independent SRE/DBRE/security/audit acceptance mandatory. Completing Part 18 means the tutorial chapters are published, not that operational readiness is certified.
+Pass >=85 with zero critical failures; real native evidence, SLO and DBRE recovery, signed independent SRE/DBRE/security/audit acceptance mandatory. Local completion earns no live operational credit.

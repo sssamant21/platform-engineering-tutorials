@@ -3,4 +3,4 @@ runtime:
   name: python
   options:
     virtualenv: .venv
-description: No-resource local Automation API preview lab
+description: Component-only local Automation API preview lab

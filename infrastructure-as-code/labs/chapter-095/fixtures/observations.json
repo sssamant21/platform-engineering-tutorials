@@ -1,0 +1,41 @@
+{
+  "subject": {
+    "run_id": "run-095",
+    "service": "payments",
+    "environment": "staging",
+    "ticket": "CHG-095-LAB",
+    "source_commit": "0123456789abcdef",
+    "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "data": {
+    "inventory": "2026-10-19T20:40:00Z",
+    "telemetry": "2026-10-19T20:41:00Z",
+    "total": 1000000,
+    "bad": 200,
+    "windows": {
+      "5m": [
+        1000,
+        0
+      ],
+      "30m": [
+        5000,
+        1
+      ],
+      "1h": [
+        10000,
+        2
+      ],
+      "6h": [
+        50000,
+        25
+      ],
+      "3d": [
+        250000,
+        50
+      ]
+    },
+    "orphan_ids": [],
+    "cleanup_complete": true,
+    "access_revoked": true
+  }
+}

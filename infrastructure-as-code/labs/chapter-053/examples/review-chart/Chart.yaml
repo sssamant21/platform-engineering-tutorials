@@ -1,0 +1,5 @@
+apiVersion: v2
+name: review-chart
+description: Non-sensitive release marker for the Chapter 053 sandbox
+version: 0.1.0
+type: application

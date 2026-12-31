@@ -1,0 +1,27 @@
+{
+  "ChangeSetName": "create-demo",
+  "ChangeSetId": "arn:aws:cloudformation:us-east-1:111122223333:changeSet/create-demo/11111111-2222-4333-8444-555555555555",
+  "StackId": "arn:aws:cloudformation:us-east-1:111122223333:stack/chapter066-offline/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "StackName": "chapter066-offline",
+  "CreationTime": "2026-01-01T12:00:00Z",
+  "Status": "CREATE_COMPLETE",
+  "ExecutionStatus": "AVAILABLE",
+  "Parameters": [
+    {
+      "ParameterKey": "Environment",
+      "ParameterValue": "lab"
+    }
+  ],
+  "Capabilities": [],
+  "IncludeNestedStacks": false,
+  "Changes": [
+    {
+      "Type": "Resource",
+      "ResourceChange": {
+        "Action": "Add",
+        "LogicalResourceId": "DemoParameter",
+        "ResourceType": "AWS::SSM::Parameter"
+      }
+    }
+  ]
+}

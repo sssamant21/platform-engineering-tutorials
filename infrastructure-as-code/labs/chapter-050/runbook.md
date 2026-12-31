@@ -23,3 +23,17 @@ Inspect PV topology, CSI events, snapshots and reclaim policy. Coordinate transa
 
 ## Regional disaster recovery
 Recover IAM/KMS, network/DNS, database, cache, app and monitoring in dependency order. Record observed RPO/RTO, failback and incident evidence.
+
+## Measure recovery from application evidence
+
+Use synchronized UTC clocks and an independent, ordered record of acknowledged commits. For this outage drill, record the last contiguous verified recovery point, service interruption and the first successful end-to-end check after integrity validation. Use a known marker cadence and disclose its uncertainty. If the interval could cross the target, leave the result unverified. Record any missing transactions separately. For delayed corruption also track detection time, containment, valid writes after the selected point and reconciliation.
+
+| Synthetic event | UTC on 2025-01-01 | Epoch seconds |
+|---|---|---:|
+| Recovered through | 09:50:00 | 1735725000 |
+| Service interruption | 10:00:00 | 1735725600 |
+| Application verified | 10:45:00 | 1735728300 |
+
+The observed recovery point gap is 600 seconds against a 900-second RPO. The outage lasts 2,700 seconds against a 3,600-second RTO. Include detection, decision, restore, validation and routing in elapsed outage time. A backup completion timestamp cannot establish either result.
+
+Before promotion, fence all former writers including workers and scheduled jobs. Stop if fencing, integrity or the recovery point cannot be verified. Confirm one writer, read back an approved test transaction through the application, verify cache behavior and monitor errors and latency. If new writes have landed, reconcile and resynchronize before failback. A DNS reversal alone risks divergent histories.

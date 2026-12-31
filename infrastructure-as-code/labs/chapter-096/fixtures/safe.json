@@ -18,7 +18,7 @@
       "cost_usd": "12.40",
       "cost_basis": "amortized",
       "export_id": "EXPORT-096",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:bc9821ef6b397641885b1298fe3e47722ff9fb00553fa29c9c882414dbaf742b",
       "tags": {
         "owner": "platform-sre",
         "environment": "lab",
@@ -38,7 +38,7 @@
       "cost_usd": "4.10",
       "cost_basis": "amortized",
       "export_id": "EXPORT-096",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:bc9821ef6b397641885b1298fe3e47722ff9fb00553fa29c9c882414dbaf742b",
       "tags": {
         "owner": "platform-sre",
         "environment": "lab",
@@ -58,7 +58,7 @@
       "cost_usd": "3.50",
       "cost_basis": "amortized",
       "export_id": "EXPORT-096",
-      "source_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_digest": "sha256:bc9821ef6b397641885b1298fe3e47722ff9fb00553fa29c9c882414dbaf742b",
       "tags": {
         "owner": "platform-sre",
         "environment": "lab",

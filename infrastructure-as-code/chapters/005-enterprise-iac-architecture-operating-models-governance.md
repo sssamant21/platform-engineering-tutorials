@@ -1,9 +1,11 @@
 # Chapter 005 — Enterprise IaC Architecture, Operating Models and Governance
 
+[← 004](004-iac-lifecycle-git-workflows-change-management.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 005](../labs/chapter-005/) · [006 →](006-iac-workstation-setup-cli-installation-toolchain-validation.md)
+
 **Part 01 capstone:** IaC Fundamentals and Architecture | **Audience:** SRE, DBRE, DevOps, Security and Platform Engineering | **Level:** Intermediate–Advanced | **Lab cost:** $0
 
 ## Objectives
-Design an enterprise IaC operating model; establish resource and state ownership, environment boundaries, identities, controls and approvals; evaluate centralized, federated and platform-as-product teams; create a reusable environment inventory; enforce policy in CI; test isolation, blast radius and production governance; and run incident-response drills.
+Design an enterprise IaC operating model; establish resource and state ownership, environment boundaries, identities, controls and approvals; evaluate centralized, federated and platform-as-product teams; create a reusable environment inventory; run local policy checks and design CI enforcement, isolation tests and incident-response drills.
 
 ## 1. Enterprise IaC is a socio-technical system
 Infrastructure as Code requires more than Terraform modules. The complete system combines architecture, identity, state, Git workflows, review, security policy, CI/CD, operations, audit, ownership and disaster recovery. Success is measured by repeatability, lead time, safe change rate, recoverability and visibility—not number of Terraform files.
@@ -13,7 +15,7 @@ Infrastructure as Code requires more than Terraform modules. The complete system
 |---|---|---|---|---|
 | Central platform | Platform team owns templates, execution and guardrails | Standardization, shared expertise | Bottleneck and ticket queues | Regulated or early-stage platform |
 | Federated | Product teams own stacks within central policies | Autonomy, faster delivery | Inconsistent practices and ownership drift | Mature multi-team organization |
-| Hybrid platform-as-product | Platform owns golden paths, backends, identity and policies; service teams own scoped resources | Guardrails with self-service | Needs clear contracts and SLOs | Most growing enterprises |
+| Hybrid platform-as-product | Platform owns golden paths, backends, identity and policies; service teams own scoped resources | Guardrails with self-service | Needs clear contracts and SLOs | Organizations that can maintain shared services and delegate scoped changes |
 
 **Recommended hybrid responsibility contract:** platform team owns backend configuration, CI runners, base networking and security policies; application teams own service-specific stacks within approved boundaries; DBRE owns database availability, backup, recovery and data-impact approval; security owns policy and exception review; incident command owns emergency overrides. Ownership must be explicit per resource.
 
@@ -42,12 +44,16 @@ Infrastructure as Code requires more than Terraform modules. The complete system
 ```
 State and provider access must be separated by account, subscription/project, environment and stack where appropriate. Avoid a single global state containing every environment. Do not reuse prod credentials in staging. Prefer short-lived identity federation, least privilege, policy-as-code, encryption, audit logging and protected state backups.
 
+### Verify isolation
+
+A CLI workspace selects state within a backend. Separate names alone do not enforce access boundaries. For staging and production, use independently scoped credentials and backend access policies. In an authorized sandbox, confirm the staging identity cannot read or write production state or assume the production deployment role. Record the target, identity and access decision without recording state contents. An OIDC trust policy should restrict the issuing workflow to the intended repository and environment.
+
 ### Layer boundaries
 - **Organization/bootstrap:** identities, backend storage, key management and policy foundations; often separately bootstrapped with special recovery procedures.
 - **Landing zone:** accounts/subscriptions/projects, networks, IAM and baseline logging.
 - **Shared platform:** Kubernetes clusters, observability, DNS, secrets integrations.
 - **Application/service:** load balancers, queues, service databases and scoped permissions.
-- **Data plane:** DB provisioning is distinct from schema/data migration and restore; never conflate resource replacement with safe data recovery.
+- **Data plane:** DB provisioning is distinct from schema/data migration and restore. [RDS point-in-time recovery](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html) creates a new DB instance. Verify the restored data and client endpoint before cutover. Replacing infrastructure alone does not restore data.
 
 ## 3. Governance controls
 | Control | Requirement | Evidence |
@@ -57,8 +63,8 @@ State and provider access must be separated by account, subscription/project, en
 | State | Encrypted, versioned, locked, backed up | Backend settings and restore drill |
 | Git | Protected main, CODEOWNERS, mandatory checks | PR and branch rules |
 | Plan | Environment-scoped plan, no unreviewed replacement | Sanitized plan summary |
-| Approval | Service owner + DBRE for stateful changes | Change ticket and reviewer record |
-| Secrets | Secret manager; no plaintext in Git/state outputs | Scan results and access logs |
+| Approval | Service owner for production, plus DBRE for production data-bearing changes | Change ticket and reviewer record |
+| Secrets | Secret manager, restricted plans and state, sanitized logs | Scan results and access logs |
 | Cost | Tags, budget alerts, lifecycle | Cost allocation reports |
 | Reliability | SLO checks, tested rollback/restore, RPO/RTO | Smoke tests and DR evidence |
 | Drift | Scheduled read-only scans, triage ownership | Drift incident log |
@@ -82,10 +88,12 @@ iac/
   pipelines/
   docs/
 ```
-Treat this as a conceptual layout; different organizations may use separate repositories for modules and live stacks. Backend key naming example: `iac/aws/prod/network/terraform.tfstate`. State backend encryption, versioning and locking are cloud/provider-specific; validate implementation and recovery rather than assuming defaults. Do not commit `terraform.tfstate`, `*.tfplan` or secrets.
+Treat this as a conceptual layout; different organizations may use separate repositories for modules and live stacks. Backend key naming example: `iac/aws/prod/network.tfstate`. State backend encryption, versioning and locking are cloud/provider-specific; validate implementation and recovery rather than assuming defaults. Do not commit `terraform.tfstate`, `*.tfplan` or secrets.
+
+The full state location includes the backend and storage namespace. For S3, record the bucket and effective object key. For Azure Blob, record the storage account, container and blob key. Check workspace-specific paths where applicable. S3 native locking requires a compatible CLI and explicit lockfile configuration. The Azure backend uses native blob locking. Check locking separately from encryption and backup recovery.
 
 ## 5. Prerequisites
-Python 3.9+, Terraform >=1.5 (or compatible OpenTofu), Git. No cloud credentials. Work only inside `labs/chapter-005`. The sample governance policy is intentionally simple and must not be mistaken for a production-grade OPA/Sentinel policy engine.
+Python 3.9+, Terraform >=1.5 (or compatible OpenTofu), Git. No cloud credentials. From the checkout root enter `infrastructure-as-code/labs/chapter-005` in a disposable copy with no existing state or overrides. Run commands individually. For OpenTofu use `tofu` consistently in a separate fresh directory. The sample governance policy is intentionally simple and must not be mistaken for a production-grade OPA/Sentinel policy engine.
 
 ## 6. Lab A — Terraform environment identity and governance metadata
 Use supplied `main.tf`. Commands:
@@ -95,14 +103,26 @@ terraform fmt -check
 terraform validate
 terraform plan -out=lab.tfplan
 terraform show -no-color lab.tfplan
+```
+
+Expect one create for `terraform_data.governance` and no destroys. Stop on any discrepancy. Applying a saved plan executes immediately. After review, run the following commands.
+
+```bash
 terraform apply lab.tfplan
 terraform output -json
 terraform plan -detailed-exitcode
 ```
-Expected: one local `terraform_data.governance` resource with `environment=lab`, `owner=platform-sre`, `cost_center=training`. The second plan exits 0. For a simulated promotion:
+Expected: one local `terraform_data.governance` resource with `environment=lab`, `owner=platform-sre`, `cost_center=training`. Read each plan status immediately with `echo $?` in Bash or `$LASTEXITCODE` in PowerShell. With detailed exit codes, 0 means no changes, 1 means error and 2 means proposed changes. Expect 0 on the second plan. JSON output can reveal sensitive values. Use only synthetic inputs.
+
+The next operation changes a label in the same local state. It demonstrates an input change. For the production model in this chapter, promote the reviewed source revision to a separately authorized target. Confirm the backend, identity and workspace, then create and approve a new plan for that target. Never transfer the lab plan or state as a promotion artifact.
 ```bash
 terraform plan -var='environment=staging' -out=staging.tfplan
 terraform show staging.tfplan
+```
+
+Expect one update in place to `terraform_data.governance` and no destroys. Stop on any discrepancy. Applying a saved plan executes immediately. After review, run the following commands.
+
+```bash
 terraform apply staging.tfplan
 terraform plan -var='environment=staging' -detailed-exitcode
 ```
@@ -110,7 +130,7 @@ Expect an update then no changes. Production input is intentionally blocked:
 ```bash
 terraform plan -var='environment=prod'
 ```
-Expected validation error. Cleanup: `terraform destroy -var='environment=staging'`, then `terraform state list` (empty). Never mix this lab with production state.
+Expected validation error. Cleanup: approve only destruction of the one local resource with `terraform destroy -var='environment=staging'`, then `terraform state list` (empty). Remove the two saved plans after cleanup. Keep state and plans private.
 
 ## 7. Lab B — Governance inventory policy
 The included `environments.json` is a fictional inventory with AWS and Azure stacks. Run:
@@ -118,9 +138,20 @@ The included `environments.json` is a fictional inventory with AWS and Azure sta
 python3 governance.py environments.json
 python3 -m unittest -v test_governance.py
 ```
-Expected: `PASS` and all tests pass. The policy checks required fields, allowed environments, owner, cost center, non-overlapping backend keys, production approval, state encryption/locking/versioning and prohibited auto-apply. It fails closed on missing controls.
+Expect PASS for the inventory and a successful test run. The CLI returns 0 on success and 1 on denial. The supplied AWS staging network may auto-apply under this example policy. Both production stacks require manual approval.
 
-**Negative drill:** copy the JSON inventory, change the production stack's `state.encrypted` to `false`, run the validator on the copy; expected nonzero exit and a denial. Repeat with a duplicate state key and with `auto_apply=true` in prod. Restore the original file.
+| Check | Local policy | What production must verify |
+|---|---|---|
+| Identity | Unique stack names, supported cloud and environment, nonempty owner and cost center | Actual account, role, service ownership and billing allocation |
+| State | Unique keys across this inventory using `iac/<cloud>/<environment>/<slug>.tfstate` | Effective storage target, access policies, lock behavior and a tested restore |
+| Controls | Encryption, locking and versioning must each be JSON true | Backend settings and independent evidence |
+| Approval | Production requires `auto_apply: false` and `service-owner`. Production stacks with `data_bearing: true` also require `dbre` | Authorized people approved this exact plan for this target |
+
+Use lowercase letters or digits to start the slug. Subsequent characters may also include underscores and hyphens. This is a lab naming convention. Real backends can use other layouts.
+
+**Trust boundary.** Mark a stack data-bearing when changes could destroy or replace persistent application data. The sample platform stack assumes no persistent application storage. A name cannot determine data impact. The inventory author can also misclassify a stack or type approval labels. In CI, compare the complete inventory against a trusted service catalog and planned resource actions. Stop for unknown classifications, missing stacks or mismatched targets. Require independent review of policy changes and keep deployment credentials out of untrusted checks.
+
+**Negative drill.** In a temporary copy of the original inventory, change one field at a time on the AWS production database. Set `state.encrypted` to false, reuse the staging network key, set `auto_apply` to true, or remove `dbre`. Run the CLI after each change. Expect exit 1 and a matching denial. Restore the baseline between cases. Rename the database to `orders-primary` and repeat the missing DBRE check. The denial must persist.
 
 ## 8. Lab C — Architecture and responsibility review
 Create a written decision record for an EKS + RDS application spanning staging/prod:
@@ -132,6 +163,12 @@ Create a written decision record for an EKS + RDS application spanning staging/p
 6. Confirm how emergency console changes are reconciled back into Git.
 
 **Acceptance:** each resource has one authoritative IaC controller, one owning team and one operational escalation path.
+
+### Worked decision record
+
+For a hypothetical orders service, use separate staging and production AWS accounts. The platform team owns network and EKS stacks. DBRE owns the RDS stack. Each stack has a separate state object and deployment role. Route cluster alerts to platform on-call and database alerts to DBRE. The service owner coordinates customer impact.
+
+If the production plan replaces RDS, pause deployment. Require the service owner and DBRE to review recovery targets, restore evidence, connectivity and a cutover plan. A point-in-time restore creates a new DB instance. Validate data consistency and application reads and writes on the recovery target before switching traffic. Define how to handle writes after cutover before proposing a switch back. Record measured data loss and recovery time against the agreed objectives.
 
 ## 9. Production SRE / DBRE scenarios
 **A — Shared RDS module change:** A module update affects 20 database stacks. Pin versions, stage rollout, generate per-stack plans, detect replacement risks and require DBRE approval. Use canaries; a successful module test does not guarantee safe prod migration.
@@ -168,9 +205,9 @@ Create a written decision record for an EKS + RDS application spanning staging/p
 ### State/backend recovery
 1. Halt writers and confirm no active applies.
 2. Validate backend identity, lock and access/audit history.
-3. Inspect versioned backups and state lineage; do not manually edit state.
+3. Preserve the current version securely. Compare the candidate backup’s lineage, serial and timestamp with deployment history. Rehearse restoration in an isolated backend without production write access.
 4. Restore only under controlled runbook with independent approval.
-5. Refresh/replan against actual resources; confirm no accidental deletes.
+5. Compare restored bindings with actual resource IDs, including objects created since backup. Review a fresh plan for unintended creates, replacements and deletes before resuming writes.
 6. Verify application health and retain incident evidence.
 
 ### Emergency change
@@ -193,7 +230,7 @@ Declare incident, use time-limited break-glass access, document manual changes, 
 |---|---|---|
 | Terraform formatting | `terraform fmt -check` | exit 0 |
 | Terraform syntax | `terraform validate` | success |
-| Idempotence | `terraform plan -detailed-exitcode` after apply | exit 0 |
+| Idempotence | `terraform plan -detailed-exitcode` after the first apply. Include `-var=environment=staging` after the update | exit 0 |
 | Prod guard | `terraform plan -var='environment=prod'` | fails |
 | Governance inventory | `python3 governance.py environments.json` | PASS |
 | Governance unit tests | `python3 -m unittest -v test_governance.py` | all pass |
@@ -209,6 +246,20 @@ Declare incident, use time-limited break-glass access, document manual changes, 
 7. Show how state recovery is tested.
 8. Explain who approves exceptions and how they expire.
 
-**Completion:** Chapter 005 is the Part 01 capstone. The chapter and labs can be published now; execution evidence remains a separate learner activity.
+**Completion:** Chapter 005 is the Part 01 capstone. Record offline test results, the architecture decision and outstanding exercises separately. A local policy pass cannot establish cloud isolation, deployment approval or disaster recovery readiness.
 
-**Next: Chapter 006 — IaC Workstation Setup, CLI Installation and Toolchain Validation.**
+### Official references
+
+- [Terraform CLI workspaces](https://developer.hashicorp.com/terraform/cli/workspaces)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Sensitive data](https://developer.hashicorp.com/terraform/language/manage-sensitive-data)
+- [Saved plan execution](https://developer.hashicorp.com/terraform/cli/commands/apply)
+- [Planning and exit codes](https://developer.hashicorp.com/terraform/cli/commands/plan)
+- [S3 backend](https://developer.hashicorp.com/terraform/language/backend/s3)
+- [Azure backend](https://developer.hashicorp.com/terraform/language/backend/azurerm)
+- [GitHub Actions OIDC](https://docs.github.com/en/actions/concepts/security/openid-connect)
+- [Amazon RDS point-in-time recovery](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html)
+
+> **Operational check.** Separate CLI workspaces share a backend. Use independent configurations and credentials for access boundaries. [Terraform CLI workspaces](https://developer.hashicorp.com/terraform/cli/workspaces).
+
+[← 004](004-iac-lifecycle-git-workflows-change-management.md) · [Part 01](../README.md#part-01) · [Contents](../README.md) · [Lab 005](../labs/chapter-005/) · [006 →](006-iac-workstation-setup-cli-installation-toolchain-validation.md)

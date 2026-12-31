@@ -43,5 +43,29 @@
     "drift_reviewed": true,
     "slo_reviewed": true,
     "restore_tested": true
+  },
+  "stackset_name": "chapter067-offline",
+  "deployment": {
+    "permission_model": "SERVICE_MANAGED",
+    "template": "child-template.json",
+    "accounts": [
+      "111122223333",
+      "444455556666"
+    ],
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "preferences": {
+      "RegionConcurrencyType": "SEQUENTIAL",
+      "RegionOrder": [
+        "us-east-1",
+        "us-west-2"
+      ],
+      "ConcurrencyMode": "STRICT_FAILURE_TOLERANCE",
+      "FailureToleranceCount": 0,
+      "MaxConcurrentCount": 1
+    },
+    "ou_id": "ou-abcd-12345678"
   }
 }

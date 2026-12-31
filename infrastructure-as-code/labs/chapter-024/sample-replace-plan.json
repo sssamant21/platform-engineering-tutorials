@@ -9,7 +9,10 @@
           "create",
           "delete"
         ]
-      }
+      },
+      "name": "service",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.audit",
@@ -18,7 +21,13 @@
         "actions": [
           "update"
         ]
-      }
+      },
+      "name": "audit",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     }
-  ]
+  ],
+  "errored": false,
+  "complete": true,
+  "applyable": true
 }

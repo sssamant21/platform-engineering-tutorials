@@ -5,9 +5,7 @@
     "prod"
   ],
   "allowed_source_types": [
-    "module-output",
-    "provider-data-source",
-    "approved-config-api"
+    "module-output"
   ],
   "supported_schema_versions": [
     1
@@ -17,5 +15,6 @@
     "secondary"
   ],
   "require_prod_backup": true,
-  "require_prod_encryption": true
+  "require_prod_encryption": true,
+  "source_identity": "lab-root/v1"
 }

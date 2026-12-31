@@ -23,7 +23,11 @@
     "kubernetes_version_reviewed": true,
     "system_pool_dedicated": true,
     "autoscaler_enabled": true,
-    "network_model_reviewed": true
+    "network_model_reviewed": true,
+    "kubernetes_version": "1.35.1",
+    "user_pool_min": 3,
+    "user_pool_max": 10,
+    "node_surge": 1
   },
   "application": {
     "image_digest_pinned": true,
@@ -32,7 +36,14 @@
     "pdb_enabled": true,
     "replicas": 3,
     "private_database_access": true,
-    "ingress_tls_enabled": true
+    "ingress_tls_enabled": true,
+    "image": "example.azurecr.io/orders@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "hpa_min": 3,
+    "hpa_max": 10,
+    "pdb_min_available": 2,
+    "rollout_surge": 3,
+    "terminating_pods": 2,
+    "pool_per_pod": 20
   },
   "audit": {
     "diagnostics_enabled": true,

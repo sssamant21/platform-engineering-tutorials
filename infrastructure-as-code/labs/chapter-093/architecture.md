@@ -12,4 +12,4 @@
 
 **Audit:** immutable evidence, blameless postmortem, corrective action owner and due date.
 
-**Boundary:** Python labs use synthetic fixtures only.
+**Boundary:** Python and Prometheus tests use synthetic fixtures. The gate models a staging incident and an earlier closed deployment cohort.

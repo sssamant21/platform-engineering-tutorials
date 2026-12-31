@@ -1,16 +1,10 @@
-stages: [test, plan, deploy]
+stages: [test]
 validate:
-  image: python:3.12
+  image: python:3.12-bookworm
   stage: test
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - bash infrastructure-as-code/labs/chapter-077/run-preflight.sh
-plan:
-  stage: plan
-  when: manual
-  script:
-    - echo "PLACEHOLDER ONLY: verify target, init backend, plan -out, encrypt artifact and sign digest"
-deploy:
-  stage: deploy
-  when: manual
-  script:
-    - echo "NO APPLY: implement OIDC, approved immutable plan, state lock, restore evidence first"

@@ -5,6 +5,7 @@ locals {
     worker = "backend"
   }
 }
+
 resource "terraform_data" "seed" {
   input = {
     environment = var.environment
@@ -12,6 +13,7 @@ resource "terraform_data" "seed" {
     owner       = local.owner
   }
 }
+
 resource "terraform_data" "service" {
   for_each = local.services
   input = {

@@ -27,5 +27,23 @@
   "deny_unapproved_uninstall": true,
   "require_rpo_rto": true,
   "require_approvals": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "targets": {
+    "dev": [
+      "sample-iac-dev-053",
+      "app-dev"
+    ],
+    "staging": [
+      "sample-iac-staging-053",
+      "app-staging"
+    ],
+    "prod": [
+      "sample-iac-prod-053",
+      "app-prod"
+    ]
+  },
+  "max_loss_seconds": 900,
+  "max_outage_seconds": 3600,
+  "db_limit": 300,
+  "db_reserve": 60
 }

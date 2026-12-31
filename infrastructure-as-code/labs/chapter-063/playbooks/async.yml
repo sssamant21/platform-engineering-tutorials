@@ -1,0 +1,34 @@
+---
+- name: Follow a harmless local async job to completion
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Launch and verify only on apply
+      when: not ansible_check_mode
+      block:
+        - name: Launch a read-only probe
+          ansible.builtin.command:
+            argv: ["{{ ansible_playbook_python }}", "-c", "print('ready')"]
+          async: 30
+          poll: 0
+          register: job
+          changed_when: false
+        - name: Wait for terminal status
+          ansible.builtin.async_status:
+            jid: "{{ job.ansible_job_id }}"
+          register: result
+          until: result is finished
+          retries: 10
+          delay: 1
+          changed_when: false
+        - name: Require successful output
+          ansible.builtin.assert:
+            that: result.rc == 0 and result.stdout == 'ready'
+            success_msg: ASYNC_VERIFIED
+        - name: Remove completed status record
+          ansible.builtin.async_status:
+            jid: "{{ job.ansible_job_id }}"
+            mode: cleanup
+          changed_when: false

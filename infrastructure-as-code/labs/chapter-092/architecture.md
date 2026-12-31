@@ -2,7 +2,7 @@
 
 **Desired:** protected Git commit, reviewed IaC config and policy.
 
-**Managed:** versioned Terraform/OpenTofu/Pulumi/CloudFormation/Bicep state.
+**Managed:** versioned Terraform, OpenTofu or Pulumi state, CloudFormation stack records or ARM deployment history. Bicep has no independent state file.
 
 **Actual:** independently observed AWS/Azure/GCP inventory, Kubernetes/GitOps and DBRE state.
 
@@ -14,4 +14,4 @@
 
 **Closure:** independent approval, controlled reconciliation, rollback, SLO/RPO/RTO, zero orphans and audit.
 
-**Lab boundary:** all inputs are synthetic and do not call provider APIs.
+**Lab boundary:** synthetic Python evidence plus built-in Terraform and OpenTofu resources in disposable local state. Remote drift remains unverified.

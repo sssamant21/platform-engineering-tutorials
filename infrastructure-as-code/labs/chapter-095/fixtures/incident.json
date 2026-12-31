@@ -1,23 +1,33 @@
 {
-  "incident": {
+  "subject": {
+    "run_id": "run-095",
     "service": "payments",
     "environment": "staging",
-    "onset": "2026-10-19T20:00:00Z"
+    "ticket": "CHG-095-LAB",
+    "source_commit": "0123456789abcdef",
+    "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
-  "changes": [
-    {
-      "change_id": "CHG-095-A",
+  "data": {
+    "incident": {
       "service": "payments",
       "environment": "staging",
-      "timestamp": "2026-10-19T19:55:00Z",
-      "evidence_complete": true
+      "onset": "2026-10-19T20:00:00Z"
     },
-    {
-      "change_id": "CHG-095-B",
-      "service": "other",
-      "environment": "staging",
-      "timestamp": "2026-10-19T19:58:00Z",
-      "evidence_complete": false
-    }
-  ]
+    "changes": [
+      {
+        "change_id": "CHG-095-A",
+        "service": "payments",
+        "environment": "staging",
+        "timestamp": "2026-10-19T19:55:00Z",
+        "evidence_complete": true
+      },
+      {
+        "change_id": "CHG-095-B",
+        "service": "other",
+        "environment": "staging",
+        "timestamp": "2026-10-19T19:58:00Z",
+        "evidence_complete": false
+      }
+    ]
+  }
 }

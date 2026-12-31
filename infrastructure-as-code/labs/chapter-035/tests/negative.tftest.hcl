@@ -1,44 +1,90 @@
-variables {
-  environment        = "dev"
-  owner              = "platform-sre"
-  network_cidr       = "10.45.0.0/24"
-  database_replicas  = 2
-  backup_enabled     = true
-  encryption_enabled = true
-  change_ticket      = "CHG-TEST-035"
-}
-
 run "reject_zero_replicas" {
   command = plan
   variables {
-    database_replicas = 0
+    environment        = "dev"
+    owner              = "platform-sre"
+    network_cidr       = "10.45.0.0/24"
+    database_replicas  = 0
+    backup_enabled     = true
+    encryption_enabled = true
+    change_ticket      = "CHG-TEST-035"
   }
   expect_failures = [var.database_replicas]
 }
 
-run "reject_bad_cidr" {
+run "reject_invalid_cidr" {
   command = plan
   variables {
-    network_cidr = "not-a-cidr"
+    environment        = "dev"
+    owner              = "platform-sre"
+    network_cidr       = "not-a-cidr"
+    database_replicas  = 2
+    backup_enabled     = true
+    encryption_enabled = true
+    change_ticket      = "CHG-TEST-035"
   }
   expect_failures = [var.network_cidr]
 }
 
-run "reject_prod_backup_disabled" {
+run "reject_prod_without_backup" {
   command = plan
-  variables {
-    environment       = "prod"
-    database_replicas = 3
-    backup_enabled    = false
+  module {
+    source = "./modules/database"
   }
-  expect_failures = [module.database.terraform_data.database]
+  variables {
+    environment        = "prod"
+    replicas           = 3
+    backup_enabled     = false
+    encryption_enabled = true
+    network = {
+      schema_version = 1
+      id             = "net-demo"
+      environment    = "prod"
+      cidr           = "10.45.0.0/24"
+      owner          = "platform"
+    }
+  }
+  expect_failures = [terraform_data.database]
 }
 
 run "reject_prod_underreplicated" {
   command = plan
-  variables {
-    environment       = "prod"
-    database_replicas = 1
+  module {
+    source = "./modules/database"
   }
-  expect_failures = [module.database.terraform_data.database]
+  variables {
+    environment        = "prod"
+    replicas           = 1
+    backup_enabled     = true
+    encryption_enabled = true
+    network = {
+      schema_version = 1
+      id             = "net-demo"
+      environment    = "prod"
+      cidr           = "10.45.0.0/24"
+      owner          = "platform"
+    }
+  }
+  expect_failures = [terraform_data.database]
+}
+
+run "reject_prod_without_encryption" {
+  command = plan
+  module {
+    source = "./modules/database"
+  }
+  variables {
+    environment        = "prod"
+    replicas           = 3
+    backup_enabled     = true
+    encryption_enabled = false
+    network = {
+      schema_version = 1
+      id             = "net-demo"
+      environment    = "prod"
+      cidr           = "10.45.0.0/24"
+      owner          = "platform"
+    }
+  }
+  expect_failures = [terraform_data.database]
 }

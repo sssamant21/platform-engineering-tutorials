@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
+# Optional, independently authorized read-only diagnostics for both clouds.
 set -euo pipefail
-# REVIEW ONLY: approved read-only identities required.
-aws sts get-caller-identity --profile approved-readonly
-aws cloudformation list-stack-sets --status ACTIVE --profile approved-readonly
-az account show --output json
-az deployment sub list --output json
-az bicep build --file azure/main.bicep --outfile /tmp/ch070-azure.json
+: "${REVIEW_TENANT:?Approved tenant ID required}"
+: "${REVIEW_SUBSCRIPTION:?Approved subscription ID required}"
+: "${REVIEW_PRINCIPAL:?Expected Azure CLI user.name required}"
+: "${REVIEW_GROUP:?Approved resource group required}"
+uuid='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+[[ $REVIEW_SUBSCRIPTION =~ $uuid && $REVIEW_TENANT =~ $uuid ]] || exit 2
+[[ $REVIEW_GROUP =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,89}$ && $REVIEW_GROUP != *. ]] || exit 2
+: "${REVIEW_PROFILE:?Approved AWS profile required}"
+: "${REVIEW_CALLER_ARN:?Expected AWS caller ARN required}"
+: "${REVIEW_STACK_ARN:?Full reviewed AWS stack ARN required}"
+[[ $REVIEW_STACK_ARN =~ ^arn:aws:cloudformation:(us-east-1):([0-9]{12}):stack/[a-zA-Z][a-zA-Z0-9-]*/[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || exit 2
+account=${BASH_REMATCH[2]}
+cli=(aws --no-cli-pager --profile "$REVIEW_PROFILE" --region us-east-1)
+identity=$("${cli[@]}" sts get-caller-identity --query '[Account,Arn]' --output text)
+[[ "$identity" == "$account"$'\t'"$REVIEW_CALLER_ARN" ]] || exit 1
+scope=(--subscription "$REVIEW_SUBSCRIPTION" --only-show-errors -o tsv)
+actual=$(az account show "${scope[@]}" --query '[[tenantId,id,user.name,state]]')
+expected="$REVIEW_TENANT"$'\t'"$REVIEW_SUBSCRIPTION"$'\t'"$REVIEW_PRINCIPAL"$'\tEnabled'
+[[ $actual == "$expected" ]] || { echo 'Account context mismatch' >&2; exit 1; }
+group=$(az group show "${scope[@]}" --name "$REVIEW_GROUP" --query id)
+[[ $group == "/subscriptions/$REVIEW_SUBSCRIPTION/resourceGroups/$REVIEW_GROUP" ]] || exit 1
+"${cli[@]}" cloudformation describe-stacks --stack-name "$REVIEW_STACK_ARN" --query 'Stacks[].StackStatus'
+az deployment sub list "${scope[@]}" --query '[].[name,properties.provisioningState]'

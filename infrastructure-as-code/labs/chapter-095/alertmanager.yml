@@ -1,0 +1,19 @@
+# Routing exercise only. These receivers have no notification integrations.
+route:
+  receiver: triage
+  group_by: [environment, service, alertname]
+  routes:
+    - receiver: dbre
+      matchers: ['team="dbre"', 'severity="page"']
+    - receiver: oncall
+      matchers: ['severity="page"']
+    - receiver: monitoring
+      matchers: ['severity="telemetry"']
+    - receiver: workqueue
+      matchers: ['severity="ticket"']
+receivers:
+  - name: triage
+  - name: dbre
+  - name: oncall
+  - name: monitoring
+  - name: workqueue

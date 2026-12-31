@@ -1,0 +1,32 @@
+[
+  {
+    "previous_digest": "GENESIS",
+    "payload": {
+      "run_id": "iac090-run-0001",
+      "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+      "record": "coverage-safe",
+      "record_digest": "731e83237a684860c2ffb3f8aaba620035952f24409f3569ecaaf9384f81e08d"
+    },
+    "digest": "17b47688753429461db6f5f4917a0c2332d5be439a1ca8344fd53b49de97825a"
+  },
+  {
+    "previous_digest": "17b47688753429461db6f5f4917a0c2332d5be439a1ca8344fd53b49de97825a",
+    "payload": {
+      "run_id": "iac090-run-0001",
+      "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+      "record": "operations",
+      "record_digest": "7e0e91c518596c424f69a1d8ec9dcf7e2a0e975d878d57725a723895114e6494"
+    },
+    "digest": "6f0546f2705c67070745cb21824be0e67f685647337313e46f6930d257fbbbc5"
+  },
+  {
+    "previous_digest": "6f0546f2705c67070745cb21824be0e67f685647337313e46f6930d257fbbbc5",
+    "payload": {
+      "run_id": "iac090-run-0001",
+      "artifact_digest": "sha256:ca89445125f15a8dee9d4738400179b5f8e50744ef208b8118ab6f129561b96b",
+      "record": "case",
+      "record_digest": "6f6dbd121755feab7faefe8c071ea32a0608495ca0ece030a6495a4861aa951a"
+    },
+    "digest": "f194c93be256af98088ab411cea6e42015cf4a70a62a5b6951ec7536afa98ef7"
+  }
+]

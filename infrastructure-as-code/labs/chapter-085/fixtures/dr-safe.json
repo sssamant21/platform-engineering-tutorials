@@ -4,5 +4,11 @@
   "kms_decrypt_verified": true,
   "replication_healthy": true,
   "rpo_minutes": 5,
-  "rto_minutes": 30
+  "rto_minutes": 30,
+  "last_verified": 55,
+  "outage": 60,
+  "service_return": 90,
+  "consistency_verified": true,
+  "service_probes_passed": true,
+  "old_writer_fenced": true
 }

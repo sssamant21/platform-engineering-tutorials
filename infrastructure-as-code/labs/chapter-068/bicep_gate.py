@@ -1,88 +1,152 @@
-"""Offline Bicep static contract + declared-evidence governance; not an ARM/Bicep parser."""
+"""Reviewed lab sources and synthetic attestations. Run native checks separately."""
+
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-FLAGS = ("require_ticket", "deny_prod_targets", "require_what_if", "require_scope_review", "require_dbre_backup", "require_approval")
-STATIC = {
-    "main.bicep": ("targetScope = 'resourceGroup'", "module storage './modules/storage.bicep'", "@allowed(['lab', 'dev'])", "output storageResourceId"),
-    "modules/storage.bicep": ("Microsoft.Storage/storageAccounts@2023-05-01", "supportsHttpsTrafficOnly: true", "minimumTlsVersion: 'TLS1_2'", "allowBlobPublicAccess: false", "publicNetworkAccess: 'Disabled'", "publicAccess: 'None'"),
-    "parameters/lab.bicepparam": ("using '../main.bicep'", "param environment = 'lab'"),
+BASELINE = {
+    "allowed_environments": ["lab"],
+    "required_labels": ["environment", "managed-by", "owner"],
+    "required_controls": {
+        "architecture": [
+            "arm_scope_reviewed",
+            "module_contract_reviewed",
+            "dependencies_reviewed",
+            "api_versions_reviewed",
+            "output_secrets_denied",
+        ],
+        "deployment": [
+            "what_if_reviewed",
+            "incremental_mode",
+            "target_subscription_verified",
+            "resource_group_verified",
+            "rollback_documented",
+        ],
+        "security": [
+            "least_privilege",
+            "federated_identity",
+            "azure_policy_reviewed",
+            "tls_enforced",
+            "public_blob_denied",
+            "secrets_external",
+        ],
+        "dbre": [
+            "backup_verified",
+            "restore_rehearsed",
+            "dbre_approved",
+            "slo_reviewed",
+            "quorum_reviewed",
+        ],
+        "governance": [
+            "change_approved",
+            "owner_verified",
+            "audit_enabled",
+            "module_pinned",
+            "cost_reviewed",
+        ],
+    },
+    "forbidden_controls": {"deployment": ["destructive_change"]},
+    "require_ticket": True,
+    "deny_prod_targets": True,
+    "require_what_if": True,
+    "require_scope_review": True,
+    "require_dbre_backup": True,
+    "require_approval": True,
+}
+CONTROLS = {
+    section: names + BASELINE["forbidden_controls"].get(section, [])
+    for section, names in BASELINE["required_controls"].items()
 }
 
+
+def unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate field")
+    return result
+
+
+def invalid(value):
+    raise ValueError("nonstandard constant")
+
+
+def parse(raw):
+    return json.loads(raw, object_pairs_hook=unique, parse_constant=invalid)
+
+
+SOURCES = {
+    "main.bicep": "7fcbd570c64df72b897702edd922434b4546123b506c3591cb5db8dd0197a046",
+    "modules/storage.bicep": "0987425b722ef02f98c6a47f39210ba986a423f16e1b11f7e808e531d4426be7",
+    "parameters/lab.bicepparam": "fa27bee25b28468ab4079158a2f5695f9b275643c05a065c37cde56e49cab7cb",
+}
+
+
 def validate(manifest, policy, root=ROOT):
+    for name, digest in SOURCES.items():
+        path = root / name
+        try:
+            if (
+                path.resolve() != path.absolute()
+                or not path.is_file()
+                or hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                != digest
+            ):
+                return ["unreviewed source " + name]
+        except (OSError, RuntimeError):
+            return ["invalid path " + name]
     if not isinstance(manifest, dict) or not isinstance(policy, dict):
         return ["documents must be objects"]
-    errors = []
-    for path, tokens in STATIC.items():
-        try:
-            content = (root / path).read_text(encoding="utf-8")
-            for token in tokens:
-                if token not in content:
-                    errors.append("missing static Bicep contract: " + path + ":" + token)
-        except OSError:
-            errors.append("missing Bicep file: " + path)
-    for key in FLAGS:
-        if policy.get(key) is not True:
-            errors.append("policy missing " + key)
-    for key in ("allowed_environments", "required_labels"):
-        if not isinstance(policy.get(key), list) or not policy[key]:
-            errors.append("policy list missing " + key)
-    controls = policy.get("required_controls")
-    forbidden = policy.get("forbidden_controls")
-    if not isinstance(controls, dict) or not controls or not isinstance(forbidden, dict):
-        errors.append("control policy missing")
-    if errors:
-        return errors
-    env = manifest.get("environment")
-    if env not in policy["allowed_environments"]:
-        errors.append("environment denied")
-    for key, expected in (("tenant", "offline-sandbox"), ("subscription", "offline-sandbox"), ("resource_group", "rg-ch068-lab"), ("scope", "resourceGroup")):
-        if manifest.get(key) != expected:
-            errors.append(key + " denied")
-    for key in ("owner", "change_ticket"):
-        if not isinstance(manifest.get(key), str) or not manifest[key].strip():
-            errors.append("missing " + key)
-    labels = manifest.get("labels")
-    if not isinstance(labels, dict):
-        labels = {}
-    for key in policy["required_labels"]:
-        if not isinstance(labels.get(key), str) or not labels[key].strip():
-            errors.append("missing label " + key)
-    if labels.get("environment") != env or labels.get("owner") != manifest.get("owner") or labels.get("managed-by") != "bicep":
-        errors.append("label identity mismatch")
-    for section, keys in controls.items():
-        if not isinstance(keys, list) or not keys:
-            errors.append("invalid policy section " + section)
-            continue
+    if json.dumps(policy, sort_keys=True) != json.dumps(BASELINE, sort_keys=True):
+        return ["policy differs from reviewed lab scope"]
+    expected = dict(
+        tenant="offline-sandbox",
+        subscription="offline-sandbox",
+        resource_group="rg-ch068-lab",
+        scope="resourceGroup",
+        environment="lab",
+        owner="platform-sre-dbre",
+        change_ticket="LAB-BICEP-068",
+        labels={
+            "environment": "lab",
+            "managed-by": "bicep",
+            "owner": "platform-sre-dbre",
+        },
+    )
+    issues = []
+    if set(manifest) != set(expected) | set(CONTROLS):
+        issues.append("missing or unexpected fields")
+    for key, want in expected.items():
+        if manifest.get(key) != want:
+            issues.append("invalid " + key)
+    for section, fields in CONTROLS.items():
         evidence = manifest.get(section)
-        if not isinstance(evidence, dict):
-            evidence = {}
-        for key in keys:
-            if key in forbidden.get(section, []):
-                if evidence.get(key) is not False:
-                    errors.append("forbidden " + section + "." + key)
-            elif evidence.get(key) is not True:
-                errors.append("missing " + section + "." + key)
-    return errors
+        if not isinstance(evidence, dict) or set(evidence) != set(fields):
+            issues.append("invalid " + section + " fields")
+            continue
+        for name in fields:
+            if evidence[name] is not (
+                name not in BASELINE["forbidden_controls"].get(section, [])
+            ):
+                issues.append("invalid " + section + "." + name)
+    return issues
 
-def main():
-    if len(sys.argv) != 3:
-        print("Usage: bicep_gate.py evidence.json policy.json")
-        return 1
+
+def main(args):
+    if len(args) != 2:
+        return 2
     try:
-        manifest, policy = [json.loads(Path(p).read_text(encoding="utf-8")) for p in sys.argv[1:]]
-        errors = validate(manifest, policy)
-    except (OSError, ValueError) as exc:
-        print("INVALID:", type(exc).__name__)
+        issues = validate(*(parse(Path(p).read_text(encoding="utf-8")) for p in args))
+    except (OSError, ValueError, RecursionError):
+        print("Invalid input", file=sys.stderr)
+        return 2
+    if issues:
+        print("DENY", ", ".join(issues))
         return 1
-    for error in errors:
-        print("REJECT:", error)
-    if errors:
-        return 1
-    print("PASS: offline Bicep static contract and declared governance controls")
+    print("PASS synthetic declarations")
     return 0
 
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

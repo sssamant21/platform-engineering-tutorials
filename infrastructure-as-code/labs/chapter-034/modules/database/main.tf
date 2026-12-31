@@ -9,12 +9,12 @@ resource "terraform_data" "database" {
   }
   lifecycle {
     precondition {
-      condition = var.network.schema_version == 1 && var.network.environment == var.environment
+      condition     = var.network.schema_version == 1 && var.network.environment == var.environment
       error_message = "network contract mismatch"
     }
     precondition {
-      condition = var.environment != "prod" || (var.replicas >= 3 && var.backup_enabled && var.encryption_enabled)
-      error_message = "production requires three replicas, backup and encryption"
+      condition     = var.environment != "prod" || (var.replicas >= 3 && var.backup_enabled && var.encryption_enabled)
+      error_message = "production requires at least three replicas, backup and encryption"
     }
   }
 }

@@ -36,5 +36,18 @@
   "require_database_delegation": true,
   "deny_public_database": true,
   "require_network_audit": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "subscriptions": {
+    "dev": "22222222-2222-4222-8222-222222222222",
+    "staging": "44444444-4444-4444-8444-444444444444",
+    "prod": "33333333-3333-4333-8333-333333333333"
+  },
+  "hub": "10.10.0.0/16",
+  "firewall": "10.10.0.4",
+  "minimum_usable": {
+    "aks": 651,
+    "app": 100,
+    "database": 27,
+    "private_endpoints": 27
+  }
 }

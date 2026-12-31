@@ -1,0 +1,2 @@
+examples/main.tf text eol=lf
+fixtures/proposal.json text eol=lf

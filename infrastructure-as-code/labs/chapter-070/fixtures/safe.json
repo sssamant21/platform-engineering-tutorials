@@ -56,5 +56,32 @@
     "dbre_approved": true,
     "quorum_reviewed": true,
     "rpo_rto_reviewed": true
+  },
+  "plan": {
+    "actionOnUnmanage": "detachAll",
+    "denySettingsMode": "denyDelete",
+    "maxConcurrency": 1,
+    "targets": [
+      {
+        "stage": "aws-canary",
+        "account": "offline-sandbox",
+        "region": "us-east-1",
+        "stack": "chapter070-canary"
+      },
+      {
+        "stage": "aws-wave",
+        "account": "offline-wave",
+        "region": "us-east-1",
+        "stack": "chapter070-wave"
+      },
+      {
+        "stage": "azure",
+        "tenant": "offline-sandbox",
+        "subscription": "offline-sandbox",
+        "group": "rg-ch070-lab",
+        "location": "eastus",
+        "storage": "ch070labstorage001"
+      }
+    ]
   }
 }

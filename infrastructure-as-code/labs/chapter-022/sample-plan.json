@@ -7,7 +7,11 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "name": "foundation",
+      "type": "terraform_data",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.database",
@@ -15,7 +19,11 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "name": "database",
+      "type": "terraform_data",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.application",
@@ -23,7 +31,11 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "name": "application",
+      "type": "terraform_data",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.monitoring",
@@ -31,7 +43,11 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "name": "monitoring",
+      "type": "terraform_data",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     },
     {
       "address": "terraform_data.audit",
@@ -39,7 +55,94 @@
         "actions": [
           "create"
         ]
-      }
+      },
+      "name": "audit",
+      "type": "terraform_data",
+      "mode": "managed",
+      "provider_name": "terraform.io/builtin/terraform"
     }
-  ]
+  ],
+  "complete": true,
+  "applyable": true,
+  "errored": false,
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "terraform_data.foundation",
+          "name": "foundation",
+          "type": "terraform_data",
+          "mode": "managed",
+          "expressions": {
+            "input": {
+              "references": [
+                "var.environment",
+                "var.owner"
+              ]
+            }
+          }
+        },
+        {
+          "address": "terraform_data.database",
+          "name": "database",
+          "type": "terraform_data",
+          "mode": "managed",
+          "expressions": {
+            "input": {
+              "references": [
+                "terraform_data.foundation.output.environment",
+                "terraform_data.foundation"
+              ]
+            }
+          }
+        },
+        {
+          "address": "terraform_data.application",
+          "name": "application",
+          "type": "terraform_data",
+          "mode": "managed",
+          "expressions": {
+            "input": {
+              "references": [
+                "terraform_data.database.output.name",
+                "terraform_data.database"
+              ]
+            }
+          }
+        },
+        {
+          "address": "terraform_data.monitoring",
+          "name": "monitoring",
+          "type": "terraform_data",
+          "mode": "managed",
+          "expressions": {
+            "input": {
+              "references": [
+                "terraform_data.application.output.name",
+                "terraform_data.application"
+              ]
+            }
+          }
+        },
+        {
+          "address": "terraform_data.audit",
+          "name": "audit",
+          "type": "terraform_data",
+          "mode": "managed",
+          "expressions": {
+            "input": {
+              "references": [
+                "var.change_ticket",
+                "var.owner",
+                "var.environment"
+              ]
+            }
+          },
+          "depends_on": [
+            "terraform_data.monitoring"
+          ]
+        }
+      ]
+    }
+  }
 }

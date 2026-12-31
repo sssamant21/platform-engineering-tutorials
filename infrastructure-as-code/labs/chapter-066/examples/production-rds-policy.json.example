@@ -1,18 +1,28 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "REVIEW ONLY - not deployable without reviewed parameters and IAM",
+  "Description": "Review only. Lifecycle example, not an approved deployment.",
+  "Parameters": {
+    "DatabaseSubnetGroup": {"Type": "String", "MinLength": 1},
+    "DatabaseSecurityGroup": {"Type": "AWS::EC2::SecurityGroup::Id"},
+    "DatabaseClass": {"Type": "String", "MinLength": 1}
+  },
   "Resources": {
     "Database": {
       "Type": "AWS::RDS::DBInstance",
       "DeletionPolicy": "Snapshot",
       "UpdateReplacePolicy": "Snapshot",
       "Properties": {
-        "DBInstanceIdentifier": "REPLACE_WITH_APPROVED_ID",
-        "DBInstanceClass": "db.t3.micro",
+        "DBInstanceClass": {"Ref": "DatabaseClass"},
+        "DBSubnetGroupName": {"Ref": "DatabaseSubnetGroup"},
+        "VPCSecurityGroups": [{"Ref": "DatabaseSecurityGroup"}],
         "Engine": "postgres",
-        "AllocatedStorage": 20,
-        "MasterUsername": "REPLACE_WITH_DYNAMIC_REFERENCE",
-        "MasterUserPassword": "REPLACE_WITH_SECRET_MANAGER_DYNAMIC_REFERENCE"
+        "AllocatedStorage": "20",
+        "MasterUsername": "dbadmin",
+        "ManageMasterUserPassword": true,
+        "StorageEncrypted": true,
+        "PubliclyAccessible": false,
+        "BackupRetentionPeriod": 7,
+        "DeletionProtection": true
       }
     }
   }

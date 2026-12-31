@@ -1,0 +1,312 @@
+rule_files:
+- rules.yml
+evaluation_interval: 1m
+tests:
+- name: idle
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+0x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: absent
+  interval: 1m
+  input_series: []
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: missing failures
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: stale snapshot
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+0x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: clock ahead
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 60+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: no failures
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 0
+- name: low volume
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+0x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+1x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 1
+- name: sustained and isolated
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+5x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="dev"}
+    values: 0+1000x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="dev"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="dev"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 0.5
+- name: reset
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x57 5+5x2
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+5x57 5+5x2
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 0.5
+- name: brief spike
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+10x55 555+5x4
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x55 5+5x4
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 0.5
+- name: recovered
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x55 285+10x4
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+5x55 275+0x4
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples:
+    - labels: iac:error_ratio_5m{environment="prod"}
+      value: 0
+- name: scrapes stopped
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x57 _ _ _
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x57 _ _ _
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: short history
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: _x58 5 10
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts: []
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []
+- name: unexpected outcome
+  interval: 1m
+  input_series:
+  - series: iac_pipeline_runs_total{job="iac",outcome="success",environment="prod"}
+    values: 0+5x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="failed",environment="prod"}
+    values: 0+0x60
+  - series: iac_snapshot_timestamp_seconds{job="iac",environment="prod"}
+    values: 0+60x60
+  - series: iac_pipeline_runs_total{job="iac",outcome="pending",environment="prod"}
+    values: 0+5x60
+  alert_rule_test:
+  - eval_time: 1h
+    alertname: IaCFastBurn
+    exp_alerts: []
+  - eval_time: 1h
+    alertname: IaCInputsMissing
+    exp_alerts:
+    - exp_labels:
+        environment: prod
+  promql_expr_test:
+  - expr: iac:error_ratio_5m{environment="prod"}
+    eval_time: 1h
+    exp_samples: []

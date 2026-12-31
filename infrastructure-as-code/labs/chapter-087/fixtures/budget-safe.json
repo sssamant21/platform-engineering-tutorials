@@ -5,5 +5,9 @@
   "cost_usd": 12.5,
   "lease_minutes": 45,
   "orphaned_resources": 0,
-  "cleanup_verified": true
+  "cleanup_verified": true,
+  "start_minute": 100,
+  "expires_minute": 145,
+  "inventory_complete": true,
+  "remaining_ids": []
 }

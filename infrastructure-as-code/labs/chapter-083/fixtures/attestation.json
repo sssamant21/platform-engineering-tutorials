@@ -1,7 +1,7 @@
 {
-  "source_commit": "0123456789abcdef",
+  "source_commit": "0123456789abcdef0123456789abcdef01234567",
   "builder_id": "offline-trusted-builder",
-  "sbom_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-  "provenance_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  "artifact_digest": "sha256:3baac123b91d717ef0338908ab0c46ad3401ddb6456148897a7bdc60dbf2444c",
+  "sbom_digest": "sha256:8e751ab7c83e0ac269342c8add772f6b639d17c0c7ca368703676f521306e96e",
+  "provenance_digest": "sha256:5477910a323d0578db9cb04145c0706a17b295315045857783a5be8f62699fe3"
 }

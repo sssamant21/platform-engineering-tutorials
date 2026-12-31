@@ -1,6 +1,5 @@
 variable "environment" {
   type     = string
-  default  = "dev"
   nullable = false
   validation {
     condition     = contains(["dev", "staging", "prod"], var.environment)
@@ -9,7 +8,6 @@ variable "environment" {
 }
 variable "owner" {
   type     = string
-  default  = "platform-sre"
   nullable = false
   validation {
     condition     = length(trimspace(var.owner)) > 0
@@ -18,7 +16,6 @@ variable "owner" {
 }
 variable "database_tier" {
   type     = string
-  default  = "standard"
   nullable = false
   validation {
     condition     = contains(["standard", "premium"], var.database_tier)
@@ -27,12 +24,10 @@ variable "database_tier" {
 }
 variable "backup_enabled" {
   type     = bool
-  default  = true
   nullable = false
 }
 variable "replicas" {
   type     = number
-  default  = 2
   nullable = false
   validation {
     condition     = var.replicas >= 1 && floor(var.replicas) == var.replicas

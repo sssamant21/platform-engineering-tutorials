@@ -23,5 +23,22 @@
         ]
       }
     }
-  ]
+  ],
+  "variables": {
+    "environment": {
+      "value": "lab"
+    }
+  },
+  "output_changes": {
+    "workload_record": {
+      "actions": [
+        "create"
+      ]
+    },
+    "audit_record": {
+      "actions": [
+        "create"
+      ]
+    }
+  }
 }

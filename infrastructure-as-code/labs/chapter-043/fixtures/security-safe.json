@@ -17,7 +17,10 @@
     "least_privilege_reviewed": true,
     "privileged_role_assignment_used": false,
     "wildcard_scope_used": false,
-    "role_assignments_audited": true
+    "role_assignments_audited": true,
+    "role": "Key Vault Secrets User",
+    "principal_id": "77777777-1234-4123-8123-123456789012",
+    "scope": "/subscriptions/33333333-3333-4333-8333-333333333333/resourceGroups/rg-prod-app/providers/Microsoft.KeyVault/vaults/kv-prod-app"
   },
   "key_vault": {
     "rbac_enabled": true,
@@ -27,7 +30,9 @@
     "secret_rotation_enabled": true,
     "diagnostics_enabled": true,
     "plaintext_secret_in_state": false,
-    "cmk_recovery_tested": true
+    "cmk_recovery_tested": true,
+    "public_network_access_enabled": false,
+    "soft_delete_retention_days": 90
   },
   "state": {
     "encrypted": true,

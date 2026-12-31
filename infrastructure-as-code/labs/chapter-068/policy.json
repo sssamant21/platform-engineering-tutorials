@@ -1,7 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev"
+    "lab"
   ],
   "required_labels": [
     "environment",
@@ -21,8 +20,7 @@
       "incremental_mode",
       "target_subscription_verified",
       "resource_group_verified",
-      "rollback_documented",
-      "destructive_change"
+      "rollback_documented"
     ],
     "security": [
       "least_privilege",

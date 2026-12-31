@@ -1,5 +1,7 @@
 # Chapter 018 — Terraform Collections, for Expressions, Splat Expressions and Advanced Data Transformations
 
+[← 017](017-terraform-local-values-expressions-functions-dynamic-configuration.md) · [Part 04](../README.md#part-04) · [Contents](../README.md) · [Lab 018](../labs/chapter-018/) · [019 →](019-terraform-conditional-expressions-null-try-can-defensive-configuration.md)
+
 **Part 04 — Variables and Expressions** · **Audience:** SRE/DBRE, Platform Engineers · **Prerequisite:** Chapters 011–017 · **Core lab:** $0, no cloud credentials · **Publication:** authored; learner execution evidence pending.
 
 ## Learning outcomes
@@ -9,13 +11,13 @@
 3. Apply splat expressions correctly and know why for_each maps require explicit for expressions.
 4. Normalize nested configuration using flatten, merge, distinct, sort, keys, values, zipmap, setproduct and lookup.
 5. Produce stable, reviewable for_each resource addresses without index churn.
-6. Detect invalid/duplicate identifiers, CIDR overlap, missing ownership, unbounded production capacity and risky changes before apply.
+6. Detect invalid/duplicate identifiers, missing ownership, excessive workload counts and risky changes before apply.
 7. Execute no-cloud Terraform and Python automated tests; collect sanitized SRE/DBRE change evidence.
 
 ## 1. Architecture
 
 ~~~text
-environment tfvars + typed nested object inputs
+environment .tfvars.json + typed nested object inputs
                     |
           input validation / types
                     |
@@ -42,7 +44,7 @@ Transformation code is infrastructure logic. A wrong key can cause replacement; 
 | map(T) | String-keyed homogeneous values | Stable keys for for_each |
 | object({...}) | Named attributes with declared types | Best for nested input contracts |
 
-Terraform automatically converts compatible types when a declared constraint requires it. Converting a set to a list does not promise original order. Use sort(tolist(...)) for deterministic strings. Avoid implicit type conversion in production-sensitive policy logic.
+Terraform automatically converts compatible types when a declared constraint requires it. Object conversion can discard extra attributes. Converting a set to a list loses the original insertion order. Terraform orders strings lexically during this conversion, but other element types can have arbitrary order. Use sort(tolist(...)) for deterministic strings. Avoid implicit type conversion in production-sensitive policy logic.
 
 ~~~hcl
 locals {
@@ -54,13 +56,19 @@ locals {
 
 ## 3. for expressions
 
-List transformation:
+Check each zone and tag value individually. A null zone must produce a variable diagnostic even when a function inside the condition cannot accept null. The lab uses `try` to turn that evaluation error into a failed condition.
+
+For this create-only lab, compare `change.after` with [the JSON unknown-value mask](https://developer.hashicorp.com/terraform/internals/json-format). A nested true under `after_unknown.input` leaves an input unresolved. Reject it, an unknown replacement trigger, or a non-null `triggers_replace`. Computed `id` and `output` can remain unknown. These restrictions belong to this lab policy.
+
+Square brackets produce a tuple and braces produce an object. Terraform can convert these results to compatible lists or maps. Iterating a map visits keys in lexical order.
+
+Tuple transformation
 
 ~~~hcl
 [for name, service in var.services : upper(name) if service.enabled]
 ~~~
 
-Object transformation:
+Object transformation
 
 ~~~hcl
 { for name, service in var.services : name => service.replicas if service.enabled }
@@ -76,17 +84,17 @@ Grouping is intentional: ordinary object for expressions fail on duplicate keys.
 
 ## 4. Splat expressions: capabilities and limits
 
-Splat syntax such as aws_instance.worker[*].id is shorthand for projecting over a list, tuple or set-like sequence. It does **not** operate directly over a for_each resource map; instead write:
+Splat syntax such as `aws_instance.worker[*].id` is shorthand for projecting over a list, tuple or set-like sequence. It does **not** operate directly over a for_each resource map; instead write:
 
 ~~~hcl
 [for key, item in terraform_data.workload : item.output.name]
 ~~~
 
-A single non-null object can be treated as a one-element tuple by a splat, while null becomes an empty tuple; this is occasionally useful for optional dynamic nested blocks, but can obscure types. Prefer explicit conditional expressions for readability. Never assume a splat provides a stable ordering of set elements.
+A single non-null object can be treated as a one-element tuple by a splat, while null becomes an empty tuple; this is occasionally useful for optional dynamic nested blocks, but can obscure types. Prefer explicit conditional expressions for readability. For a keyed map, `values(terraform_data.workload)[*].output.name` projects the values in lexical key order. The projection loses the keys. Use a keyed object comprehension when identity matters.
 
 ## 5. Nested data transformation
 
-The lab defines a map of services and a list of zones. Each enabled service is expanded across every zone, then flattened into a list and re-keyed into a map. A key such as api@a is stable even if another service is added.
+This shortened example omits tags and environment fields. The lab defines a map of services and a list of zones. Each enabled service is expanded across every zone, then flattened into a list and re-keyed into a map. A key such as api@a is stable even if another service is added.
 
 ~~~hcl
 locals {
@@ -97,11 +105,11 @@ locals {
   workload_rows = flatten([
     for name, svc in local.enabled_services : [
       for zone in sort(distinct(var.zones)) : {
-        key         = format("%s@%s", name, zone)
-        service     = name
-        zone        = zone
-        tier        = svc.tier
-        replicas    = svc.replicas
+        key      = format("%s@%s", name, zone)
+        name     = name
+        zone     = zone
+        tier     = svc.tier
+        replicas = svc.replicas
       }
     ]
   ])
@@ -109,14 +117,14 @@ locals {
 }
 ~~~
 
-The Terraform plan is the authority for resource actions; the Python policy is an independent guard for a simplified JSON representation of the same input contract, not an HCL parser.
+The plan shows proposed actions. The Python checker reads the same JSON variable file and reconstructs the expected records independently. With the initial plan option it also compares those records to the proposed resource inputs. Each record repeats the service replica count for one zone. The prod example contains six records of three replicas each, representing 18 replica placements if interpreted per zone. The lab creates only local records.
 
 ## 6. Advanced transformation toolbox
 
 - **flatten:** reduce nested lists by one or more levels; does not flatten values nested in maps.
 - **merge:** merge maps/objects, later arguments win; review precedence to avoid accidentally overriding mandatory owner/environment tags.
-- **distinct / toset:** remove duplicates; retain a deterministic presentation with sort.
-- **zipmap:** combine equal-length key and value sequences; validate keys are unique.
+- **distinct / toset:** distinct preserves first occurrence order. A set discards order. Sort strings for presentation.
+- **zipmap:** combine equal-length key and value sequences; the last value wins for a repeated key. Reject duplicates before building an identity map.
 - **setproduct:** Cartesian product of input collections; useful for environment × region or service × zone, but watch combinatorial growth.
 - **transpose:** invert a map of string lists to grouped keys.
 - **lookup / try / can:** handle optional attributes and dynamic errors without masking required values.
@@ -130,10 +138,8 @@ labs/chapter-018/
   variables.tf
   main.tf
   outputs.tf
-  environments/dev.tfvars
-  environments/prod.tfvars
-  environments/dev.json
-  environments/prod.json
+  environments/dev.tfvars.json
+  environments/prod.tfvars.json
   transformation-policy.json
   validate_transformations.py
   test_validate_transformations.py
@@ -145,12 +151,15 @@ Terraform >=1.5 or an approved compatible OpenTofu, Python 3.9+, Bash (WSL2 supp
 
 ## 8. Lab A — Type and expression exploration
 
+Start from a fresh checkout and empty local state with no injected CLI arguments. Use the same disposable Bash session throughout. The two .tfvars.json files replace the old pairs of HCL and JSON fixtures. Each file supplies environment, owner, zones, services and tags. For OpenTofu set IAC_CLI=tofu in the environment and use tofu consistently. Check JSON output compatibility before applying.
+
 ~~~bash
+set -euo pipefail
 cd infrastructure-as-code/labs/chapter-018
-terraform fmt -check -recursive
+bash run-preflight.sh
 terraform init -input=false
 terraform validate
-terraform console -var-file=environments/dev.tfvars
+terraform console -var-file=environments/dev.tfvars.json
 ~~~
 
 In console, evaluate:
@@ -158,6 +167,9 @@ In console, evaluate:
 ~~~hcl
 sort(distinct(var.zones))
 keys(var.services)
+values(var.services)[*].tier
+local.workload_rows[*].key
+lookup(var.services, "missing", null)
 [for name, svc in var.services : name if svc.enabled]
 { for name, svc in var.services : svc.tier => name... }
 flatten([["api", "worker"], ["audit"]])
@@ -166,49 +178,79 @@ zipmap(["a", "b"], [1, 2])
 merge({ owner = "unknown" }, { owner = var.owner })
 ~~~
 
-Exit with exit. Verify ordering, types and overwrite behavior. The map of service tiers groups all names with the same tier into a list.
+Exit with `exit`. Expect zones a and b, service keys api and worker, tiers frontend and backend, four keys in service then zone order, and null for the missing key. Grouping includes both services in the console example. The lab groups only enabled services. The product has four pairs and the later owner wins in merge.
 
 ## 9. Lab B — Apply deterministic keyed resources
 
 ~~~bash
-terraform plan -var-file=environments/dev.tfvars -out=chapter018.tfplan
+terraform plan -input=false -var-file=environments/dev.tfvars.json -out=chapter018.tfplan
 terraform show -no-color chapter018.tfplan
+terraform show -json chapter018.tfplan | python3 validate_transformations.py environments/dev.tfvars.json transformation-policy.json --initial-plan
+~~~
+
+Review the five creations. Expect `terraform_data.workload` instances keyed by api@a, api@b, worker@a and worker@b, plus `terraform_data.audit`. The initial checker accepts only these expected creations from empty state. It compares record identities and planned input values. It does not authorize changes to existing state or inspect every possible plan field. Use fictional data because JSON can reveal sensitive values. Stop if the checker fails or the reviewed scope differs.
+
+~~~bash
 terraform apply chapter018.tfplan
 terraform state list
 terraform output -json
-terraform plan -var-file=environments/dev.tfvars -detailed-exitcode
-echo "plan_exit=$?"
+rc=0
+terraform plan -input=false -var-file=environments/dev.tfvars.json -detailed-exitcode || rc=$?
+echo "plan_exit=$rc"
+[[ "$rc" == 0 ]] || exit 1
+terraform plan -input=false -var-file=environments/dev.tfvars.json -var='zones=["b","a"]' -detailed-exitcode
 ~~~
 
-Expected: four service×zone terraform_data.workload instances plus one audit record, and a subsequent plan exit code 0. Addresses resemble terraform_data.workload["api@a"] and terraform_data.workload["worker@b"].
+Both follow-up plans should exit 0. Exit 1 means an error and 2 means changes remain. Reordering the zones should leave keys and audit data unchanged.
 
 ## 10. Lab C — Transformation and change-control negative cases
 
 ~~~bash
-terraform plan -var-file=environments/prod.tfvars
-terraform plan -var='zones=[]'
-terraform plan -var='environment=production'
-python3 validate_transformations.py environments/dev.json transformation-policy.json
-python3 validate_transformations.py environments/prod.json transformation-policy.json
+python3 validate_transformations.py environments/dev.tfvars.json transformation-policy.json
+python3 validate_transformations.py environments/prod.tfvars.json transformation-policy.json
 python3 -m unittest -v test_validate_transformations.py
-bash run-preflight.sh
+terraform plan -input=false -var-file=environments/prod.tfvars.json
+for bad in 'zones=[]' 'zones=["a",null]' 'tags={team=null}' 'zones=["a","a"]' 'environment=production' \
+  'services={api={enabled=false,tier="frontend",replicas=3}}' \
+  'services={api={enabled=true,tier="frontend",replicas=2}}'; do
+  if terraform plan -input=false -var-file=environments/prod.tfvars.json -var="$bad"; then
+    echo "Unexpected success for $bad" >&2
+    exit 1
+  fi
+done
 ~~~
 
-Invalid zones and environment must fail. The JSON policy checks production replicas, owner, duplicate canonical keys, allowed zones and the maximum service×zone resource count. It does not prove that the Terraform HCL and JSON files are synchronized; compare reviewed inputs in CI or generate both from one canonical source for real production.
+The prod preview uses dev state. Never apply it. Verify the first six failures identify the invalid variable and the last identifies the production precondition. Unrelated errors do not count. Each services override replaces the entire map. The input checker alone cannot see CLI overrides. Its filename must match the environment. For Python checks without an installed engine use `bash run-preflight.sh --policy-only`.
 
-In a disposable copy, rename api to api-v2 and inspect the proposed destroy/create for each zone. Do not apply the destructive plan; explain how a reviewed moved block could preserve addresses when renaming resources without changing underlying identity.
+The lab allows up to ten services and three unique zones, giving at most 30 workload records plus one audit record. At least one service must be enabled. Each enabled production record needs at least three replicas. A stricter policy cap or minimum applies to the Python checks only. These thresholds illustrate validation, and actual capacity needs separate review.
+
+Preview a rename without editing the original variables.
+
+~~~bash
+terraform plan -input=false -var-file=environments/dev.tfvars.json \
+  -var='services={api-v2={enabled=true,tier="frontend",replicas=2},worker={enabled=true,tier="backend",replicas=2}}'
+~~~
+
+Expect two old api addresses removed, two api-v2 addresses created, and an audit update. Do not apply. Disabling a service also removes its addresses. For an intentional rename, review a moved block for each old and new address pair and inspect any remaining changes to inputs.
 
 ## 11. Lab D — State and cleanup
 
 ~~~bash
 terraform state list
-terraform plan -destroy
-terraform destroy
+terraform plan -destroy -input=false -var-file=environments/dev.tfvars.json -out=cleanup.tfplan
+terraform show -no-color cleanup.tfplan
+~~~
+
+Confirm the only deletions are the five original dev records before continuing.
+
+~~~bash
+terraform apply cleanup.tfplan
 terraform state list
+rm -f chapter018.tfplan cleanup.tfplan
 git status --short
 ~~~
 
-Never commit terraform.tfstate, .terraform, saved plans, secrets or unredacted plan JSON. terraform_data does not create real cloud objects; a passing no-cloud lab is not a production readiness certification.
+Expect no managed addresses. Keep state, saved plans, credentials and unredacted JSON out of Git. The local lab exercises data transformations only.
 
 ## 12. Production SRE/DBRE cases
 
@@ -216,7 +258,7 @@ Never commit terraform.tfstate, .terraform, saved plans, secrets or unredacted p
 
 **PostgreSQL:** Derive replication topology maps without accidental duplicate instance keys; validate sync/async design, failover and connection pool impacts.
 
-**Elasticsearch/OpenSearch:** Build index or data-node inventory from zone maps. Stable addresses prevent unplanned node replacements; validate storage IOPS, shard placement and heap sizing.
+**Elasticsearch/OpenSearch:** Build index or data-node inventory from zone maps. Stable addresses reduce index churn. Provider changes can still force replacement, so validate storage IOPS, shard placement and heap sizing.
 
 **EKS:** Build node-group × AZ maps and enforce max node counts, PDB and disruption constraints. Plan action review must catch replacement even if JSON policy passes.
 
@@ -270,4 +312,21 @@ Passing threshold 85/100, with zero critical failures (unreviewed production del
 
 Why sort sets? How does grouping mode differ from normal object for? Why cannot splat project a for_each map directly? What does flatten do to maps? Why must keys be stable? What happens when merge arguments conflict? How do you limit setproduct explosion? Why does policy JSON not prove HCL correctness? How can an address rename cause replacement? What evidence does a DBRE need before apply?
 
-**Next:** Chapter 019 — Terraform Conditional Expressions, Null Handling, try/can and Defensive Configuration Patterns.
+> **Operational check.** An object comprehension requires unique result keys unless grouping mode is enabled. [For expressions](https://developer.hashicorp.com/terraform/language/expressions/for).
+
+## References
+
+- [Type constraints](https://developer.hashicorp.com/terraform/language/expressions/type-constraints)
+- [For expressions](https://developer.hashicorp.com/terraform/language/expressions/for)
+- [Splat expressions](https://developer.hashicorp.com/terraform/language/expressions/splat)
+- [flatten](https://developer.hashicorp.com/terraform/language/functions/flatten)
+- [setproduct](https://developer.hashicorp.com/terraform/language/functions/setproduct)
+- [zipmap](https://developer.hashicorp.com/terraform/language/functions/zipmap)
+- [distinct](https://developer.hashicorp.com/terraform/language/functions/distinct)
+- [Resource iteration](https://developer.hashicorp.com/terraform/language/meta-arguments/for_each)
+- [Plan JSON format](https://developer.hashicorp.com/terraform/internals/json-format)
+- [Inspecting a saved plan](https://developer.hashicorp.com/terraform/cli/commands/show)
+- [Address migrations](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+- [Input checks and preconditions](https://developer.hashicorp.com/terraform/language/validate)
+
+[← 017](017-terraform-local-values-expressions-functions-dynamic-configuration.md) · [Part 04](../README.md#part-04) · [Contents](../README.md) · [Lab 018](../labs/chapter-018/) · [019 →](019-terraform-conditional-expressions-null-try-can-defensive-configuration.md)

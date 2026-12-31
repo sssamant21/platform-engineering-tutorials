@@ -60,5 +60,14 @@
   "require_ticket": true,
   "require_owners": true,
   "require_nonnullable_inputs": true,
-  "deny_destructive_actions": true
+  "deny_destructive_actions": true,
+  "optional_inputs": {
+    "network": [
+      "labels"
+    ],
+    "database": [
+      "settings"
+    ],
+    "application": []
+  }
 }

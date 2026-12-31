@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-marker
+description: Chapter 054 release metadata exercise
+type: application
+version: 1.0.0

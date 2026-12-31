@@ -1,6 +1,6 @@
 # Chapter 048 — GCP Security Acceptance
 
-**Status: NOT ACCEPTED.** Offline contracts and authored tests do not prove live IAM, KMS or secret recovery.
+**Status: NOT ACCEPTED.** Local Terraform and mocked CLI checks use fictional inputs. Provider schema validation was blocked by the host socket restriction. Live IAM, key recovery, rotation and audit verification remain pending.
 
 | Gate | Points | Evidence | Reviewer | Status |
 |---|---:|---|---|---|

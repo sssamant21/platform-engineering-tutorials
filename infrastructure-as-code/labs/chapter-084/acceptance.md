@@ -1,13 +1,13 @@
 # Chapter 084 — Zero Trust security acceptance
 
-**NOT ACCEPTED.** 78 unit tests authored; execution and live IAM/Kubernetes validation pending.
+**NOT ACCEPTED.** 95 local tests passed. Live IAM and Kubernetes checks remain pending.
 
 | Domain | Points | Evidence |
 |---|---:|---|
 | Zero trust and threat modeling | 15 | Pending |
 | AWS/Azure/GCP IAM and workload identity | 25 | Pending |
 | Kubernetes RBAC, admission and GitOps | 20 | Pending |
-| Offline tests and negative cases | 15 | Authored; not executed |
+| Offline tests and negative cases | 15 | 95 passed locally |
 | SRE/DBRE incident response and recovery | 15 | Pending |
 | Audit, break-glass and handover | 10 | Pending |
 | **Total** | **100** | **Not accepted** |

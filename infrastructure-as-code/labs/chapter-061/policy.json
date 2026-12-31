@@ -1,8 +1,6 @@
 {
   "allowed_environments": [
-    "lab",
-    "dev",
-    "staging"
+    "lab"
   ],
   "allowed_connections": [
     "local"
