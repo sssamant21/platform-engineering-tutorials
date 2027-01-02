@@ -1,0 +1,58 @@
+{
+  "run_id": 53229777631,
+  "commit": "f342c631b7f0f862f736bb02ef1142d65a6607d1",
+  "jobs": [
+    {
+      "id": 164839883369,
+      "name": "regression / Published policy links",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 164839962716,
+      "name": "regression / browsers (webkit)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 164839962729,
+      "name": "regression / browsers (chromium)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 164839962735,
+      "name": "regression / browsers (firefox)",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 18438416066,
+      "name": "tutorial-firefox",
+      "digest": "sha256:ad0fb02dc837305e30ad542516bc40b31745a799af93f0a78ca1df389b0784c1",
+      "expired": false
+    },
+    {
+      "id": 18438325805,
+      "name": "policy-link-report",
+      "digest": "sha256:310ddffee6a4a17f00d48da3d47d2a129c42c3ce1fb6c5c9c82503bd40584696",
+      "expired": false
+    },
+    {
+      "id": 18438200575,
+      "name": "tutorial-webkit",
+      "digest": "sha256:6e765d18b6d15e43ff0d732f34152630cc513a2ab68855fe9b48291aa9dc75f6",
+      "expired": false
+    },
+    {
+      "id": 18437124396,
+      "name": "tutorial-chromium",
+      "digest": "sha256:a149064e895e4c4226cf3b41413819f51ad1cbf2d34be78ac3f5c24856d260ec",
+      "expired": false
+    }
+  ],
+  "status": "PASS",
+  "note": "Final post-deployment regression completion. Previously recorded live verification of 746 Platform Engineering pages and 850 Data Platform pages is unchanged. No new live crawl or external-source review in this closure."
+}
