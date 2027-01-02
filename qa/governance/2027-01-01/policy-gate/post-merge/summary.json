@@ -1,0 +1,21 @@
+{
+  "baseline": 745,
+  "checked_reading_pages": 745,
+  "policy_exists": true,
+  "errors": [],
+  "pass": true,
+  "repository": "pe",
+  "inventory_count": 746,
+  "retrieved": 746,
+  "changed_since_pre_merge_snapshot": [],
+  "unchanged_since_pre_merge_snapshot": 746,
+  "retrieval_method": "Live GET. Exact status retained for Platform Engineering; Data Platform captured successful retrieval of HTML and content hashes without retaining the exact numeric code. Static HTML policy-link check and root policy existence; no fresh external reference or full legal/semantic audit.",
+  "merge_commit": "f342c631b7f0f862f736bb02ef1142d65a6607d1",
+  "workflow_runs": {
+    "main_regression": 53229509104,
+    "pages_pr_regression": 53229525560,
+    "pages_deployment": 53229776090,
+    "pages_push_regression": 53229777631
+  },
+  "note": "Existing protections retained. PE Pages branch retains direct-push capability; policy check runs on PR and post-push; DPE policy gate blocks build artifact upload/deployment on failure. The 615 unresolved external references remain in the prior report."
+}
