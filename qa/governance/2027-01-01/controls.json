@@ -1,0 +1,68 @@
+{
+  "repository_control": {
+    "repository": "sssamant21/platform-engineering-tutorials",
+    "main_sha": "4d2b79cf7dac29e231c7e73e272761f24c742228",
+    "files": [
+      {
+        "path": ".github/CODEOWNERS",
+        "blob_sha": "bb54db3eba98fc0401b2560db23f71574e3eecd7"
+      },
+      {
+        "path": ".github/workflows/tutorial-attribution.yml",
+        "blob_sha": "08d340c4fbd2396391bef12c12cb2d1d983e4831"
+      },
+      {
+        "path": "qa/attribution/check.py",
+        "blob_sha": "6aa49b755878d670e21e5a763caeca748fd65a9a"
+      },
+      {
+        "path": "qa/attribution/test_check.py",
+        "blob_sha": "03f78c87b6e1dd7ce0a82af362a402c68cd7b2a0"
+      },
+      {
+        "path": "qa/attribution/README.md",
+        "blob_sha": "cbf982219d45b495d6f4e0e89c44043ba1129121"
+      },
+      {
+        "path": "COPYRIGHT.md",
+        "blob_sha": "d66a25671681c3502ffac562fdbcead762284fc0"
+      }
+    ],
+    "latest_attribution_run": [
+      {
+        "id": 53223170037,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "delta_since_codeowners": [],
+    "branch_protection": {
+      "required_status_check": "Tutorial attribution check",
+      "main": true,
+      "force_push_allowed": false,
+      "deletion_allowed": false,
+      "require_pull_request_review": false,
+      "admin_bypass_retained": true,
+      "settings_url": "https://github.com/sssamant21/platform-engineering-tutorials/settings/branch_protection_rules/88547832"
+    }
+  },
+  "source_delta_since_prior_enforcement": [],
+  "latest_digest_checks": [],
+  "postgresql023_latest_record_digest": null,
+  "live_policy": {
+    "dpe": "Material Design Icons, GitHub Octicons, Font Awesome, Apache License",
+    "pe": "Inter Project Authors",
+    "apache_official_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "kafka_120": "Educational release; HOLD present"
+  },
+  "external_source_comparison": [
+    "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "https://pictogrammers.com/docs/general/license/",
+    "https://github.com/primer/octicons/blob/main/LICENSE",
+    "https://fontawesome.com/license/free"
+  ],
+  "limitations": [
+    "Font Awesome pinned version fetched notice via existing approved record; exact upstream 7.1.0 license URL could not be verified via web search.",
+    "No fresh exhaustive external corpus comparison; prior unchanged content not re-certified."
+  ]
+}
