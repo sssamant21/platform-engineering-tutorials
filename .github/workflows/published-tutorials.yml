@@ -3,6 +3,8 @@ name: Published tutorial regression
 on:
   push:
     branches: [openshift-pages]
+  pull_request:
+    branches: [openshift-pages]
 
 permissions:
   contents: read
