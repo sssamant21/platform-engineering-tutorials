@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from lxml import html
+from policy_links import add_supplemental_links, check
 
 CREDIT = "Author and Maintainer — Surendra Samant"
 TRACKS = {"kubernetes": 105, "openshift": 18, "gitops": 100, "python": 120,
@@ -47,6 +48,10 @@ def add_credit(site):
     for page, text in updates.items():
         page.write_bytes(text.encode("utf-8"))
     print(f"{len(paths)} checked, {len(updates)} updated")
+    print(f"{add_supplemental_links(site)} supplemental policy links restored")
+    report = check(site)
+    if not report["pass"]:
+        raise ValueError("\n".join(report["errors"]))
 
 
 if __name__ == "__main__":

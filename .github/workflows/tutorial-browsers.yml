@@ -7,6 +7,18 @@ on:
     paths:
       - '.github/workflows/tutorial-browsers.yml'
       - 'tests/browser/**'
+      - 'scripts/policy_links.py'
+      - 'scripts/policy_routes.txt'
+      - 'scripts/test_policy_links.py'
+      - 'scripts/add_tutorial_credit.py'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tutorial-browsers.yml'
+      - 'scripts/policy_links.py'
+      - 'scripts/policy_routes.txt'
+      - 'scripts/test_policy_links.py'
+      - 'scripts/add_tutorial_credit.py'
   workflow_call:
     inputs:
       pages_sha:
@@ -19,7 +31,41 @@ permissions:
   contents: read
 
 jobs:
+  policy-links:
+    name: Published policy links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out policy check
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.pages_sha && 'main' || github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Check out exact published tutorial files
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.pages_sha || 'openshift-pages' }}
+          path: site
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test policy check and verify published reading routes
+        run: |
+          python -m unittest discover -s scripts -p test_policy_links.py
+          python scripts/policy_links.py site --report policy-link-report.json
+      - name: Retain policy link evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policy-link-report
+          path: policy-link-report.json
+          if-no-files-found: warn
+          retention-days: 90
   browsers:
+    needs: policy-links
+    if: github.event_name != 'pull_request' || inputs.pages_sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "reviewer": "Surendra Samant",
+  "decision": "approved",
+  "review_summary": "Maintainer expressly approved the reviewed changes in this conversation on 2027-01-01, retaining existing branch protection and authorizing merge and validation. Approval applies to the exact proposed-file SHA-256 inventory. Newly authored repository-specific code and tests, and route inventory derived from the maintained site; no external expressive material identified. This declaration is not a legal clearance.",
+  "items": [
+    {
+      "path": "scripts/add_tutorial_credit.py",
+      "sha256": "f071db6ead0955d3002fee72b1f5896a872b0ae06f2170f7b7808d84ca89a722",
+      "kind": "original",
+      "summary": "Repository-owned export helper updated to restore the direct supplemental policy links and validate the export.",
+      "sources": []
+    },
+    {
+      "path": "scripts/policy_links.py",
+      "sha256": "cb6a4f0dce4c969ec04aa988b2f40b88c1dabf893a10d1af244bbc8d8d8b727a",
+      "kind": "original",
+      "summary": "Newly authored repository-specific policy-link and route validator; no copied third-party code identified.",
+      "sources": []
+    },
+    {
+      "path": "scripts/policy_routes.txt",
+      "sha256": "3003abf5b9a67e210c52c634cb431c40486cdcf91ebcb1e54259a6542d18c95f",
+      "kind": "original",
+      "summary": "Inventory mechanically derived from the published repository routes and prior audit.",
+      "sources": []
+    },
+    {
+      "path": "scripts/test_policy_links.py",
+      "sha256": "eefea6b7159c25e0b9fa05a95ab249514760e19a364c11d96897c6317a645cd6",
+      "kind": "original",
+      "summary": "Newly authored positive and negative validation fixtures and tests.",
+      "sources": []
+    }
+  ]
+}

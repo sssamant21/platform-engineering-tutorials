@@ -1,0 +1,13 @@
+{
+  "route": "python/01-python-fundamentals/labs/001-introduction-lab.html",
+  "negative_report": {
+    "baseline": 745,
+    "checked_reading_pages": 745,
+    "policy_exists": true,
+    "errors": [
+      "Missing direct policy link: python/01-python-fundamentals/labs/001-introduction-lab.html"
+    ],
+    "pass": false
+  },
+  "repair_idempotent": true
+}
